@@ -1,0 +1,148 @@
+# Rubber Band GP
+
+**Drop a rubber band. Race the shape it lands in.**
+
+![A blue latex band lying on grass in two loops, twisting from flat to on-edge](docs/landed.jpg)
+
+Hold up an exercise band, let go, and watch it fall. However it lands becomes a Formula 1 circuit, complete with kerbs, gravel traps, grandstands and a bridge wherever the band crossed itself. Then you race it.
+
+Every drop is different. Every drop is a real physics simulation. Nothing about the track is designed by hand.
+
+| The drop | The circuit | The race |
+|---|---|---|
+| ![The band falling through the air](docs/fall.jpg) | ![The finished circuit seen from above, a figure-eight with a bridge](docs/circuit.jpg) | ![Chase view of the car with red braking chevrons ahead](docs/race.jpg) |
+
+## Play it
+
+It's one HTML file with no build step.
+
+```bash
+git clone https://github.com/cameronspears/rubber-band-gp.git
+```
+
+```bash
+cd rubber-band-gp && python3 -m http.server 8000
+```
+
+Then open <http://localhost:8000>. A local server is needed because the car model is fetched from `assets/`. Opened straight from disk, the game still runs with a simpler built-in car.
+
+### Controls
+
+| Action | Keyboard | Gamepad | Phone |
+|---|---|---|---|
+| Steer | Left / right or A / D | Left stick | Arrow buttons |
+| Accelerate | Up or W | Right trigger or A | Gas |
+| Brake and reverse | Down, S or Space | Left trigger or B | Brake |
+| Rewind (hold) | Backspace | Y | Rewind button |
+| Braking line on or off | L | | Pause menu |
+| Camera (chase, cockpit, TV) | C | | |
+| Back on track | R | | |
+| Sound | M | | |
+| Pause | Esc or P | Start | Pause button |
+
+Every track has a code like `m-204` (size and seed) in the page address. Send someone the link and they get the exact same drop, the same circuit and the same physics. Your best lap and a ghost of it are saved in your browser per track.
+
+## Measured, not guessed
+
+The rule for this project: if the real world has a number for it, use the number, then check the simulation against it.
+
+### The band is real latex
+
+The band is a typical mini exercise band: 61 cm around, 5 cm wide, about 1 mm thick, natural latex.
+
+| Property | Value | Source |
+|---|---|---|
+| Young's modulus | 1.5 MPa (published range 1 to 5) | [NETZSCH](https://analyzing-testing.netzsch.com/en/polymers-netzsch-com/elastomers/nr-natural-rubber) |
+| Density | 920 kg/m³ | [NETZSCH](https://analyzing-testing.netzsch.com/en/polymers-netzsch-com/elastomers/nr-natural-rubber) |
+| Size | 305 × 51 mm, 0.7 to 1.5 mm thick | [Bells of Steel](https://bellsofsteel.us/collections/summer-sale/products/mini-bands) |
+| Drop height | 0.8 m, held from one point | |
+
+How floppy a strip is comes down to one length: how far it can stick out before its own weight bends it (the [elastogravity length](https://arxiv.org/pdf/1809.04620)). For this band that's 24 mm. The simulation is tuned so its band has the same ratio of length to floppiness as the real one.
+
+The band is simulated as a **Cosserat rod** ([Kugelstadt & Schömer, 2016](https://animation.rwth-aachen.de/media/papers/2016-SCA-Cosserat-Rods.pdf)). Each of its 170 segments carries its own orientation, so it can twist. A flat ribbon is easy to bend across its face and very hard to bend along its width, so it rolls onto its edge in tight curls and lies flat where it straightens. Stiffness uses XPBD, which works in physical units, so the material behaves the same however many solver steps run.
+
+To check it, a test rig holds a strip out flat and measures how far it sags. The result is compared with the exact solution for a heavy cantilever (the elastica):
+
+| Strip length (segments) | Simulated droop vs exact |
+|---|---|
+| 5 | 1.29× |
+| 8 | 1.06× |
+| 11 | 0.98× |
+
+Short strips run a little soft because the band is made of discrete segments. At the lengths that shape a track, it is within about 10%. The rig also turned up two things: the obvious stiffness method barely responded to its stiffness setting, and the first ribbon solver needed heavier segment orientations before bending reached the band's shape. Both are fixed, and the constants that fix them are documented in the code.
+
+### The car is an F1 car in a straight line
+
+The car uses 2024 F1 figures where they exist: 798 kg minimum mass, about 1,000 hp from the V6 and hybrid system, an 8-speed seamless gearbox and a power curve that peaks near 11,000 rpm. It was tuned on a virtual 8 km straight until the numbers landed inside published ranges:
+
+| Test | Rubber Band GP | Real F1 |
+|---|---|---|
+| 0 to 100 km/h | 2.6 s | about 2.6 s |
+| 0 to 200 km/h | 5.5 s | 4.5 to 5.5 s |
+| 0 to 300 km/h | 9.6 s | 8.4 to 10.6 s |
+| Top speed | 341 km/h (8th gear, 12,100 rpm) | about 345 km/h |
+
+One number is deliberately not real: downforce is about a fifth of an F1 car's. With real downforce, these flowing band-shaped tracks are flat out and braking stops mattering. A self-driving test car settled the value across six tracks:
+
+- Never braking: 10 to 40% slower, and it runs off the road a lot.
+- Following the braking line: safe, never leaves the track.
+- Braking a little later than the line: about 3% faster, so there is room for skill.
+
+The trade-off is longer braking distances than a real F1 car (81 m from 200 km/h, against about 65 m).
+
+The handling is forgiving on purpose: steering never asks the front tyres for more grip than they have, stability control prevents spins, grass and gravel slow you without wrecking you, and you can rewind up to 15 seconds.
+
+### The engine is synthesised live
+
+There are no audio recordings. The engine is a physically informed model in the spirit of [Baldan et al.](https://core.ac.uk/download/53578982.pdf), running on the browser's audio thread. A 1.6 V6 fires six pressure pulses every two crank turns. Each pulse travels down a primary pipe and a tailpipe modelled as waveguides with reflections and losses. On top of that there's turbo whine, a torque cut on each upshift, and crackle on the overrun.
+
+Checked by rendering it offline and finding the strongest frequency:
+
+| Engine speed | Expected V6 firing frequency | Strongest tone |
+|---|---|---|
+| 5,000 rpm | 250 Hz | 250 Hz |
+| 9,000 rpm | 450 Hz | 450 Hz |
+
+### Every track is raceable
+
+The drop is deterministic, so each band is simulated once before you see it. If two parts of the circuit would share the same space, the game picks the next variation of that band instead. Where the band crossed itself, the upper road climbs onto a bridge (up to three levels, ramps no steeper than 12%), and crossings close together along the lap are set to agree about which road goes over.
+
+In testing, 24 of 24 drops were raceable on the first try.
+
+## How a drop becomes a circuit
+
+1. **Hang and drop.** The band hangs pinched from one point, then falls under gravity with self-contact and ground friction until it settles.
+2. **Trace.** The band's centre line is smoothed and resampled every 4 m to become the track's centre line, 16 m wide.
+3. **Read the shape.** Curvature decides corners, kerbs and gravel traps. The calmest, flattest stretch becomes the start straight and grid.
+4. **Bridges.** Crossings become overpasses with decks, pillars and walls.
+5. **Racing line.** A least-curvature line is fitted inside the white lines, and the fastest safe speed is worked out for every point on it, including where you need to start braking. That drives the green, yellow and red chevrons.
+6. **Dress it.** Trees, grandstands, a start gantry with five red lights, and a name.
+
+## Project layout
+
+```
+index.html                  The whole game: physics, track builder, car, audio, UI
+assets/race.glb             Car model (Kenney Car Kit, CC0)
+assets/race.glb.b64.txt     The same model as base64, for hosts that won't serve .glb
+assets/Textures/            The model's texture
+docs/                       README images
+```
+
+Built with [three.js](https://threejs.org) r147 and the Web Audio API. No other dependencies.
+
+## Known limits
+
+- Sideways bending in the ribbon is about 7× stiffer than flat bending. For this band's cross-section the real ratio is about 50×. Past 7× it makes little visible difference to how the band lands.
+- The band is drawn narrower than a real mini band (about 1% of its length, against 8%). At full width, track sections would sit about 300 m apart.
+- Ground bounce and rubber-on-grass friction are estimates. I couldn't find measured values.
+- The car model is stylised. A realistic F1 model would mean a licensed download with a required credit.
+
+## Credits
+
+- Car model: [Kenney](https://kenney.nl), [Car Kit](https://kenney.nl/assets/car-kit), CC0.
+- Ribbon physics: Kugelstadt & Schömer, *Position and Orientation Based Cosserat Rods* (2016). XPBD: Macklin, Müller & Chentanez (2016).
+- Engine synthesis approach: Baldan, Lachambre, Delle Monache & Boussard, *Physically informed car engine sound synthesis* (2015).
+
+## Licence
+
+Code: [MIT](LICENSE). Car model and texture: CC0 (see [assets/Kenney-License.txt](assets/Kenney-License.txt)).
