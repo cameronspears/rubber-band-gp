@@ -26,7 +26,7 @@ git clone https://github.com/cameronspears/rubber-band-gp.git
 cd rubber-band-gp && python3 -m http.server 8000
 ```
 
-Then open <http://localhost:8000>. A local server is needed because the car model is fetched from `assets/`. Opened straight from disk, the game still runs with a simpler built-in car.
+Then open <http://localhost:8000>. Opening `index.html` straight from disk also works.
 
 ### Controls
 
@@ -124,17 +124,20 @@ In testing, 24 of 24 drops were raceable on the first try.
 
 ```
 index.html                  The whole game: physics, track builder, car, audio, UI
-assets/race.glb             Car model (Kenney Car Kit, CC0)
-assets/race.glb.b64.txt     The same model as base64, for hosts that won't serve .glb
-assets/Textures/            The model's texture
 docs/                       README images
 ```
 
 Built with [three.js](https://threejs.org) r147 and the Web Audio API. No other dependencies.
 
+### The car model
+
+The car is built in code from the 2024 FIA Technical Regulations, not downloaded. It has a 3.6 m wheelbase, is 2.0 m wide and 0.95 m tall, and runs 18-inch wheels on 720 mm tyres (305 mm wide at the front, 405 mm at the rear). It has a four-element front wing, halo, sidepods, floor, diffuser, a rear wing with DRS flap and beam wing, and visible suspension. The rain light flashes under heavy braking, as it does when a real car harvests energy.
+
+Measured against those rule-book sizes (length, width, height, wheelbase, wheel size, both tyre widths), the old downloaded kit car was off by 55% on average: its wheels were 83% too big and it stood 70% too tall. The built car is off by 0.1%. It draws in the same time (3.5 ms a frame at 1280 × 720 on Apple M4, against 3.6 ms) and saves a 223 KB model download plus the loader script.
+
 ### The look
 
-A sunlit model circuit. The sky is the physical Preetham sky model from the three.js examples, and the same sky lights everything. One sun casts real shadows that follow the camera, and cloud shadows drift over the land. A single finishing pass adds ink outlines, a tilt-shift blur on overview shots (the band really is a toy lying on the lawn) and an ACES film curve. Trees are low-poly, in the style of the Kenney car.
+A sunlit model circuit. The sky is the physical Preetham sky model from the three.js examples, and the same sky lights everything. One sun casts real shadows that follow the camera, and cloud shadows drift over the land. A single finishing pass adds ink outlines, a tilt-shift blur on overview shots (the band really is a toy lying on the lawn) and an ACES film curve. Trees are low-poly and flat shaded.
 
 Measured at 1280 × 720 on Apple M4, on a Retina screen: about 7 to 8 ms a frame, against 3 to 5 ms before. That is well inside the 16.7 ms a frame that 60 fps allows. Phones get a smaller shadow map and fewer pixels.
 
@@ -143,15 +146,13 @@ Measured at 1280 × 720 on Apple M4, on a Retina screen: about 7 to 8 ms a frame
 - Sideways bending in the ribbon is about 7× stiffer than flat bending. For this band's cross-section the real ratio is about 50×. Past 7× it makes little visible difference to how the band lands.
 - The band is drawn narrower than a real mini band (about 1% of its length, against 8%). At full width, track sections would sit about 300 m apart.
 - Ground bounce and rubber-on-grass friction are estimates. I couldn't find measured values.
-- The car model is stylised. A realistic F1 model would mean a licensed download with a required credit.
 
 ## Credits
 
-- Car model: [Kenney](https://kenney.nl), [Car Kit](https://kenney.nl/assets/car-kit), CC0.
 - Sky: Preetham, Shirley & Smits, *A Practical Analytic Model for Daylight* (1999), via the three.js `Sky` example (MIT). Tone curve: Krzysztof Narkowicz's ACES fit.
 - Ribbon physics: Kugelstadt & Schömer, *Position and Orientation Based Cosserat Rods* (2016). XPBD: Macklin, Müller & Chentanez (2016).
 - Engine synthesis approach: Baldan, Lachambre, Delle Monache & Boussard, *Physically informed car engine sound synthesis* (2015).
 
 ## Licence
 
-Code: [MIT](LICENSE). Car model and texture: CC0 (see [assets/Kenney-License.txt](assets/Kenney-License.txt)).
+[MIT](LICENSE).
