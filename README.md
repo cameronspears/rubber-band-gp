@@ -96,14 +96,16 @@ The handling is forgiving on purpose: steering never asks the front tyres for mo
 
 ### The engine is synthesised live
 
-There are no audio recordings. The engine is a physically informed model in the spirit of [Baldan et al.](https://core.ac.uk/download/53578982.pdf), running on the browser's audio thread. A 1.6 V6 fires six pressure pulses every two crank turns. Each pulse travels down a primary pipe and a tailpipe modelled as waveguides with reflections and losses. On top of that there's turbo whine, a torque cut on each upshift, and crackle on the overrun.
+There are no audio recordings. The engine is a physically informed model in the spirit of [Baldan et al.](https://core.ac.uk/download/53578982.pdf), running on the browser's audio thread. The car drives like a 2024 F1 car but sounds like a cross-plane V8, because the hybrid V6 is accurate but thin. A cross-plane V8 fires each bank of four cylinders at uneven intervals. That lumpy rhythm in each exhaust is the growl. Each bank has its own pipes, modelled as waveguides with reflections and losses, joined by a crossover pipe. On top of that there's a lopey idle, a bark on each upshift, a stuttering rev limiter, crackle on the overrun, gear whine, wind, road and kerb rumble, gravel, tyre squeal and wall thumps.
 
-Checked by rendering it offline and finding the strongest frequency:
+It was tuned by rendering a scripted lap offline and measuring it. Compared with the V6 it replaced:
 
-| Engine speed | Expected V6 firing frequency | Strongest tone |
+| Measure | V6 | V8 |
 |---|---|---|
-| 5,000 rpm | 250 Hz | 250 Hz |
-| 9,000 rpm | 450 Hz | 450 Hz |
+| Growl at idle (how much the sound throbs 15 to 150 times a second) | 0.44 | 3.96 |
+| Low end under throttle (share of sound below 300 Hz) | 0.6% | 16.6% |
+| Full throttle vs lift-off | 15 dB louder | 9 dB louder |
+| 300 km/h vs idle | 11 dB louder | 12 dB louder |
 
 ### Every track is raceable
 
