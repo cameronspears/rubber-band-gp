@@ -2,6 +2,8 @@
 
 **Drop a rubber band. Race the shape it lands in.**
 
+**[Play it in your browser](https://cameronspears.github.io/rubber-band-gp/)**
+
 ![A blue latex band lying on grass in two loops, twisting from flat to on-edge](docs/landed.jpg)
 
 Hold up an exercise band, let go, and watch it fall. However it lands becomes a Formula 1 circuit, complete with kerbs, gravel traps, grandstands and a bridge wherever the band crossed itself. Then you race it.
@@ -14,7 +16,7 @@ Every drop is different. Every drop is a real physics simulation. Nothing about 
 
 ## Play it
 
-It's one HTML file with no build step.
+Play at **<https://cameronspears.github.io/rubber-band-gp/>**, or run it yourself. It's one HTML file with no build step.
 
 ```bash
 git clone https://github.com/cameronspears/rubber-band-gp.git
