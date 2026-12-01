@@ -185,6 +185,8 @@ body.touch #speedo { bottom: max(100px, calc(env(safe-area-inset-bottom, 0px) + 
 
 <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/loaders/GLTFLoader.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/objects/Sky.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/postprocessing/Pass.js"></script>
 <script>
 'use strict';
 const $ = s => document.querySelector(s);
@@ -218,31 +220,139 @@ function bandCompliance(n) { const lg = LG_REAL * n / LATEX.C; return 1 / (4 * l
 const BAND_COLORS = [0xd8423a, 0x2f6fd6, 0xe0a63a, 0x2fa36b, 0x9b59d0, 0xe0703a];
 
 // ---------- Renderer ----------
+// The look: a sunlit model circuit. A physical sky and sun (three.js Preetham sky), soft cast shadows and drifting
+// cloud shadows light the scene in linear HDR; one finishing pass adds ink outlines, tilt-shift on overview shots
+// (the band really is a toy lying on the grass) and a filmic grade.
 const canvas = $('#c');
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, logarithmicDepthBuffer: true });
-renderer.setPixelRatio(Math.min(2, devicePixelRatio));
+const LOW = matchMedia('(pointer: coarse)').matches;            // phones and tablets: smaller shadow map, fewer pixels
+THREE.ColorManagement.legacyMode = false;                        // hex colours are sRGB; lighting maths runs in linear
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, logarithmicDepthBuffer: true, powerPreference: 'high-performance' });
+renderer.setPixelRatio(Math.min(LOW ? 1.25 : 1.5, devicePixelRatio));   // 4x MSAA at 1.5x looks as crisp as 2x and costs half
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 const scene = new THREE.Scene();
-const SKY = 0xb9cfe2;
-scene.fog = new THREE.Fog(SKY, 3000, 16000);
 const cam = new THREE.PerspectiveCamera(55, 1, 0.5, 30000);
 function canvasTex(w, h, draw, rx, ry) {
   const c = document.createElement('canvas'); c.width = w; c.height = h;
   draw(c.getContext('2d'), w, h);
-  const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.encoding = THREE.sRGBEncoding;
   t.anisotropy = renderer.capabilities.getMaxAnisotropy(); if (rx) t.repeat.set(rx, ry); return t;
 }
 function speckle(g, w, h, n, cols, size) { for (let i = 0; i < n; i++) { g.fillStyle = cols[i % cols.length]; const s = size * (0.5 + Math.random()); g.fillRect(Math.random() * w, Math.random() * h, s, s); } }
-scene.background = canvasTex(4, 256, (g, w, h) => { const gr = g.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, '#5f93c9'); gr.addColorStop(.75, '#b9cfe2'); gr.addColorStop(1, '#d6e2ea'); g.fillStyle = gr; g.fillRect(0, 0, w, h); });
-scene.add(new THREE.HemisphereLight(0xe4f0ff, 0x4f6b35, 0.85));
-const sun = new THREE.DirectionalLight(0xfff1dc, 0.75); sun.position.set(0.5, 1, 0.35); scene.add(sun);
 
-const grassTex = canvasTex(256, 256, (g, w, h) => { g.fillStyle = '#5d8c3c'; g.fillRect(0, 0, w, h); g.fillStyle = '#679a43'; g.fillRect(0, 0, w, h / 2); speckle(g, w, h, 3000, ['#557f37', '#6fa34a', '#4f7733'], 2); }, 400, 400);
-const ground = new THREE.Mesh(new THREE.PlaneGeometry(40000, 40000), new THREE.MeshLambertMaterial({ map: grassTex }));
-ground.rotation.x = -Math.PI / 2; scene.add(ground);
-const asphaltTex = canvasTex(256, 256, (g, w, h) => { g.fillStyle = '#4b4e53'; g.fillRect(0, 0, w, h); speckle(g, w, h, 9000, ['#43464b', '#55585d', '#3d4044', '#5e6166'], 1.5); });
+// Sky and sun share one direction. Late afternoon: low enough for long shadows, high enough to light the corners.
+const SUN_DIR = new THREE.Vector3().setFromSphericalCoords(1, THREE.MathUtils.degToRad(90 - 28), THREE.MathUtils.degToRad(215));
+// The sky fades into the same haze as the fog at the horizon, so the far edge of the world never shows.
+scene.fog = new THREE.FogExp2(new THREE.Color().setRGB(0.62, 0.74, 0.86), 0.000055);
+const sky = new THREE.Sky(); sky.scale.setScalar(50000);
+{ const u = sky.material.uniforms; u.turbidity.value = 3; u.rayleigh.value = 2.4; u.mieCoefficient.value = 0.004; u.mieDirectionalG.value = 0.88; u.sunPosition.value.copy(SUN_DIR); u.haze = { value: scene.fog.color };
+  sky.material.fragmentShader = 'uniform vec3 haze;\n' + sky.material.fragmentShader.replace('gl_FragColor = vec4( retColor, 1.0 );', 'gl_FragColor = vec4(mix(haze, retColor, smoothstep(-0.01, 0.07, direction.y)), 1.0);'); }
+scene.add(sky);
+{ const pm = new THREE.PMREMGenerator(renderer), env = new THREE.Scene(); env.add(sky.clone()); scene.environment = pm.fromScene(env).texture; pm.dispose(); }   // paint and latex reflect this sky
+scene.add(new THREE.HemisphereLight(0xcfe0ff, 0x56653a, 0.25));
+const sun = new THREE.DirectionalLight(0xffdcb0, 3.1); sun.castShadow = true;
+sun.shadow.mapSize.setScalar(LOW ? 1024 : 2048); sun.shadow.bias = -0.0003;
+scene.add(sun, sun.target);
+// The shadow box follows whatever the camera is looking at, sized to it, and snaps to whole texels so edges don't crawl.
+const sunRight = new THREE.Vector3().crossVectors(SUN_DIR, new THREE.Vector3(0, 1, 0)).normalize(), sunUp = new THREE.Vector3().crossVectors(sunRight, SUN_DIR);
+let sunR = 0;
+function aimSun(x, z, r) {
+  r = 64 * 1.25 ** Math.ceil(Math.log(Math.max(64, r) / 64) / Math.log(1.25));   // quantised, so the texel grid holds still
+  const c = sun.shadow.camera, texel = 2 * r / sun.shadow.mapSize.x;
+  if (r !== sunR) { sunR = r; c.left = c.bottom = -r; c.right = c.top = r; c.near = 1; c.far = 6000 + 2 * r; c.updateProjectionMatrix(); sun.shadow.normalBias = texel * 1.5; }
+  const f = new THREE.Vector3(x, 0, z), a = f.dot(sunRight), b = f.dot(sunUp);
+  f.addScaledVector(sunRight, Math.round(a / texel) * texel - a).addScaledVector(sunUp, Math.round(b / texel) * texel - b);
+  sun.target.position.copy(f); sun.position.copy(f).addScaledVector(SUN_DIR, 6000);
+}
+
+// Every lit material shares one world: cloud shadows drift across it and dim only the sun, so grass and tarmac agree.
+const worldTime = { value: 0 };
+const WORLD_GLSL = `uniform float uTime; varying vec3 vWorld;
+float hash2(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float vnoise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f);
+  return mix(mix(hash2(i), hash2(i + vec2(1, 0)), f.x), mix(hash2(i + vec2(0, 1)), hash2(i + vec2(1, 1)), f.x), f.y); }
+float fbm(vec2 p) { return vnoise(p) * .55 + vnoise(p * 2.03 + 7.1) * .3 + vnoise(p * 4.1 + 3.3) * .15; }
+float cloudShade() { return mix(1., .42, smoothstep(.5, .66, fbm(vWorld.xz / 1100. + vec2(uTime * .010, uTime * .004)))); }
+`;
+function lit(mat, key, frag, last) {
+  mat.customProgramCacheKey = () => 'lit-' + key;
+  mat.onBeforeCompile = sh => {
+    sh.uniforms.uTime = worldTime;
+    sh.vertexShader = 'varying vec3 vWorld;\n' + sh.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>
+      vec4 wp = vec4(transformed, 1.0);
+      #ifdef USE_INSTANCING
+        wp = instanceMatrix * wp;
+      #endif
+      vWorld = (modelMatrix * wp).xyz;`);
+    sh.fragmentShader = WORLD_GLSL + sh.fragmentShader.replace('#include <lights_fragment_begin>',
+      THREE.ShaderChunk.lights_fragment_begin.split('RE_Direct( directLight').join('directLight.color *= cloudShade(); RE_Direct( directLight'));
+    if (frag) sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\n' + frag);
+    if (last) sh.fragmentShader = sh.fragmentShader.replace('#include <fog_fragment>', '#include <fog_fragment>\n' + last);
+  };
+  return mat;
+}
+const std = (o, key = 'std') => lit(new THREE.MeshStandardMaterial({ roughness: 0.85, envMapIntensity: 0.5, ...o }), key);
+
+const grassTex = canvasTex(256, 256, (g, w, h) => { g.fillStyle = '#4f7d35'; g.fillRect(0, 0, w, h); g.fillStyle = '#54833a'; g.fillRect(0, 0, w, h / 2); speckle(g, w, h, 3000, ['#4a7431', '#5f9142', '#436b2d'], 2); }, 1200, 1200);
+// Grass: big soft patches of lush and dry turf break up the tiling, like a real infield seen from a helicopter.
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(120000, 120000), lit(new THREE.MeshStandardMaterial({ map: grassTex, roughness: 1, envMapIntensity: 0.5 }), 'grass',
+  `float m = fbm(vWorld.xz / 300.), m2 = fbm(vWorld.xz / 41. + 11.);
+   diffuseColor.rgb *= mix(vec3(.78, .86, .62), vec3(1.16, 1.06, .78), smoothstep(.3, .75, m)) * (.88 + .24 * m2);
+   float det = vnoise(vWorld.xz * 1.7) * .55 + vnoise(vWorld.xz * 6.1) * .45;   // close-up tufts, faded out before they could shimmer
+   diffuseColor.rgb *= mix(1., .8 + .4 * det, 1. - smoothstep(.06, .4, length(fwidth(vWorld.xz))));`,
+  'gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor, smoothstep(12000., 29000., distance(vWorld, cameraPosition)));'));   // the world's edge melts into the sky
+ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; scene.add(ground);
+const asphaltTex = canvasTex(256, 256, (g, w, h) => { g.fillStyle = '#504f50'; g.fillRect(0, 0, w, h); speckle(g, w, h, 9000, ['#474647', '#5a595a', '#403f40', '#636263'], 1.5); });
 const gravelTex = canvasTex(128, 128, (g, w, h) => { g.fillStyle = '#cdb88a'; g.fillRect(0, 0, w, h); speckle(g, w, h, 3000, ['#b9a273', '#dcc99d', '#a99061'], 2); });
 const kerbTex = canvasTex(4, 64, (g, w, h) => { g.fillStyle = '#d42a24'; g.fillRect(0, 0, w, h / 2); g.fillStyle = '#f2f2f2'; g.fillRect(0, h / 2, w, h / 2); });
+const glowMat = new THREE.SpriteMaterial({ map: canvasTex(64, 64, (g, w, h) => { const gr = g.createRadialGradient(32, 32, 0, 32, 32, 32); gr.addColorStop(0, '#fff'); gr.addColorStop(0.25, 'rgba(255,255,255,.5)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.fillRect(0, 0, w, h); }), color: 0xff3a24, blending: THREE.AdditiveBlending, depthWrite: false, fog: false });   // start-light halo
 const shadowTex = canvasTex(64, 64, (g, w, h) => { const gr = g.createRadialGradient(32, 32, 4, 32, 32, 32); gr.addColorStop(0, 'rgba(0,0,0,.55)'); gr.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = gr; g.fillRect(0, 0, w, h); });
+
+// ---------- Finishing pass ----------
+// Scene renders into a multisampled HDR target with depth. Then one shader does it all:
+// for tilt-shift, ink outlines (edges in 1/depth, so flat ground never outlines), ACES tone curve, grade and vignette.
+const post = { tilt: 1 };
+post.rt = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: LOW ? 2 : 4, depthTexture: new THREE.DepthTexture(1, 1, THREE.UnsignedIntType) });
+post.mat = new THREE.ShaderMaterial({
+  uniforms: { tColor: { value: post.rt.texture }, tDepth: { value: post.rt.depthTexture }, res: { value: new THREE.Vector2(1, 1) }, tilt: { value: 1 }, logF: { value: Math.log2(cam.far + 1) }, exposure: { value: 0.68 } },
+  vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }',
+  fragmentShader: `precision highp float;
+    uniform sampler2D tColor, tDepth; uniform vec2 res; uniform float tilt, logF, exposure; varying vec2 vUv;
+    float invDepth(vec2 uv) { return 1. / (exp2(texture2D(tDepth, uv).r * logF) - 1.); }   // log depth -> 1 / view distance
+    vec3 aces(vec3 x) { return clamp((x * (2.51 * x + .03)) / (x * (2.43 * x + .59) + .14), 0., 1.); }
+    void main() {
+      vec2 px = 1. / res, uv = vUv; float k = res.y / 720.;
+      // Tilt-shift: sharp band across the middle, soft above and below, like a macro lens over a model.
+      float blur = tilt * smoothstep(.1, .5, abs(uv.y - .5)) * 7. * k;
+      vec3 c = texture2D(tColor, uv).rgb;
+      if (blur > .5) {
+        vec3 acc = c; float n = 1.;
+        for (int i = 0; i < 16; i++) { float a = float(i) * 2.39996, r = sqrt(float(i) + .5) / 4.; acc += texture2D(tColor, uv + vec2(cos(a), sin(a)) * r * blur * px).rgb; n += 1.; }
+        c = acc / n;
+      }
+      // Ink: silhouettes show as a jump in 1/depth that a flat surface can't make.
+      float d0 = invDepth(uv), w = max(1., 1.3 * k);
+      float lap = abs(invDepth(uv + vec2(px.x * w, 0.)) + invDepth(uv - vec2(px.x * w, 0.)) - 2. * d0) + abs(invDepth(uv + vec2(0., px.y * w)) + invDepth(uv - vec2(0., px.y * w)) - 2. * d0);
+      float ink = smoothstep(.02, .09, lap / d0) * (1. - tilt * .6) * smoothstep(.0004, .004, d0);   // fades with distance
+      c *= 1. - .75 * ink;
+      c = aces(c * exposure);
+      // Grade: cool shadows, warm highlights, a touch more colour.
+      float l = dot(c, vec3(.2126, .7152, .0722));
+      c *= mix(vec3(.95, .985, 1.05), vec3(1.05, 1., .93), smoothstep(.1, .8, l));
+      c = max(mix(vec3(l), c, 1.12), 0.);
+      vec2 v = (uv - .5) * vec2(res.x / res.y, 1.); c *= 1. - .28 * smoothstep(.45, 1.15, length(v));
+      c = mix(c * 12.92, 1.055 * pow(c, vec3(1. / 2.4)) - .055, step(.0031308, c));   // linear -> sRGB
+      c += (fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - .5) / 255.;   // dither: no banding in the sky
+      gl_FragColor = vec4(c, 1.);
+    }`,
+  depthTest: false, depthWrite: false,
+});
+post.quad = new THREE.FullScreenQuad(post.mat);
+function drawFrame() {
+  renderer.setRenderTarget(post.rt); renderer.render(scene, cam);
+  post.mat.uniforms.tilt.value = post.tilt;
+  renderer.setRenderTarget(null); post.quad.render(renderer);
+}
+function sizePost(w, h) { const pr = renderer.getPixelRatio(); post.rt.setSize(w * pr, h * pr); post.mat.uniforms.res.value.set(w * pr, h * pr); }
 
 // ---------- Rubber band physics: Cosserat rod ----------
 // Kugelstadt & Schoemer 2016, "Position and Orientation Based Cosserat Rods": every segment carries an orientation
@@ -400,18 +510,18 @@ function bandStep(B) {
 }
 
 // ---------- Band rendering ----------
-let bandMesh = null, bandShadow = null;
-const bandMat = new THREE.MeshPhongMaterial({ color: 0xd8423a, shininess: 40, specular: 0x333333, transparent: true, fog: false, side: THREE.DoubleSide });
-const bandShadowMat = new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.28, depthWrite: false });
+let bandMesh = null;
+// Latex: satin, with a thin glossy skin catching the sky. It casts a real shadow from the sun.
+const bandMat = lit(new THREE.MeshPhysicalMaterial({ color: 0xd8423a, roughness: 0.45, clearcoat: 0.2, clearcoatRoughness: 0.4, transparent: true, fog: false, side: THREE.DoubleSide }), 'latex');
 // Strap mesh straight from the simulated frames: centre line + width direction d1 at every particle.
-function strapFromBand(B, segs, shadow) {
+function strapFromBand(B, segs) {
   const n = B.n; let P = [], D = [];
   for (let i = 0; i < n; i++) {
     const a = dir1(B.q, ((i - 1 + n) % n) * 4), b = dir1(B.q, i * 4), sgn = a[0] * b[0] + a[1] * b[1] + a[2] * b[2] < 0 ? -1 : 1;
     P.push([B.x[i], B.y[i], B.z[i]]); D.push(unit([a[0] * sgn + b[0], a[1] * sgn + b[1], a[2] * sgn + b[2]]));
   }
   for (let pass = 0; pass < 2; pass++) P = P.map((p, i) => { const a = P[(i - 1 + n) % n], b = P[(i + 1) % n]; return [p[0] * .5 + (a[0] + b[0]) * .25, p[1] * .5 + (a[1] + b[1]) * .25, p[2] * .5 + (a[2] + b[2]) * .25]; });
-  const curve = new THREE.CatmullRomCurve3(P.map(p => new THREE.Vector3(p[0] * S, shadow ? 0 : p[2] * S, p[1] * S)), true, 'centripetal');
+  const curve = new THREE.CatmullRomCurve3(P.map(p => new THREE.Vector3(p[0] * S, p[2] * S, p[1] * S)), true, 'centripetal');
   const w = BAND_W * S, th = BAND_T * S, pos = [], index = [], side = new THREE.Vector3(), nrm = new THREE.Vector3(), prev = new THREE.Vector3();
   const corner = [[1, 1], [-1, 1], [-1, -1], [1, -1]];
   for (let s = 0; s <= segs; s++) {
@@ -419,8 +529,7 @@ function strapFromBand(B, segs, shadow) {
     let d0 = D[i0], d1 = D[i1]; if (d0[0] * d1[0] + d0[1] * d1[1] + d0[2] * d1[2] < 0) d1 = d1.map(v => -v);
     side.set(lerp(d0[0], d1[0], fr), lerp(d0[2], d1[2], fr), lerp(d0[1], d1[1], fr));   // sim (x, y, z-up) -> three (x, y-up, z)
     side.addScaledVector(t, -side.dot(t)).normalize(); if (s && side.dot(prev) < 0) side.negate(); prev.copy(side);
-    let ww = w;
-    if (shadow) { ww = w * Math.max(0.1, Math.hypot(side.x, side.z)); side.y = 0; side.normalize(); }
+    const ww = w;
     nrm.crossVectors(side, t).normalize();
     for (let c = 0; c < 4; c++) for (const k of [corner[c], corner[(c + 1) % 4]]) pos.push(p.x + side.x * k[0] * ww / 2 + nrm.x * k[1] * th / 2, p.y + side.y * k[0] * ww / 2 + nrm.y * k[1] * th / 2, p.z + side.z * k[0] * ww / 2 + nrm.z * k[1] * th / 2);
     if (s) for (let c = 0; c < 4; c++) { const a = (s - 1) * 8 + c * 2, b = s * 8 + c * 2; index.push(a, b, a + 1, a + 1, b, b + 1); }
@@ -428,10 +537,10 @@ function strapFromBand(B, segs, shadow) {
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(index); g.computeVertexNormals(); return g;
 }
 function drawBand(B) {
-  const geo = strapFromBand(B, B.n * 3), sgeo = strapFromBand(B, B.n * 2, true);
-  if (!bandMesh) { bandMesh = new THREE.Mesh(geo, bandMat); bandShadow = new THREE.Mesh(sgeo, bandShadowMat); bandShadow.position.y = 0.5; scene.add(bandMesh, bandShadow); }
-  else { bandMesh.geometry.dispose(); bandMesh.geometry = geo; bandShadow.geometry.dispose(); bandShadow.geometry = sgeo; }
-  bandMat.color.setHex(B.color); bandMat.opacity = 1; bandMesh.visible = bandShadow.visible = true;
+  const geo = strapFromBand(B, B.n * 3);
+  if (!bandMesh) { bandMesh = new THREE.Mesh(geo, bandMat); bandMesh.castShadow = true; scene.add(bandMesh); }
+  else { bandMesh.geometry.dispose(); bandMesh.geometry = geo; }
+  bandMat.color.setHex(B.color); bandMat.opacity = 1; bandMesh.visible = true;
 }
 function bandCenter(B, toGround) { let cx = 0, cy = 0, ext = 0, zt = 0, zb = Infinity; for (let i = 0; i < B.n; i++) { cx += B.x[i]; cy += B.y[i]; zt = Math.max(zt, B.z[i]); zb = Math.min(zb, B.z[i]); } cx /= B.n; cy /= B.n; for (let i = 0; i < B.n; i++) ext = Math.max(ext, Math.hypot(B.x[i] - cx, B.y[i] - cy)); const lo = toGround ? 0 : zb; return { x: cx * S, z: cy * S, ext: ext * S, y: (zt + lo) / 2 * S, span: (zt - lo) / 2 * S * (toGround ? 1 : 1.15) }; }   // held: frame the band; falling: band down to the ground
 
@@ -575,17 +684,28 @@ function wallStrip(T, off, top, bot, inc) {
   return geoFrom(pos);
 }
 const mats = {
-  tarmac: new THREE.MeshLambertMaterial({ map: asphaltTex, side: THREE.DoubleSide }),
-  line: new THREE.MeshLambertMaterial({ color: 0xf4f4f4, side: THREE.DoubleSide }),
-  kerb: new THREE.MeshLambertMaterial({ map: kerbTex, side: THREE.DoubleSide }),
-  gravel: new THREE.MeshLambertMaterial({ map: gravelTex, side: THREE.DoubleSide }),
-  concrete: new THREE.MeshLambertMaterial({ color: 0xb8b4ac, side: THREE.DoubleSide }),
-  wall: new THREE.MeshLambertMaterial({ color: 0xe8e8e8, side: THREE.DoubleSide }),
-  dark: new THREE.MeshLambertMaterial({ color: 0x2a2d31 }),
-  leaf: new THREE.MeshLambertMaterial({ color: 0xffffff }),
-  trunk: new THREE.MeshLambertMaterial({ color: 0x5a4330 }),
+  tarmac: std({ map: asphaltTex, roughness: 0.78, side: THREE.DoubleSide }),
+  line: std({ color: 0xf4f4f4, roughness: 0.6, side: THREE.DoubleSide }),
+  kerb: std({ map: kerbTex, roughness: 0.55, side: THREE.DoubleSide }),
+  gravel: std({ map: gravelTex, roughness: 1, side: THREE.DoubleSide }),
+  concrete: std({ color: 0xb8b4ac, side: THREE.DoubleSide }),
+  wall: std({ color: 0xe8e8e8, side: THREE.DoubleSide }),
+  dark: std({ color: 0x2a2d31, roughness: 0.5 }),
+  leaf: std({ color: 0xffffff, roughness: 1, envMapIntensity: 0.3, flatShading: true }),
+  trunk: std({ color: 0x5a4330, roughness: 1 }),
   light: new THREE.MeshBasicMaterial({ color: 0x3a1214 }),
 };
+// Trees in the low-poly style of the Kenney car: tiered pines and faceted round broadleaves, flat shaded.
+const TREE_GEO = (() => {
+  const merge = parts => { const pos = []; for (const p of parts) pos.push(...(p.index ? p.toNonIndexed() : p).attributes.position.array); const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.computeVertexNormals(); return g; };
+  const lumpy = (r, y, x = 0, z = 0) => { const g = new THREE.IcosahedronGeometry(r, 1), p = g.attributes.position;   // same jitter for shared corners, so no cracks
+    for (let i = 0; i < p.count; i++) { const k = 1 + 0.16 * Math.sin(p.getX(i) * 1.7 + p.getY(i) * 2.3) * Math.cos(p.getZ(i) * 1.9); p.setXYZ(i, p.getX(i) * k + x, p.getY(i) * k * 0.85 + y, p.getZ(i) * k + z); } return g; };
+  return {
+    pine: merge([0, 1, 2].map(k => new THREE.ConeGeometry(5.6 - k * 1.4, 7.5, 7).translate(0, 5.2 + k * 4.4, 0))),
+    broad: merge([lumpy(5.6, 9.5), lumpy(3.6, 12.5, 2.2, 1.2)]),
+    trunk: new THREE.CylinderGeometry(0.6, 0.9, 5, 6).translate(0, 2.5, 0),
+  };
+})();
 let trackGroup = null, revealMeshes = [], trees = [], gantryLights = [], lineMesh = null;
 let showLine = store.get('rbgp-line') !== false;
 function buildTrackMeshes(T) {
@@ -623,32 +743,31 @@ function buildTrackMeshes(T) {
   { const i = 0, hgt = 7.5; const post = new THREE.BoxGeometry(0.6, hgt, 0.6);
     for (const sgn of [-1, 1]) { const m = new THREE.Mesh(post, mats.dark); m.position.set(T.X[i] + T.NX[i] * sgn * (hw + 2.4), hgt / 2, T.Z[i] + T.NZ[i] * sgn * (hw + 2.4)); details.add(m); }
     const beam = new THREE.Mesh(new THREE.BoxGeometry(W + 5.4, 1.2, 0.8), mats.dark); beam.position.set(T.X[i], hgt, T.Z[i]); beam.rotation.y = -Math.atan2(T.NZ[i], T.NX[i]); details.add(beam);
-    for (let k = 0; k < 5; k++) { const lm = new THREE.Mesh(new THREE.SphereGeometry(0.42, 12, 8), mats.light.clone()); const o = (k - 2) * 1.4; lm.position.set(T.X[i] + T.NX[i] * o - T.TX[i] * 0.5, hgt, T.Z[i] + T.NZ[i] * o - T.TZ[i] * 0.5); details.add(lm); gantryLights.push(lm); } }
+    for (let k = 0; k < 5; k++) { const lm = new THREE.Mesh(new THREE.SphereGeometry(0.42, 12, 8), mats.light.clone()); const o = (k - 2) * 1.4; lm.position.set(T.X[i] + T.NX[i] * o - T.TX[i] * 0.5, hgt, T.Z[i] + T.NZ[i] * o - T.TZ[i] * 0.5); const halo = new THREE.Sprite(glowMat); halo.scale.setScalar(3.2); halo.visible = false; lm.add(halo); details.add(lm); gantryLights.push(lm); } }
   // Grandstand along the main straight, on whichever side is clear
   { const side = [-1, 1].find(sg => { for (let k = -30; k <= 10; k += 5) { const i = (k + T.M) % T.M; if (nearestTrack(T, T.X[i] + T.NX[i] * sg * 40, T.Z[i] + T.NZ[i] * sg * 40, true).d < 30) return false; } return true; }) || 1;
-    const seats = new THREE.MeshLambertMaterial({ color: 0x3b5f8f }), roof = new THREE.MeshLambertMaterial({ color: 0xdedede });
+    const seats = std({ color: 0x3b5f8f }), roof = std({ color: 0xdedede, roughness: 0.4 });
     for (let k = -32; k <= 8; k += 10) { const i = (k + T.M) % T.M, rotY = -Math.atan2(T.TZ[i], T.TX[i]);
       for (let row = 0; row < 4; row++) { const m = new THREE.Mesh(new THREE.BoxGeometry(38, 2 + row * 2.2, 4), row % 2 ? seats : mats.concrete); const o = side * (hw + 12 + row * 4); m.position.set(T.X[i] + T.NX[i] * o, (2 + row * 2.2) / 2, T.Z[i] + T.NZ[i] * o); m.rotation.y = rotY; details.add(m); }
       const rf = new THREE.Mesh(new THREE.BoxGeometry(40, 0.5, 18), roof); const o = side * (hw + 18); rf.position.set(T.X[i] + T.NX[i] * o, 13, T.Z[i] + T.NZ[i] * o); rf.rotation.y = rotY; details.add(rf); } }
   // Trees, kept clear of the circuit
   const r = rng(T.M * 31 + 7), cnt = 900;
   let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity; for (let i = 0; i < T.M; i++) { minX = Math.min(minX, T.X[i]); maxX = Math.max(maxX, T.X[i]); minZ = Math.min(minZ, T.Z[i]); maxZ = Math.max(maxZ, T.Z[i]); }
-  const pad = 700, leaves = new THREE.InstancedMesh(new THREE.ConeGeometry(5, 16, 7), mats.leaf, cnt), trunks = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.7, 0.9, 4, 6), mats.trunk, cnt);
-  const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), col = new THREE.Color(); let placed = 0;
+  const pad = 700, kinds = [new THREE.InstancedMesh(TREE_GEO.pine, mats.leaf, cnt), new THREE.InstancedMesh(TREE_GEO.broad, mats.leaf, cnt)], trunks = new THREE.InstancedMesh(TREE_GEO.trunk, mats.trunk, cnt);
+  const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), col = new THREE.Color(), V = new THREE.Vector3(), Sc = new THREE.Vector3(), n = [0, 0]; let placed = 0;
   for (let tries = 0; tries < cnt * 6 && placed < cnt; tries++) {
-    // cluster trees into copses
-    const cx = lerp(minX - pad, maxX + pad, r()), cz = lerp(minZ - pad, maxZ + pad, r());
+    // cluster trees into copses of one kind: dark tiered pines or rounder, brighter broadleaves
+    const cx = lerp(minX - pad, maxX + pad, r()), cz = lerp(minZ - pad, maxZ + pad, r()), kind = r() < 0.4 ? 0 : 1, im = kinds[kind];
     for (let c = 0; c < 6 && placed < cnt; c++) {
       const x = cx + (r() - .5) * 90, z = cz + (r() - .5) * 90; if (nearestTrack(T, x, z, true).d < hw + 45) continue;
-      const sc = 0.7 + r() * 0.9;
-      m4.compose(new THREE.Vector3(x, 10 * sc, z), q, new THREE.Vector3(sc, sc, sc)); leaves.setMatrixAt(placed, m4);
-      m4.compose(new THREE.Vector3(x, 2 * sc, z), q, new THREE.Vector3(sc, sc, sc)); trunks.setMatrixAt(placed, m4);
-      leaves.setColorAt(placed, col.setHSL(0.27 + r() * 0.08, 0.45, 0.22 + r() * 0.1)); placed++;
+      const sc = 0.7 + r() * 0.9; q.setFromAxisAngle(up, r() * TAU); Sc.set(sc, sc * (0.85 + r() * 0.3), sc);
+      m4.compose(V.set(x, 0, z), q, Sc); im.setMatrixAt(n[kind], m4); trunks.setMatrixAt(placed, m4);
+      im.setColorAt(n[kind]++, kind ? col.setHSL(0.2 + r() * 0.08, 0.52, 0.24 + r() * 0.1) : col.setHSL(0.29 + r() * 0.05, 0.42, 0.15 + r() * 0.06)); placed++;
     }
     tries += 5;
   }
-  leaves.count = trunks.count = placed; trees = [leaves, trunks];
-  details.add(leaves, trunks);
+  kinds.forEach((k, i) => k.count = n[i]); trunks.count = placed; trees = [...kinds, trunks];
+  for (const t of trees) { t.castShadow = t.receiveShadow = true; details.add(t); }
   // Braking line chevrons (colours set live)
   const lp = [];
   for (let i = 0; i < T.M; i++) {
@@ -662,6 +781,7 @@ function buildTrackMeshes(T) {
   lineMesh = new THREE.Mesh(lg, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide }));
   lineMesh.visible = false; lineMesh.userData.win = [];
   g.add(tarmac, lineL, lineR, details, lineMesh); g.userData.details = details;
+  g.traverse(o => { if (o.isMesh && o !== lineMesh) o.castShadow = o.receiveShadow = true; });
   return g;
 }
 // Nearest centreline sample. With `free`, search everywhere (used for placement); otherwise only near `hint`.
@@ -694,7 +814,7 @@ function livery(map, color) {   // repaint the kit's red bodywork in the band's 
     }
   }
   g.putImageData(d, 0, 0);
-  const t = new THREE.CanvasTexture(cv); t.flipY = map.flipY; t.magFilter = THREE.NearestFilter; liveryCache.set(color, t); return t;
+  const t = new THREE.CanvasTexture(cv); t.flipY = map.flipY; t.encoding = THREE.sRGBEncoding; t.magFilter = THREE.NearestFilter; liveryCache.set(color, t); return t;
 }
 function makeCar(color, ghost) {
   const g = new THREE.Group(), body = new THREE.Group();
@@ -702,16 +822,16 @@ function makeCar(color, ghost) {
     const inner = carModel.clone(true), wheels = [], ghostMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.32, depthWrite: false });
     inner.rotation.y = Math.PI / 2; inner.scale.setScalar(2.2);    // kit faces +Z at 1/2.2 scale; ours faces +X, F1 length ~5.6 m
     inner.traverse(o => {
-      if (o.isMesh) o.material = ghost ? ghostMat : new THREE.MeshLambertMaterial({ map: livery(o.material.map, color) });
+      if (o.isMesh) { o.material = ghost ? ghostMat : lit(new THREE.MeshPhysicalMaterial({ map: livery(o.material.map, color), roughness: 0.55, clearcoat: 0.6, clearcoatRoughness: 0.2 }), 'paint'); o.castShadow = !ghost; }
       if (/^wheel/.test(o.name)) { o.rotation.order = 'YXZ'; wheels.push({ node: o, front: /front/.test(o.name) }); }
     });
     body.add(inner); g.add(body);
     if (!ghost) { const sh = new THREE.Mesh(new THREE.PlaneGeometry(6.4, 3.4), new THREE.MeshBasicMaterial({ map: shadowTex, transparent: true, depthWrite: false })); sh.rotation.x = -Math.PI / 2; sh.position.y = 0.05; g.add(sh); }
     body.rotation.order = 'YZX'; g.userData = { body, wheels }; return g;
   }
-  const paint = ghost ? new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.32, depthWrite: false }) : new THREE.MeshPhongMaterial({ color, shininess: 80, specular: 0x666666 });
-  const carbon = ghost ? paint : new THREE.MeshPhongMaterial({ color: 0x1c1e22, shininess: 30 });
-  const box = (w, h, d, x, y, z, m) => { const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); b.position.set(x, y, z); body.add(b); return b; };
+  const paint = ghost ? new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.32, depthWrite: false }) : lit(new THREE.MeshPhysicalMaterial({ color, roughness: 0.5, clearcoat: 1, clearcoatRoughness: 0.12 }), 'paint');
+  const carbon = ghost ? paint : std({ color: 0x1c1e22, roughness: 0.4 });
+  const box = (w, h, d, x, y, z, m) => { const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); b.position.set(x, y, z); b.castShadow = !ghost; body.add(b); return b; };
   box(3.6, 0.5, 0.8, 0.2, 0.5, 0, paint);           // tub
   box(1.9, 0.42, 1.55, -0.5, 0.45, 0, paint);       // sidepods
   box(1.4, 0.26, 0.36, 2.6, 0.36, 0, paint);        // nose
@@ -720,9 +840,9 @@ function makeCar(color, ghost) {
   box(0.45, 0.07, 1.05, -2.35, 1.0, 0, carbon);     // rear wing
   box(0.7, 0.55, 0.05, -2.3, 0.78, 0.52, carbon); box(0.7, 0.55, 0.05, -2.3, 0.78, -0.52, carbon);
   box(0.08, 0.06, 0.7, 0.75, 0.98, 0, carbon);      // halo bar
-  if (!ghost) { const helmet = new THREE.Mesh(new THREE.SphereGeometry(0.22, 12, 8), new THREE.MeshPhongMaterial({ color: 0xffd23a, shininess: 90 })); helmet.position.set(0.3, 0.9, 0); body.add(helmet); }
+  if (!ghost) { const helmet = new THREE.Mesh(new THREE.SphereGeometry(0.22, 12, 8), std({ color: 0xffd23a, roughness: 0.3 })); helmet.position.set(0.3, 0.9, 0); body.add(helmet); }
   const wheelGeo = new THREE.CylinderGeometry(0.36, 0.36, 0.4, 16); wheelGeo.rotateX(Math.PI / 2);
-  const tyre = ghost ? paint : new THREE.MeshLambertMaterial({ color: 0x151515 });
+  const tyre = ghost ? paint : std({ color: 0x151515 });
   const wheels = [];
   for (const [x, z, front] of [[1.75, 0.85, 1], [1.75, -0.85, 1], [-1.55, 0.88, 0], [-1.55, -0.88, 0]]) {
     const pivot = new THREE.Group(); pivot.position.set(x, 0.36, z); const wm = new THREE.Mesh(wheelGeo, tyre); if (!front) wm.scale.z = 1.15; pivot.add(wm); body.add(pivot); wheels.push({ pivot, wm, front });
@@ -1174,7 +1294,6 @@ function frame(now) {
       applyPose(overviewPose(dt), camSnap ? 1 : follow(dt)); camSnap = false; break;
     }
     case 'dropping': {
-      bandMesh.position.y = 0; bandShadow.position.y = 0.5;
       simAcc += dt; let steps = 0;
       while (simAcc >= 1 / 120 && steps < 6 && !band.settled) { bandStep(band); simAcc -= 1 / 120; steps++; }
       drawBand(band);
@@ -1187,12 +1306,11 @@ function frame(now) {
     case 'reveal': {
       const dur = reducedMotion ? 0.3 : 2.4, t = Math.min(1, phaseT / dur);
       bandMat.opacity = 1 - smooth(0, 0.35, t);
-      bandMesh.visible = bandShadow.visible = bandMat.opacity > 0.01;
-      bandShadowMat.opacity = 0.28 * bandMat.opacity;
+      bandMesh.visible = bandMat.opacity > 0.01; bandMesh.castShadow = bandMat.opacity > 0.5;
       const cnt = Math.floor(ease(t) * track.M) * 6; for (const m of revealMeshes) m.geometry.setDrawRange(0, m === revealMeshes[0] ? cnt : Math.floor(cnt));
       if (t > 0.85) { trackGroup.userData.details.visible = true; const gr = smooth(0.85, 1, t); for (const tr of trees) tr.scale.y = Math.max(0.01, gr); }
       applyPose(overviewPose(dt), follow(dt));
-      if (t >= 1) { bandShadowMat.opacity = 0.28; setPhase('track'); }
+      if (t >= 1) setPhase('track');
       break;
     }
     case 'track': applyPose(overviewPose(dt), follow(dt)); break;
@@ -1207,7 +1325,7 @@ function frame(now) {
       if (phaseT < dt * 1.5) lightsPlan = { out: 5 + 0.4 + Math.random() * 2.2 };
       const on = Math.min(5, Math.floor(phaseT)); const out = phaseT >= lightsPlan.out;
       document.querySelectorAll('#lights span').forEach((s, k) => s.classList.toggle('on', !out && k < on));
-      gantryLights.forEach((l, k) => l.material.color.setHex(!out && k < on ? 0xff2a2a : 0x3a1214));
+      gantryLights.forEach((l, k) => { const lit = !out && k < on; lit ? l.material.color.setRGB(4, 0.15, 0.1) : l.material.color.setHex(0x3a1214); l.children[0].visible = lit; });
       readInput(dt); car.rpm = 4000 + input.thr * 6000 + Math.sin(now / 60) * 150; car.thr = input.thr;
       applyPose(chasePose(dt), 1); placeCar(dt); updateHud();
       if (out) { setPhase('racing'); flash('Lights out!', false, 1200); }
@@ -1236,7 +1354,14 @@ function frame(now) {
   if (!phaseIs('racing', 'countdown') && cam.fov !== 55) { cam.fov = 55; cam.updateProjectionMatrix(); }
   if (car && track) updateLine();
   updateAudio(phase !== 'paused');
-  renderer.render(scene, cam);
+  if (!reducedMotion) worldTime.value = now / 1000;   // cloud shadows drift
+  // Tilt-shift only while the circuit is a toy on the grass; the race is shot at full scale.
+  const close = car && phaseIs('flyin', 'countdown', 'racing', 'paused');
+  post.tilt = lerp(post.tilt, close ? 0 : 1, phase === 'flyin' ? Math.min(1, phaseT / 1.5) : follow(dt, 4));
+  if (close) aimSun(car.x + Math.cos(car.h) * 45, car.z + Math.sin(car.h) * 45, camMode === 2 ? 110 : 80);
+  else { const lift = overview.y / SUN_DIR.y; aimSun(overview.x - SUN_DIR.x * lift, overview.z - SUN_DIR.z * lift, overview.ext * 1.25 + overview.span * 2 + 80); }   // centred on the band's shadow: watch them meet as it lands
+  scene.fog.density = 0.000055 * clamp(600 / cam.position.y, 0.3, 1);   // clear air from up high, depth haze near the ground
+  drawFrame();
 }
 function placeCar(dt) {
   const c = car, m = carMesh, ud = m.userData;
@@ -1272,7 +1397,7 @@ function updateHud() {
 }
 
 // ---------- Wiring ----------
-function resize() { const w = innerWidth, h = innerHeight; if (!w || !h) return; renderer.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix(); }
+function resize() { const w = innerWidth, h = innerHeight; if (!w || !h) return; renderer.setSize(w, h, false); sizePost(w, h); cam.aspect = w / h; cam.updateProjectionMatrix(); }
 addEventListener('resize', resize); resize();
 document.querySelectorAll('.seg button').forEach(b => b.addEventListener('click', () => {
   sizeKey = b.dataset.size; document.querySelectorAll('.seg button').forEach(x => x.setAttribute('aria-pressed', String(x === b))); newBand();

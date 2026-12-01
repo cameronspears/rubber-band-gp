@@ -132,6 +132,12 @@ docs/                       README images
 
 Built with [three.js](https://threejs.org) r147 and the Web Audio API. No other dependencies.
 
+### The look
+
+A sunlit model circuit. The sky is the physical Preetham sky model from the three.js examples, and the same sky lights everything. One sun casts real shadows that follow the camera, and cloud shadows drift over the land. A single finishing pass adds ink outlines, a tilt-shift blur on overview shots (the band really is a toy lying on the lawn) and an ACES film curve. Trees are low-poly, in the style of the Kenney car.
+
+Measured at 1280 × 720 on Apple M4, on a Retina screen: about 7 to 8 ms a frame, against 3 to 5 ms before. That is well inside the 16.7 ms a frame that 60 fps allows. Phones get a smaller shadow map and fewer pixels.
+
 ## Known limits
 
 - Sideways bending in the ribbon is about 7× stiffer than flat bending. For this band's cross-section the real ratio is about 50×. Past 7× it makes little visible difference to how the band lands.
@@ -142,6 +148,7 @@ Built with [three.js](https://threejs.org) r147 and the Web Audio API. No other 
 ## Credits
 
 - Car model: [Kenney](https://kenney.nl), [Car Kit](https://kenney.nl/assets/car-kit), CC0.
+- Sky: Preetham, Shirley & Smits, *A Practical Analytic Model for Daylight* (1999), via the three.js `Sky` example (MIT). Tone curve: Krzysztof Narkowicz's ACES fit.
 - Ribbon physics: Kugelstadt & Schömer, *Position and Orientation Based Cosserat Rods* (2016). XPBD: Macklin, Müller & Chentanez (2016).
 - Engine synthesis approach: Baldan, Lachambre, Delle Monache & Boussard, *Physically informed car engine sound synthesis* (2015).
 
