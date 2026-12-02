@@ -255,6 +255,17 @@ const ease = t => t < .5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
 const angDiff = (a, b) => { let d = (a - b) % TAU; if (d > Math.PI) d -= TAU; if (d < -Math.PI) d += TAU; return d; };
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
 function rng(seed) { let a = seed >>> 0; return () => { a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+// A band code is shared as a link, so its drop must land the same on every device. Browsers may round Math.pow, hypot,
+// cbrt, sin and cos differently in the last digit (measured: Node and Chrome disagreed on pow), and a falling band
+// magnifies that into a different circuit. The drop uses only + - * / and sqrt, which every engine rounds identically.
+const len3 = (a, b, c) => Math.sqrt(a * a + b * b + c * c);
+const cbrt = v => { let l = 1; for (let i = 0; i < 80; i++) l = (2 * l + v / (l * l)) / 3; return l; };   // Newton
+function sinCos(x) {   // [sin, cos]: quarter-turn reduction, then Taylor series on |r| <= pi/4 (error about 1e-16)
+  const k = Math.round(x / (Math.PI / 2)), r = x - k * 1.5707963267948966 - k * 6.123233995736766e-17, r2 = r * r;
+  const s = r * (1 + r2 * (-1 / 6 + r2 * (1 / 120 + r2 * (-1 / 5040 + r2 * (1 / 362880 + r2 * (-1 / 39916800 + r2 * (1 / 6227020800 + r2 * (-1 / 1307674368000))))))));
+  const c = 1 + r2 * (-1 / 2 + r2 * (1 / 24 + r2 * (-1 / 720 + r2 * (1 / 40320 + r2 * (-1 / 3628800 + r2 * (1 / 479001600 + r2 * (-1 / 87178291200 + r2 / 20922789888000)))))));
+  return [[s, c], [c, -s], [-s, -c], [-c, s]][(k % 4 + 4) % 4];
+}
 const store = { get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} } };
 
 // ---------- World constants ----------
@@ -273,10 +284,10 @@ const SIZES = { s: 120, m: 170, l: 230 };
 const LATEX = { E: 1.5e6, rho: 920, t: 0.35e-3, C: 0.61, pinch: 0.8 };   // Pa, kg/m3, thickness m, loop length m, pinch height m (about 2.5 ft)
 const G_SIM = 110;                                         // sim gravity (units/s2); only sets playback speed (stiffness scales with it)
 // Elastogravity length l = (EI / weight per length)^(1/3) = (E t^2 / 12 rho g)^(1/3). Match it in sim units.
-const LG_REAL = Math.cbrt(LATEX.E * LATEX.t ** 2 / (12 * LATEX.rho * 9.81));
+const LG_REAL = cbrt(LATEX.E * LATEX.t * LATEX.t / (12 * LATEX.rho * 9.81));
 // SOLVER_FIX: measured with a cantilever rig against the exact heavy elastica (12 solver iterations soften the strip).
 const SOLVER_FIX = 1.5;   // with WQ 0.25: droop within 10% of the exact elastica over 8-11 segments
-function bandCompliance(n) { const lg = LG_REAL * n / LATEX.C; return 1 / (4 * lg ** 3 * G_SIM * SOLVER_FIX); }   // Darboux form: alpha = ds / (4 EI)
+function bandCompliance(n) { const lg = LG_REAL * n / LATEX.C; return 1 / (4 * lg * lg * lg * G_SIM * SOLVER_FIX); }   // Darboux form: alpha = ds / (4 EI)
 const BAND_COLORS = [0xd8423a, 0x2f6fd6, 0xe0a63a, 0x2fa36b, 0x9b59d0, 0xe0703a];
 
 // ---------- Renderer ----------
@@ -636,7 +647,7 @@ const qmul = (a, i, b, j, o, k) => {                // o[k..] = a[i..] * b[j..] 
   o[k] = aw * bw - ax * bx - ay * by - az * bz; o[k + 1] = aw * bx + ax * bw + ay * bz - az * by;
   o[k + 2] = aw * by - ax * bz + ay * bw + az * bx; o[k + 3] = aw * bz + ax * by - ay * bx + az * bw;
 };
-const qnorm = (q, i) => { const l = Math.hypot(q[i], q[i + 1], q[i + 2], q[i + 3]) || 1; q[i] /= l; q[i + 1] /= l; q[i + 2] /= l; q[i + 3] /= l; };
+const qnorm = (q, i) => { const l = Math.sqrt(q[i] * q[i] + q[i + 1] * q[i + 1] + q[i + 2] * q[i + 2] + q[i + 3] * q[i + 3]) || 1; q[i] /= l; q[i + 1] /= l; q[i + 2] /= l; q[i + 3] /= l; };
 function qFromFrame(d1, d2, d3, o, k) {               // rotation matrix with columns d1 d2 d3 -> quaternion
   const m00 = d1[0], m10 = d1[1], m20 = d1[2], m01 = d2[0], m11 = d2[1], m21 = d2[2], m02 = d3[0], m12 = d3[1], m22 = d3[2], tr = m00 + m11 + m22;
   let w, x, y, z;
@@ -650,9 +661,9 @@ const dir1 = (q, i) => { const w = q[i], x = q[i + 1], y = q[i + 2], z = q[i + 3
 const dir2 = (q, i) => { const w = q[i], x = q[i + 1], y = q[i + 2], z = q[i + 3]; return [2 * (x * y - w * z), w * w - x * x + y * y - z * z, 2 * (y * z + w * x)]; };   // face normal
 const dir3 = (q, i) => { const w = q[i], x = q[i + 1], y = q[i + 2], z = q[i + 3]; return [2 * (x * z + w * y), 2 * (y * z - w * x), w * w - x * x - y * y + z * z]; };   // along the band
 const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
-const unit = v => { const l = Math.hypot(v[0], v[1], v[2]) || 1; return [v[0] / l, v[1] / l, v[2] / l]; };
+const unit = v => { const l = len3(v[0], v[1], v[2]) || 1; return [v[0] / l, v[1] / l, v[2] / l]; };
 // Natural shape: a latex loop is moulded as a ring, curved about its width axis. Rest Darboux = rotation between neighbours.
-function ringDarboux(n) { const a = Math.PI / n; return [Math.cos(a), Math.sin(a), 0, 0]; }
+function ringDarboux(n) { const [s, c] = sinCos(Math.PI / n); return [c, s, 0, 0]; }
 function bandAlloc(n, open) {
   const ne = open ? n - 1 : n;
   return { n, open, ne, t: 0, landT: null, calm: 0, settled: false,
@@ -672,16 +683,16 @@ function makeBand(seed, n) {
   const r = rng(seed);
   // Drop pose: pinched at one point and hanging, like holding an exercise band a few feet off the ground.
   const yaw = r() * TAU, twist = (r() - .5) * 1.2, w0 = RB * 0.56;
-  const Q = []; for (let i = 0; i < n; i++) { const u = i / n * TAU, sn = Math.sin(u); Q.push([Math.sign(sn) * Math.pow(Math.abs(sn), 0.25), (1 - Math.cos(u)) / 2]); }
+  const Q = []; for (let i = 0; i < n; i++) { const [sn, cs] = sinCos(i / n * TAU); Q.push([Math.sign(sn) * Math.sqrt(Math.sqrt(Math.abs(sn))), (1 - cs) / 2]); }
   let Ld = n / 2;
-  for (let k = 0; k < 6; k++) { let per = 0; for (let i = 0; i < n; i++) { const a = Q[i], b = Q[(i + 1) % n]; per += Math.hypot((b[0] - a[0]) * w0, (b[1] - a[1]) * Ld); } Ld *= n * 0.985 / per; }
+  for (let k = 0; k < 6; k++) { let per = 0; for (let i = 0; i < n; i++) { const a = Q[i], b = Q[(i + 1) % n]; const dx = (b[0] - a[0]) * w0, dy = (b[1] - a[1]) * Ld; per += Math.sqrt(dx * dx + dy * dy); } Ld *= n * 0.985 / per; }
   const top = n * LATEX.pinch / LATEX.C;   // pinch height in real proportion to the band
   const B = Object.assign(bandAlloc(n, false), { seed, yaw, color: BAND_COLORS[Math.floor(r() * BAND_COLORS.length)] });
-  const dt = 1 / 120, swayA = r() * TAU, sway = 0.6 + r() * 1.8;
+  const dt = 1 / 120, [swS, swC] = sinCos(r() * TAU), sway = 0.6 + r() * 1.8;
   Q.forEach(([sd, dp], i) => {
-    const ang = yaw + twist * dp, x = sd * w0 * Math.cos(ang), y = sd * w0 * Math.sin(ang), z = top - dp * Ld;
+    const [sa, ca] = sinCos(yaw + twist * dp), x = sd * w0 * ca, y = sd * w0 * sa, z = top - dp * Ld;
     B.x[i] = x; B.y[i] = y; B.z[i] = z;
-    const vx = Math.cos(swayA) * sway * dp, vy = Math.sin(swayA) * sway * dp;   // a little swing as it is let go
+    const vx = swC * sway * dp, vy = swS * sway * dp;   // a little swing as it is let go
     B.px[i] = x - vx * dt; B.py[i] = y - vy * dt; B.pz[i] = z;
   });
   // Width points out of the loop's plane (its moulded ring axis): area vector of the hanging loop.
@@ -769,7 +780,7 @@ function bandStep(B) {
   let vmax = 0; const grip = tl > 2.2 ? 0.3 : 0.8;
   for (let i = 0; i < n; i++) {
     if (z[i] < hw + 0.03) { px[i] = x[i] - (x[i] - px[i]) * grip; py[i] = y[i] - (y[i] - py[i]) * grip; }  // rubber grips the ground
-    const v = Math.hypot(x[i] - px[i], y[i] - py[i], z[i] - pz[i]); if (v > vmax) vmax = v;
+    const v = len3(x[i] - px[i], y[i] - py[i], z[i] - pz[i]); if (v > vmax) vmax = v;
   }
   B.t += dt;
   B.calm = (tl > 1.2 && vmax / dt < 0.6) ? B.calm + 1 : 0;

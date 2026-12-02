@@ -190,6 +190,12 @@ What testing caught on the way: cars squeezed into the barrier on corner exits, 
 
 Against a player who never gives room (drives their line and ignores cars beside them), there are about 3 touches per race.
 
+### Every device drops the same band
+
+A falling band is chaotic: a difference in the 16th decimal place grows into a different circuit within a few seconds. Browsers are allowed to round `Math.pow`, `Math.hypot`, `sin`, `cos` and cube roots slightly differently, and they do. Node and Chrome disagreed on `pow` in the band's starting pose, and Safari's engine landed 6 of 6 test bands in a different shape from Chrome.
+
+So the drop uses only add, subtract, multiply, divide and square root, which every engine must round identically, with its own sine, cosine and cube root built from those. After the change, the same 6 bands drop to rest identically, bit for bit, in Node, Chrome and Safari's JavaScriptCore. The replacements agree with the built-in functions to within the last digit, so the physics is unchanged.
+
 ### Every track is raceable
 
 The drop is deterministic, so each band is simulated once before you see it. If two parts of the circuit would share the same space, the game picks the next variation of that band instead. Where the band crossed itself, the upper road climbs onto a bridge (up to three levels, ramps no steeper than 12%), and crossings close together along the lap are set to agree about which road goes over.
