@@ -61,6 +61,16 @@ Every track has a code like `m-204` (size and seed) in the page address. Send so
 
 **Featured tracks.** Not sure which band to drop? The start screen has 10 featured tracks, each the standout of its kind from 4,000 simulated drops: the most bridges, roads stacked three high, the most hairpins, the fastest lap, the longest straight and more. Each shows a map of its circuit before you pick it.
 
+The featured list belongs to the current drop physics: change the band and every track changes. After any change to the drop, run the check (about 5 seconds). If it reports changed tracks, run the hunt, which takes about half an hour on 10 cores and rewrites the list in `index.html`. Neither needs anything installed beyond Node.
+
+```bash
+node tools/seed-hunt.mjs check
+```
+
+```bash
+node tools/seed-hunt.mjs
+```
+
 ## Measured, not guessed
 
 The rule for this project: if the real world has a number for it, use the number, then check the simulation against it.
@@ -224,6 +234,7 @@ What you can see beside the track you can hit: barriers, tyre walls, bridge wall
 ```
 index.html                  The whole game: physics, track builder, car, CPU drivers, audio, UI
 docs/                       README images
+tools/seed-hunt.mjs         Finds the featured tracks: drops thousands of bands and measures each circuit
 textures/                   Photo-scanned ground, road, gravel and bark (CC0), 4 MB
 ```
 
