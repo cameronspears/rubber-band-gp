@@ -30,17 +30,21 @@ Then open <http://localhost:8000>. Opening `index.html` straight from disk also 
 
 ### Controls
 
-| Action | Keyboard | Gamepad | Phone |
+| Action | Keyboard | Controller | Phone |
 |---|---|---|---|
 | Steer | Left / right or A / D | Left stick | Arrow buttons |
-| Accelerate | Up or W | Right trigger or A | Gas |
-| Brake and reverse | Down, S or Space | Left trigger or B | Brake |
+| Accelerate | Up or W | Right trigger (or A) | Gas |
+| Brake and reverse | Down, S or Space | Left trigger (or B) | Brake |
 | Rewind (hold) | Backspace | Y | Rewind button |
-| Braking line on or off | L | | Pause menu |
-| Camera (chase, cockpit, TV) | C | | |
-| Back on track | R | | |
+| Back on track | R | X | |
+| Braking line on or off | L | Left bumper | Pause menu |
+| Camera (chase, cockpit, TV) | C | Right bumper or View | |
 | Sound | M | | |
-| Pause | Esc or P | Start | Pause button |
+| Pause | Esc or P | Menu | Pause button |
+
+**Controllers.** Xbox, PlayStation, Switch Pro, 8BitDo and most other pads work as soon as you press a button. Menus work with the d-pad or stick, A picks and B goes back. On-screen hints switch to your controller's own button names. In Chrome and Edge the controller rumbles over kerbs, grass, gravel and walls, and Xbox triggers pulse under heavy braking.
+
+**Wheels and pedals.** The first time you use a wheel, a 20-second setup asks you to turn it, press each pedal, and pick buttons for pause and rewind. It learns how far you turn for full lock, works with pedal boxes plugged in separately, and remembers your setup. Run it again any time from the pause menu. Browsers can't drive a wheel's force feedback motor, so wheels stay light.
 
 Every track has a code like `m-204` (size and seed) in the page address. Send someone the link and they get the exact same drop, the same circuit and the same physics. Your best lap and a ghost of it are saved in your browser per track.
 

@@ -77,13 +77,16 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .spd b { font-size: 48px; line-height: 52px; font-weight: 700; min-width: 3ch; text-align: right; letter-spacing: -.03em; }
 .spd span { color: var(--ink-muted); font-size: 14px; }
 .gear { font-size: 36px; line-height: 44px; font-weight: 700; color: var(--accent); text-align: center; min-width: 1.4ch; }
-#msg { position: absolute; left: 50%; top: max(96px, calc(env(safe-area-inset-top, 0px) + 96px)); transform: translateX(-50%); padding: 8px 16px; border-radius: var(--r-md); background: var(--panel); font-weight: 600; text-align: center; opacity: 0; transition: opacity 200ms; white-space: nowrap; }
+#msg { position: fixed; z-index: 6; pointer-events: none; left: 50%; top: max(96px, calc(env(safe-area-inset-top, 0px) + 96px)); transform: translateX(-50%); padding: 8px 16px; border-radius: var(--r-md); background: var(--panel); font-weight: 600; text-align: center; opacity: 0; transition: opacity 200ms; white-space: nowrap; }
 #msg.show { opacity: 1; }
 #msg.warn { color: var(--danger); }
 #pauseBtn { pointer-events: auto; position: absolute; right: max(16px, env(safe-area-inset-right, 0px)); top: calc(max(16px, env(safe-area-inset-top, 0px)) + 192px); width: 44px; height: 44px; border-radius: var(--r-md); background: var(--panel); border: 1px solid var(--border-strong); display: grid; place-items: center; }
 #help { position: absolute; left: max(16px, env(safe-area-inset-left, 0px)); bottom: max(16px, env(safe-area-inset-bottom, 0px)); font-size: 12px; line-height: 16px; color: var(--ink); background: var(--panel); padding: 8px 12px; border-radius: var(--r-md); max-width: 260px; }
 #help kbd { font-family: var(--mono); background: #262b31; border: 1px solid var(--border-strong); border-radius: 3px; padding: 0 4px; }
 
+.meter { height: 8px; background: #05070a; border: 1px solid var(--border); border-radius: var(--r-sm); overflow: hidden; }
+.meter i { display: block; height: 100%; width: 0; background: var(--accent); }
+body.pad .card button:focus { outline: 2px solid var(--focus); outline-offset: 2px; }
 /* Start lights */
 #lights { position: fixed; z-index: 4; top: max(24px, env(safe-area-inset-top, 0px)); left: 50%; transform: translateX(-50%); display: flex; gap: 8px; padding: 12px 16px; background: #050608; border-radius: var(--r-lg); border: 1px solid var(--border); }
 #lights span { width: 32px; height: 32px; border-radius: 50%; background: #241012; box-shadow: inset 0 0 0 2px #3a1a1d; transition: background-color 60ms; }
@@ -156,11 +159,23 @@ body.touch #speedo { bottom: max(100px, calc(env(safe-area-inset-bottom, 0px) + 
     <button class="btn" id="lineBtn" aria-pressed="true">Braking line: on</button>
     <button class="btn" id="newBandBtn">New band</button>
     <button class="btn" id="restartBtn">Restart</button>
+    <button class="btn" id="setupBtn" hidden>Set up controller</button>
     <button class="btn primary" id="resumeBtn">Resume</button>
   </div>
   <p class="code">Car built to the 2024 F1 rule book. Engine sound is synthesised live.</p>
 </section>
 
+<section class="card panel" id="setupCard" aria-labelledby="setupTitle" hidden>
+  <div class="eyebrow" id="setupStep"></div>
+  <h2 id="setupTitle" aria-live="polite"></h2>
+  <p id="setupHint"></p>
+  <div class="meter" aria-hidden="true"><i id="setupMeter"></i></div>
+  <div class="actions">
+    <button class="btn" id="setupCancel">Cancel</button>
+    <button class="btn" id="setupSkip">Skip this step</button>
+  </div>
+</section>
+<div id="msg" role="status" aria-live="polite"></div>
 <div id="hud" hidden>
   <div id="timing" class="panel">
     <div class="name" id="hudName"></div>
@@ -174,7 +189,6 @@ body.touch #speedo { bottom: max(100px, calc(env(safe-area-inset-bottom, 0px) + 
   <canvas id="map" class="panel" aria-hidden="true"></canvas>
   <button id="pauseBtn" aria-label="Pause"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><rect x="3" y="2" width="3.5" height="12" rx="1" fill="currentColor"/><rect x="9.5" y="2" width="3.5" height="12" rx="1" fill="currentColor"/></svg></button>
   <div id="speedo" class="panel"><div id="rev"><i id="revBar"></i></div><div class="spd"><b id="hudSpd" class="num">0</b><span>km/h</span></div><div class="gear num" id="hudGear">N</div></div>
-  <div id="msg" role="status" aria-live="polite"></div>
   <div id="help"><kbd>↑</kbd> <kbd>↓</kbd> <kbd>←</kbd> <kbd>→</kbd> or <kbd>WASD</kbd> drive · hold <kbd>⌫</kbd> rewind · <kbd>L</kbd> braking line · <kbd>R</kbd> back on track · <kbd>C</kbd> camera · <kbd>M</kbd> sound · <kbd>Esc</kbd> pause</div>
 </div>
 <div id="lights" hidden aria-hidden="true"><span></span><span></span><span></span><span></span><span></span></div>
@@ -1019,13 +1033,18 @@ function locate(T, c) {
 }
 
 // ---------- Input ----------
+// Keyboard, touch and every controller feed the same `input`. Whichever was touched last owns the on-screen prompts.
 const keys = {}; const touchIn = { l: 0, r: 0, g: 0, b: 0, w: 0 };
 const input = { steer: 0, thr: 0, brk: 0, rew: false };
+const isTouch = matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window;
+if (isTouch) document.body.classList.add('touch');
+let kbSteer = 0, device = isTouch ? 'touch' : 'keys', padStyle = 'xbox';
 addEventListener('keydown', e => {
   if (e.target.closest && e.target.closest('button') && (e.key === 'Enter' || e.key === ' ')) return;
-  keys[e.code] = true;
+  keys[e.code] = true; setDevice('keys');
+  if (phase === 'setup') { if (e.code === 'Escape') endSetup(false); return; }
   if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code) && phaseIs('racing', 'countdown', 'flyin')) e.preventDefault();
-  if (e.code === 'Escape' || e.code === 'KeyP') { if (phase === 'racing') setPhase('paused'); else if (phase === 'paused') setPhase('racing'); }
+  if (e.code === 'Escape' || e.code === 'KeyP') togglePause();
   if (e.code === 'KeyR' && phase === 'racing') respawn();
   if (e.code === 'Backspace' && phaseIs('racing')) e.preventDefault();
   if (e.code === 'KeyL' && phaseIs('racing', 'countdown', 'paused')) toggleLine();
@@ -1034,28 +1053,236 @@ addEventListener('keydown', e => {
 });
 addEventListener('keyup', e => { keys[e.code] = false; });
 addEventListener('blur', () => { for (const k in keys) keys[k] = false; if (phase === 'racing') setPhase('paused'); });
+function togglePause() { if (phase === 'racing') setPhase('paused'); else if (phase === 'paused') setPhase('racing'); }
 function readInput(dt) {
   let steerT = 0, thr = 0, brk = 0;
   if (keys.ArrowLeft || keys.KeyA || touchIn.l) steerT -= 1;
   if (keys.ArrowRight || keys.KeyD || touchIn.r) steerT += 1;
   if (keys.ArrowUp || keys.KeyW || touchIn.g) thr = 1;
   if (keys.ArrowDown || keys.KeyS || keys.Space || touchIn.b) brk = 1;
-  const rate = steerT === 0 ? 7 : (Math.sign(steerT) !== Math.sign(input.steer) ? 9 : 4.5);
-  input.steer += clamp(steerT - input.steer, -rate * dt, rate * dt);
-  const pads = navigator.getGamepads ? navigator.getGamepads() : [];
-  for (const p of pads) { if (!p) continue; const ax = p.axes[0] || 0; if (Math.abs(ax) > 0.12) input.steer = Math.sign(ax) * ((Math.abs(ax) - 0.12) / 0.88) ** 1.4; const rt = p.buttons[7] ? p.buttons[7].value : 0, lt = p.buttons[6] ? p.buttons[6].value : 0; thr = Math.max(thr, rt, p.buttons[0] && p.buttons[0].pressed ? 1 : 0); brk = Math.max(brk, lt, p.buttons[1] && p.buttons[1].pressed ? 1 : 0); if (p.buttons[9] && p.buttons[9].pressed && !padStart) { padStart = true; if (phase === 'racing') setPhase('paused'); else if (phase === 'paused') setPhase('racing'); } if (p.buttons[9] && !p.buttons[9].pressed) padStart = false; }
-  input.thr = thr; input.brk = brk;
-  input.rew = !!(keys.Backspace || touchIn.w || pads && [...pads].some(p => p && p.buttons[3] && p.buttons[3].pressed));
+  const rate = steerT === 0 ? 7 : (Math.sign(steerT) !== Math.sign(kbSteer) ? 9 : 4.5);   // keys ramp like a thumb on a stick
+  kbSteer += clamp(steerT - kbSteer, -rate * dt, rate * dt);
+  input.steer = Math.abs(pad.steer) > Math.abs(kbSteer) ? pad.steer : kbSteer;
+  input.thr = Math.max(thr, pad.thr); input.brk = Math.max(brk, pad.brk);
+  input.rew = !!(keys.Backspace || touchIn.w || pad.rew);
 }
-let padStart = false;
-const isTouch = matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window;
-if (isTouch) document.body.classList.add('touch');
 for (const [id, k] of [['tLeft', 'l'], ['tRight', 'r'], ['tGas', 'g'], ['tBrake', 'b'], ['tRew', 'w']]) {
   const el = $('#' + id);
   const on = e => { e.preventDefault(); touchIn[k] = 1; el.classList.add('on'); initAudio(); };
   const off = e => { e.preventDefault(); touchIn[k] = 0; el.classList.remove('on'); };
   el.addEventListener('pointerdown', on); el.addEventListener('pointerup', off); el.addEventListener('pointercancel', off); el.addEventListener('pointerleave', off);
   el.addEventListener('contextmenu', e => e.preventDefault());
+}
+
+// ---------- Controllers ----------
+// Pads the browser knows (Xbox, PlayStation, Switch Pro, 8BitDo and most clones) work out of the box with the standard
+// layout. Wheels, pedal boxes and odd pads have no standard layout, so the first time one is used a 20-second setup
+// learns which axis is which by watching you turn and press. It is saved per device, and the pedals may be a separate box.
+const PAD = { dead: 0.12, curve: 1.4, wheelDead: 0.02, nav: 0.6, navFirst: 400, navRepeat: 120 };
+const PAD_NAME = { xbox: 'Xbox controller', ps: 'PlayStation controller', nintendo: 'Switch controller', pad: 'Controller', wheel: 'Wheel or controller' };
+const GLYPH = {
+  xbox: { a: 'A', b: 'B', x: 'X', y: 'Y', lb: 'LB', rb: 'RB', lt: 'LT', rt: 'RT', menu: 'Menu' },
+  ps: { a: '✕', b: '○', x: '□', y: '△', lb: 'L1', rb: 'R1', lt: 'L2', rt: 'R2', menu: 'Options' },
+  nintendo: { a: 'B', b: 'A', x: 'Y', y: 'X', lb: 'L', rb: 'R', lt: 'ZL', rt: 'ZR', menu: '+' },
+};
+const pad = { steer: 0, thr: 0, brk: 0, rew: false, list: [], hits: [], raw: [] };   // this frame's merged controller state
+let padBinds = store.get('rbgp-controls') || {};   // taught controls: { steer, gas, brake, pause, rewind } -> { id, axis, rest, peak } or { id, button }
+const padMem = new Map();   // pad.index -> { b: last frame's buttons, rest: axes at first sight, nav: repeat timers }
+const padAsked = new Set(); // device ids we already offered setup to this visit
+function padKind(p) {
+  const id = p.id.toLowerCase();
+  if (p.mapping !== 'standard') return 'wheel';
+  if (/045e|xbox|xinput/.test(id)) return 'xbox';   // first: Xbox pads are also called "Wireless Controller"
+  if (/054c|playstation|dualsense|dualshock|wireless controller/.test(id)) return 'ps';
+  return /057e|nintendo|switch|pro controller/.test(id) ? 'nintendo' : 'pad';
+}
+const taught = p => Object.values(padBinds).some(b => b.id === p.id);
+function bindValue(b, p) {
+  if (b.button != null) { const x = p.buttons[b.button]; return x ? Math.max(x.value, x.pressed ? 1 : 0) : 0; }
+  return ((p.axes[b.axis] || 0) - b.rest) / (b.peak - b.rest);
+}
+function navHit(mem, dir, held, now) {
+  if (!held) { delete mem.nav[dir]; return; }
+  if (mem.nav[dir] == null) { mem.nav[dir] = now + PAD.navFirst; pad.hits.push(dir); }
+  else if (now >= mem.nav[dir]) { mem.nav[dir] = now + PAD.navRepeat; pad.hits.push(dir); }
+}
+function pollPads(now) {
+  pad.list = navigator.getGamepads ? [...navigator.getGamepads()].filter(p => p && p.connected) : [];
+  pad.steer = pad.thr = pad.brk = 0; pad.rew = false; pad.hits.length = 0; pad.raw.length = 0;
+  let used = null, untaught = null;
+  for (const p of pad.list) {
+    let mem = padMem.get(p.index);
+    if (!mem || mem.id !== p.id) { mem = { id: p.id, b: [], rest: p.axes.slice(), nav: {} }; padMem.set(p.index, mem); }
+    const down = i => !!(p.buttons[i] && p.buttons[i].pressed), hit = i => down(i) && !mem.b[i], val = i => p.buttons[i] ? p.buttons[i].value : 0;
+    let busy = false;
+    p.buttons.forEach((x, i) => { if (x.pressed && !mem.b[i]) { pad.raw.push({ id: p.id, i }); busy = true; } });
+    const steerWith = s => { if (Math.abs(s) > Math.abs(pad.steer)) pad.steer = s; };
+    if (p.mapping === 'standard') {
+      const ax = p.axes[0] || 0, ay = p.axes[1] || 0;
+      steerWith(Math.abs(ax) > PAD.dead ? Math.sign(ax) * ((Math.abs(ax) - PAD.dead) / (1 - PAD.dead)) ** PAD.curve : 0);
+      pad.thr = Math.max(pad.thr, val(7), down(0) ? 1 : 0); pad.brk = Math.max(pad.brk, val(6), down(1) ? 1 : 0);
+      if (down(3)) pad.rew = true;
+      if (hit(0)) pad.hits.push('select'); if (hit(1)) pad.hits.push('back'); if (hit(9)) pad.hits.push('pause');
+      if (hit(2)) pad.hits.push('respawn'); if (hit(4)) pad.hits.push('line'); if (hit(5) || hit(8)) pad.hits.push('camera');
+      navHit(mem, 'up', down(12) || ay < -PAD.nav, now); navHit(mem, 'down', down(13) || ay > PAD.nav, now);
+      navHit(mem, 'left', down(14) || ax < -PAD.nav, now); navHit(mem, 'right', down(15) || ax > PAD.nav, now);
+      if (Math.abs(ax) > 0.3 || Math.abs(ay) > 0.3 || val(6) > 0.1 || val(7) > 0.1) busy = true;
+    } else if (!taught(p) && p.axes.some((v, i) => Math.abs(v - (mem.rest[i] || 0)) > 0.5)) busy = true;
+    // Taught controls, for this device
+    let own = [];
+    for (const [k, b] of Object.entries(padBinds)) {
+      if (b.id !== p.id) continue;
+      const v = bindValue(b, p);
+      if (b.button != null) own.push(b.button);
+      if (k === 'steer') {
+        const s = clamp(v, -1, 1), a = Math.max(0, Math.abs(s) - PAD.wheelDead) / (1 - PAD.wheelDead);
+        steerWith(Math.sign(s) * a); navHit(mem, 'prev', s < -PAD.nav, now); navHit(mem, 'next', s > PAD.nav, now);
+        if (Math.abs(s) > 0.3) busy = true;
+      } else if (k === 'gas' || k === 'brake') {
+        const t = clamp((v - 0.03) / 0.95, 0, 1);   // a hair of dead travel at the top and bottom, like a real pedal
+        if (k === 'gas') pad.thr = Math.max(pad.thr, t); else pad.brk = Math.max(pad.brk, t);
+        if (t > 0.1) busy = true;
+      } else if (k === 'pause' && down(b.button) && !mem.b[b.button]) pad.hits.push('pause');
+      else if (k === 'rewind' && down(b.button)) pad.rew = true;
+    }
+    if (p.mapping !== 'standard') p.buttons.forEach((x, i) => { if (x.pressed && !mem.b[i] && !own.includes(i)) pad.hits.push('select'); });
+    mem.b = p.buttons.map(x => x.pressed);
+    if (busy) { used = p; if (p.mapping !== 'standard' && !taught(p)) untaught = p; }
+  }
+  if (used) { setDevice('pad', padKind(used)); if (pad.raw.length) initAudio(); }
+  if (untaught && !padAsked.has(untaught.id) && phaseIs('pick', 'track', 'paused', 'racing')) {
+    padAsked.add(untaught.id); if (phase === 'racing') setPhase('paused'); openSetup();
+  }
+  $('#setupBtn').hidden = !pad.list.length;
+}
+addEventListener('gamepadconnected', e => flash(PAD_NAME[padKind(e.gamepad)] + ' connected', false, 1600));
+addEventListener('gamepaddisconnected', e => {
+  padMem.delete(e.gamepad.index);
+  if (phase === 'racing') setPhase('paused');
+  flash(PAD_NAME[padKind(e.gamepad)] + ' disconnected', true, 2400);
+});
+// Menus: the d-pad or stick moves between buttons, A picks, B backs out. A wheel steers left and right through them.
+function padActions() {
+  if (phase === 'setup') return;   // setup listens to raw presses itself
+  for (const a of pad.hits) {
+    if (a === 'pause') togglePause();
+    else if (a === 'back' && phase === 'paused') setPhase('racing');
+    else if (a === 'respawn' && phase === 'racing') respawn();
+    else if (a === 'line' && phaseIs('racing', 'countdown', 'paused')) toggleLine();
+    else if (a === 'camera' && phaseIs('racing', 'countdown')) camMode = (camMode + 1) % 3;
+    else if (cards[phase] && a === 'select') { const el = document.activeElement; if (menuButtons().includes(el)) el.click(); else moveFocus('next'); }
+    else if (cards[phase] && ['up', 'down', 'left', 'right', 'prev', 'next'].includes(a)) moveFocus(a);
+  }
+}
+const menuButtons = () => cards[phase] ? [...$(cards[phase]).querySelectorAll('button')].filter(b => !b.hidden && b.offsetParent) : [];
+function moveFocus(dir) {
+  const bs = menuButtons(), cur = document.activeElement, i = bs.indexOf(cur);
+  if (!bs.length) return;
+  let to = null;
+  if (i < 0) to = $(FOCUS[phase] || '') || bs[0];
+  else if (dir === 'prev' || dir === 'next') to = bs[(i + (dir === 'next' ? 1 : -1) + bs.length) % bs.length];
+  else {   // nearest button in that direction, favouring ones in line with this one
+    const r = cur.getBoundingClientRect(), cx = r.x + r.width / 2, cy = r.y + r.height / 2, [ux, uy] = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] }[dir];
+    let best = Infinity;
+    for (const b of bs) {
+      if (b === cur) continue;
+      const q = b.getBoundingClientRect(), dx = q.x + q.width / 2 - cx, dy = q.y + q.height / 2 - cy, ahead = dx * ux + dy * uy;
+      const side = Math.abs(dx * uy + dy * ux);
+      if (ahead < 4 || side > ahead * 2) continue;
+      const score = ahead + side * 2;
+      if (score < best) { best = score; to = b; }
+    }
+  }
+  if (to) to.focus({ preventScroll: true, focusVisible: true });
+}
+function setDevice(d, style) {
+  if (d === device && (!style || style === padStyle)) return;
+  device = d; if (style) padStyle = style;
+  document.body.classList.toggle('pad', d === 'pad');
+  syncTouch(); syncHelp();
+}
+function syncHelp() {
+  const d = device, g = GLYPH[padStyle], k = s => '<kbd>' + s + '</kbd>';
+  $('#help').innerHTML = d !== 'pad' ? KEY_HELP
+    : !g ? 'Wheel and pedals drive · your pause button pauses' + (padBinds.rewind ? ' · hold your rewind button to rewind' : '')
+    : `${k(g.rt)} gas · ${k(g.lt)} brake · hold ${k(g.y)} rewind · ${k(g.x)} back on track · ${k(g.lb)} braking line · ${k(g.rb)} camera · ${k(g.menu)} pause`;
+}
+const KEY_HELP = $('#help').innerHTML;
+
+// Setup: one named step at a time; each step watches every connected device for the biggest movement.
+const SETUP_STEPS = [
+  { key: 'steer', kind: 'axis', title: 'Steer fully right', hint: 'Turn the wheel right as far as you want full lock, then let it come back to the centre.' },
+  { key: 'gas', kind: 'pedal', title: 'Press the gas', hint: 'Press it all the way down, then let go.' },
+  { key: 'brake', kind: 'pedal', title: 'Press the brake', hint: 'Press it all the way down, then let go.' },
+  { key: 'pause', kind: 'button', title: 'Press a button for pause', hint: 'Any button you can reach. It pauses the race and resumes it.' },
+  { key: 'rewind', kind: 'button', title: 'Press a button for rewind', hint: 'Hold it in a race to wind time back a few seconds.' },
+];
+let setup = null;   // { back, step, binds, stage: 'wait' | 'held' | 'release', base, cand, peak, still, last }
+function openSetup() { setup = { back: phase, step: -1, binds: {} }; setPhase('setup'); nextStep(); }
+function nextStep() {
+  const s = setup; s.step++;
+  if (s.step >= SETUP_STEPS.length) return endSetup(true);
+  const st = SETUP_STEPS[s.step];
+  Object.assign(s, { stage: 'wait', base: new Map(pad.list.map(p => [p.index, p.axes.slice()])), cand: null });
+  $('#setupStep').textContent = 'Set up controls · step ' + (s.step + 1) + ' of ' + SETUP_STEPS.length;
+  $('#setupTitle').textContent = st.title; $('#setupHint').textContent = st.hint;
+  $('#setupMeter').parentNode.hidden = st.kind === 'button'; $('#setupMeter').style.width = '0';
+}
+function endSetup(save) {
+  if (save) { padBinds = { ...padBinds, ...setup.binds }; store.set('rbgp-controls', padBinds); flash('Controls saved', false, 1600); syncHelp(); }
+  const back = setup.back; setup = null; setPhase(back);
+}
+function stepSetup(dt) {
+  const s = setup, st = SETUP_STEPS[s.step], used = (id, b) => Object.values(s.binds).some(x => x.id === id && x.button === b);
+  if (st.kind !== 'axis') for (const r of pad.raw) if (!used(r.id, r.i)) { s.binds[st.key] = { id: r.id, button: r.i }; return nextStep(); }   // digital pedals and buttons
+  if (st.kind === 'button') return;
+  const taken = (id, axis, dir) => Object.entries(s.binds).some(([k, b]) => b.id === id && b.axis === axis && !(k === 'gas' && st.key === 'brake' && Math.sign(b.peak - b.rest) !== dir));   // one axis may carry gas one way and brake the other
+  if (s.stage === 'wait') {
+    let best = 0.25;   // a quarter of the range: a 900° wheel turned 90°
+    for (const p of pad.list) {
+      const base = s.base.get(p.index); if (!base) continue;
+      p.axes.forEach((v, i) => { const d = v - base[i]; if (Math.abs(d) > best && !taken(p.id, i, Math.sign(d))) { best = Math.abs(d); s.cand = { p: p.index, id: p.id, axis: i, from: base[i] }; s.peak = v; } });
+    }
+    if (s.cand) s.stage = 'held';
+    return;
+  }
+  const p = pad.list.find(q => q.index === s.cand.p); if (!p) return nextStepRetry();
+  const v = p.axes[s.cand.axis], span = Math.abs(s.peak - s.cand.from);
+  $('#setupMeter').style.width = (clamp(Math.abs(v - s.cand.from) / Math.max(span, 0.5), 0, 1) * 100).toFixed(0) + '%';
+  if (s.stage === 'held') {
+    if (Math.abs(v - s.cand.from) > span) s.peak = v;
+    if (Math.abs(v - s.peak) > 0.6 * span) { s.stage = 'release'; s.still = 0; s.last = v; }
+  } else {   // wait for it to settle, and use where it settles as the true rest (some pedals read 0 until first pressed)
+    s.still = Math.abs(v - s.last) < 0.01 ? s.still + dt : 0; s.last = v;
+    if (s.still > 0.25) {
+      if (Math.abs(s.peak - v) < 0.2) return nextStepRetry();
+      s.binds[st.key] = { id: s.cand.id, axis: s.cand.axis, rest: v, peak: s.peak }; nextStep();
+    }
+  }
+}
+function nextStepRetry() { setup.step--; nextStep(); }
+
+// Rumble: the heavy motor carries the ground (kerbs, gravel, grass, walls), the light one the tyres and gear changes.
+// Xbox triggers (Chrome and Edge on Windows) pulse under the brake at the grip limit and kick on each upshift.
+const feel = { hit: 0, kick: 0, shifted: 0, next: 0, live: false };
+function padFeel(dt, now) {
+  const acts = device === 'pad' ? pad.list.map(p => p.vibrationActuator).filter(a => a && a.playEffect) : [];
+  const on = car && phaseIs('racing', 'countdown');
+  if (!on || !acts.length) { if (feel.live) { for (const p of pad.list) if (p.vibrationActuator && p.vibrationActuator.reset) p.vibrationActuator.reset(); feel.live = false; } return; }
+  const c = car, v = Math.min(1, Math.abs(c.vx) / 40);
+  if (c.hit) feel.hit = Math.max(feel.hit, Math.min(1, c.hit / 15));
+  if ((c.shifted || 0) !== feel.shifted) { feel.shifted = c.shifted || 0; feel.kick = 0.06; }
+  feel.hit *= Math.exp(-dt * 5); feel.kick -= dt;
+  if (now < feel.next) return; feel.next = now + 50;
+  const ground = phase === 'racing' ? ({ kerb: 0.45, gravel: 0.75, grass: 0.3 }[c.surf] || 0) * v : 0;
+  const strong = clamp(Math.max(ground, feel.hit), 0, 1);
+  const weak = clamp(c.slip * 3 * v + (feel.kick > 0 ? 0.5 : 0) + (c.surf === 'kerb' ? 0.3 * v : 0) + (phase === 'countdown' ? input.thr * 0.12 : 0), 0, 1);
+  const absPulse = input.brk > 0.3 && c.vx > 8 && c.ax < -30 ? 0.3 : 0, kickT = feel.kick > 0 ? 0.7 : 0;
+  for (const a of acts) {
+    if (strong + weak > 0.02) a.playEffect('dual-rumble', { duration: 90, strongMagnitude: strong, weakMagnitude: weak }).catch(() => {});
+    if ((absPulse || kickT) && a.effects && a.effects.includes('trigger-rumble')) a.playEffect('trigger-rumble', { duration: 90, leftTrigger: absPulse, rightTrigger: kickT, strongMagnitude: strong, weakMagnitude: weak }).catch(() => {});
+  }
+  feel.live = true;
 }
 
 // ---------- Audio ----------
@@ -1196,7 +1423,7 @@ function updateAudio(active) {
     const p = e.parameters, set = (k, v, tc) => p.get(k).setTargetAtTime(v, t, tc);
     set('rpm', c ? c.rpm : 4000, 0.02); set('load', c ? c.thr : 0, 0.03); set('speed', c ? Math.abs(c.vx) : 0, 0.05); set('slip', c ? c.slip : 0, 0.04);
     p.get('cut').setValueAtTime(c && c.shiftT > 0 ? 1 : 0, t); p.get('on').setValueAtTime(on ? 1 : 0, t); p.get('surf').setValueAtTime(c ? SURF_CODE[c.surf] || 0 : 0, t);
-    if (c && c.hit) { e.port.postMessage(c.hit); c.hit = 0; }
+    if (c && c.hit) e.port.postMessage(c.hit);
   }
   if (audio.basic) { const b = audio.basic, rpm = c ? c.rpm : 4000; b.o.frequency.setTargetAtTime((1800 + (rpm - 4000) * 0.82) / 15, t, 0.03); b.f.frequency.setTargetAtTime(600 + (c ? c.thr : 0) * 2000, t, 0.05); b.g.gain.setTargetAtTime(on ? 0.05 + (c ? c.thr : 0) * 0.06 : 0, t, 0.08); }
 }
@@ -1208,16 +1435,17 @@ const phaseIs = (...p) => p.includes(phase);
 let sizeKey = 'm', seed = 0, band = null, track = null, car = null, carMesh = null, ghostMesh = null;
 let simAcc = 0, camMode = 0, overview = { x: 0, y: 0, z: 0, ext: 800, span: 0, a: 0.6 };
 let lap = null;  // per-race timing state
-const cards = { pick: '#pickCard', dropping: '#dropCard', track: '#trackCard', paused: '#pauseCard' };
+const cards = { pick: '#pickCard', dropping: '#dropCard', track: '#trackCard', paused: '#pauseCard', setup: '#setupCard' };
+const FOCUS = { pick: '#dropBtn', track: '#raceBtn', paused: '#resumeBtn', setup: '#setupSkip' };
 function setPhase(p) {
   phase = p; phaseT = 0;
   for (const [k, sel] of Object.entries(cards)) $(sel).hidden = k !== p;
   $('#hud').hidden = !phaseIs('countdown', 'racing', 'paused');
-  $('#touch').hidden = !(isTouch && phaseIs('countdown', 'racing'));
   $('#lights').hidden = !phaseIs('countdown');
-  const focusBtn = { pick: '#dropBtn', track: '#raceBtn', paused: '#resumeBtn' }[p];
-  if (focusBtn && !isTouch) setTimeout(() => $(focusBtn).focus({ preventScroll: true }), 30);
+  syncTouch();
+  if (FOCUS[p] && (!isTouch || device === 'pad')) setTimeout(() => $(FOCUS[p]).focus({ preventScroll: true, focusVisible: device !== 'touch' }), 30);
 }
+function syncTouch() { $('#touch').hidden = !(isTouch && device !== 'pad' && phaseIs('countdown', 'racing')); }
 const codeOf = () => sizeKey + '-' + seed;
 function newBand(newSeed) {
   if (newSeed != null) seed = newSeed;
@@ -1419,11 +1647,12 @@ function rewindStep() {
 }
 
 // ---------- Main loop ----------
-let last = performance.now(), carAcc = 0, lightsPlan = null;
+let last = performance.now(), carAcc = 0, lightsPlan = null, soundHinted = false;
 function frame(now) {
   requestAnimationFrame(frame);
   const dt = Math.min(0.05, (now - last) / 1000); last = now; phaseT += dt;
   if (msgTimer > 0) { msgTimer -= dt; if (msgTimer <= 0) $('#msg').className = ''; }
+  pollPads(now); padActions();
   switch (phase) {
     case 'pick': {
       
@@ -1486,13 +1715,17 @@ function frame(now) {
       break;
     }
     case 'paused': break;
+    case 'setup': stepSetup(dt); if (setup && setup.back !== 'paused') applyPose(overviewPose(dt), follow(dt)); break;
   }
+  padFeel(dt, now);
   if (!phaseIs('racing', 'countdown') && cam.fov !== 55) { cam.fov = 55; cam.updateProjectionMatrix(); }
   if (car && track) updateLine();
-  updateAudio(phase !== 'paused');
+  updateAudio(phaseIs('countdown', 'racing', 'flyin'));
+  if (car) car.hit = 0;
+  if (device === 'pad' && phase === 'racing' && audio && audio.ac.state === 'suspended' && !muted && !soundHinted) { soundHinted = true; flash('Click or press any key once to turn on sound', false, 3500); }
   if (!reducedMotion) worldTime.value = now / 1000;   // cloud shadows drift
   // Tilt-shift only while the circuit is a toy on the grass; the race is shot at full scale.
-  const close = car && phaseIs('flyin', 'countdown', 'racing', 'paused');
+  const close = car && (phaseIs('flyin', 'countdown', 'racing', 'paused') || (setup && setup.back === 'paused'));
   post.tilt = lerp(post.tilt, close ? 0 : 1, phase === 'flyin' ? Math.min(1, phaseT / 1.5) : follow(dt, 4));
   if (close) aimSun(car.x + Math.cos(car.h) * 45, car.z + Math.sin(car.h) * 45, camMode === 2 ? 110 : 80);
   else { const lift = overview.y / SUN_DIR.y; aimSun(overview.x - SUN_DIR.x * lift, overview.z - SUN_DIR.z * lift, overview.ext * 1.25 + overview.span * 2 + 80); }   // centred on the band's shadow: watch them meet as it lands
@@ -1546,6 +1779,9 @@ function toggleLine() { showLine = !showLine; store.set('rbgp-line', showLine); 
 function syncLineBtn() { const b = $('#lineBtn'); b.textContent = 'Braking line: ' + (showLine ? 'on' : 'off'); b.setAttribute('aria-pressed', String(showLine)); }
 syncLineBtn(); $('#lineBtn').addEventListener('click', toggleLine);
 $('#pauseBtn').addEventListener('click', () => { if (phase === 'racing') setPhase('paused'); });
+$('#setupBtn').addEventListener('click', openSetup);
+$('#setupSkip').addEventListener('click', nextStep);
+$('#setupCancel').addEventListener('click', () => endSetup(false));
 document.addEventListener('visibilitychange', () => { if (document.hidden && phase === 'racing') setPhase('paused'); });
 function fromHash() {
   const m = /^#([sml])-(\d{1,6})$/.exec(location.hash);
