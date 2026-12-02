@@ -59,6 +59,8 @@ Big moments briefly quiet the background textures. Rumble motors don't turn at a
 
 Every track has a code like `m-204` (size and seed) in the page address. Send someone the link and they get the exact same drop, the same circuit and the same physics. Your best lap and a ghost of it are saved in your browser per track.
 
+**Featured tracks.** Not sure which band to drop? The start screen has 10 featured tracks, each the standout of its kind from 4,000 simulated drops: the most bridges, roads stacked three high, the most hairpins, the fastest lap, the longest straight and more. Each shows a map of its circuit before you pick it.
+
 ## Measured, not guessed
 
 The rule for this project: if the real world has a number for it, use the number, then check the simulation against it.
