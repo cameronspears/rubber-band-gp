@@ -805,7 +805,8 @@ function speedProfile(T, grip, brake, mult) {
   const M = T.M, g = 9.81, c = 0.5 * 1.225 * CP.ClA / CP.m, mu = MU * grip, V = new Float32Array(M);
   for (let i = 0; i < M; i++) { const den = Math.abs(T.LK[i]) - mu * c; V[i] = (den <= 1e-5 ? 100 : Math.min(100, Math.sqrt(mu * g / den))) * (mult ? mult[i] : 1); }
   for (let pass = 0; pass < 2; pass++) for (let i = 2 * M; i >= 0; i--) {   // braking: arrive at every corner slow enough
-    const j = i % M, n = (i + 1) % M, aB = MU * brake * (g + c * V[n] * V[n]);
+    const j = i % M, n = (i + 1) % M, down = g + c * V[n] * V[n], turn = V[n] * V[n] * Math.abs(T.LK[n]) / (mu * down);
+    const aB = MU * brake * down * Math.max(AI.trail, Math.sqrt(Math.max(0, 1 - turn * turn)));   // tyres share grip: braking while turning gets what cornering leaves
     V[j] = Math.min(V[j], Math.sqrt(V[n] * V[n] + 2 * aB * T.LS[j]));
   }
   return V;
@@ -1432,9 +1433,9 @@ function locate(T, c) {
 // ---------- CPU drivers ----------
 // Rivals drive the same car through the same physics with the same three inputs you have: steer, throttle, brake.
 // No extra grip, no catch-up. Settings measured on a headless test bench across six drops (see README).
-const AI = { brake: 1.2, look0: 9, lookV: 0.4, lead: 0.1, lim: W / 2 - 1.2, gap: 3.4, slide: 3, stop: 0.8, head: 0.1, tow: 0.25, towR: 40 };   // brake share, steering look-ahead (m, s), speed look-ahead (s), widest line (m), side-by-side spacing (m), lane change (m/s), share of our own braking we count on behind a car, extra gap per m/s (s), tow: drag cut right behind a car and the distance it fades over (m)
+const AI = { brake: 1.2, look0: 9, lookV: 0.4, lead: 0.1, lim: W / 2 - 1.2, gap: 3.4, slide: 3, stop: 0.8, head: 0.1, tow: 0.25, towR: 40, trail: 0.8 };   // brake share, steering look-ahead (m, s), speed look-ahead (s), widest line (m), side-by-side spacing (m), lane change (m/s), share of our own braking we count on behind a car, extra gap per m/s (s), tow: drag cut right behind a car and the distance it fades over (m), trail: share of braking we count on while turning hard (the tyres give a little more than a friction circle)
 // Measured: how much slower (%) a lap gets when a driver uses this share of the grip. Driver pace is set in % and turned into grip here.
-const PACE = [[0, 1], [0.73, 0.95], [2.23, 0.9], [4.08, 0.85], [6.24, 0.8], [8.85, 0.75]];
+const PACE = [[0, 0.97], [1.48, 0.92], [3.39, 0.87], [5.63, 0.82], [8.16, 0.77], [11.03, 0.72]];   // 0.97: full lock asks for no more (STEER.lim)
 const gripFor = pct => { for (let i = 1; i < PACE.length; i++) if (pct <= PACE[i][0]) return lerp(PACE[i - 1][1], PACE[i][1], (pct - PACE[i - 1][0]) / (PACE[i][0] - PACE[i - 1][0])); return PACE[PACE.length - 1][1]; };
 // The field: pace range (% off the limit) for each level, fastest to slowest.
 const FIELDS = { club: [4, 8.5], pro: [1.2, 4.5], elite: [0, 2] };
@@ -1450,7 +1451,7 @@ const RIVALS = [
 ];
 // A race: every car, CPU or not, in one list. The player's car has no driver (drv) until it takes the flag.
 function makeRace(T, field, player, seed) {
-  const r = rng(seed), cars = [player], laps = field === 'solo' ? 0 : Math.max(3, Math.round(14700 / T.len));   // about 4 minutes of racing
+  const r = rng(seed), cars = [player], laps = field === 'solo' ? 0 : Math.max(2, Math.round(210 / T.VT.reduce((t, v, i) => t + T.LS[i] / v, 0)));   // about 3.5 minutes at braking-line pace
   if (field !== 'solo') {
     const [lo, hi] = FIELDS[field], cols = TEAM_COLS.filter(c => c !== T.color);
     const quali = RIVALS.map(p => { const pct = Math.max(0, lerp(lo, hi, p.talent / (RIVALS.length - 1)) + (r() - 0.5) * 0.6); return { p, pct, q: pct + r() * 0.8 }; });   // talent plus a little form on the day
@@ -1468,7 +1469,7 @@ function makeRace(T, field, player, seed) {
 // Each lap a driver commits to slightly different corner speeds; the less cool, the more they vary and the likelier one is overcooked.
 function newLap(T, d, cool) {
   const M = T.M, n = Math.ceil(M / 25) + 1, wob = (1 - d.cool) * 0.04, pts = Array.from({ length: n }, () => 1 - d.r() * wob);
-  if (d.r() < (1 - d.cool) * 0.6) pts[Math.floor(d.r() * n)] = Math.sqrt(1.03 / d.grip);   // a mistake: into one corner just past what the tyres can do, and wide
+  if (d.r() < (1 - d.cool) * 0.6) pts[Math.floor(d.r() * n)] = Math.sqrt(1.01 / d.grip);   // a mistake: into one corner just past what the tyres can do, and wide
   const m = Float32Array.from({ length: M }, (_, i) => lerp(pts[(i / 25) | 0], pts[((i / 25) | 0) + 1], (i % 25) / 25));
   d.V = speedProfile(T, cool ? 0.7 : d.grip, AI.brake * (cool ? 0.7 : d.grip), cool ? null : m);
 }

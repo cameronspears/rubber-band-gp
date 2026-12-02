@@ -125,12 +125,12 @@ It was tuned by rendering a scripted lap offline and measuring it. Compared with
 
 ### Rivals drive the same car you do
 
-Seven CPU drivers race you over about 4 minutes (6 laps on a small band, 4 on medium, 3 on large). Pick the field on the track screen: **Club**, **Pro** or **Elite**, or **Solo** to chase your own ghost.
+Seven CPU drivers race you over about 4 minutes: the lap count comes from how long the track takes, usually 3 or 4 laps. Pick the field on the track screen: **Club**, **Pro** or **Elite**, or **Solo** to chase your own ghost.
 
 They get no help. Each one drives the same car through the same physics with the same three controls you have: steering, throttle and brake. There's no extra grip and no catch-up, so a driver who is behind stays behind unless they're faster. Each driver has a pace (how close to the car's limit they drive), a consistency (how much their corner speeds wander from lap to lap, and how often they overcook one) and a grid slot from qualifying. You start at the back.
 
 How they drive:
-- **Line and speed.** They follow the racing line and work out the fastest speed for every metre of it, including where to brake. Tuned on a test bench across six drops, the fastest setting laps within about 1% of the best lap I could find. Learning each corner over 25 practice laps gained 0 to 1.8%, which wasn't worth the extra code.
+- **Line and speed.** They follow the racing line and work out the fastest speed for every metre of it. Tyres can't brake and turn flat out at once, so braking that runs into a corner gets only the grip the turn leaves (plus a little: these tyres give more than a textbook friction circle). The fastest driver uses 97% of the grip, all that full steering lock asks for. More than that drifts wide through long corners.
 - **Lanes.** Every car plans its lane at the point it's steering towards. A car alongside fences it in on that side, and a car pinned to the edge on a corner exit keeps a car's width.
 - **Following.** They never drive into the back of anyone. They leave enough room to stop behind you, using their own braking ability, so they can sit close and take the slipstream.
 - **Passing.** They wait in the slipstream and go for the inside of the next corner, or either side on a straight. They never stay out on the outside of a corner, where the longer path means they gain nothing.
@@ -138,27 +138,22 @@ How they drive:
 
 **The tow is new physics for everyone.** Right behind another car you get up to 25% less drag, fading out over 40 m. That works for you too.
 
-Measured on a headless test bench that runs whole races about 90 times faster than real time. The stand-in "player" is a CPU driver 3% off the limit.
+Measured on a headless test bench that runs whole races about 90 times faster than real time, on the current twistier tracks. The stand-in "player" is a CPU driver 3% off the limit.
 
-Across 36 races (Club, Pro and Elite fields, 6 drops, 2 starts each):
+Across 18 races (Club, Pro and Elite fields, 6 drops each):
 
 | Check | Result |
 |---|---|
 | Time off the road, all cars | 0 s per race |
 | Cars stuck or not finishing | 0 |
-| Time cars spend touching each other | about 0.005 s per race |
-| Finishing order matches pace (rank correlation, 1 = perfect) | 0.82 Elite, 0.87 Pro, 0.94 Club |
-| A car 3% faster gets past a slower one | 6 of 6 drops, within 16 to 73 s |
+| Time cars spend touching each other or a wall | under 0.01 s per race |
+| Finishing order matches pace (rank correlation, 1 = perfect) | 0.82 Elite, 0.84 Pro, 0.92 Club |
+| A car 4% faster gets past a slower one within 4 minutes | 4 of 6 drops |
+| A car 3% faster gets past | 2 of 6 drops |
 
-What tuning changed, measured the same way before and after:
+What testing caught on the way: cars squeezed into the barrier on corner exits, cars reversing off the grid, faster cars sitting on the outside of corners where they gain nothing, faster cars hanging back because they assumed they braked worse than they do, and (once the circuits got twistier) cars braking too late into long corners. The first version had the pole sitter winning most races (rank correlation 0.22).
 
-| Check | First version | Now |
-|---|---|---|
-| Time touching, Pro races | 0.08 s per race | 0.005 s per race |
-| Order matches pace, Pro races | 0.22 (the pole sitter usually won) | 0.87 |
-| A car 4% faster gets past | 5 of 6 drops | 6 of 6, within 13 to 67 s |
-
-Against a player who never gives room (drives their line and ignores cars beside them), touches fell from 29 per race to about 5. A car only 2% faster rarely gets past an equal car in 4 laps. That's close to real F1 without DRS.
+Against a player who never gives room (drives their line and ignores cars beside them), there are about 7 touches per race. Passing on these twisty tracks is hard: a stronger slipstream and quicker lane changes didn't help, because there's little straight to use them on. That's close to real F1 without DRS.
 
 ### Every track is raceable
 
