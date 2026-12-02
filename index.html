@@ -428,6 +428,9 @@ const TARMAC_GLSL = `vec2 P = vWorld.xz;
 const TARMAC_ROUGH = `roughnessFactor = clamp(roughnessFactor + grit(vWorld.xz, 48., .5), .35, 1.);`;
 // Kerbs: painted concrete, scuffed and dusted, with tyre rubber smeared on in patches.
 const KERB_GLSL = `vec2 P = vWorld.xz; diffuseColor.rgb *= (1. + grit(P, 4.8, .07)) * mix(vec3(1.), vec3(.55, .55, .58), smoothstep(.55, .8, fbm(P / 2.6 + 1.)) * .7);`;
+// Hedges and distant woods stay cheap (20 faces, ~30k of them) but drop the facets: normals point out from the middle,
+// and a broken leafy pattern in world space breaks the surface up like foliage.
+const BUSH_GLSL = `vec2 Bq = vWorld.xz + vWorld.y * .7; diffuseColor.rgb *= .78 + .5 * fbm(Bq / 2.2) + grit(Bq, 1.6, .35);`;
 const GRAVEL_GLSL = `vec2 P = vWorld.xz; diffuseColor.rgb *= 1. + grit(P, 1.6, .3) + (vnoise(P * 9.) - .5) * .25 * (1. - smoothstep(.1, .3, length(fwidth(P))));`;
 const gravelTex = canvasTex(128, 128, (g, w, h) => { g.fillStyle = '#cdb88a'; g.fillRect(0, 0, w, h); speckle(g, w, h, 3000, ['#b9a273', '#dcc99d', '#a99061'], 2); });
 const kerbTex = canvasTex(4, 64, (g, w, h) => { g.fillStyle = '#c0332b'; g.fillRect(0, 0, w, h / 2); g.fillStyle = '#e6e4df'; g.fillRect(0, h / 2, w, h / 2); });
@@ -950,21 +953,83 @@ const mats = {
   concrete: std({ color: 0xb8b4ac, side: THREE.DoubleSide }),
   wall: std({ color: 0xe8e8e8, side: THREE.DoubleSide }),
   dark: std({ color: 0x2a2d31, roughness: 0.5 }),
-  leaf: std({ color: 0xffffff, roughness: 1, flatShading: true }),
-  trunk: std({ color: 0x5a4330, roughness: 1 }),
+  leaf: leafMaterial(),
+  bush: std({ color: 0xffffff, roughness: 1 }, 'bush', BUSH_GLSL),
+  trunk: std({ color: 0x5e554b, roughness: 1 }, 'bark', `diffuseColor.rgb *= 1. + grit(vec2(atan(vWorld.x, vWorld.z) * 3., vWorld.y), 1.6, .25);`),
   light: new THREE.MeshBasicMaterial({ color: 0x3a1214 }),
 };
-// Low-poly trees: tiered pines and faceted round broadleaves, flat shaded.
 const merge = parts => { const pos = []; for (const p of parts) pos.push(...(p.index ? p.toNonIndexed() : p).attributes.position.array); const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.computeVertexNormals(); return g; };
+// Trees are built the way photographs see them: a canopy is a cloud of leaf clusters, not a solid. Each tree is a few
+// dozen alpha-cut cards of a painted leaf spray, scattered through the crown's volume. They're lit as one soft round
+// mass (normals point out from the crown's centre, so the sun side is bright and the far side falls into shade without
+// facets), darker inside and underneath where leaves shade each other, with cut-outs kept sharp at every distance.
+// Colour comes from each instance; the texture only carries light and dark.
 const TREE_GEO = (() => {
-  const lumpy = (r, y, x = 0, z = 0) => { const g = new THREE.IcosahedronGeometry(r, 1), p = g.attributes.position;   // same jitter for shared corners, so no cracks
-    for (let i = 0; i < p.count; i++) { const k = 1 + 0.16 * Math.sin(p.getX(i) * 1.7 + p.getY(i) * 2.3) * Math.cos(p.getZ(i) * 1.9); p.setXYZ(i, p.getX(i) * k + x, p.getY(i) * k * 0.85 + y, p.getZ(i) * k + z); } return g; };
-  return {
-    pine: merge([0, 1, 2].map(k => new THREE.ConeGeometry(5.6 - k * 1.4, 7.5, 7).translate(0, 5.2 + k * 4.4, 0))),
-    broad: merge([lumpy(5.6, 9.5), lumpy(3.6, 12.5, 2.2, 1.2)]),
-    trunk: new THREE.CylinderGeometry(0.6, 0.9, 5, 6).translate(0, 2.5, 0),
+  const r = rng(91);
+  const cards = (n, at, centre, size) => {
+    const pos = [], nor = [], uv = [], col = [], P = new THREE.Vector3(), U = new THREE.Vector3(), V = new THREE.Vector3(), N = new THREE.Vector3();
+    for (let k = 0; k < n; k++) {
+      const [x, y, z, inner] = at(r, k / n); P.set(x, y, z);
+      N.set(r() - .5, r() - .5, r() - .5).normalize(); U.set(N.y, -N.x, 0.3).cross(N).normalize(); V.crossVectors(N, U);
+      const sz = size * (0.8 + r() * 0.5), o = Math.floor(r() * 4), u0 = (o & 1) * .5, v0 = (o >> 1) * .5;
+      const C = [[-1, -1], [1, -1], [1, 1], [-1, -1], [1, 1], [-1, 1]];
+      for (const [a, b] of C) {
+        const q = P.clone().addScaledVector(U, a * sz).addScaledVector(V, b * sz);
+        const n0 = centre(q); nor.push(n0.x, n0.y, n0.z); pos.push(q.x, q.y, q.z);
+        uv.push(u0 + (a + 1) * .25, v0 + (b + 1) * .25);
+        const ao = 0.45 + 0.55 * inner; col.push(ao, ao, ao);   // self-shading: deep in the crown gets little light
+      }
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+    g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+    return g;
   };
+  // Broadleaf (oak/ash/beech): a lumpy ellipsoid crown 11 m across on a 5 m bole, a second lobe offset for asymmetry.
+  const lobes = [[0, 9.6, 0, 5.4, 4.4], [2.0, 12.2, 1.1, 3.6, 3.0], [-2.2, 8.6, -1.4, 3.4, 3.0]];
+  const broad = cards(70, (r, f) => {
+    const L = lobes[f < .6 ? 0 : f < .82 ? 1 : 2]; let x, y, z, d;
+    do { x = r() * 2 - 1; y = r() * 2 - 1; z = r() * 2 - 1; d = x * x + y * y + z * z; } while (d > 1);
+    const sh = Math.sqrt(d) ** 0.4;   // most clusters near the surface, as on a real crown
+    return [L[0] + x / Math.sqrt(d || 1) * sh * L[3], L[1] + y / Math.sqrt(d || 1) * sh * L[4], L[2] + z / Math.sqrt(d || 1) * sh * L[3], clamp(0.35 + 0.5 * sh + 0.25 * y, 0, 1)];
+  }, q => new THREE.Vector3(q.x, (q.y - 9.6) * 1.2 + 1.5, q.z).normalize(), 2.3);
+  // Conifer (spruce/fir): sprays in whorls around a cone, drooping, normals out from the trunk axis and a little up.
+  const pine = cards(64, (r, f) => {
+    const h = 3 + Math.pow(r(), 0.8) * 14, rad = (17 - h) / 14 * 4.6 * (0.55 + 0.45 * r()), a = r() * TAU;
+    return [Math.cos(a) * rad, h, Math.sin(a) * rad, clamp(0.25 + rad / 4.6 * 0.6 + (h - 3) / 14 * 0.3, 0, 1)];
+  }, q => new THREE.Vector3(q.x, Math.hypot(q.x, q.z) * 0.6 + 0.5, q.z).normalize(), 1.9);
+  const trunk = new THREE.CylinderGeometry(0.2, 0.38, 8, 7).translate(0, 4, 0);   // a 75 cm bole at the root, running up into the crown
+  return { pine, broad, trunk };
 })();
+// A spray of overlapping leaves on a transparent card, in four variants (2x2 atlas). Values only, so instance colour
+// gives the species and season; a few darker twigs. Leaves bunch toward each card's middle so no square edges show.
+function leafMaterial() {
+  // 512 px per spray over a ~4.6 m card: about 1 cm a pixel, so leaves are drawn at real size (blades 6-10 cm long).
+  const tex = canvasTex(1024, 1024, (g, w, h) => {
+    const r = rng(5);
+    for (let q = 0; q < 4; q++) { const ox = (q & 1) * 512, oy = (q >> 1) * 512, cx = ox + 256, cy = oy + 256;
+      g.strokeStyle = 'rgba(70,60,45,0.85)';
+      for (let t = 0; t < 7; t++) { const a = r() * TAU; g.lineWidth = 2.5; g.beginPath(); g.moveTo(cx, cy); const ex = cx + Math.cos(a) * 200, ey = cy + Math.sin(a) * 200; g.lineTo(ex, ey); g.stroke();
+        g.lineWidth = 1; for (let s = 0; s < 4; s++) { const f = 0.3 + s * 0.17, bx = cx + (ex - cx) * f, by = cy + (ey - cy) * f, b = a + (r() < .5 ? 1 : -1) * (0.5 + r() * 0.5); g.beginPath(); g.moveTo(bx, by); g.lineTo(bx + Math.cos(b) * 60, by + Math.sin(b) * 60); g.stroke(); } }
+      for (let k = 0; k < 2600; k++) {
+        const a = r() * TAU, d = Math.pow(r(), 0.85) * 205, x = cx + Math.cos(a) * d, y = cy + Math.sin(a) * d, v = 140 + r() * 115;
+        g.save(); g.translate(x, y); g.rotate(r() * TAU); g.fillStyle = `rgb(${v * 0.96 | 0},${v | 0},${v * 0.86 | 0})`;
+        g.beginPath(); g.ellipse(0, 0, 4 + r() * 3.5, 1.8 + r() * 1.6, 0, 0, TAU); g.fill(); g.restore();
+      } }
+  });
+  tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping;
+  const m = std({ map: tex, vertexColors: true, alphaTest: 0.5, side: THREE.DoubleSide, roughness: 0.9 }, 'leaf',
+    // Shrunk textures average the leaf edges away and distant crowns go see-through: re-sharpen the cut-out to a
+    // one-pixel edge at every distance so crowns stay dense (Golus, 2017). Not alpha-to-coverage: the finishing pass
+    // reads each pixel's alpha as its sky-light share.
+    `diffuseColor.a = clamp((diffuseColor.a - .45) / max(fwidth(diffuseColor.a), 1e-4) + .5, 0., 1.);
+     // Light through leaves: a sunlit crown seen against the sun glows yellow-green at its edges.
+     vec3 Vd = normalize(cameraPosition - vWorld); diffuseColor.rgb *= 1. + .55 * pow(max(dot(-Vd, vec3(${SUN_DIR.x}, ${SUN_DIR.y}, ${SUN_DIR.z})), 0.), 4.) * vec3(1.1, 1.15, .6);`);
+  const before = m.onBeforeCompile;   // double-sided cards keep the crown's own normal on both faces, or back faces go dark
+  m.onBeforeCompile = sh => { before(sh); sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_begin>', THREE.ShaderChunk.normal_fragment_begin.replace(/normal\s*=\s*normal\s*\*\s*faceDirection;/g, '').replace(/normal\s*\*=\s*faceDirection;/g, '')); };
+  m.userData.depth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: tex, alphaTest: 0.45 });   // leaf-shaped shadows, not squares
+  return m;
+}
 let trackGroup = null, revealMeshes = [], gantryLights = [], lineMesh = null;
 let showLine = store.get('rbgp-line') !== false;
 // ---------- Solid things ----------
@@ -1077,7 +1142,7 @@ const PROP = {
   head: new THREE.BoxGeometry(0.24, 0.27, 0.26).translate(0, 1.26, 0),
   car: merge([new THREE.BoxGeometry(4.3, 0.7, 1.8).translate(0, 0.55, 0), new THREE.BoxGeometry(2.2, 0.55, 1.6).translate(-0.3, 1.17, 0)]),
   tent: new THREE.SphereGeometry(1, 7, 3, 0, TAU, 0, Math.PI / 2),
-  lump: new THREE.OctahedronGeometry(1, 0).translate(0, 0.8, 0),   // hedges and wood canopies: 8 faces
+  lump: (() => { const g = new THREE.IcosahedronGeometry(1, 0), p = g.attributes.position, n = g.attributes.normal; for (let i = 0; i < p.count; i++) { const v = new THREE.Vector3(p.getX(i), p.getY(i) * 0.8 + 0.25, p.getZ(i)).normalize(); n.setXYZ(i, v.x, v.y, v.z); } return g.translate(0, 0.8, 0); })(),   // hedges and wood canopies: 20 faces, rounded normals
   board: new THREE.PlaneGeometry(1.5, 1.1),
 };
 const FIELD_COLS = [0xb8a568, 0xc2b585, 0xb8a568, 0xc9bd5a, 0x7d6a55, 0x86725c, 0x7f9a55, 0x6f8f50, 0x6f8f50, 0xa3a77a, 0xb0a07a, 0x88a060];   // wheat, barley, wheat, rapeseed, ploughed x2, young crop, pasture x2, hay, stubble, grass ley
@@ -1129,7 +1194,7 @@ function props(geo, mat, L, out, shadow = true) {
     const im = new THREE.InstancedMesh(g, mat, offs.length);
     offs.forEach((o, k) => { q.setFromAxisAngle(UP, L[o + 3]); m4.compose(v.set(L[o], L[o + 1], L[o + 2]), q, s.set(L[o + 4], L[o + 5], L[o + 6])); im.setMatrixAt(k, m4); im.setColorAt(k, c.set(L[o + 7])); box.expandByPoint(v); big = Math.max(big, L[o + 4], L[o + 5], L[o + 6]); });
     g.boundingSphere = box.getBoundingSphere(new THREE.Sphere()); g.boundingSphere.radius += (geo.boundingSphere.radius + geo.boundingSphere.center.length()) * big;
-    im.castShadow = shadow; im.receiveShadow = true; out.add(im);
+    im.castShadow = shadow; im.receiveShadow = true; if (mat.userData.depth) im.customDepthMaterial = mat.userData.depth; out.add(im);
   }
 }
 // Distance to the nearest centreline (coarse, capped at R) and whether a point is inside the loop, on a 16 m grid.
@@ -1346,7 +1411,7 @@ function buildScenery(T, details) {
     const hg = new THREE.BufferGeometry(); hg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); hg.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); hg.setIndex(idx); hg.computeVertexNormals();
     g.add(new THREE.Mesh(hg, M.hills)); }
 
-  for (const [geo, mat, list] of [[PROP.box, M.paint, L.paint], [PROP.body, M.paint, L.body], [PROP.head, M.paint, L.head], [PROP.car, M.paint, L.car], [PROP.tent, M.paint, L.tent], [PROP.lump, M.leaf, L.lump],
+  for (const [geo, mat, list] of [[PROP.box, M.paint, L.paint], [PROP.body, M.paint, L.body], [PROP.head, M.paint, L.head], [PROP.car, M.paint, L.car], [PROP.tent, M.paint, L.tent], [PROP.lump, mats.bush, L.lump],
     [TREE_GEO.pine, M.leaf, L.pine], [TREE_GEO.broad, M.leaf, L.broad], [TREE_GEO.trunk, mats.trunk, L.pine.concat(L.broad).map((v, k) => k % 8 === 7 ? 0xffffff : v)], ...[1, 2, 3].map(d => [PROP.board, M.digits[d - 1], L['d' + d]])]) props(geo, mat, list, g);
   return g;
 }
