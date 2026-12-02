@@ -408,7 +408,7 @@ What you can see beside the track you can hit: barriers, tyre walls, bridge wall
 3. **Read the shape.** Curvature decides corners, kerbs and gravel traps. The calmest, flattest stretch becomes the start straight and grid.
 4. **Bridges.** Crossings become overpasses with decks, pillars and walls.
 5. **Racing line.** A least-curvature line is fitted inside the white lines, and the fastest safe speed is worked out for every point on it, including where you need to start braking. That drives the green, amber and red chevrons, which also allow for your reaction time and learn how hard you brake.
-6. **Dress it.** Trees, grandstands, a start gantry with five red lights, and a name.
+6. **Dress it.** One of six settings (below), maybe a tunnel, grandstands, footbridges, a start gantry with five red lights, and a name.
 
 ## Project layout
 
@@ -429,6 +429,42 @@ Built with [three.js](https://threejs.org) r147 and the Web Audio API. No other 
 The car is built in code from the 2024 FIA Technical Regulations, not downloaded. It has a 3.6 m wheelbase, is 2.0 m wide and 0.95 m tall, and runs 18-inch wheels on 720 mm tyres (305 mm wide at the front, 405 mm at the rear). It has a four-element front wing, halo, sidepods, floor, diffuser, a rear wing with DRS flap and beam wing, and visible suspension. The rain light flashes under heavy braking, as it does when a real car harvests energy.
 
 Measured against those rule-book sizes (length, width, height, wheelbase, wheel size, both tyre widths), the old downloaded kit car was off by 55% on average: its wheels were 83% too big and it stood 70% too tall. The built car is off by 0.1%. It draws in the same time (3.5 ms a frame at 1280 × 720 on Apple M4, against 3.6 ms) and saves a 223 KB model download plus the loader script.
+
+### Six settings, two of them street circuits
+
+![The chase camera in each setting: parkland, pine forest, desert, a Mediterranean ocean town, a city street circuit, an alpine valley, the tunnel, and the ocean town from above](docs/venues.jpg)
+
+Every circuit is built in one of six settings, each made from what famous circuits of that kind have in common (researched from FIA safety standards, circuit guides and broadcast footage). The band's code picks it, so a shared link always gets the same one.
+
+- **Parkland:** a patchwork of farms and hedgerows, a lake in the infield, a Ferris wheel by the main straight.
+- **Forest:** pines from 45 m off the tarmac right up to the fences, and forested hills.
+- **Desert:** a watered green verge, then sand and wind ripples, palms, scrub, low dunes and a viewing tower.
+- **Ocean town (street circuit):** painted houses with shutters, balconies and tiled roofs line the road and climb a hillside some 260 m high; the sea comes to within 70 m of the track, with a beach, a marina of yachts and a palm promenade.
+- **City (street circuit):** stone and brick blocks with shop fronts and awnings, plane trees and lamp posts along the pavement, side streets, and a downtown of glass towers.
+- **Alpine:** pasture and conifer woods in a valley ringed by ridged, snow-capped mountains.
+
+Street circuits run between 1 m walls with the FIA's 6 m debris fence on top (homologated for 2025), fans along the pavement behind them, and no gravel. Every setting gets sponsor footbridges over the fastest straights, grandstands round the outside of the biggest braking zones, TV camera towers and a big screen showing the circuit map.
+
+**The tunnel.** Ocean town, City and Alpine circuits get a tunnel of up to 500 m on their longest flat, gentle bend, after Monaco's: cream tiled walls with a dark band, a two-rail steel barrier with sponsor banners, two rows of cool-white LED lamps where the walls meet the roof, and in the ocean town the outside of the bend opens to daylight through a row of piers. Buildings sit on top in town, rock in the mountains. Inside, a lighting mask shuts out sun and sky, so everything (the car included) is lit by the lamps alone. The camera's exposure opens up 1.6 stops over about a second in the tunnel and closes down faster at the exit, so the way out blazes white for a moment, as on a Monaco onboard. The engine sound booms: the roof answers like a deck overhead, and the reverb tail runs about 3 s instead of 1 (measured offline: 17 dB more ring half a second after lifting off).
+
+**The place sounds like itself.** Under the engine each setting has its own soundscape: surf swelling every 7 s and gulls by the sea, traffic rumble and a far-off horn in the city, wind and birdsong in the country, cowbells in the mountains, desert wind. It starts as the circuit is revealed, sits 15 to 26 dB under a flat-out engine, and the tunnel shuts it out.
+
+**Buildings are drawn, not modelled.** Every building is a plain box. Its shader knows each face's size in metres, so storeys and bays come out at real sizes on any building: windows set 25 cm into the wall (the jambs and sill show, and the glass slides behind them as you pass), shutters, balconies with their shadows, shop floors with awnings, grime under the sills, a darker plinth, glass that mirrors the sky, some panes curtained or lit. Far away it falls back to its average, which costs less and can't shimmer.
+
+Judged by the same CLIP model as below, on 7 fixed shots of 12 tracks (two per setting), against the circuits as they were before any of this:
+
+| Check | Before | Now |
+|---|---|---|
+| Names the right setting from one frame (of six) | 14% | 73% |
+| Street circuits read as "a Formula 1 street circuit lined with buildings" | 6.7% | 98.4% |
+| How alike different tracks look (same shot, cosine similarity, lower is more varied) | 0.909 | 0.824 |
+| "A photograph" over "a video game screenshot" | 3.2% | 2.6% |
+
+What the scores taught:
+- **The setting is now obvious.** City reads correctly 93% of the time, forest 86%, desert 79%, ocean town 71%. Alpine (57%) and parkland (50%) are the weakest: from the road, grass and trees look alike.
+- **Photorealism didn't move, and scenery can't fix it.** Every chase-height frame scores under 1% "photograph", before and after. Only low views across open ground score well. Removing the brightly coloured sponsor boards was the biggest single gain (+50%, still under 4%), and exposure and fences made no difference. The camera height and the simple shapes dominate.
+
+Frame time at 1280 × 720 on Apple M4: about 9 ms for the open settings and 11 ms for a whole city (6.9 ms before), inside 60 fps. Phones get half the trees, people and background blocks. Every scenery shader is compiled on the start screen, so the reveal doesn't stall.
 
 ### The look
 
