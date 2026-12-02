@@ -188,6 +188,7 @@ body.touch #speedo { bottom: max(100px, calc(env(safe-area-inset-bottom, 0px) + 
     <button class="btn" id="newBandBtn">New band</button>
     <button class="btn" id="restartBtn">Restart</button>
     <button class="btn" id="setupBtn" hidden>Set up controller</button>
+    <button class="btn" id="rumbleBtn" hidden>Rumble: full</button>
     <button class="btn primary" id="resumeBtn">Resume</button>
   </div>
   <p class="code">Car built to the 2024 F1 rule book. Engine sound is synthesised live.</p>
@@ -1537,15 +1538,20 @@ function carStep(T, c, inp, dt) {
     const tc = Math.sqrt(Math.max(0, (mu * 1.05 * Fzr) ** 2 * 0.95 - latR * latR));   // traction control: cornering grip first
     const engine = c.shiftT > 0 || c.rpm >= RPM_LIMIT ? 0 : powerAt(c.rpm) / Math.max(c.vx, 3);
     Fxr = inp.thr * Math.min(engine, tc);
-  } else if (inp.thr > 0) Fxr = inp.thr * 6000;   // rolling backwards: the throttle stops the car first
+    c.wspin = engine > tc ? inp.thr * (1 - tc / engine) : 0;   // how hard traction control is holding back wheelspin (for the pad's haptics)
+  } else { c.wspin = 0; if (inp.thr > 0) Fxr = inp.thr * 6000; }   // rolling backwards: the throttle stops the car first
+  c.abs = 0;
   if (inp.brk > 0) {
     if (c.vx > 1) {   // ABS with cornering brake control: like traction control, it leaves the tyres the grip they are turning with
       const room = (fz, al, m) => Math.sqrt(Math.max(0, (m * fz) ** 2 * 0.95 - tyreY(al, fz, 0, m) ** 2)), Fb = inp.brk * mu * Fz * 0.92;
-      Fxf -= Math.min(Fb * 0.56, room(Fzf, af, mu)); Fxr -= Math.min(Fb * 0.44, room(Fzr, ar, mu * 1.05));
+      const rf = room(Fzf, af, mu), rr = room(Fzr, ar, mu * 1.05);
+      Fxf -= Math.min(Fb * 0.56, rf); Fxr -= Math.min(Fb * 0.44, rr);
+      c.abs = Math.max(0, 1 - rf / (Fb * 0.56), 1 - rr / (Fb * 0.44));   // share of the asked-for braking ABS is releasing
     }
     else if (inp.thr <= 0) Fxr -= inp.brk * (c.vx > -6 ? 4500 : 0);   // reverse
   }
   const Fyf = tyreY(af, Fzf, Fxf, mu), Fyr = tyreY(ar, Fzr, Fxr, mu * 1.05);
+  c.gripF = Math.abs(Fyf) / (mu * Fzf); c.gripR = Math.abs(Fyr) / (mu * 1.05 * Fzr);   // share of each axle's grip spent cornering (drive and braking have their own cues)
   const drag = 0.5 * rho * CP.CdA * (1 - (c.tow || 0)) * c.vx * Math.abs(c.vx) + sf.roll * Fz * clamp(c.vx, -1, 1);   // tow: less drag in another car's wake
   const cs = Math.cos(c.steer), sn = Math.sin(c.steer);
   const ax = (Fxr + Fxf * cs - Fyf * sn - drag) / CP.m + c.vy * c.r;
@@ -1912,7 +1918,7 @@ function pollPads(now) {
   if (untaught && !padAsked.has(untaught.id) && phaseIs('pick', 'track', 'paused', 'racing')) {
     padAsked.add(untaught.id); if (phase === 'racing') setPhase('paused'); openSetup();
   }
-  $('#setupBtn').hidden = !pad.list.length;
+  $('#setupBtn').hidden = $('#rumbleBtn').hidden = !pad.list.length;
 }
 addEventListener('gamepadconnected', e => flash(PAD_NAME[padKind(e.gamepad)] + ' connected', false, 1600));
 addEventListener('gamepaddisconnected', e => {
@@ -2021,28 +2027,86 @@ function stepSetup(dt) {
 }
 function nextStepRetry() { setup.step--; nextStep(); }
 
-// Rumble: the heavy motor carries the ground (kerbs, gravel, grass, walls), the light one the tyres and gear changes.
-// Xbox triggers (Chrome and Edge on Windows) pulse under the brake at the grip limit and kick on each upshift.
-const feel = { hit: 0, kick: 0, shifted: 0, next: 0, live: false };
+// Haptics, after what the best racing games do on a pad (Forza's impulse triggers, GT7's ABS and side-on kerbs, F1's
+// separate kerb, off-track and slip effects), checked against a robot-driven lap that logs every command:
+// - every cue has its own channel: ground and the rear tyres through the big left motor, front tyres, road and engine
+//   through the small right one, wheelspin in the gas trigger, ABS pumping in the brake trigger;
+// - you feel the tyres load up from 80% of their grip, so the limit can be found before it is passed;
+// - kerbs are felt one stripe at a time on the side you are on; road bumps sit in fixed places, so each lap reads the same;
+// - rumble motors do not turn at all below roughly 15% power and are slow to start, so every cue is lifted over that
+//   floor and its first 40 ms is overdriven (motor makers' overdrive advice).
+const HAPTIC = { floor: 0.15, trigFloor: 0.2, kick: 0.3, kickMs: 40, refreshMs: 60, durMs: 120, bumpOdds: 0.06 };
+const RUMBLE = { full: 1, soft: 0.55, off: 0 }, RUMBLE_NEXT = { full: 'soft', soft: 'off', off: 'full' };
+let rumble = RUMBLE[store.get('rbgp-rumble')] != null ? store.get('rbgp-rumble') : 'full';
+const feel = { hit: 0, up: 0, down: 0, bump: 0, gear: 1, shifted: 0, dist: 0, idx: -1, sent: [0, 0, 0, 0], kickTo: [0, 0, 0, 0], last: 0, live: false };
+const hash = i => { const x = Math.sin(i * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };
+const vnoise = x => { const i = Math.floor(x), f = x - i; return lerp(hash(i), hash(i + 1), f * f * (3 - 2 * f)); };
+const padActuators = () => pad.list.map(p => p.vibrationActuator).filter(a => a && a.playEffect);
 function padFeel(dt, now) {
-  const acts = device === 'pad' ? pad.list.map(p => p.vibrationActuator).filter(a => a && a.playEffect) : [];
-  const on = car && phaseIs('racing', 'countdown');
-  if (!on || !acts.length) { if (feel.live) { for (const p of pad.list) if (p.vibrationActuator && p.vibrationActuator.reset) p.vibrationActuator.reset(); feel.live = false; } return; }
-  const c = car, v = Math.min(1, Math.abs(c.vx) / 40);
-  if (c.hit) feel.hit = Math.max(feel.hit, Math.min(1, c.hit / 15));
-  if ((c.shifted || 0) !== feel.shifted) { feel.shifted = c.shifted || 0; feel.kick = 0.06; }
-  feel.hit *= Math.exp(-dt * 5); feel.kick -= dt;
-  if (now < feel.next) return; feel.next = now + 50;
-  const ground = phase === 'racing' ? ({ kerb: 0.45, gravel: 0.75, grass: 0.3 }[c.surf] || 0) * v : 0;
-  const strong = clamp(Math.max(ground, feel.hit), 0, 1);
-  const weak = clamp(c.slip * 3 * v + (feel.kick > 0 ? 0.5 : 0) + (c.surf === 'kerb' ? 0.3 * v : 0) + (phase === 'countdown' ? input.thr * 0.12 : 0), 0, 1);
-  const absPulse = input.brk > 0.3 && c.vx > 8 && c.ax < -30 ? 0.3 : 0, kickT = feel.kick > 0 ? 0.7 : 0;
-  for (const a of acts) {
-    if (strong + weak > 0.02) a.playEffect('dual-rumble', { duration: 90, strongMagnitude: strong, weakMagnitude: weak }).catch(() => {});
-    if ((absPulse || kickT) && a.effects && a.effects.includes('trigger-rumble')) a.playEffect('trigger-rumble', { duration: 90, leftTrigger: absPulse, rightTrigger: kickT, strongMagnitude: strong, weakMagnitude: weak }).catch(() => {});
+  const acts = device === 'pad' && RUMBLE[rumble] ? padActuators() : [];
+  if (!car || !phaseIs('racing', 'countdown') || !acts.length) {
+    if (feel.live) { for (const a of padActuators()) if (a.reset) a.reset(); feel.live = false; feel.sent = [0, 0, 0, 0]; }
+    feel.idx = -1; return;
   }
-  feel.live = true;
+  const c = car, v = Math.abs(c.vx), sp = Math.min(1, v / 90), slow = Math.min(1, v / 25);
+  const pulse = (hz, duty = 0.5) => (now / 1000 * hz) % 1 < duty ? 1 : 0;
+  let S = 0, W = 0, LT = 0, RT = 0, tS = 0, tW = 0;   // events, and the continuous textures they duck
+  if (c.hit) feel.hit = Math.max(feel.hit, Math.min(1, c.hit / 12));
+  feel.hit *= Math.exp(-dt * 6);
+  if ((c.shifted || 0) !== feel.shifted) { feel.shifted = c.shifted || 0; feel.up = 0.06; }
+  else if (c.gear < feel.gear) feel.down = 0.045;
+  feel.gear = c.gear; feel.up -= dt; feel.down -= dt; feel.bump -= dt; feel.dist += v * dt;
+  if (phase === 'racing') {
+    // Road: a fine buzz that grows with speed like the camera's road shake, and bumps fixed in the tarmac
+    if (feel.idx >= 0) for (let n = 0, i = feel.idx; n < 20 && i !== c.idx; n++) { i = (i + 1) % track.M; if (hash(i) < HAPTIC.bumpOdds && c.surf === 'tarmac') feel.bump = 0.05; }
+    feel.idx = c.idx;
+    if (c.surf === 'tarmac') tW += 0.2 * sp * sp;
+    if (feel.bump > 0) { S = Math.max(S, 0.4 * slow); W += 0.15; }
+    // Kerbs: one ridge per metre-long stripe (a steady buzz once they come faster than the motor can follow),
+    // strongest in the hand on the side you hit: the big motor sits in the left grip, the small one in the right
+    if (c.surf === 'kerb') {
+      const ridge = v > 14 ? 0.8 + 0.2 * pulse(v / 2) : feel.dist % 1 < 0.5 ? 1 : 0.2, a = (0.6 + 0.4 * slow) * ridge, right = c.lat > 0;
+      S = Math.max(S, a * (right ? 0.5 : 1)); W += a * (right ? 1 : 0.45);
+    }
+    if (c.surf === 'grass') { S = Math.max(S, (0.3 + 0.4 * vnoise(feel.dist * 0.8)) * slow); W += 0.1 * slow; }
+    if (c.surf === 'gravel') { S = Math.max(S, (0.55 + 0.45 * vnoise(feel.dist * 3)) * slow); W += (0.3 + 0.3 * vnoise(feel.dist * 7 + 50)) * slow; }
+    // Tyres: fronts loading up fizz in the right hand (understeer), rears shimmy low (oversteer), a slide judders both
+    tW += smooth(0.8, 1, c.gripF || 0) * 0.5 * slow;
+    tS = Math.max(tS, smooth(0.85, 1, c.gripR || 0) * 0.45 * slow);
+    const slide = clamp(c.slip * 6, 0, 1) * slow; S = Math.max(S, slide * 0.7); W += slide * 0.3;
+    // Gas trigger: wheelspin you could feel through your foot. An F1 car is traction-limited below about 200 km/h, so
+    // traction control cutting is normal on a straight; it only means something off the line and on a corner exit,
+    // where the rear tyres are cornering and driving at once. A flutter like a tyre at the limit.
+    const ws = c.wspin || 0, spin = Math.max(smooth(0.3, 0.9, ws) * (1 - smooth(10, 20, v)), smooth(0.2, 0.8, ws) * smooth(0.5, 0.9, c.gripR || 0));
+    if (spin > 0) RT = (0.25 + 0.7 * spin) * (0.8 + 0.2 * pulse(30));
+    // Brake trigger: ABS pumping about 12 times a second like the real thing, and a light hum at full braking force
+    if (c.abs > 0.02) { const k = pulse(12); LT = (0.5 + 0.5 * Math.min(1, c.abs * 3)) * k; S = Math.max(S, 0.35 * k); }
+    LT = Math.max(LT, smooth(25, 45, -(c.ax || 0)) * 0.3 * Math.min(1, input.brk * 2));
+    if (c.rpm >= RPM_LIMIT - 50 && input.thr > 0.5) W += 0.45 * pulse(16);   // limiter bouncing
+  } else W += 0.12 + input.thr * 0.3 * (0.7 + 0.3 * pulse(20));   // the engine on the grid
+  if (feel.up > 0) { RT = Math.max(RT, 0.8); S = Math.max(S, 0.45); }   // upshift: the 40 ms torque cut lands as a thump
+  if (feel.down > 0) W += 0.35;                                       // downshift blip
+  S = Math.max(S, feel.hit); W += feel.hit * 0.5;
+  const duck = 1 - 0.6 * clamp(Math.max(S, W, LT), 0, 1);   // like a mixing desk: a texture steps back when an event speaks
+  S = Math.max(S, tS * duck); W += tW * duck;
+  // Out: scale, lift over the start threshold, overdrive each start, and only resend when something changed
+  const want = [S, W, LT, RT].map((x, i) => { x = clamp(x, 0, 1) * RUMBLE[rumble]; const fl = i < 2 ? HAPTIC.floor : HAPTIC.trigFloor; return x < 0.05 ? 0 : fl + (1 - fl) * x; });
+  want.forEach((x, i) => { if (x && !feel.sent[i]) feel.kickTo[i] = now + HAPTIC.kickMs; if (x && now < feel.kickTo[i]) want[i] = Math.min(1, x + HAPTIC.kick); });
+  const quiet = !want.some(Boolean) && !feel.sent.some(Boolean);
+  if (quiet || (!want.some((x, i) => Math.abs(x - feel.sent[i]) > 0.03) && now - feel.last < HAPTIC.refreshMs)) return;
+  feel.sent = want; feel.last = now; feel.live = true;
+  for (const a of acts) playRumble(a, want);
 }
+function playRumble(a, [S, W, LT, RT], ms = HAPTIC.durMs) {   // one call per pad: a second call would cut the first short
+  const o = { duration: ms, strongMagnitude: S, weakMagnitude: W };
+  if (a.effects && a.effects.includes('trigger-rumble')) a.playEffect('trigger-rumble', { ...o, leftTrigger: LT, rightTrigger: RT }).catch(() => {});
+  else a.playEffect('dual-rumble', o).catch(() => {});
+}
+function cycleRumble() {
+  rumble = RUMBLE_NEXT[rumble]; store.set('rbgp-rumble', rumble); syncRumbleBtn();
+  const k = RUMBLE[rumble]; if (k) for (const a of padActuators()) playRumble(a, [0.6 * k, 0.6 * k, 0.6 * k, 0.6 * k], 180);   // a taste of the new strength
+}
+function syncRumbleBtn() { $('#rumbleBtn').textContent = 'Rumble: ' + rumble; }
 
 // ---------- Audio ----------
 // The whole car is one stereo synth on the audio thread, tuned against offline renders of a scripted lap (louder and
@@ -2594,6 +2658,7 @@ function syncLineBtn() { const b = $('#lineBtn'); b.textContent = 'Braking line:
 syncLineBtn(); $('#lineBtn').addEventListener('click', toggleLine);
 $('#pauseBtn').addEventListener('click', () => { if (phase === 'racing') setPhase('paused'); });
 $('#setupBtn').addEventListener('click', openSetup);
+syncRumbleBtn(); $('#rumbleBtn').addEventListener('click', cycleRumble);
 $('#setupSkip').addEventListener('click', nextStep);
 $('#setupCancel').addEventListener('click', () => endSetup(false));
 document.addEventListener('visibilitychange', () => { if (document.hidden && phase === 'racing') setPhase('paused'); });
