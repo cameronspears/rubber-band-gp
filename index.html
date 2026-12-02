@@ -2875,6 +2875,10 @@ const camLook = new THREE.Vector3(); let camSnap = true, flyFrom = null, camH = 
 // it, as in real tracking shots. Vibration in the camera's aim is what smears a car on film, so road buzz shakes the
 // aim too: above 200 km/h the car visibly blurs in about 4 frames out of 10, and it drifts under 4% of the screen.
 const CAM_SPRING = { w: 4.5, z: 0.7, max: 1.8, aim: 5 };   // natural frequency (rad/s), damping ratio, furthest lag (m), aim shake per metre of buzz
+// Camera-mount vibration is band-limited (here 9-18 Hz, under the 30 fps limit), not fresh noise every frame: three
+// sines per axis at unrelated phases, scaled to the same frame-to-frame motion as before, so the car smears as much.
+// It looks the same at any refresh rate, and temporal AA can follow it (white noise cost TAA 39% of far detail).
+const camShake = t => [0, 1, 2, 3, 4].map(i => (Math.sin(TAU * 8.7 * t + i * 1.7) + Math.sin(TAU * 13.1 * t + i * 4.1) + Math.sin(TAU * 18.3 * t + i * 2.3)) / 3.6);
 const camLag = { off: new THREE.Vector3(), vel: new THREE.Vector3(), acc: new THREE.Vector3(), carV: null, last: null };
 function overviewPose(dt) {
   overview.a += dt * 0.05;
@@ -3035,8 +3039,8 @@ function frame(now) {
       const pose = chasePose(dt);
       if (!reducedMotion) {   // kerbs and grass jolt; the road itself buzzes harder the faster you go, like an onboard camera
         const sp = Math.min(1, Math.abs(car.vx) / 90), jolt = (car.bump || 0) * Math.min(1, Math.abs(car.vx) / 40) * 0.06, buzz = sp * sp * (camMode === 1 ? 0.018 : 0.03);
-        const a = jolt + buzz, k = jolt * 0.5 + buzz * CAM_SPRING.aim, r = () => Math.random() - .5;   // buzz shakes the aim too, so the car smears with it
-        pose.pos.x += r() * a; pose.pos.y += r() * a; pose.look.x += r() * k; pose.look.y += r() * k; pose.look.z += r() * k;
+        const a = jolt + buzz, k = jolt * 0.5 + buzz * CAM_SPRING.aim, v = camShake(now / 1000);   // buzz shakes the aim too, so the car smears with it
+        pose.pos.x += v[0] * a; pose.pos.y += v[1] * a; pose.look.x += v[2] * k; pose.look.y += v[3] * k; pose.look.z += v[4] * k;
       }
       applyPose(pose, camMode === 2 ? 0.15 : 1);
       cam.fov = lerp(cam.fov, (camMode === 1 ? 72 : 60) + Math.min(14, Math.abs(car.vx) * 0.13), 0.08); cam.updateProjectionMatrix();
