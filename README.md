@@ -276,8 +276,25 @@ Tried and dropped: brake discs that glow when hot. The heat model worked (discs 
 Pick **Full**, **Some** or **Off** on the track screen, or change it from the pause menu mid-race.
 
 - **Full** (the default) can't spin. The steering holds the turn you ask for, ABS stops the wheels locking, traction control stops wheelspin, and stability control catches any slide. It also cuts power in a corner so the car never pushes wide on the throttle, and if you're at full lock and still running wide, it lifts and dabs the brake until the car makes the turn.
-- **Some** keeps ABS and traction control, but nothing catches a slide. Brake or lift too sharply into a corner and the rear steps out, and you catch it with opposite lock.
-- **Off** is how an F1 car really drives: no aids at all. On pedals, hold full brake as the car slows and the wheels lock. Get greedy with the throttle out of a slow corner and the rears spin and swing round. Squeeze the gas on, bleed the brake off, and catch the slides.
+- **Some** keeps ABS and traction control, and lets the car slide. Brake or lift too sharply into a corner and the rear steps out. You can catch it with opposite lock, and if you don't, the car holds the slide at about 11° and eases it back instead of spinning. Understeer control lifts the throttle when you're at full lock and running wide.
+- **Off** is how an F1 car really drives: no aids at all. On pedals, hold full brake as the car slows and the wheels lock. Get greedy with the throttle out of a slow corner and the rears spin and swing round. Squeeze the gas on, bleed the brake off, and catch the slides. On a keyboard or touch screen the gas key gets a foot (below).
+
+**Harder levels that forgive.** The robot drivers showed the harder levels punished the wrong things. On Some, a skilled driver spent 12 s a lap off the road, mostly running wide on the throttle. A keyboard driver spun 4 times a lap. On Off, a keyboard driver who holds the keys couldn't finish a single lap on any of 12 tracks: a gas key is all or nothing, and all spins the rears. Three changes, each borrowed:
+
+- **The catch (Some).** After Gran Turismo 7's [countersteering assistance](https://gran-turismo.com/us/gt7/manual/drivingoption/03), whose Weak setting lets the car slide but rights it before it swings round. Slides up to about 11° are yours. Past that, the car holds the angle and eases it back.
+- **Understeer control on Some too.** It used to be on Full only. On Some it lifts the throttle but doesn't touch the brake, since nothing else is there to catch the rear.
+- **A foot for the gas key (Off).** Keyboard players have long asked racing games to stop treating a key as a slammed pedal ([BeamNG forum](https://www.beamng.com/threads/keyboard-throttle-and-braking-support.91180)). With no traction control, a held key now squeezes the throttle in over 0.3 s and eases it as the rear tyres pass their limit or the car starts to slide, the way the bench's learned driver does. Taps pick up where they left off. Steering a slide is still up to you. Controllers and pedals are untouched: an analog foot is yours to use well.
+
+Measured with `node tools/handling-bench.mjs`, 12 tracks, 3 laps each (36 laps). Spins, then time off the road:
+
+| Driver | Some, before | Some, now | Off, before | Off, now |
+|---|---|---|---|---|
+| Learned, controller | 0 spins, 447 s, 1 run unfinished | 0 spins, 164 s | 22 spins, 405 s | unchanged |
+| Unlearned, controller | 50 spins, 1,870 s, 2 unfinished | 0 spins, 466 s | can't finish a lap | unchanged |
+| Keyboard, held keys | 129 spins, 2,253 s, 3 unfinished | 0 spins, 544 s | 780 spins, can't finish a lap | 163 spins, 1,298 s, all finish |
+| Keyboard, tapping | 1 spin, 544 s | 0 spins, 265 s | 62 spins, 216 s | 71 spins, 99 s |
+
+A held gas key on Off also launches cleanly: 0 to 100 km/h in 2.19 s instead of 3.34 s spent spinning the rears. Full aids and the CPU drivers are unchanged (the steering bench gives identical output, CPU races 0 spins). The bench's keyboard robots now brake like the game's keys (a share of the grip, not a pedal's force), so the "before" column was re-measured that way.
 
 **A brake trigger you can't fumble.** A controller trigger has a few millimetres of travel. When it pushed a fixed brake force, a soft squeeze with aids off locked the wheels: the best stop was at 65% of the trigger and a lock came at 70%. Once locked, the wheels only caught again if you let off to 15%. Now a trigger or key asks each axle for a share of the grip it has right now, so the same squeeze works at any speed and in the rain. The last quarter of travel eases up to just short of the tyres' limit, and the rears ask for less than the fronts, so if a wheel does lock it's a front (the car runs wide) rather than a rear (it spins). Pedals you set up still push a real force. Taken from Forza players' fix for twitchy controller brakes (a deadzone and linearity setting) and F1 games' braking assist, but done without a setting to find. Measured with `node tools/brake-bench.mjs` (a squeeze held with a little hand tremor, aids off):
 
@@ -317,12 +334,12 @@ Then robot drivers chase the CPU drivers' full-pace plan for 3 laps on each of 1
 
 | Driver | Full | Some | Off |
 |---|---|---|---|
-| Learned, controller | 0 spins | 0 spins, 1% faster | 28 spins, 12% slower |
-| Unlearned, controller | 0 spins | 12 spins | can't finish a lap |
-| Keyboard, held keys | 0 spins | 53 spins, 16% slower | can't finish a lap |
-| Keyboard, tapping | 0 spins | 0 spins, 15% slower | 60 spins, 6% slower |
+| Learned, controller | 0 spins | 0 spins, 2% faster | 22 spins, 5% slower |
+| Unlearned, controller | 0 spins | 0 spins, 2% slower | can't finish a lap |
+| Keyboard, held keys | 0 spins | 0 spins, 12% slower | 163 spins, 22% slower |
+| Keyboard, tapping | 0 spins | 0 spins, 4% slower | 71 spins, 6% slower |
 
-With full aids, every driving style is safe, and the car is steadier than before: the clumsiest robots now spend 0 s and 16 s off the road in 36 laps, down from 17 s and 38 s. CPU races are unchanged at 0 spins and 0 s off the road over 6 races. With no aids, technique is everything: a robot that holds the keys down can't finish a lap.
+With full aids, every driving style is safe, and the car is steadier than before: the clumsiest robots now spend 0 s and 16 s off the road in 36 laps, down from 17 s and 38 s. CPU races are unchanged at 0 spins and 0 s off the road over 6 races. With no aids, technique is everything: a robot that holds the keys down finishes, but spins about 4 times a lap. (Re-measured with the changes above.)
 
 Grass and gravel still slow you without wrecking you, and you can rewind up to 15 seconds at every level.
 
@@ -346,7 +363,7 @@ Measured with `node tools/steer-bench.mjs`, full aids, 12 tracks:
 | Turn-in on keys, 160 km/h | 213 ms | 138 ms |
 | Lap time, controller / keys | | 0.6% / 2.4% slower (the dabs of brake) |
 
-CPU races are unchanged (0 spins, 0 s off the road). The price: on Some or Off, a robot that holds the keys down spins more (100 to 144 in 36 laps), because quicker keys are easier to overdo without help.
+CPU races are unchanged (0 spins, 0 s off the road). The price: on Some or Off, a robot that holds the keys down spun more (100 to 144 in 36 laps), because quicker keys are easier to overdo without help. The catch and the gas-key foot (above) have since taken that to 0 on Some.
 
 ### The engine is synthesised live
 

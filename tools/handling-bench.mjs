@@ -103,7 +103,7 @@ function drive(T, P, V, aids) {
       brk = brk > 0.02 ? ((t * 5) % 1 < brk ? 1 : 0) : 0;
     }
     if (c.vx < 3 && t > 3) { const back = E.angDiff(c.h, Math.atan2(T.TZ[c.idx], T.TX[c.idx])); steer = clamp(-back * 2, -1, 1); thr = 0.5; brk = 0; }   // spun: point it back down the road
-    E.carStep(T, c, { steer, thr, brk, aids }, DT); t += DT; w.tick(c);
+    E.carStep(T, c, P.keys ? { steer, thr, thrKey: thr, brk, brkGrip: true, aids } : { steer, thr, brk, aids }, DT); t += DT; w.tick(c);
     if (c.idx < last - M / 2) { laps++; if (laps >= 1) times.push(t - t0); t0 = t; }
     last = c.idx;
   }

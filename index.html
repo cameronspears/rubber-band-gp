@@ -2412,9 +2412,23 @@ const STEER = { lim: 1, key: 7, kp: 2, kpB: 4, act: 30, align: 0.5, calm: 0.06, 
 // Driving aids, one setting. Full: steering that holds your line, ABS, traction control and stability control (no spins).
 // tc: share of the rear tyres' grip traction control lets the engine use; full aids hold back more, so the car never
 // pushes wide under power.
-// Some: ABS and traction control; the rear can step out when you lift or brake into a corner. Off: as in F1, nothing.
+// Some: ABS, traction control and understeer control (us); the rear can step out when you lift or brake into a corner.
+// Off: as in F1, nothing, except that a throttle key or button gets a foot (keyFoot, below).
 // The CPU drivers always drive with full aids.
-const AIDS = { full: { hold: 1, abs: 1, tc: 0.875, esc: 1 }, some: { abs: 1, tc: 1 }, off: {} }, AIDS_NEXT = { full: 'some', some: 'off', off: 'full' };
+const AIDS = { full: { hold: 1, abs: 1, tc: 0.875, esc: 1, us: 1 }, some: { abs: 1, tc: 1, us: 1, cat: 0.2 }, off: {} }, AIDS_NEXT = { full: 'some', some: 'off', off: 'full' };
+// A throttle key is all or nothing, and with no aids a held key spun the car out of every slow corner: on the handling
+// bench a robot holding the keys couldn't finish a lap on any of 12 tracks. So with no traction control a key gets a
+// foot: it squeezes the throttle in over `on` s, the way the learned robot does, and eases it as the rear tyres pass
+// their peak slip (fully off at `slip` + 0.6) or the car slides past `slide` rad. You still steer the slide yourself.
+// Pads and pedals are untouched: an analog foot is yours to use well.
+const KEYFOOT = { on: 0.3, off: 0.1, slip: 1, slide: 0.04 };
+function keyFoot(c, down, A, dt) {
+  if (A.tc) return c.kf = down ? 1 : 0;
+  if (!down) return c.kf = Math.max(0, (c.kf || 0) - dt / KEYFOOT.off);   // lifts over `off` s, so taps pick up where they left off and a lift doesn't snap
+  const kr = Math.abs(c.wr || 0), b = Math.abs(Math.atan2(c.vy, Math.max(Math.abs(c.vx), 0.1)));
+  c.kf = Math.min(1, (c.kf || 0) + dt / KEYFOOT.on); if (kr > KEYFOOT.slip) c.kf *= 1 - 4 * dt;
+  return c.kf * clamp(KEYFOOT.slip + 0.6 - kr, 0, 1) * clamp(1 - 8 * (b - KEYFOOT.slide), 0.2, 1);
+}
 function newCarState(T, box = 'auto') {
   const i = (T.M - 3) % T.M, lat = -4.5;
   return { x: T.X[i] + T.NX[i] * lat, z: T.Z[i] + T.NZ[i] * lat, h: Math.atan2(T.TZ[i], T.TX[i]), vx: 0, vy: 0, r: 0, steer: 0, ax: 0, idx: i, lat, y: T.E[i], pitch: 0, spin: 0, slip: 0, surf: 'tarmac', rpm: 4000, thr: 0, bp: 0,
@@ -2501,6 +2515,7 @@ function surfaceOf(T, c) {
 }
 function carStep(T, c, inp, dt) {
   const g = 9.81, rho = 1.225, L = CP.a + CP.b, sf = surfaceOf(T, c), mu = sf.mu, A = AIDS[inp.aids] || AIDS.full;
+  if (inp.thrKey !== undefined) inp.thr = Math.max(inp.thrPad || 0, keyFoot(c, inp.thrKey, A, dt));   // keys and touch: the foot, every step
   const muF = mu * (1 - 0.9 * (sf.aq || 0)), muR = mu * CP.rear * (1 - 0.9 * (sf.aqR || 0));   // front and rear grip; aquaplaning tyres keep a tenth of theirs
   c.surf = sf.name;
   const aLat = mu * (g + 0.5 * rho * CP.ClA * c.vx * c.vx / CP.m);
@@ -2546,7 +2561,7 @@ function carStep(T, c, inp, dt) {
   else if (inp.thr <= 0 && c.vx > 5 && inp.brk <= 0 && (c.box !== 'clutch' || c.drive === 'locked')) dR = -BRAKE.eb * c.rpm / RPM_SHIFT;   // lifting: engine braking on the rears
   // Brakes: the pedal sets line pressure, which builds and bleeds through the hydraulics in a few hundredths of a second.
   const out = -Math.sign(inp.steer) * angDiff(c.h + Math.atan2(c.vy, c.vx), Math.atan2(T.TZ[c.idx], T.TX[c.idx]));   // heading for the outside of the turn (rad)
-  const us = A.esc && c.vx > 8 ? smooth(STEER.us, 1, Math.abs(inp.steer)) * smooth(0, STEER.usOut, out) * (out < 1 ? 1 : 0) : 0, brk = Math.max(inp.brk, us * STEER.usB);   // understeer control
+  const us = A.us && c.vx > 8 ? smooth(STEER.us, 1, Math.abs(inp.steer)) * smooth(0, STEER.usOut, out) * (out < 1 ? 1 : 0) : 0, brk = Math.max(inp.brk, A.esc ? us * STEER.usB : 0);   // understeer control: lifts, and with stability control to catch the rear, dabs the brake
   if (us && dR > 0) dR *= 1 - us;
   c.bp += (brk - c.bp) * Math.min(1, dt / (brk > c.bp ? BRAKE.rise : BRAKE.fall));
   if (c.bp > 0.002 && c.vx > 1) {
@@ -2579,7 +2594,13 @@ function carStep(T, c, inp, dt) {
   c.esc = 0;
   if (c.vx > 4) {
     const rLim = aLat * 1.1 / c.vx, beta = Math.atan2(c.vy, c.vx);
-    if (!A.esc) c.esc = Math.max(0, Math.abs(beta) / 0.05 - 1);
+    if (!A.esc) {
+      c.esc = Math.max(0, Math.abs(beta) / 0.05 - 1);
+      if (A.cat && Math.abs(beta) > A.cat) {   // the catch (some aids): a slide past `cat` rad is held there and eased back, never a spin
+        c.vy -= (c.vy - Math.tan(Math.sign(beta) * A.cat) * c.vx) * Math.min(1, dt * 6);
+        if (Math.abs(c.r) > rLim && Math.sign(c.r) === Math.sign(-beta)) c.r += (Math.sign(c.r) * rLim - c.r) * Math.min(1, dt * 25);
+      }
+    }
     else {
       if (Math.abs(c.r) > rLim) { c.esc = Math.abs(c.r) / rLim - 1; c.r += (Math.sign(c.r) * rLim - c.r) * Math.min(1, dt * 25); }
       if (Math.abs(beta) > 0.05) { c.esc = Math.max(c.esc, Math.abs(beta) / 0.05 - 1); c.vy -= (c.vy - Math.tan(Math.sign(beta) * 0.05) * c.vx) * Math.min(1, dt * 4); }
@@ -2961,7 +2982,7 @@ function readInput(dt) {
   const rate = steerT === 0 ? 7 : (Math.sign(steerT) !== Math.sign(kbSteer) ? 9 : STEER.key);   // keys ramp like a quick thumb on a stick
   kbSteer += clamp(steerT - kbSteer, -rate * dt, rate * dt);
   input.steer = Math.abs(pad.steer) > Math.abs(kbSteer) ? pad.steer : kbSteer;
-  input.thr = Math.max(thr, pad.thr); input.brk = Math.max(brk, pad.brk); input.brkGrip = !(pad.pedal > 0 && pad.pedal >= input.brk);   // only set-up pedals push newtons
+  input.thrKey = thr; input.thrPad = pad.thr; input.thr = Math.max(thr, pad.thr); input.brk = Math.max(brk, pad.brk); input.brkGrip = !(pad.pedal > 0 && pad.pedal >= input.brk);   // only set-up pedals push newtons
   input.rew = !!(keys.Backspace || touchIn.w || pad.rew);
   const held = gearbox === 'clutch' && !!(keys.ShiftLeft || keys.ShiftRight || touchIn.c || pad.clutchBtn);
   kbClutch = pedalTo(kbClutch, held, dt);
