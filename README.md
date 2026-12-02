@@ -116,7 +116,28 @@ One number is deliberately not real: downforce is about a fifth of an F1 car's. 
 - Following the braking line: safe, never leaves the track.
 - Braking a little later than the line: about 3% faster, so there is room for skill.
 
-The trade-off is longer braking distances than a real F1 car (81 m from 200 km/h, against about 65 m).
+The trade-off is longer braking distances than a real F1 car (77 m from 200 km/h, against about 65 m).
+
+### Brakes that use every bit of grip
+
+Braking is where laps are won, so the brakes were rebuilt and measured on a test strip and on whole races:
+
+- **Each axle brakes to its own limit.** Under braking the weight moves onto the front tyres. The brakes follow it, so the fronts do more and the rears never lock. The car now uses 97% of its tyres' grip in a straight-line stop, up from 88%.
+- **Pressure builds like real hydraulics.** Full braking arrives in about 0.07 s instead of one instant step, so the nose dips into the stop instead of snapping.
+- **Braking into a corner turns the amount you ask.** Weight on the nose used to make the car turn up to a third more than you steered, tightening your line on its own. The steering now holds it to what you ask, with a slight natural turn-in.
+- **Downshifts blip.** Each downshift under braking gets a throttle blip you can hear, the brap-brap-brap of a car slowing for a hairpin.
+- **Rivals brake where the car really can.** The CPU drivers and the braking line plan with the same braking sum as the car (tyres plus drag), instead of a tuned guess.
+
+| Test | Before | Now |
+|---|---|---|
+| 100 to 0 km/h | 23.3 m, 1.73 s | 22.1 m, 1.62 s |
+| 200 to 0 km/h | 82.5 m, 3.18 s | 76.8 m, 2.94 s |
+| 300 to 0 km/h | 158 m, 4.28 s | 146 m, 3.94 s |
+| Tyre grip used, straight-line stop | 88% | 97% |
+| Braking in a corner at half lock (160 km/h) | 1.50 g | 1.64 g |
+| Turn you get vs turn you asked for, braking into a corner | 118 to 134% | 106 to 109% |
+
+Tried and dropped: brake discs that glow when hot. The heat model worked (discs at 650 to 820 °C into slow corners), but from the chase camera the glow is hidden behind the car, and up close it read as a painted ring.
 
 The handling is forgiving on purpose: steering never asks the front tyres for more grip than they have, stability control prevents spins, grass and gravel slow you without wrecking you, and you can rewind up to 15 seconds.
 
