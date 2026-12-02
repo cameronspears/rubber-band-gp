@@ -1134,18 +1134,23 @@ function racingLine(T) {
     LK[i] = angDiff(h2, h1) / (LS[a] + LS[w(a + 1)] + LS[i] + LS[w(i + 1)]) * 2;
   }
   Object.assign(T, { LO: o, LX, LZ, LS, LK });
-  T.VT = speedProfile(T, 0.97, 0.85);   // the braking line: a safe margin inside the limit
+  T.VC = cornerSpeeds(T, 0.97); T.VT = speedProfile(T, 0.97, 0.85);   // the braking line: a safe margin inside the limit
+}
+// Fastest speed through every point of the racing line on its own, using `grip` of the tyres (`mult` scales it point by point).
+function cornerSpeeds(T, grip, mult) {
+  const mu = MU * grip, c = 0.5 * 1.225 * CP.ClA / CP.m;
+  return Float32Array.from({ length: T.M }, (_, i) => { const den = Math.abs(T.LK[i]) - mu * c; return (den <= 1e-5 ? 100 : Math.min(100, Math.sqrt(mu * 9.81 / den))) * (mult ? mult[i] : 1); });
+}
+// The fastest speed at point j from which braking with `brake` of the grip still reaches `vn` at the next point.
+function brakeBack(T, j, vn, grip, brake) {
+  const n = (j + 1) % T.M, c = 0.5 * 1.225 * CP.ClA / CP.m, turn = vn * vn * Math.abs(T.LK[n]) / (MU * grip * (9.81 + c * vn * vn));
+  return Math.sqrt(vn * vn + 2 * brakeAccel(vn, brake, Math.max(AI.trail, Math.sqrt(Math.max(0, 1 - turn * turn)))) * T.LS[j]);   // tyres share grip: braking while turning gets what cornering leaves
 }
 // Fastest speed at every point of the racing line using `grip` of the tyres in corners and `brake` of it under braking.
 // `mult` scales corner speeds point by point (a CPU driver's lap-to-lap variation).
 function speedProfile(T, grip, brake, mult) {
-  const M = T.M, g = 9.81, c = 0.5 * 1.225 * CP.ClA / CP.m, mu = MU * grip, V = new Float32Array(M);
-  for (let i = 0; i < M; i++) { const den = Math.abs(T.LK[i]) - mu * c; V[i] = (den <= 1e-5 ? 100 : Math.min(100, Math.sqrt(mu * g / den))) * (mult ? mult[i] : 1); }
-  for (let pass = 0; pass < 2; pass++) for (let i = 2 * M; i >= 0; i--) {   // braking: arrive at every corner slow enough
-    const j = i % M, n = (i + 1) % M, down = g + c * V[n] * V[n], turn = V[n] * V[n] * Math.abs(T.LK[n]) / (mu * down);
-    const aB = brakeAccel(V[n], brake, Math.max(AI.trail, Math.sqrt(Math.max(0, 1 - turn * turn))));   // tyres share grip: braking while turning gets what cornering leaves
-    V[j] = Math.min(V[j], Math.sqrt(V[n] * V[n] + 2 * aB * T.LS[j]));
-  }
+  const M = T.M, V = cornerSpeeds(T, grip, mult);
+  for (let pass = 0; pass < 2; pass++) for (let i = 2 * M; i >= 0; i--) { const j = i % M; V[j] = Math.min(V[j], brakeBack(T, j, V[(j + 1) % M], grip, brake)); }   // braking: arrive at every corner slow enough
   return V;
 }
 
@@ -3070,18 +3075,41 @@ const follow = (dt, rate = 3) => 1 - Math.exp(-dt * rate);   // frame-rate indep
 function applyPose(p, k) { if (!isFinite(cam.position.x)) k = 1; cam.position.lerp(p.pos, k); camLook.lerp(p.look, k); cam.lookAt(camLook); }
 
 // ---------- Braking line ----------
-const LINE_COL = { go: [0.3, 1, 0.5], ease: [1, 0.86, 0.15], brake: [1, 0.15, 0.1] };
+// The chevrons show what your pedals should be doing when you reach them: red brake, amber lift, green gas.
+// - Each one is judged by the speed you need `react` s further on, so the red reaches you in time to react to it.
+// - Once you're braking it stays red until you're slow enough for the next `hold` s of road: one press per corner, never
+//   brake-release-brake (each re-press costs a reaction time, which in a hairpin is enough to run wide).
+// - It learns how hard you brake. Squeeze the brake halfway and the red comes earlier; stamp on it and it holds the plan.
+// Tuned with tools/line-bench.mjs, where robot drivers that only read the colours drive 30 tracks.
+// @line-start
+const LINE = { n: 90, react: 0.5, hold: 1, ease: 7, plan: 0.85 };   // chevrons shown, reaction lead (s), how far ahead a release must be safe (s), amber band (m/s), braking the plan counts on (share of grip)
+const line = { stage: 'free', press: 1, peak: 0, cue: new Uint8Array(LINE.n), V: new Float32Array(LINE.n + 120) };   // stage: 'free' or 'brake'; press: how far you push the brake; cue: 0 gas, 1 lift, 2 brake per chevron ahead
+function lineCues(T, c) {
+  const v = Math.max(0, c.vx), V = line.V, N = V.length, lead = Math.round(v * LINE.react / T.ds);
+  if (line.stage === 'brake') line.peak = Math.max(line.peak, c.bp);   // how far you pushed the brake in this zone
+  // The speed you can be doing at each point ahead and still make every corner after it, braking the way you do.
+  V[N - 1] = T.VT[(c.idx + N - 1) % T.M];
+  for (let d = N - 2; d >= 0; d--) { const j = (c.idx + d) % T.M; V[d] = Math.min(T.VC[j], brakeBack(T, j, V[d + 1], 0.97, LINE.plan * line.press)); }
+  const k = lead + Math.round(v * LINE.hold / T.ds), at = d => V[Math.min(N - 1, d + lead)];
+  const low = d => { let m = Infinity; for (let e = d; e <= d + k && e < N; e++) m = Math.min(m, V[e]); return m; };   // slowest the road asks for over the next react + hold s
+  if (line.stage === 'brake' ? v < low(1) : v > at(1)) {
+    if (line.stage === 'brake' && line.peak > 0.3) line.press = lerp(line.press, Math.max(0.5, line.peak), 0.5);   // learnt zone by zone
+    line.stage = line.stage === 'brake' ? 'free' : 'brake'; line.peak = 0;
+  }
+  for (let d = 0; d < LINE.n; d++) line.cue[d] = v > (line.stage === 'brake' ? low(d) : at(d)) ? 2 : v > at(d) - LINE.ease ? 1 : 0;
+}
+// @line-end
+const LINE_COL = [[0.3, 1, 0.5], [1, 0.86, 0.15], [1, 0.15, 0.1]];
 function updateLine() {
   if (!lineMesh) return;
   lineMesh.visible = showLine && phaseIs('racing', 'countdown', 'paused');
   if (!lineMesh.visible) return;
-  const T = track, col = lineMesh.geometry.attributes.color, arr = col.array, v = Math.max(0, car.vx);
+  const T = track, col = lineMesh.geometry.attributes.color, arr = col.array;
   for (const i of lineMesh.userData.win) for (let k = 0; k < 6; k++) arr[(i * 6 + k) * 4 + 3] = 0;
+  lineCues(T, car);
   const win = [];
-  for (let d = 1; d < 90; d++) {
-    const i = (car.idx + d) % T.M, vt = T.VT[i];
-    const c = v > vt + 1 ? LINE_COL.brake : v > vt - 7 ? LINE_COL.ease : LINE_COL.go;
-    const alpha = 0.95 * smooth(1, 3, d) * (1 - smooth(60, 90, d));
+  for (let d = 1; d < LINE.n; d++) {
+    const i = (car.idx + d) % T.M, c = LINE_COL[line.cue[d]], alpha = 0.95 * smooth(1, 3, d) * (1 - smooth(60, 90, d));
     for (let k = 0; k < 6; k++) { const o = (i * 6 + k) * 4; arr[o] = c[0]; arr[o + 1] = c[1]; arr[o + 2] = c[2]; arr[o + 3] = alpha; }
     win.push(i);
   }

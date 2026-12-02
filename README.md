@@ -131,6 +131,23 @@ One number is deliberately not real: downforce is about a fifth of an F1 car's. 
 
 The trade-off is longer braking distances than a real F1 car (77 m from 200 km/h, against about 65 m).
 
+### A braking line that's hard to get wrong
+
+The chevrons tell you what your pedals should be doing: red brake, amber lift, green gas. A test bench put six robot drivers on 30 tracks. Each one steers perfectly but only sees the colours, and each reacts at human speed, from a quick 0.2 s to a slow 0.5 s. One only ever squeezes the brake halfway.
+
+- **Red arrives in time to react.** It used to appear exactly where you should already be braking, so everyone was late by their reaction time. Now it comes half a second early.
+- **One press per corner.** Once red, it stays red until you're slow enough for the next second of road. Before, it flickered red-off-red into hairpins, and each extra press cost another reaction time.
+- **It learns how you brake.** Squeeze the brake partway on a pad or pedals and the red starts earlier for you. Stamp on it and it keeps the plan.
+
+| Corners reached too fast for the tyres, all 30 tracks, per lap | Before | Now |
+|---|---|---|
+| Quick (0.2 s) | 114 | 0 |
+| Average (0.35 s) | 178 | 3 |
+| Slow (0.5 s) | 173 | 8 |
+| Half brake | 152 | 1 |
+
+The price: a quick driver following it exactly is about 7% slower than on the old line, which leaves more time to win by braking later than it says. Re-run it with `node tools/line-bench.mjs`.
+
 ### Brakes that use every bit of grip
 
 Braking is where laps are won, so the brakes were rebuilt and measured on a test strip and on whole races:
@@ -247,7 +264,7 @@ What you can see beside the track you can hit: barriers, tyre walls, bridge wall
 2. **Trace.** The band's centre line is smoothed and resampled every 4 m to become the track's centre line, 16 m wide.
 3. **Read the shape.** Curvature decides corners, kerbs and gravel traps. The calmest, flattest stretch becomes the start straight and grid.
 4. **Bridges.** Crossings become overpasses with decks, pillars and walls.
-5. **Racing line.** A least-curvature line is fitted inside the white lines, and the fastest safe speed is worked out for every point on it, including where you need to start braking. That drives the green, yellow and red chevrons.
+5. **Racing line.** A least-curvature line is fitted inside the white lines, and the fastest safe speed is worked out for every point on it, including where you need to start braking. That drives the green, amber and red chevrons, which also allow for your reaction time and learn how hard you brake.
 6. **Dress it.** Trees, grandstands, a start gantry with five red lights, and a name.
 
 ## Project layout
@@ -256,6 +273,7 @@ What you can see beside the track you can hit: barriers, tyre walls, bridge wall
 index.html                  The whole game: physics, track builder, car, CPU drivers, audio, UI
 docs/                       README images
 tools/seed-hunt.mjs         Finds the featured tracks: drops thousands of bands and measures each circuit
+tools/line-bench.mjs        Measures the braking line: robot drivers that only read its colours drive 30 tracks
 textures/                   Photo-scanned ground, road, gravel and bark (CC0), 4 MB
 ```
 
