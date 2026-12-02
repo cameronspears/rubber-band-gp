@@ -29,7 +29,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 
 /* Card */
-.card { position: fixed; z-index: 5; left: max(24px, env(safe-area-inset-left, 0px)); bottom: max(24px, env(safe-area-inset-bottom, 0px)); width: min(400px, calc(100vw - 48px)); padding: 24px; display: grid; gap: 16px; }
+.card { position: fixed; z-index: 5; left: max(24px, env(safe-area-inset-left, 0px)); bottom: max(24px, env(safe-area-inset-bottom, 0px)); width: min(400px, calc(100vw - 48px)); padding: 24px; display: grid; gap: 16px; box-sizing: border-box; max-height: calc(100dvh - 48px); overflow-y: auto; overscroll-behavior: contain; }
 .eyebrow { font-size: 12px; line-height: 16px; letter-spacing: .08em; text-transform: uppercase; color: var(--ink-muted); font-weight: 600; }
 .card h1 { margin: 0; font-size: 36px; line-height: 44px; letter-spacing: -.02em; font-weight: 800; text-wrap: balance; }
 .card h2 { margin: 0; font-size: 24px; line-height: 32px; letter-spacing: -.01em; font-weight: 800; text-wrap: balance; }
@@ -150,7 +150,7 @@ body.touch #speedo { bottom: max(100px, calc(env(safe-area-inset-bottom, 0px) + 
   #tower { display: none; }
   #timing .big { font-size: 24px; line-height: 32px; }
   .spd b { font-size: 36px; line-height: 44px; }
-  .card { left: 16px; right: 16px; bottom: max(16px, env(safe-area-inset-bottom, 0px)); width: auto; padding: 20px; }
+  .card { left: 16px; right: 16px; bottom: max(16px, env(safe-area-inset-bottom, 0px)); width: auto; padding: 20px; max-height: calc(100dvh - 32px); }
   .card h1 { font-size: 30px; line-height: 36px; }
   #lights span { width: 24px; height: 24px; }
 }
@@ -218,6 +218,12 @@ body.touch #speedo { bottom: max(100px, calc(env(safe-area-inset-bottom, 0px) + 
     <button data-box="paddles" aria-pressed="false"><b>Manual</b><span>You shift</span></button>
     <button data-box="clutch" aria-pressed="false"><b>Clutch</b><span>And the clutch</span></button>
   </div>
+  <div class="eyebrow" id="aidsLabel">Driving aids</div>
+  <div class="seg" role="group" aria-labelledby="aidsLabel" id="aidsSeg">
+    <button data-aids="full" aria-pressed="true"><b>Full</b><span>No spins</span></button>
+    <button data-aids="some" aria-pressed="false"><b>Some</b><span>Slides</span></button>
+    <button data-aids="off" aria-pressed="false"><b>Off</b><span>Like F1</span></button>
+  </div>
   <div class="actions">
     <button class="btn" id="againBtn">Drop again</button>
     <button class="btn primary" id="raceBtn">Race it</button>
@@ -229,6 +235,7 @@ body.touch #speedo { bottom: max(100px, calc(env(safe-area-inset-bottom, 0px) + 
   <div class="actions">
     <button class="btn" id="lineBtn" aria-pressed="true">Braking line: on</button>
     <button class="btn" id="boxBtn">Gearbox: automatic</button>
+    <button class="btn" id="aidsBtn">Driving aids: full</button>
     <button class="btn" id="newBandBtn">New band</button>
     <button class="btn" id="restartBtn">Restart</button>
     <button class="btn" id="setupBtn" hidden>Set up controller</button>
@@ -1896,7 +1903,7 @@ function makeCar(color, ghost) {
 const MU = 1.75;  // tarmac grip
 // Car: 2024 F1 figures where they exist (798 kg minimum mass, ~1000 hp ICE + ERS), drag sized for ~345 km/h.
 // Downforce is deliberately about a fifth of a real F1's: measured on band tracks, real downforce makes them flat out.
-const CP = { m: 798, Iz: 1150, a: 1.8, b: 1.6, h: 0.3, P: 746000, CdA: 1.30, ClA: 0.9, B: 9.5, C: 1.9 };
+const CP = { m: 798, Iz: 1150, a: 1.8, b: 1.6, h: 0.3, P: 746000, CdA: 1.30, ClA: 0.9, B: 12.3, C: 1.6, rear: 1.2 };   // tyre curve: peak grip at 7° of slip, 83% left at 20°, so a slide fades in and can be caught
 // 8-speed seamless gearbox: road speed (km/h) at the 12,500 rpm shift point in each gear.
 const GEAR_TOP = [108, 143, 177, 210, 243, 278, 313, 352], RPM_SHIFT = 12500, RPM_MIN = 4000, RPM_LIMIT = 12800, RPM_STALL = 1800;
 // 1.6 V6 turbo-hybrid power curve (fraction of peak) with ERS deployment flattening the bottom end. Under 4,000 rpm the
@@ -1917,11 +1924,25 @@ const SHIFT_AT = 12000;
 const BOX = { J: 0.08, f0: 60, f1: 0.06, cap: 1400, bite: [0.25, 0.85], idle: 4000, over: 15500, crank: 0.6, press: 0.08, release: 0.25 };
 // A clutch on a key or button travels like a quick foot: fully in in 0.08 s, out in 0.25 s. Analog pedals pass straight through.
 const pedalTo = (p, down, dt) => clamp(p + (down ? dt / BOX.press : -dt / BOX.release), 0, 1);
-const BRAKE = { rise: 0.03, fall: 0.02, abs: 0.95 };   // line pressure build and release time constants (s), ABS target (share of grip, squared)
+// Brakes split front:rear by `bias`; a full pedal pushes `max` N, the tyres' limit in a straight line at about 300 km/h,
+// so slower than that a full pedal locks the wheels unless ABS holds them, and you bleed off pressure as the car slows.
+// Lifting gives up to `eb` N of engine braking at the rear.
+const BRAKE = { rise: 0.03, fall: 0.02, abs: 0.95, max: 20000, bias: 0.64, eb: 2200 };   // rise, fall: line pressure time constants (s); abs: ABS target (share of grip, squared)
 // How hard the car can brake at speed v on tarmac using `grip` of its tyres, `share` of it left over from turning: tyres plus drag.
 // The CPU drivers and the braking line plan with this, so they brake where the car really can.
 const brakeAccel = (v, grip, share = 1) => (share * Math.sqrt(BRAKE.abs) * MU * grip * (CP.m * 9.81 + 0.5 * 1.225 * CP.ClA * v * v) + 0.5 * 1.225 * CP.CdA * v * v) / CP.m;
-const STEER = { lim: 0.97, kp: 2, kpB: 4, act: 30 };   // share of grip full lock asks for, yaw-rate feedback gain (and extra on the brakes), steering rack speed (1/s)
+// Steering asks for a turn rate (full lock = `lim` of the grip) and the rack finds the angle, at `act` per second.
+// With full aids the wheel also holds the car to the turn you asked for (`kp`, more on the brakes). Without, the front
+// wheels trail `align` of the way towards where the car is really going once it slides past a normal `calm` rad, as a
+// castored wheel does when the rear steps out: the countersteer starts itself, and you finish it.
+const TYRE = { b0: Math.tan(Math.PI / 2 / CP.C), tau: 0.03, max: 8 };   // b0: puts peak grip at slip share 1; tau: wheel response (s); max: slip share of a fully locked or spinning wheel
+const STEER = { lim: 0.97, kp: 2, kpB: 4, act: 30, align: 0.5, calm: 0.06 };
+// Driving aids, one setting. Full: steering that holds your line, ABS, traction control and stability control (no spins).
+// tc: share of the rear tyres' grip traction control lets the engine use; full aids hold back more, so the car never
+// pushes wide under power.
+// Some: ABS and traction control; the rear can step out when you lift or brake into a corner. Off: as in F1, nothing.
+// The CPU drivers always drive with full aids.
+const AIDS = { full: { hold: 1, abs: 1, tc: 0.875, esc: 1 }, some: { abs: 1, tc: 1 }, off: {} }, AIDS_NEXT = { full: 'some', some: 'off', off: 'full' };
 function newCarState(T, box = 'auto') {
   const i = (T.M - 3) % T.M, lat = -4.5;
   return { x: T.X[i] + T.NX[i] * lat, z: T.Z[i] + T.NZ[i] * lat, h: Math.atan2(T.TZ[i], T.TX[i]), vx: 0, vy: 0, r: 0, steer: 0, ax: 0, idx: i, lat, y: T.E[i], pitch: 0, spin: 0, slip: 0, surf: 'tarmac', rpm: 4000, thr: 0, bp: 0,
@@ -2001,14 +2022,15 @@ function surfaceOf(T, c) {
   return { name: 'grass', mu: 0.9 * lerp(1, 0.5, damp), roll: 0.06, bump: 0.5 };
 }
 function carStep(T, c, inp, dt) {
-  const g = 9.81, rho = 1.225, L = CP.a + CP.b, sf = surfaceOf(T, c), mu = sf.mu, muF = mu * (1 - 0.9 * (sf.aq || 0)), muR = mu * 1.05 * (1 - 0.9 * (sf.aqR || 0));   // aquaplaning tyres keep a tenth of their grip
+  const g = 9.81, rho = 1.225, L = CP.a + CP.b, sf = surfaceOf(T, c), mu = sf.mu, A = AIDS[inp.aids] || AIDS.full;
+  const muF = mu * (1 - 0.9 * (sf.aq || 0)), muR = mu * CP.rear * (1 - 0.9 * (sf.aqR || 0));   // front and rear grip; aquaplaning tyres keep a tenth of theirs
   c.surf = sf.name;
   const aLat = mu * (g + 0.5 * rho * CP.ClA * c.vx * c.vx / CP.m);
   let target;
   if (c.vx > 3) {   // steer-by-wire: the wheel asks for a turn rate (full lock = the grip limit) and the rack finds the angle
     const rWant = inp.steer * Math.min(aLat * STEER.lim / c.vx, c.vx * Math.tan(0.38) / L);
     const use = Math.min(0.99, Math.abs(rWant) * c.vx / aLat), slipAt = u => Math.tan(Math.asin(u) / CP.C) / CP.B;   // the slip angle a tyre needs to give fraction u of its grip
-    target = clamp(Math.atan(L * rWant / c.vx) + Math.sign(rWant) * (slipAt(use) - slipAt(use / 1.05)) + STEER.kp * (1 + STEER.kpB * c.bp) * L / c.vx * (rWant - c.r), -0.38, 0.38);   // braking moves weight forward and the car wants to turn in more: hold it to what was asked
+    target = clamp(Math.atan(L * rWant / c.vx) + Math.sign(rWant) * (slipAt(use) - slipAt(use / CP.rear)) + (A.hold ? STEER.kp * (1 + STEER.kpB * c.bp) * L / c.vx * (rWant - c.r) : STEER.align * Math.sign(c.vy) * Math.max(0, Math.abs(Math.atan2(c.vy, c.vx)) - STEER.calm)), -0.38, 0.38);
   } else target = inp.steer * 0.38;
   c.steer += (target - c.steer) * Math.min(1, dt * STEER.act);
   const down = 0.5 * rho * CP.ClA * c.vx * c.vx;
@@ -2017,36 +2039,50 @@ function carStep(T, c, inp, dt) {
   const vxs = Math.max(Math.abs(c.vx), 2.5), dir = c.vx >= 0 ? 1 : -1;
   const af = Math.atan2(c.vy + CP.a * c.r, vxs) - c.steer * dir;
   const ar = Math.atan2(c.vy - CP.b * c.r, vxs);
-  const tyreY = (al, fz, fx, m) => { const F = m * fz * Math.sin(CP.C * Math.atan(CP.B * al)), D = Math.sqrt(Math.max(0, (m * fz) ** 2 - fx * fx)); return -clamp(F, -D, D); };   // friction circle: drive or braking only costs cornering grip once the tyre runs out
-  let Fxf = 0, Fxr = 0;
-  const latR = Math.abs(tyreY(ar, Fzr, 0, muR));
-  // Gearbox: what the engine puts through the rear tyres, after traction control (cornering grip first)
-  const tc = Math.sqrt(Math.max(0, (muR * Fzr) ** 2 * 0.95 - latR * latR));
+  // Tyres: slip angle and wheel slip (spin or lock), each as a share of the slip that gives peak grip, add like arrows.
+  // Grip rises to its peak at 1 and fades slowly past it (83% at 3, 72% at 6), pointing along the combined slip, so a
+  // spinning or locked wheel gives up most of its cornering. Wheel slip k (per axle) follows the drive or braking asked
+  // for within `tau` s; asked for more than the tyre gives, it runs away until you ease off.
+  const latF = (al, fz, m) => -m * fz * Math.sin(CP.C * Math.atan(CP.B * al)), roomOf = (fy, fz, m, k = 1) => Math.sqrt(Math.max(0, k * (m * fz) ** 2 - fy * fy));   // grip left for drive or braking, within share k of the circle
+  const axle = (al, fz, fxd, m, w) => {
+    if (A.abs) { const fy = latF(al, fz, m), room = roomOf(fy, fz, m); c[w] = 0; return [clamp(fxd, -room, room), fy]; }   // ABS and traction control keep the wheels inside the friction circle
+    const cap = m * fz, an = CP.B * al / TYRE.b0, F = k => { const r = Math.hypot(an, k), f = r > 1e-6 ? cap * Math.sin(CP.C * Math.atan(TYRE.b0 * r)) / r : cap * TYRE.b0 * CP.C; return [f * k, -f * an]; };
+    c[w] = clamp(c[w] + (fxd - F(c[w])[0]) / Math.max(cap, 1) * Math.min(1, dt / TYRE.tau), -TYRE.max, TYRE.max);
+    return F(c[w]);
+  };
+  // Gearbox: what the engine asks of the rear tyres (traction control, if on, trims it below)
+  const tcCap = A.tc ? roomOf(latF(ar, Fzr, muR * A.tc), Fzr, muR * A.tc, BRAKE.abs) : muR * Fzr;
   const want = inp.shift || 0; if (want) inp.shift = 0;   // a shift request is used once
   c.wspin = c.lurch = 0;
+  let dF = 0, dR = 0;
   if (c.box === 'clutch') {
-    const F = clutchDrive(c, inp, want, tc, dt);   // sets wspin, and lurch: a clumsy downshift locking the rears
-    if (c.vx > -0.5) Fxr = F;
+    const F = clutchDrive(c, inp, want, tcCap, dt);   // sets wspin, and lurch: a clumsy downshift locking the rears
+    if (c.vx > -0.5) dR = F;
   } else {
     seamlessShift(c, inp, want);
     c.shiftT = Math.max(0, (c.shiftT || 0) - dt); c.blipT = Math.max(0, (c.blipT || 0) - dt);
-    if (inp.thr > 0 && c.vx > -0.5) {
-      const engine = c.shiftT > 0 || c.rpm >= RPM_LIMIT ? 0 : powerAt(c.rpm) / Math.max(c.vx, 3);
-      Fxr = inp.thr * Math.min(engine, tc);
-      c.wspin = engine > tc ? inp.thr * (1 - tc / engine) : 0;   // how hard traction control is holding back wheelspin (for the pad's haptics)
-    }
+    if (inp.thr > 0 && c.vx > -0.5) dR = inp.thr * (c.shiftT > 0 || c.rpm >= RPM_LIMIT ? 0 : powerAt(c.rpm) / Math.max(c.vx, 3));
   }
   c.deny = Math.max(0, (c.deny || 0) - dt);
-  if (inp.thr > 0 && c.vx <= -0.5) Fxr = inp.thr * 6000;   // rolling backwards: the throttle stops the car first
+  if (inp.thr > 0 && c.vx <= -0.5) dR = inp.thr * 6000;   // rolling backwards: the throttle stops the car first
+  else if (inp.thr <= 0 && c.vx > 5 && inp.brk <= 0 && (c.box !== 'clutch' || c.drive === 'locked')) dR = -BRAKE.eb * c.rpm / RPM_SHIFT;   // lifting: engine braking on the rears
   // Brakes: the pedal sets line pressure, which builds and bleeds through the hydraulics in a few hundredths of a second.
   c.bp += (inp.brk - c.bp) * Math.min(1, dt / (inp.brk > c.bp ? BRAKE.rise : BRAKE.fall));
-  c.abs = 0;
-  if (c.bp > 0.002 && c.vx > 1) {   // ABS per axle with cornering brake control: each axle brakes up to its own grip under its own load, less the grip it is turning with
-    const room = (fz, al, m) => Math.sqrt(Math.max(0, (m * fz) ** 2 * BRAKE.abs - tyreY(al, fz, 0, m) ** 2)), rf = room(Fzf, af, muF), rr = room(Fzr, ar, muR);
-    Fxf -= c.bp * rf; Fxr -= c.bp * rr;
-    c.abs = c.bp * (1 - (rf + rr) / (muF * Fzf + muR * Fzr));   // share of the tyres' grip ABS is holding back (for the pad's haptics)
-  } else if (inp.brk > 0 && c.vx <= 1 && inp.thr <= 0) Fxr -= inp.brk * (c.vx > -6 ? 4500 : 0);   // reverse
-  const Fyf = tyreY(af, Fzf, Fxf, muF), Fyr = tyreY(ar, Fzr, Fxr, muR);
+  if (c.bp > 0.002 && c.vx > 1) { dF -= c.bp * BRAKE.max * BRAKE.bias; dR -= c.bp * BRAKE.max * (1 - BRAKE.bias); }
+  else if (inp.brk > 0 && c.vx <= 1 && inp.thr <= 0) dR -= inp.brk * (c.vx > -6 ? 4500 : 0);   // reverse
+  c.wf = c.wf || 0; c.wr = c.wr || 0;
+  const rF = roomOf(latF(af, Fzf, muF), Fzf, muF, BRAKE.abs), rR = roomOf(latF(ar, Fzr, muR), Fzr, muR, BRAKE.abs);   // what ABS and traction control leave each axle
+  const spun = k => smooth(0.8, 2.5, Math.abs(k));   // a wheel past peak slip, locking or spinning: you hear and feel it start
+  const drive = dR;
+  if (A.tc && dR > 0) dR = Math.min(dR, tcCap);   // traction control: cornering grip first
+  if (c.box !== 'clutch' || !A.tc) c.wspin = Math.max(c.wspin, drive > 0 ? (A.tc ? (1 - dR / drive) * inp.thr : spun(c.wr)) : 0);   // wheelspin, or how hard traction control holds it back (for the pad's haptics)
+  if (A.abs && c.bp > 0.002 && c.vx > 1) {   // ABS: with full aids each axle brakes to its own grip, less what it turns with; with some, line pressure drops until neither axle would lock
+    if (A.esc) { dF = -c.bp * rF; dR = -c.bp * rR; } else { const k = Math.min(1, rF / Math.max(-dF, 1), rR / Math.max(-dR, 1)); dF *= k; dR *= k; }
+    c.abs = c.bp * (1 + (dF + dR) / (muF * Fzf + muR * Fzr) / Math.max(c.bp, 1e-3));
+  }
+  else if (A.abs && dR < 0) dR = Math.max(dR, -rR);   // and engine braking never locks the rears
+  const [Fxf, Fyf] = axle(af, Fzf, dF, muF, 'wf'), [Fxr, Fyr] = axle(ar, Fzr, dR, muR, 'wr');
+  if (!A.abs) c.abs = c.bp > 0.05 ? Math.max(spun(c.wf), spun(c.wr)) : 0;   // how much ABS holds back, or the wheels lock (for the pad's haptics)
   const drag = 0.5 * rho * CP.CdA * (1 - (c.tow || 0)) * c.vx * Math.abs(c.vx) + sf.roll * Fz * clamp(c.vx, -1, 1);   // tow: less drag in another car's wake
   const cs = Math.cos(c.steer), sn = Math.sin(c.steer);
   const ax = (Fxr + Fxf * cs - Fyf * sn - drag) / CP.m + c.vy * c.r;
@@ -2054,13 +2090,16 @@ function carStep(T, c, inp, dt) {
   const rd = (CP.a * (Fyf * cs + Fxf * sn) - CP.b * Fyr) / CP.Iz;
   c.vx += ax * dt; c.vy += ay * dt; c.r += rd * dt;
   c.axr = ax - c.vy * c.r; c.ax += (c.axr - c.ax) * Math.min(1, dt * 8);   // axr: this step's push; ax: eased like the suspension, for weight transfer
-  // Stability control: no spins. Cap yaw rate at what grip allows and pull a slide back in line.
+  // Stability control: no spins. Cap yaw rate at what grip allows and pull a slide back in line. Without it, c.esc still
+  // says how far the car slides past a tidy 3°, for the pad's haptics.
   c.esc = 0;
   if (c.vx > 4) {
-    const rLim = aLat * 1.1 / c.vx;
-    if (Math.abs(c.r) > rLim) { c.esc = Math.abs(c.r) / rLim - 1; c.r += (Math.sign(c.r) * rLim - c.r) * Math.min(1, dt * 25); }
-    const beta = Math.atan2(c.vy, c.vx);
-    if (Math.abs(beta) > 0.05) { c.esc = Math.max(c.esc, Math.abs(beta) / 0.05 - 1); c.vy -= (c.vy - Math.tan(Math.sign(beta) * 0.05) * c.vx) * Math.min(1, dt * 4); }
+    const rLim = aLat * 1.1 / c.vx, beta = Math.atan2(c.vy, c.vx);
+    if (!A.esc) c.esc = Math.max(0, Math.abs(beta) / 0.05 - 1);
+    else {
+      if (Math.abs(c.r) > rLim) { c.esc = Math.abs(c.r) / rLim - 1; c.r += (Math.sign(c.r) * rLim - c.r) * Math.min(1, dt * 25); }
+      if (Math.abs(beta) > 0.05) { c.esc = Math.max(c.esc, Math.abs(beta) / 0.05 - 1); c.vy -= (c.vy - Math.tan(Math.sign(beta) * 0.05) * c.vx) * Math.min(1, dt * 4); }
+    }
   }
   if (Math.abs(c.vx) < 3) { const k = Math.pow(0.02, dt); c.vy *= k; c.r *= Math.pow(0.1, dt); }
   if (Math.abs(c.vx) < 0.4 && inp.thr <= 0 && inp.brk <= 0) { c.vx *= Math.pow(0.001, dt); }
@@ -2074,7 +2113,7 @@ function carStep(T, c, inp, dt) {
     c.vx = V[0] * ch + V[1] * sh; c.vy = -V[0] * sh + V[1] * ch; locate(T, c);
     if (hit > 1.5) { c.hit = Math.max(c.hit || 0, hit); c.wall = hit > 12 ? 'Crash!' : 'Wall!'; }   // resting contact stays quiet; the race loop tells the driver
   }
-  c.slip = Math.max(c.lurch * 0.4, Math.max(0, Math.max(Math.abs(af), Math.abs(ar)) - 0.1) * Math.min(1, Math.abs(c.vx) / 10));
+  c.slip = Math.max(c.lurch * 0.4, Math.max(Math.max(Math.abs(af), Math.abs(ar)) - 0.1, 0.15 * Math.max(spun(c.wf), spun(c.wr))) * Math.min(1, Math.abs(c.vx) / 10));   // squeal and skid marks: sliding, locking or spinning
   c.thr = inp.thr; c.bump = sf.bump; c.ay = c.vx * c.r; c.aq = sf.aq || 0; c.wet = sf.W || 0;
 }
 // The car is four 1 m circles down its 5.6 m length. Each one that overlaps something solid at the car's height is
@@ -2664,7 +2703,7 @@ function nextStepRetry() { setup.step--; nextStep(); }
 //   for 97% of grip), road speed, traction control and ABS on every corner kept the pad shaking 80% of a clean lap;
 // - speed you can count: a tick from each tarmac joint, every 25 m, quicker the faster you go;
 // - fighting the car: a low, grainy weight in the left grip that grows with cornering load and speed, and a judder when
-//   stability control has to catch the car. These are textures: they fade in, never overdrive, and step back for events;
+//   the car slides. These are textures: they fade in, never overdrive, and step back for events;
 // - kerbs one stripe at a time on the side you are on; grass, gravel, shifts and hits;
 // - on a DualSense the triggers push back: the brake firms up as you squeeze it and judders under ABS, the throttle has a
 //   light spring and shakes with wheelspin, the rev limiter and each upshift;
@@ -2705,14 +2744,14 @@ function padFeel(dt, now) {
     if (c.surf === 'grass') { S = Math.max(S, (0.3 + 0.4 * vnoise(feel.dist * 0.8)) * slow); W += 0.1 * slow; }
     if (c.surf === 'gravel') { S = Math.max(S, (0.55 + 0.45 * vnoise(feel.dist * 3)) * slow); W += (0.3 + 0.3 * vnoise(feel.dist * 7 + 50)) * slow; }
     // Fighting the car: cornering load as weight in the left hand (eased in, grainy like the road through the tyres),
-    // and a judder when stability control catches a slide (it does, lightly, on a quarter of a clean lap)
+    // and a judder when the car slides (stability control catches one, lightly, on a quarter of a clean lap)
     const aLat = MU * (9.81 + 0.5 * 1.225 * CP.ClA * v * v / CP.m);
     feel.load += (smooth(0.75, 1.05, Math.abs(c.ay || 0) / aLat) * smooth(15, 60, v) - feel.load) * Math.min(1, dt * 6);
     const afloat = smooth(0.2, 0.6, c.aq || 0);   // aquaplaning: the road goes quiet in your hands, the way a real wheel goes light
     tS = feel.load * 0.2 * (0.7 + 0.3 * vnoise(feel.dist * 0.4)) * (1 - afloat);
     const squirm = smooth(0.2, 0.6, c.esc || 0) * slow; S = Math.max(S, squirm * (0.35 + 0.25 * vnoise(now / 40))); W += squirm * 0.2;
-    spin = smooth(0.3, 0.9, c.wspin || 0) * (1 - smooth(10, 20, v));   // wheelspin off the line (traction control cuts on a third of a clean lap, so only here)
-    abs = c.abs > 0.5 ? 1 : 0;   // ABS holding back over half the grip: hard braking while turning (a quarter of braking on a robot lap; never in a straight line)
+    spin = smooth(0.3, 0.9, c.wspin || 0) * (aids === 'off' ? 1 : 1 - smooth(10, 20, v));   // wheelspin: with traction control only off the line (it cuts on a third of a clean lap); with no aids, everywhere
+    abs = c.abs > 0.5 ? 1 : 0;   // ABS holding back over half the grip (hard braking while turning), or with no aids, the wheels locking
     if (abs) S = Math.max(S, 0.35 * pulse(12));
     limiter = c.rpm >= RPM_LIMIT - 50 && input.thr > 0.5 ? 1 : 0;
     if (limiter) W += 0.45 * pulse(16);
@@ -3141,6 +3180,7 @@ let phase = 'pick', phaseT = 0;
 const phaseIs = (...p) => p.includes(phase);
 let sizeKey = 'm', seed = 0, band = null, track = null, car = null, carMesh = null, ghostMesh = null, race = null;
 let weather = 'dry';   // dry, showers or storm: part of the link, so a shared track comes with its weather
+let aids = AIDS[store.get('rbgp-aids')] ? store.get('rbgp-aids') : 'full';   // driving aids on your car: full, some or off
 let field = ['solo', 'club', 'pro', 'elite'].includes(store.get('rbgp-field')) ? store.get('rbgp-field') : 'pro';   // who you race: solo (time trial), club, pro or elite
 let simAcc = 0, camMode = 0, overview = { x: 0, y: 0, z: 0, ext: 800, span: 0, a: 0.6 };
 let lap = null;  // per-race timing state
@@ -3771,6 +3811,10 @@ function syncWeather() {
 }
 document.querySelectorAll('#wxSeg button').forEach(b => b.addEventListener('click', () => { weather = b.dataset.wx; if (track) wxInit(track, weather, seed); syncWeather(); wake(); }));
 syncField();
+function setAids(a) { aids = a; input.aids = a; store.set('rbgp-aids', a); document.querySelectorAll('#aidsSeg button').forEach(x => x.setAttribute('aria-pressed', String(x.dataset.aids === a))); $('#aidsBtn').textContent = 'Driving aids: ' + a; }
+document.querySelectorAll('#aidsSeg button').forEach(b => b.addEventListener('click', () => setAids(b.dataset.aids)));
+$('#aidsBtn').addEventListener('click', () => setAids(AIDS_NEXT[aids]));
+setAids(aids);
 $('#raceAgainBtn').addEventListener('click', () => { flyFrom = null; startRace(); setPhase('countdown'); });
 $('#resultsNewBtn').addEventListener('click', () => newBand(Math.floor(Math.random() * 99999) + 1));
 $('#featList').innerHTML = FEATURED.map(f => `<button data-code="${f.code}"><svg viewBox="0 0 56 56" aria-hidden="true"><path class="rd" d="${f.map}"/><path class="gap" d="${f.up}"/><path class="up" d="${f.up}"/></svg>`

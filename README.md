@@ -252,7 +252,47 @@ The car's physics are untouched, so the CPU drivers and the braking line behave 
 
 Tried and dropped: brake discs that glow when hot. The heat model worked (discs at 650 to 820 °C into slow corners), but from the chase camera the glow is hidden behind the car, and up close it read as a painted ring.
 
-The handling is forgiving on purpose: steering never asks the front tyres for more grip than they have, stability control prevents spins, grass and gravel slow you without wrecking you, and you can rewind up to 15 seconds.
+### Driving aids: learn on a steady car, race a real one
+
+Pick **Full**, **Some** or **Off** on the track screen, or change it from the pause menu mid-race.
+
+- **Full** (the default) can't spin. The steering holds the turn you ask for, ABS stops the wheels locking, traction control stops wheelspin, and stability control catches any slide. It also cuts power in a corner so the car never pushes wide on the throttle.
+- **Some** keeps ABS and traction control, but nothing catches a slide. Brake or lift too sharply into a corner and the rear steps out, and you catch it with opposite lock.
+- **Off** is how an F1 car really drives: no aids at all. Hold full brake as the car slows and the wheels lock. Get greedy with the throttle out of a slow corner and the rears spin and swing round. Squeeze the gas on, bleed the brake off, and catch the slides.
+
+What makes the car honest without aids:
+
+- **A real tyre past its limit.** Cornering, braking and drive share one grip budget. A wheel that spins or locks gives up most of its cornering grip. Past the limit, grip fades slowly instead of falling off a cliff (83% left at 3× the peak slip), so a slide builds over a moment and can be caught.
+- **Wider rear tyres.** The rears grip 20% more than the fronts, as on a real F1 car. The car is stable at a steady speed and only steps out when you ask too much of it.
+- **Engine braking.** Lifting slows the rear wheels, so a sudden lift mid-corner moves the car.
+- **The wheel helps you catch a slide.** When the rear steps out past 3°, the front wheels drift towards where the car is going, the way a castored wheel does in your hands. You add the rest of the opposite lock.
+- **You can hear and feel it.** The tyres squeal as a wheel starts to lock or spin. On a controller, the throttle trigger shakes with wheelspin, the brake judders as the wheels lock, and the left grip squirms when the car slides.
+
+The CPU drivers always drive with full aids. They still get no extra grip and no catch-up.
+
+Measured with `node tools/handling-bench.mjs`. First, set moves: the car holds a steady corner, then one input changes for 3 s. Peak slide angle; "spun" means past 45°:
+
+| Move | Full | Some | Off |
+|---|---|---|---|
+| Lift mid-corner, 150 km/h | 3° | 4° | 4° |
+| Floor it mid-corner, 90 km/h | 1° | 1° | spun |
+| Squeeze the throttle on, 90 km/h | 0° | 0° | spun |
+| Stamp on the brakes mid-corner, 200 km/h | 4° | 5° | 4° |
+| Trail the brakes into a corner, 200 km/h | 4° | 4° | 39° |
+| Yank full lock with full throttle, 250 km/h | 2° | 3° | spun |
+
+Then robot drivers chase the CPU drivers' full-pace plan for 3 laps on each of 12 tracks. The "learned" ones ease the throttle on, back off when the rears spin, ease the brake when the wheels lock, and catch slides. The others don't. Spins in 36 laps, and the median lap against a learned driver with full aids:
+
+| Driver | Full | Some | Off |
+|---|---|---|---|
+| Learned, controller | 0 spins | 0 spins, 1% faster | 28 spins, 12% slower |
+| Unlearned, controller | 0 spins | 12 spins | can't finish a lap |
+| Keyboard, held keys | 0 spins | 53 spins, 16% slower | can't finish a lap |
+| Keyboard, tapping | 0 spins | 0 spins, 15% slower | 60 spins, 6% slower |
+
+With full aids, every driving style is safe, and the car is steadier than before: the clumsiest robots now spend 0 s and 16 s off the road in 36 laps, down from 17 s and 38 s. CPU races are unchanged at 0 spins and 0 s off the road over 6 races. With no aids, technique is everything: a robot that holds the keys down can't finish a lap.
+
+Grass and gravel still slow you without wrecking you, and you can rewind up to 15 seconds at every level.
 
 ### The engine is synthesised live
 
@@ -358,6 +398,7 @@ docs/                       README images
 tools/seed-hunt.mjs         Finds the featured tracks: drops thousands of bands and measures each circuit
 tools/line-bench.mjs        Measures the braking line: robot drivers that only read its colours drive 30 tracks
 tools/brake-bench.mjs       Measures how fast braking shows on screen: nose dive and camera, frame by frame
+tools/handling-bench.mjs    Measures each driving aids level: set moves, robot drivers of different skill, CPU races
 textures/                   Photo-scanned ground, road, gravel and bark (CC0), 4 MB
 ```
 
@@ -457,6 +498,7 @@ Blur alone isn't enough. A study run with Disney on a commercial racing game ([S
 - The band is drawn narrower than a real mini band (about 1% of its length, against 8%). At full width, track sections would sit about 300 m apart.
 - Ground bounce and rubber-on-grass friction are estimates. I couldn't find measured values.
 - Echoes come from the nearest wall each side and a deck overhead, not from every surface. Rivals don't echo.
+- With some or no aids, even the careful test robot runs wide on a few corners (about 11 s off the road per lap with some aids), because it floors the throttle wherever the plan says and a grippier rear then pushes the front wide. A person lifts. The robots don't yet, so these off-road figures are a ceiling, not what you'll see.
 - Rivals don't defend. They hold their line and give room, so a brave dive up the inside works.
 
 ## Credits
