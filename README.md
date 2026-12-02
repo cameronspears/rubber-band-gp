@@ -131,6 +131,35 @@ One number is deliberately not real: downforce is about a fifth of an F1 car's. 
 
 The trade-off is longer braking distances than a real F1 car (77 m from 200 km/h, against about 65 m).
 
+### Rain the car really feels
+
+Pick **Dry**, **Showers** or **Storm** before a race. The weather is part of the track code (`m-204-storm`), so a shared link brings the same rain. Wet laps keep their own best time and ghost.
+
+The water is simulated, then the tyres react to it:
+
+- **Water on the track.** Rain is tracked in 1 m lanes every 4 m round the lap. Each lane fills to the depth road engineers measure on real roads ([Gallaway et al., 1971](https://tti.tamu.edu/tti-publication/effects-of-rainfall-intensity-pavement-cross-slope-surface-texture-and-drainage-length-on-pavement-water-depths)): deeper in heavier rain, on flatter ground and where water has further to run. The track leans 2% into each bend, so water lies deepest on the inside, and it pools at the foot of bridge ramps. No rain falls under a bridge, so the road there stays dry.
+- **Damp, then wet.** Water first fills the asphalt's 0.7 mm grain, which makes a greasy damp track. More stands on top as a film. The rubbered racing line is slipperier when wet.
+- **A dry line.** Tyres squeeze water out of their path, so when a shower stops, the line the cars drive dries first. You can see it: a lighter, rougher stripe on a dark, shiny road.
+- **The right tyres.** Showers puts you on intermediates, Storm on full wets. Their treads pump water away at Pirelli's published rates (about 35 and 85 litres a second per tyre at 300 km/h), which clears a film up to 1.4 mm and 3.3 mm deep.
+- **Aquaplaning.** Deeper water than the tread can clear lifts the front tyres off the road, the way it lifts a car on a motorway ([Horne's rule](https://en.wikipedia.org/wiki/Aquaplaning): a smooth tyre floats at about 78 km/h in deep water). The fronts float first, so the car stops turning and runs straight on. The controller goes light in your hands and the screen says "Aquaplaning".
+- **Everyone adapts.** The braking line, the CPU drivers and their lap plans all read the water ahead of them, so red chevrons come earlier in the rain and rivals slow for deep water in corners.
+
+The weather runs 6x real time, so a 3.5 minute race sees what a real 20 minute stint would.
+
+You see and hear it too: the cloud deck closes and darkens, the sun fades, distance greys out, rain streaks past the camera, every car throws a plume of spray, rear rain lights come on (an F1 rule on wet tyres), and you hear rain on the car and water hissing off the tyres.
+
+Measured with `node tools/weather-bench.mjs`, which drives the game's own car through its own physics on 12 tracks:
+
+| Condition | Lap time vs dry | Braking 200 km/h to 0 | Real F1 |
+|---|---|---|---|
+| Dry, slicks | baseline | 77 m | |
+| Damp, intermediates | +11% | 92 m | inters about 10% slower |
+| Rain 25 mm/h, intermediates | +22% | 98 m | |
+| Storm 50 mm/h, full wets | +25% | 104 m | full wets about 15 to 20% slower, in lighter rain than this |
+| Rain 8 mm/h, slicks | +74% | 159 m | undriveable |
+
+A full race simulated with 8 CPU drivers ran with no extra trips off the road in Showers or Storm. Dry physics is unchanged: the braking-line bench gives identical results before and after.
+
 ### A braking line that's hard to get wrong
 
 The chevrons tell you what your pedals should be doing: red brake, amber lift, green gas. A test bench put six robot drivers on 30 tracks. Each one steers perfectly but only sees the colours, and each reacts at human speed, from a quick 0.2 s to a slow 0.5 s. One only ever squeezes the brake halfway.
