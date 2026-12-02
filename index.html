@@ -2278,7 +2278,8 @@ const carEnv = (() => {
 })();
 const carStd = (o, wheel) => lit(new THREE.MeshStandardMaterial({ roughness: 0.85, envMap: carEnv, ...o }), wheel ? 'wheel' : 'car', null, wheel ? 2 : 1);
 const SIDEWALL = [0, 0.04, 0.15, 1].map(sidewallTex);   // sharp, then smeared by more of a turn as the wheel spins faster
-const carMats = { carbon: carStd({ color: 0x141518, roughness: 0.6, envMapIntensity: 0.8 })   // bare carbon, satin: a soft sky sheen keeps it grey, not brown, dark: carStd({ color: 0x08090a, roughness: 0.9 }),
+// Bare carbon is satin: a soft sky sheen keeps it grey, not brown.
+const carMats = { carbon: carStd({ color: 0x141518, roughness: 0.6, envMapIntensity: 0.8 }), dark: carStd({ color: 0x08090a, roughness: 0.9 }),
   tyre: carStd({ color: 0x121315, roughness: 0.88, envMapIntensity: 0.35 }, true), sidewall: carStd({ map: SIDEWALL[0], roughness: 0.9, envMapIntensity: 0.3 }, true),
   rim: carStd({ color: 0x9a9fa5, roughness: 0.3, metalness: 0.9 }, true), cover: carStd({ color: 0x1b1d21, roughness: 0.45, metalness: 0.3 }, true),
   helmet: carStd({ color: 0xf4f4f2, roughness: 0.3 }), visor: carStd({ color: 0x101418, roughness: 0.1, metalness: 0.5 }) };
