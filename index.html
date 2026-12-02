@@ -619,8 +619,8 @@ post.taaMat = new THREE.ShaderMaterial({
     vec3 hist(vec2 uv) {   // 5-tap Catmull-Rom: history stays sharp instead of softening a little more every frame
       vec2 p = uv * res, t1 = floor(p - .5) + .5, f = p - t1, w0 = f * (-.5 + f * (1. - .5 * f)), w1 = 1. + f * f * (-2.5 + 1.5 * f), w2 = f * (.5 + f * (2. - 1.5 * f)), w3 = f * f * (-.5 + .5 * f);
       vec2 w12 = w1 + w2, c0 = (t1 - 1.) / res, c3 = (t1 + 2.) / res, c12 = (t1 + w2 / w12) / res;
-      vec3 r = texture2D(tHist, vec2(c12.x, c0.y)).rgb * (w12.x * w0.y) + texture2D(tHist, vec2(c0.x, c12.y)).rgb * (w0.x * w12.y) + texture2D(tHist, c12).rgb * (w12.x * w12.y)
-             + texture2D(tHist, vec2(c3.x, c12.y)).rgb * (w3.x * w12.y) + texture2D(tHist, vec2(c12.x, c3.y)).rgb * (w12.x * w3.y);
+      vec3 r = textureLod(tHist, vec2(c12.x, c0.y), 0.).rgb * (w12.x * w0.y) + textureLod(tHist, vec2(c0.x, c12.y), 0.).rgb * (w0.x * w12.y) + textureLod(tHist, c12, 0.).rgb * (w12.x * w12.y)
+             + textureLod(tHist, vec2(c3.x, c12.y), 0.).rgb * (w3.x * w12.y) + textureLod(tHist, vec2(c12.x, c3.y), 0.).rgb * (w12.x * w3.y);
       return max(r / (w12.x * w0.y + w0.x * w12.y + w12.x * w12.y + w3.x * w12.y + w12.x * w3.y), 0.);
     }
     void main() {
@@ -647,6 +647,9 @@ post.mat = new THREE.ShaderMaterial({
   vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }',
   fragmentShader: `precision highp float;
     uniform sampler2D tColor, tAO; uniform vec2 res; uniform float exposure, shutter, spin, seed, focus, aperture; uniform mat4 camWorld, prevVP, carDelta, curVP; uniform vec3 carPos, wc[4], wa[4]; varying vec2 vUv; ${DEPTH_GLSL}
+    // Full-size reads only: tColor carries mips for the glare, and where the blur direction jumps (a car's edge) the GPU
+    // would otherwise pick a tiny washed-out mip and draw a light rim round every car.
+    vec4 tex0(vec2 u) { return textureLod(tColor, u, 0.); }
     vec2 toUv(mat4 vp, vec3 p) { vec4 q = vp * vec4(p, 1.); return q.xy / q.w * .5 + .5; }
     // Khronos PBR Neutral: colours below the shoulder come out as they went in, highlights roll off gently.
     vec3 neutral(vec3 c) {
@@ -666,7 +669,7 @@ post.mat = new THREE.ShaderMaterial({
     }
     void main() {
       vec2 uv = vUv; float k = res.y / 720.;
-      vec4 src = texture2D(tColor, uv); vec3 c = src.rgb;
+      vec4 src = tex0(uv); vec3 c = src.rgb;
       // Car materials add 2 to alpha, wheels 4 (see lit).
       float car = clamp(src.a - 1., 0., 1.), wheel = clamp(src.a - 3., 0., 1.), share = clamp(src.a - 2. * car - 2. * wheel, 0., 1.);
       // Motion blur, as a film camera sees it: a 180-degree shutter is open for half of each frame, so everything
@@ -684,14 +687,14 @@ post.mat = new THREE.ShaderMaterial({
         vec3 acc = c, r = P - wcen; float n = 1.;
         for (int i = 0; i < 12; i++) {
           float a = spin * ((float(i) + j) / 12. - .5), ca = cos(a), sa = sin(a);
-          vec4 t = texture2D(tColor, toUv(curVP, wcen + r * ca + cross(wax, r) * sa + wax * dot(wax, r) * (1. - ca)));
+          vec4 t = tex0(toUv(curVP, wcen + r * ca + cross(wax, r) * sa + wax * dot(wax, r) * (1. - ca)));
           float w = clamp(t.a - 3., 0., 1.); acc += t.rgb * w; n += w;
         }
         c = acc / n;
       } else if (vpx > 1.) {
         vec3 acc = c; float n = 1.;
         for (int i = 0; i < 12; i++) {
-          vec4 t = texture2D(tColor, uv - vel * ((float(i) + j) / 12. - .5));
+          vec4 t = tex0(uv - vel * ((float(i) + j) / 12. - .5));
           float w = 1. - abs(clamp(t.a - 1., 0., 1.) - car);   // car and world each smear only into themselves
           acc += t.rgb * w; n += w;
         }
@@ -706,7 +709,7 @@ post.mat = new THREE.ShaderMaterial({
       float coc = min(12., abs(1. - focus / w0) * aperture) * res.y / 720.;
       if (coc > .25) {
         vec3 acc = c;
-        for (int i = 0; i < 16; i++) { float a = float(i) * 2.39996, r = sqrt(float(i) + .5) / 4.; acc += texture2D(tColor, uv + vec2(cos(a), sin(a)) * r * coc / res).rgb; }
+        for (int i = 0; i < 16; i++) { float a = float(i) * 2.39996, r = sqrt(float(i) + .5) / 4.; acc += tex0(uv + vec2(cos(a), sin(a)) * r * coc / res).rgb; }
         c = mix(c, acc / 17., smoothstep(.25, 1.25, coc));
       }
       c *= 1. - (1. - share) * (1. - ao(uv, w0));   // occlude only the sky-fill share
