@@ -2582,7 +2582,7 @@ function locate(T, c) {
 // engineers measure on real pavements (Gallaway et al. 1971, Texas Transportation Institute): deeper with heavier
 // rain, a longer path for the water to run off and a flatter slope. The track falls 2% towards the inside of each
 // bend, so water runs across it and lies deepest along the low edge, and it collects at the foot of every slope
-// (bridge ramps). Under a bridge no rain falls. Water first fills the asphalt's 0.7 mm texture (a damp, greasy track),
+// (bridge ramps). Under a bridge or in a tunnel no rain falls. Water first fills the asphalt's 0.7 mm texture (a damp, greasy track),
 // then stands on top as a film. Tyres squeeze it out of their path, so a dry line appears where the cars drive.
 // Grip: each tyre has a dry and a wet level, and the rubbered racing line is slipperier when wet. Treaded tyres pump
 // water away (Pirelli: intermediates ~35 L/s, full wets 85 L/s at 300 km/h per tyre), which clears a film as deep as
@@ -2631,6 +2631,7 @@ function wxInit(T, kind, seed) {
     if (T.E[j] < T.E[i] + 4 || Math.hypot(T.X[i] - T.X[j], T.Z[i] - T.Z[j]) > W + 2) continue;
     for (let l = 0; l < N; l++) { const x = l + 0.5 - W / 2; if (Math.hypot(T.X[i] + T.NX[i] * x - T.X[j], T.Z[i] + T.NZ[i] * x - T.Z[j]) < W / 2 + 1) covered[i * N + l] = 1; }
   }
+  if (T.tunnel) covered.fill(1, T.tunnel[0] * N, (T.tunnel[1] + 1) * N);   // and so does a tunnel
   for (let i = 0; i < M; i++) {
     const g = (T.E[w(i + 1)] - T.E[w(i - 1)]) / (2 * T.ds), S = Math.hypot(WX.cross, g);
     for (let l = 0; l < N; l++) {
@@ -3577,7 +3578,7 @@ const SURF_CODE = { tarmac: 0, kerb: 1, grass: 2, gravel: 3 };
 // Rain you hear: drops drumming on the car (broadband hiss, louder with the rain) and water torn off the tyres
 // (a higher hiss that grows with speed and the depth of water under you). One looping noise buffer feeds both.
 function rainAudio(on) {
-  const wx = track && track.wx, wet = on && wx && wx.W, a = audio;
+  const wx = track && track.wx, wet = on && wx && wx.W && !(car && tunnelAt(car.x, car.z) > 0.5), a = audio;   // the roof keeps the drumming off
   if (!wet && !a.rain) return;
   if (!a.rain) {
     const ac = a.ac, buf = ac.createBuffer(1, ac.sampleRate * 2, ac.sampleRate), d = buf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
@@ -4008,7 +4009,7 @@ function weatherLook(dt) {
     look.baked = k; const pm = new THREE.PMREMGenerator(renderer), env = new THREE.Scene(); env.add(sky.clone());
     const old = scene.environment; scene.environment = pm.fromScene(env).texture; pm.dispose(); if (old) old.dispose();
   }
-  rainMesh.visible = look.rain > 0.005 && !!track;
+  rainMesh.visible = look.rain > 0.005 && !!track && !(cam.position.y < 7 && tunnelAt(cam.position.x, cam.position.z) > 0.5);   // none falls in a tunnel
   if (rainMesh.visible) {
     const u = rainMesh.material.uniforms, pv = look.camPrev || cam.position.clone();
     u.uCam.value.copy(cam.position); u.uVel.value.copy(cam.position).sub(pv).divideScalar(Math.max(dt, 1e-3)); u.uAmt.value = Math.sqrt(look.rain);
