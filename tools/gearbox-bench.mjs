@@ -88,8 +88,9 @@ function downshift(kmh, from, to, blip, box = 'clutch') {
   const inp = { steer: 0, thr: 0, brk: 0, clutch: 0, shift: 0 }; let p = 0, stage = 'in', peak = 0, lock = 0, top = 0, refused = '';
   for (let k = 0; k < 240; k++) {
     if (box === 'clutch') {
-      if (stage === 'in' && p >= 0.75) { inp.shift = to - c.gear; stage = 'out'; }
-      p = S.pedalTo(p, stage === 'in', dt); inp.clutch = p;
+      if (stage === 'in' && p >= 0.75) { inp.shift = to - c.gear; stage = 'hold'; }
+      if (stage === 'hold' && c.gear === to) stage = 'out';   // clutch stays in until the last gear is in
+      p = S.pedalTo(p, stage === 'in' || stage === 'hold', dt); inp.clutch = p;
       inp.thr = blip && stage !== 'drive' ? (c.rpm < S.gearRpm(c.gear, c.vx) - 150 ? 1 : 0) : 0;
       if (stage === 'out' && p === 0) stage = 'drive';
     } else if (k === 0) inp.shift = to - c.gear;
@@ -100,7 +101,7 @@ function downshift(kmh, from, to, blip, box = 'clutch') {
 }
 for (const [name, kmh, from, to, blip, box] of [['180 km/h, 5th to 4th, blipped', 180, 5, 4, true], ['180 km/h, 5th to 4th, no blip', 180, 5, 4, false],
   ['100 km/h, 3rd to 1st, blipped', 100, 3, 1, true], ['100 km/h, 3rd to 1st, no blip', 100, 3, 1, false], ['250 km/h, 6th to 2nd (money shift)', 250, 6, 2, true],
-  ['paddles: 230 km/h, 6th to 5th', 230, 6, 5, false, 'paddles'], ['paddles: 250 km/h, 3rd to 2nd', 250, 3, 2, false, 'paddles']]) {
+  ['paddles: 230 km/h, 6th to 5th', 230, 6, 5, false, 'paddles'], ['paddles: 250 km/h, 3rd to 2nd (waits for revs)', 250, 3, 2, false, 'paddles']]) {
   const r = downshift(kmh, from, to, blip, box);
   console.log(name.padEnd(42), (f(r.peak) + ' g').padStart(10), (f(r.lock) + ' s').padStart(15), String(Math.round(r.top)).padStart(13), r.refused ? '  ' + r.refused : '');
 }
@@ -128,13 +129,13 @@ function steerTo(T, c) {   // pure pursuit on the racing line
 const TRACKS = 'l-53 l-716 m-772 s-573 l-665 l-887 m-1658 s-226 m-1443 m-1997'.split(' ');
 const MODES = [['paddles, shift lights', 'paddles'], ['clutch, quick foot', 'clutch'], ['clutch, 0.12 s analog pedal', 'clutch', { pedal: 0.12 }], ['clutch, no blips', 'clutch', { blip: false }]];
 console.log('\nLAPS vs automatic (median of ' + TRACKS.length + ' tracks)   time   shifts/lap   stalls');
-const gaps = MODES.map(() => []), sh = MODES.map(() => []), st = MODES.map(() => 0); let autoShifts = [];
+const gaps = MODES.map(() => []), sh = MODES.map(() => []), st = MODES.map(() => 0); let autoShifts = [], autoLaps = [];
 for (const code of TRACKS) {
-  const T = E.simulate(+code.slice(2), E.SIZES[code[0]]), a = lap(T, 'auto'); autoShifts.push(a.shifts);
+  const T = E.simulate(+code.slice(2), E.SIZES[code[0]]), a = lap(T, 'auto'); autoShifts.push(a.shifts); autoLaps.push(a.t);
   MODES.forEach(([, box, opt], i) => { const r = lap(T, box, opt); gaps[i].push((r.t / a.t - 1) * 100); sh[i].push(r.shifts); st[i] += r.stalls; });
 }
 const med = a => a.slice().sort((x, y) => x - y)[a.length >> 1];
-console.log('automatic'.padEnd(44), '  0.00%', f(med(autoShifts), 0).padStart(9));
+console.log('automatic'.padEnd(44), '  0.00%', f(med(autoShifts), 0).padStart(9), '   lap times (s): ' + autoLaps.map(x => x.toFixed(2)).join(' '));
 MODES.forEach(([name], i) => console.log(name.padEnd(44), ((gaps[i] = med(gaps[i])) >= 0 ? '+' : '') + f(gaps[i]) + '%', f(med(sh[i]), 0).padStart(9), String(st[i]).padStart(8)));
 
 // People: robots that drive the manual gearbox the way a person does. Upshifts: react to the shift light after their own

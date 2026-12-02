@@ -118,13 +118,13 @@ Short strips run a little soft because the band is made of discrete segments. At
 
 ### The car is an F1 car in a straight line
 
-The car uses 2024 F1 figures where they exist: 798 kg minimum mass, about 1,000 hp from the V6 and hybrid system, an 8-speed seamless gearbox and a power curve that peaks near 11,000 rpm. It was tuned on a virtual 8 km straight until the numbers landed inside published ranges:
+The car uses 2024 F1 figures where they exist: 798 kg minimum mass, about 1,000 hp from the V6 and hybrid system, and an 8-speed seamless gearbox that loses no drive on upshifts, as [Honda measured on its own](https://global.honda/en/technical-review/papers/10003657/). The power curve comes from the rule book: under 10,500 rpm an F1 engine may burn at most 0.009 × rpm + 5.5 kg of fuel an hour (100 kg/h above), so its power follows that line, and the hybrid motor adds a flat 120 kW. It was tuned on a virtual 8 km straight until the numbers landed inside published ranges:
 
 | Test | Rubber Band GP | Real F1 |
 |---|---|---|
 | 0 to 100 km/h | 2.6 s | about 2.6 s |
-| 0 to 200 km/h | 5.5 s | 4.5 to 5.5 s |
-| 0 to 300 km/h | 9.6 s | 8.4 to 10.6 s |
+| 0 to 200 km/h | 5.3 s | 4.5 to 5.5 s |
+| 0 to 300 km/h | 9.1 s | 8.4 to 10.6 s |
 | Top speed | 341 km/h (8th gear, 12,100 rpm) | about 345 km/h |
 
 One number is deliberately not real: downforce is about a fifth of an F1 car's. With real downforce, these flowing band-shaped tracks are flat out and braking stops mattering. A self-driving test car settled the value across six tracks:
@@ -150,24 +150,24 @@ A test bench (`node tools/gearbox-bench.mjs`) drives the game's own car with rob
 
 | Straight line | 0 to 100 km/h | 0 to 200 | 0 to 300 | Top speed |
 |---|---|---|---|---|
-| Automatic | 2.60 s | 5.48 s | 9.55 s | 341 km/h |
-| Manual, shifting on the lights | 2.60 s | 5.48 s | 9.51 s | 341 km/h |
-| Clutch, quick foot, lifting to shift | 2.67 s | 5.79 s | 10.23 s | 341 km/h |
-| Clutch, keeping the throttle pinned | 2.67 s | 5.61 s | 9.79 s | 341 km/h |
+| Automatic | 2.60 s | 5.33 s | 9.14 s | 341 km/h |
+| Manual, shifting on the lights | 2.60 s | 5.33 s | 9.14 s | 341 km/h |
+| Clutch, quick foot, lifting to shift | 2.67 s | 6.02 s | 10.69 s | 341 km/h |
+| Clutch, keeping the throttle pinned | 2.67 s | 5.67 s | 9.90 s | 341 km/h |
 
-- **The shift lights are measured.** The bench tried every shift point from 11,400 to 12,800 rpm. 12,000 is quickest, about 0.4% quicker to 300 km/h than the automatic's 12,200, so shifting on the lights earns a little.
+- **The shift lights are measured.** The bench tried every shift point from 11,200 to 12,800 rpm, on the straight and on 10 tracks. 11,800 is quickest on both, and the automatic shifts there too.
 - **Blip your downshifts.** At 100 km/h, 3rd straight to 1st with a blip locks the rear tyres for 0.01 s. Without one, 0.42 s, and the pad thumps. A money shift, 6th to 2nd at 250 km/h, over-revs the engine to its 15,500 rpm ceiling and locks the rears for 0.9 s.
-- **Manual protects you.** It refuses a downshift that would pass the limiter ("Too fast for gear 2") and drops to the gear that pulls hardest before the engine stalls.
+- **Manual protects you.** A downshift that would pass the limiter waits until it won't, and the car drops to the gear that pulls hardest before the engine stalls.
 - **Stall it and recover.** Brake to a stop in gear with the clutch out and the engine stalls just before the car stops, at 1,800 rpm. Hold the clutch and the starter has it running again in 0.6 s.
 
 | Laps, perfect driver of the CPU plan, median of 10 tracks | Against automatic |
 |---|---|
-| Manual, shifting on the lights | +0.01% |
-| Clutch with an analog pedal (0.12 s release) | +0.22% |
-| Clutch on a key, quick foot | +0.65% |
-| Clutch on a key, no blips | +0.71% |
+| Manual, shifting on the lights | +0.00% |
+| Clutch with an analog pedal (0.12 s release) | +0.55% |
+| Clutch on a key, quick foot | +1.00% |
+| Clutch on a key, no blips | +1.06% |
 
-So manual costs nothing, and the clutch costs about two thirds of a percent on a keyboard: the price of doing it yourself. Rivals always drive the automatic.
+So manual costs nothing, and the clutch costs about 1% on a keyboard: a seamless shift loses no drive, but every clutch shift does. That's the price of doing it yourself. Rivals always drive the automatic.
 
 #### Shifting like a person
 
@@ -175,17 +175,16 @@ The bench also drives the manual gearbox the way people do. Upshifting robots re
 
 | | Before | Now |
 |---|---|---|
-| Downshifts refused per lap, clicking them all at the start of braking | 22.9 | 0.6 |
-| Quick driver (0.15 s): average upshift off the shift point | 210 rpm | 40 rpm |
-| Relaxed driver (0.35 s) | 319 rpm | 78 rpm |
+| Downshifts refused per lap, clicking them all at the start of braking | 22.9 | 0.4 |
+| Quick driver (0.15 s): average upshift off the shift point | 210 rpm | 46 rpm |
+| Relaxed driver (0.35 s) | 319 rpm | 123 rpm |
 | Slow driver (0.5 s) | 609 rpm | 205 rpm |
-| Slow driver on the rev limiter, per lap | 0.12 s | 0.03 s |
+| Slow driver on the rev limiter, per lap | 0.12 s | 0.01 s |
 | Downshift taps lost when pressed within one frame of each other | all but one | none |
 
 - **Downshifts wait instead of saying no.** A downshift that would over-rev now waits for as long as you are braking (then 1.5 s more) and goes in the moment the revs allow, one blip at a time. The gear number shows where you are heading, greyed until it arrives. Before, three of four quick taps vanished and the fourth was refused.
 - **The lights learn you.** Each upshift you make after the light nudges its timing toward how long you took. The bench robots' lights settled on 0.16, 0.26, 0.36 and 0.51 s for drivers who react in 0.15, 0.25, 0.35 and 0.5 s. Shifts before the light are your choice, not a reaction, so they teach it nothing. It's remembered between visits.
-- **What it didn't change: lap time.** Every robot is within 0.06% of a perfect shifter, before and after. The power band is flat around the shift point, so upshifting a few hundred rpm off costs almost nothing. The gains are in feel: no buzzing refusals, no bouncing off the limiter, a light that's on time for you.
-- **An honest finding.** A lazy robot that never downshifts, leaving it all to anti-stall, is 0.27% *faster* than one that downshifts on time. Below about 150 km/h the car is limited by grip, not power, so gear choice in slow corners barely matters, as in a real F1 car where hybrid power fills in low revs.
+- **Gear choice now pays.** Before, a lazy robot that never downshifted, leaving it all to anti-stall, was 0.27% *faster* than one that downshifted on time. Gears didn't matter, so a manual gearbox was busywork. The bench split the two causes. Every upshift cut drive for 40 ms, which punished the extra upshifts that downshifting brings: removing it, as a real seamless gearbox does, took the lazy advantage to 0.02%. The power curve gave 60% of peak at 4,000 rpm; the fuel-flow rule gives about 51%, and 74% at 7,000 against the old 86%, so a tall gear really is slower out of a corner. With both, the lazy robot is 0.14% slower and the eager one, clicking every downshift as it brakes, gives nothing away. The straight-line figures stay inside real F1's ranges. The rest of the car barely moves: with driving aids on, 160 set corner moves give the same result as before (no spins); with aids off it's a touch edgier (lift-offs spin in 10 of 40 corners instead of 8). Rain laps change by 0.1%.
 
 ### Rain the car really feels
 
@@ -212,7 +211,7 @@ Measured with `node tools/weather-bench.mjs`, which drives the game's own car th
 | Damp, intermediates | +11% | 88 m | inters about 10% slower |
 | Rain 25 mm/h, intermediates | +22% | 93 m | |
 | Storm 50 mm/h, full wets | +26% | 99 m | full wets about 15 to 20% slower, in lighter rain than this |
-| Rain 8 mm/h, slicks | +74% | 151 m | undriveable |
+| Rain 8 mm/h, slicks | +75% | 151 m | undriveable |
 
 A full race simulated with 8 CPU drivers ran with no extra trips off the road in Showers or Storm. Dry physics is unchanged: the braking-line bench gives identical results before and after.
 
@@ -227,8 +226,8 @@ The chevrons tell you what your pedals should be doing: red brake, amber lift, g
 | Corners reached too fast for the tyres, all 30 tracks, per lap | Before | Now |
 |---|---|---|
 | Quick (0.2 s) | 114 | 0 |
-| Average (0.35 s) | 178 | 3 |
-| Slow (0.5 s) | 173 | 8 |
+| Average (0.35 s) | 178 | 0.5 |
+| Slow (0.5 s) | 173 | 2.5 |
 | Half brake | 152 | 1 |
 
 The price: a quick driver following it exactly is about 7% slower than on the old line, which leaves more time to win by braking later than it says. Re-run it with `node tools/line-bench.mjs`.
@@ -419,6 +418,7 @@ tools/seed-hunt.mjs         Finds the featured tracks: drops thousands of bands 
 tools/line-bench.mjs        Measures the braking line: robot drivers that only read its colours drive 30 tracks
 tools/brake-bench.mjs       Measures how fast braking shows on screen: nose dive and camera, frame by frame
 tools/handling-bench.mjs    Measures each driving aids level: set moves, robot drivers of different skill, CPU races
+tools/gearbox-bench.mjs     Measures the gearboxes: launches, shift points, downshifts, and robots that shift like people
 textures/                   Photo-scanned ground, road, gravel and bark (CC0), 4 MB
 ```
 

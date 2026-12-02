@@ -2306,16 +2306,18 @@ const MU = 1.75;  // tarmac grip
 // Car: 2024 F1 figures where they exist (798 kg minimum mass, ~1000 hp ICE + ERS), drag sized for ~345 km/h.
 // Downforce is deliberately about a fifth of a real F1's: measured on band tracks, real downforce makes them flat out.
 const CP = { m: 798, Iz: 1150, a: 1.8, b: 1.6, h: 0.3, P: 746000, CdA: 1.30, ClA: 0.9, B: 12.3, C: 1.6, rear: 1.2 };   // tyre curve: peak grip at 7° of slip, 83% left at 20°, so a slide fades in and can be caught
-// 8-speed seamless gearbox: road speed (km/h) at the 12,500 rpm shift point in each gear.
+// 8-speed seamless gearbox: road speed (km/h) at the 12,500 rpm reference in each gear. Seamless means the next gear
+// engages before the last lets go: zero torque loss on upshifts (Honda's F1 seamless shift paper), so shifting never costs drive.
 const GEAR_TOP = [108, 143, 177, 210, 243, 278, 313, 352], RPM_SHIFT = 12500, RPM_MIN = 4000, RPM_LIMIT = 12800, RPM_STALL = 1800;
-// 1.6 V6 turbo-hybrid power curve (fraction of peak) with ERS deployment flattening the bottom end. Under 4,000 rpm the
-// turbo is off boost and ERS stays out, so a car lugging in too tall a gear fades to nothing at the stall speed.
-const powerAt = rpm => CP.P * (rpm < RPM_MIN ? 0.6 * clamp((rpm - RPM_STALL) / (RPM_MIN - RPM_STALL), 0, 1) ** 1.5
-  : clamp(0.6 + 0.4 * Math.sin(Math.PI / 2 * clamp((rpm - RPM_MIN) / (10800 - RPM_MIN), 0, 1)) - Math.max(0, rpm - 11800) / 4000, 0, 1));
+// 1.6 V6 turbo-hybrid power by the rule book: the ICE burns at most 0.009 x rpm + 5.5 kg/h of fuel under 10,500 rpm and
+// 100 kg/h above it (FIA 2014-2025), so its power follows fuel flow; the MGU-K adds a flat 120 kW. Past 11,800 friction
+// wins. Under 4,000 rpm the turbo is off boost, so a car lugging in too tall a gear fades to nothing at the stall speed.
+const ERS_K = 120000, powerFrac = rpm => clamp(((CP.P - ERS_K) * Math.min(100, 0.009 * rpm + 5.5) / 100 + ERS_K) / CP.P - Math.max(0, rpm - 11800) / 4000, 0, 1);
+const powerAt = rpm => CP.P * (rpm < RPM_MIN ? powerFrac(RPM_MIN) * clamp((rpm - RPM_STALL) / (RPM_MIN - RPM_STALL), 0, 1) ** 1.5 : powerFrac(rpm));
 const gearRpm = (g, v) => Math.max(0, v) * 3.6 / GEAR_TOP[g - 1] * RPM_SHIFT;   // engine speed in gear g at v m/s with the clutch home
-// Shift lights: the quickest upshift point, found on the gearbox bench (tools/gearbox-bench.mjs). Shifting at 12,000 rpm
-// reaches 320 km/h about 1% sooner than the automatic's 12,200, so a driver who shifts on the lights earns a little.
-const SHIFT_AT = 12000;
+// Shift points, found on the gearbox bench (tools/gearbox-bench.mjs): 11,800 rpm is the quickest upshift to 300 km/h and
+// on laps. Lap time barely cares between 11,400 and 12,000, or where the automatic drops a gear (8,000 to 11,400).
+const SHIFT_AT = 11800, RPM_DOWN = 9600;
 // The lights learn your reaction time. They come on `lead` seconds before the shift point, at the rate the revs are
 // climbing, and each upshift you make after they light nudges `lead` toward how long you took. Upshifts before the light
 // are your choice, not a reaction, so they teach nothing. Measured on the bench: see the README.
@@ -2366,14 +2368,15 @@ function newCarState(T, box = 'auto') {
     box, gear: box === 'clutch' ? 0 : 1, eng: 'run', drive: 'locked', shifted: 0 };   // a clutch car waits on the grid in neutral
 }
 const refuse = (c, why) => { c.note = why; c.deny = 0.15; };   // the gearbox says no: a message, and a buzz in the pad
-// Auto and paddles: rpm follows road speed, with a slipping clutch holding 4,000 rpm in 1st. Upshifts cut torque for 40 ms.
+// Auto and paddles: rpm follows road speed, with a slipping clutch holding 4,000 rpm in 1st. shiftT is the upshift's bark
+// and thump (40 ms), not a torque cut. The automatic shifts on the lights (SHIFT_AT) and drops a gear at RPM_DOWN.
 // Paddles: a downshift clicked early waits (c.pend gears; c.pendT seconds once off the brakes) and goes in as soon as the revs allow, one
 // blip at a time. Drivers click every downshift for a corner as they hit the brakes; refusing them was 20 refusals a lap.
 function seamlessShift(c, inp, want, dt) {
   const v = c.vx, up = () => { c.gear++; c.shiftT = 0.04; c.shifted++; }, down = () => { c.gear--; c.blipT = 0.07; };   // downshifts blip to match revs
   if (c.box === 'auto') {
-    if (c.gear < 8 && gearRpm(c.gear, v) > RPM_SHIFT - 300 && inp.thr > 0) up();
-    else if (c.gear > 1 && gearRpm(c.gear - 1, v) < 9600) down();
+    if (c.gear < 8 && gearRpm(c.gear, v) > SHIFT_AT && inp.thr > 0) up();
+    else if (c.gear > 1 && gearRpm(c.gear - 1, v) < RPM_DOWN) down();
   } else {
     if (want > 0) { c.pend = 0; if (c.gear < 8) up(); }
     else if (want < 0) { c.pend = Math.min(c.gear - 1, (c.pend || 0) + 1); c.pendT = 1.5; }
@@ -2483,7 +2486,7 @@ function carStep(T, c, inp, dt) {
   } else {
     seamlessShift(c, inp, want, dt);
     c.shiftT = Math.max(0, (c.shiftT || 0) - dt); c.blipT = Math.max(0, (c.blipT || 0) - dt);
-    if (inp.thr > 0 && c.vx > -0.5) dR = inp.thr * (c.shiftT > 0 || c.rpm >= RPM_LIMIT ? 0 : powerAt(c.rpm) / Math.max(c.vx, 3));
+    if (inp.thr > 0 && c.vx > -0.5) dR = inp.thr * (c.rpm >= RPM_LIMIT ? 0 : powerAt(c.rpm) / Math.max(c.vx, 3));   // seamless: drive never drops for a shift
   }
   c.deny = Math.max(0, (c.deny || 0) - dt);
   if (inp.thr > 0 && c.vx <= -0.5) dR = inp.thr * 6000;   // rolling backwards: the throttle stops the car first
@@ -3179,7 +3182,7 @@ function padFeel(dt, now) {
     limiter = c.rpm >= RPM_LIMIT - 50 && input.thr > 0.5 ? 1 : 0;
     if (limiter) W += 0.45 * pulse(16);
   } else tW += 0.12 + input.thr * 0.3 * (0.7 + 0.3 * pulse(20));   // the engine on the grid
-  if (feel.up > 0) S = Math.max(S, 0.45);   // upshift: the 40 ms torque cut lands as a thump
+  if (feel.up > 0) S = Math.max(S, 0.45);   // upshift: the gear landing, a thump
   if (feel.down > 0) W += 0.35;             // downshift blip
   if (c.deny > 0) W += 0.5;                 // the gearbox refused a shift
   if (c.lurch) S = Math.max(S, 0.6);        // an unblipped downshift locking the rears
