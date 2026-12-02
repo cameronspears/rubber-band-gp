@@ -133,7 +133,7 @@ One number is deliberately not real: downforce is about a fifth of an F1 car's. 
 - Following the braking line: safe, never leaves the track.
 - Braking a little later than the line: about 3% faster, so there is room for skill.
 
-The trade-off is longer braking distances than a real F1 car (77 m from 200 km/h, against about 65 m).
+The trade-off is longer braking distances than a real F1 car (73 m from 200 km/h, against about 65 m).
 
 ### Three gearboxes, one engine
 
@@ -227,12 +227,14 @@ Braking is where laps are won, so the brakes were rebuilt and measured on a test
 
 | Test | Before | Now |
 |---|---|---|
-| 100 to 0 km/h | 23.3 m, 1.73 s | 22.1 m, 1.62 s |
-| 200 to 0 km/h | 82.5 m, 3.18 s | 76.8 m, 2.94 s |
-| 300 to 0 km/h | 158 m, 4.28 s | 146 m, 3.94 s |
+| 100 to 0 km/h | 23.3 m, 1.73 s | 20.9 m, 1.54 s |
+| 200 to 0 km/h | 82.5 m, 3.18 s | 73.3 m, 2.80 s |
+| 300 to 0 km/h | 158 m, 4.28 s | 140 m, 3.77 s |
 | Tyre grip used, straight-line stop | 88% | 97% |
 | Braking in a corner at half lock (160 km/h) | 1.50 g | 1.64 g |
 | Turn you get vs turn you asked for, braking into a corner | 118 to 134% | 106 to 109% |
+
+The stopping distances were re-measured after the rear tyres were given 20% more grip than the fronts (see driving aids), which shortened every stop a little.
 
 ### Braking you can see and hear
 
