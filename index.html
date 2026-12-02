@@ -877,7 +877,7 @@ const PROP = {
   lump: new THREE.OctahedronGeometry(1, 0).translate(0, 0.8, 0),   // hedges and wood canopies: 8 faces
   board: new THREE.PlaneGeometry(1.5, 1.1),
 };
-const FIELD_COLS = [0xc2a65a, 0xcdb978, 0xc2a65a, 0xd3c24e, 0x7a6048, 0x8a6c50, 0x7c9a48, 0x6b8f48, 0xa8a970, 0xb39a6a, 0x86a057];   // wheat, barley, wheat, rapeseed, ploughed, ploughed, young crop, pasture, hay, stubble, grass ley
+const FIELD_COLS = [0xb8a568, 0xc2b585, 0xb8a568, 0xc9bd5a, 0x7d6a55, 0x86725c, 0x7f9a55, 0x6f8f50, 0x6f8f50, 0xa3a77a, 0xb0a07a, 0x88a060];   // wheat, barley, wheat, rapeseed, ploughed x2, young crop, pasture x2, hay, stubble, grass ley
 const ADS = [['RUBBER BAND GP', '#d8423a', '#ffffff'], ['TWANG', '#151a1f', '#ffd23a'], ['SNAPBACK TYRES', '#2f6fd6', '#ffffff'], ['LATEX', '#f4f4f4', '#151a1f'], ['LOOPWELL', '#2fa36b', '#ffffff'], ['ELASTICA', '#7b3fb8', '#ffffff']];
 const SHIRTS = [0xf2f2f2, 0x1c1d20, 0x2b3e5c, 0x6b7076, 0xd9d0bd, 0x3d5a3a];   // white, black, navy, grey, beige, olive
 const TENT_COLS = [0x3f6e4a, 0x2f5d8a, 0x8a8f95, 0xd8703a, 0x5b6b3a, 0xe0c25a, 0x9b3b32, 0x2a6f78, 0xd9d6cf];
@@ -897,7 +897,6 @@ function sceneryMats() {
   const rows = canvasTex(64, 64, (g, w, h) => { g.fillStyle = '#ffffff'; g.fillRect(0, 0, w, h); g.fillStyle = '#cfcfcf'; for (let y = 0; y < h; y += 8) g.fillRect(0, y, w, 3); speckle(g, w, h, 300, ['#e4e4e4', '#f7f7f7'], 2); });
   const rubber = canvasTex(64, 4, (g, w) => { const gr = g.createLinearGradient(0, 0, w, 0); gr.addColorStop(0, '#000'); gr.addColorStop(0.5, '#fff'); gr.addColorStop(1, '#000'); g.fillStyle = gr; g.fillRect(0, 0, w, 4); });
   const digit = d => std({ map: canvasTex(128, 96, (g, w, h) => { g.fillStyle = '#f4f4f4'; g.fillRect(0, 0, w, h); g.strokeStyle = '#151a1f'; g.lineWidth = 8; g.strokeRect(4, 4, w - 8, h - 8); g.fillStyle = '#151a1f'; g.font = font(76); g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(d, w / 2, h / 2 + 4); }) });
-  const fade = 'gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor, smoothstep(12000., 29000., distance(vWorld, cameraPosition)));';   // same melt into the sky as the grass
   return scnMats = {
     paint: std({ color: 0xffffff, roughness: 0.8 }),
     leaf: mats.leaf,
@@ -905,8 +904,8 @@ function sceneryMats() {
     back: std({ color: 0x8a8f95 }),
     tyres: std({ map: tyres, roughness: 0.7 }),
     fence: std({ map: fence, alphaTest: 0.5, side: THREE.DoubleSide, roughness: 0.4, metalness: 0.6 }),
-    field: lit(new THREE.MeshStandardMaterial({ map: rows, vertexColors: true, roughness: 1, envMapIntensity: 0.4, side: THREE.DoubleSide }), 'field', '', fade),
-    hills: lit(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, envMapIntensity: 0.4, side: THREE.DoubleSide }), 'hills', '', fade),
+    field: lit(new THREE.MeshStandardMaterial({ map: rows, vertexColors: true, roughness: 1, envMapIntensity: 0.4, side: THREE.DoubleSide }), 'field'),
+    hills: lit(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, envMapIntensity: 0.4, side: THREE.DoubleSide }), 'hills'),
     shore: std({ color: 0x8c8a5a }),
     shallows: std({ color: 0x2d4f45, roughness: 0.08, envMapIntensity: 0.8 }),
     water: std({ color: 0x15303a, roughness: 0.04, envMapIntensity: 0.9 }),
