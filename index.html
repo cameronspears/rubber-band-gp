@@ -189,6 +189,7 @@ body.touch #speedo { bottom: max(100px, calc(env(safe-area-inset-bottom, 0px) + 
     <button class="btn" id="restartBtn">Restart</button>
     <button class="btn" id="setupBtn" hidden>Set up controller</button>
     <button class="btn" id="rumbleBtn" hidden>Rumble: full</button>
+    <button class="btn" id="trigBtn" hidden>PS5 triggers: off</button>
     <button class="btn primary" id="resumeBtn">Resume</button>
   </div>
   <p class="code">Car built to the 2024 F1 rule book. Engine sound is synthesised live.</p>
@@ -1700,7 +1701,6 @@ function carStep(T, c, inp, dt) {
     c.abs = c.bp * (1 - (rf + rr) / (mu * Fzf + mu * 1.05 * Fzr));   // share of the tyres' grip ABS is holding back (for the pad's haptics)
   } else if (inp.brk > 0 && c.vx <= 1 && inp.thr <= 0) Fxr -= inp.brk * (c.vx > -6 ? 4500 : 0);   // reverse
   const Fyf = tyreY(af, Fzf, Fxf, mu), Fyr = tyreY(ar, Fzr, Fxr, mu * 1.05);
-  c.gripF = Math.abs(Fyf) / (mu * Fzf); c.gripR = Math.abs(Fyr) / (mu * 1.05 * Fzr);   // share of each axle's grip spent cornering (drive and braking have their own cues)
   const drag = 0.5 * rho * CP.CdA * (1 - (c.tow || 0)) * c.vx * Math.abs(c.vx) + sf.roll * Fz * clamp(c.vx, -1, 1);   // tow: less drag in another car's wake
   const cs = Math.cos(c.steer), sn = Math.sin(c.steer);
   const ax = (Fxr + Fxf * cs - Fyf * sn - drag) / CP.m + c.vy * c.r;
@@ -1709,11 +1709,12 @@ function carStep(T, c, inp, dt) {
   c.vx += ax * dt; c.vy += ay * dt; c.r += rd * dt;
   c.ax += ((ax - c.vy * c.r) - c.ax) * Math.min(1, dt * 8);
   // Stability control: no spins. Cap yaw rate at what grip allows and pull a slide back in line.
+  c.esc = 0;
   if (c.vx > 4) {
     const rLim = aLat * 1.1 / c.vx;
-    if (Math.abs(c.r) > rLim) c.r += (Math.sign(c.r) * rLim - c.r) * Math.min(1, dt * 25);
+    if (Math.abs(c.r) > rLim) { c.esc = Math.abs(c.r) / rLim - 1; c.r += (Math.sign(c.r) * rLim - c.r) * Math.min(1, dt * 25); }
     const beta = Math.atan2(c.vy, c.vx);
-    if (Math.abs(beta) > 0.05) c.vy -= (c.vy - Math.tan(Math.sign(beta) * 0.05) * c.vx) * Math.min(1, dt * 4);
+    if (Math.abs(beta) > 0.05) { c.esc = Math.max(c.esc, Math.abs(beta) / 0.05 - 1); c.vy -= (c.vy - Math.tan(Math.sign(beta) * 0.05) * c.vx) * Math.min(1, dt * 4); }
   }
   if (Math.abs(c.vx) < 3) { const k = Math.pow(0.02, dt); c.vy *= k; c.r *= Math.pow(0.1, dt); }
   if (Math.abs(c.vx) < 0.4 && inp.thr <= 0 && inp.brk <= 0) { c.vx *= Math.pow(0.001, dt); }
@@ -2022,6 +2023,7 @@ function navHit(mem, dir, held, now) {
 }
 function pollPads(now) {
   pad.list = navigator.getGamepads ? [...navigator.getGamepads()].filter(p => p && p.connected) : [];
+  if (ds.pad && now - ds.padAt < 300) pad.list = [...pad.list.filter(p => padKind(p) !== 'ps'), ds.pad];   // a connected DualSense is read from its own reports
   pad.steer = pad.thr = pad.brk = 0; pad.rew = false; pad.hits.length = 0; pad.raw.length = 0;
   let used = null, untaught = null;
   for (const p of pad.list) {
@@ -2068,6 +2070,7 @@ function pollPads(now) {
     padAsked.add(untaught.id); if (phase === 'racing') setPhase('paused'); openSetup();
   }
   $('#setupBtn').hidden = $('#rumbleBtn').hidden = !pad.list.length;
+  $('#trigBtn').hidden = !navigator.hid || !(ds.dev || pad.list.some(p => padKind(p) === 'ps'));
 }
 addEventListener('gamepadconnected', e => flash(PAD_NAME[padKind(e.gamepad)] + ' connected', false, 1600));
 addEventListener('gamepaddisconnected', e => {
@@ -2176,18 +2179,22 @@ function stepSetup(dt) {
 }
 function nextStepRetry() { setup.step--; nextStep(); }
 
-// Haptics, after what the best racing games do on a pad (Forza's impulse triggers, GT7's ABS and side-on kerbs, F1's
-// separate kerb, off-track and slip effects), checked against a robot-driven lap that logs every command:
-// - every cue has its own channel: ground and the rear tyres through the big left motor, front tyres, road and engine
-//   through the small right one, wheelspin in the gas trigger, ABS pumping in the brake trigger;
-// - you feel the tyres load up from 80% of their grip, so the limit can be found before it is passed;
-// - kerbs are felt one stripe at a time on the side you are on; road bumps sit in fixed places, so each lap reads the same;
+// Haptics, after what the best racing games do on a pad (GT7's brake trigger and side-on kerbs, Forza's quiet straights,
+// F1's separate kerb and slip effects), checked against a robot-driven lap that logs every command:
+// - quiet is the baseline, so events stand out. A robot lap showed that buzzing on "tyres near the limit" (full lock asks
+//   for 97% of grip), road speed, traction control and ABS on every corner kept the pad shaking 80% of a clean lap;
+// - speed you can count: a tick from each tarmac joint, every 25 m, quicker the faster you go;
+// - fighting the car: a low, grainy weight in the left grip that grows with cornering load and speed, and a judder when
+//   stability control has to catch the car. These are textures: they fade in, never overdrive, and step back for events;
+// - kerbs one stripe at a time on the side you are on; grass, gravel, shifts and hits;
+// - on a DualSense the triggers push back: the brake firms up as you squeeze it and judders under ABS, the throttle has a
+//   light spring and shakes with wheelspin, the rev limiter and each upshift;
 // - rumble motors do not turn at all below roughly 15% power and are slow to start, so every cue is lifted over that
-//   floor and its first 40 ms is overdriven (motor makers' overdrive advice).
-const HAPTIC = { floor: 0.15, trigFloor: 0.2, kick: 0.3, kickMs: 40, refreshMs: 60, durMs: 120, bumpOdds: 0.06 };
+//   floor and each event's first 40 ms is overdriven (motor makers' overdrive advice).
+const HAPTIC = { floor: 0.15, trigFloor: 0.2, kick: 0.3, kickMs: 40, refreshMs: 60, durMs: 120, joint: 25 };
 const RUMBLE = { full: 1, soft: 0.55, off: 0 }, RUMBLE_NEXT = { full: 'soft', soft: 'off', off: 'full' };
 let rumble = RUMBLE[store.get('rbgp-rumble')] != null ? store.get('rbgp-rumble') : 'full';
-const feel = { hit: 0, up: 0, down: 0, bump: 0, gear: 1, shifted: 0, dist: 0, idx: -1, sent: [0, 0, 0, 0], kickTo: [0, 0, 0, 0], last: 0, live: false };
+const feel = { hit: 0, up: 0, down: 0, tick: 0, gear: 1, shifted: 0, dist: 0, load: 0, sent: [0, 0, 0, 0], ev: [0, 0, 0, 0], kickTo: [0, 0, 0, 0], last: 0, live: false };
 const hash = i => { const x = Math.sin(i * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };
 const vnoise = x => { const i = Math.floor(x), f = x - i; return lerp(hash(i), hash(i + 1), f * f * (3 - 2 * f)); };
 const padActuators = () => pad.list.map(p => p.vibrationActuator).filter(a => a && a.playEffect);
@@ -2195,22 +2202,21 @@ function padFeel(dt, now) {
   const acts = device === 'pad' && RUMBLE[rumble] ? padActuators() : [];
   if (!car || !phaseIs('racing', 'countdown') || !acts.length) {
     if (feel.live) { for (const a of padActuators()) if (a.reset) a.reset(); feel.live = false; feel.sent = [0, 0, 0, 0]; }
-    feel.idx = -1; return;
+    dsTriggers(null); return;
   }
-  const c = car, v = Math.abs(c.vx), sp = Math.min(1, v / 90), slow = Math.min(1, v / 25);
+  const c = car, v = Math.abs(c.vx), slow = Math.min(1, v / 25);
   const pulse = (hz, duty = 0.5) => (now / 1000 * hz) % 1 < duty ? 1 : 0;
-  let S = 0, W = 0, LT = 0, RT = 0, tS = 0, tW = 0;   // events, and the continuous textures they duck
+  let S = 0, W = 0, tS = 0, tW = 0, abs = 0, spin = 0, limiter = 0;   // events, then the textures they duck
   if (c.hit) feel.hit = Math.max(feel.hit, Math.min(1, c.hit / 12));
   feel.hit *= Math.exp(-dt * 6);
   if ((c.shifted || 0) !== feel.shifted) { feel.shifted = c.shifted || 0; feel.up = 0.06; }
   else if (c.gear < feel.gear) feel.down = 0.045;
-  feel.gear = c.gear; feel.up -= dt; feel.down -= dt; feel.bump -= dt; feel.dist += v * dt;
+  feel.gear = c.gear; feel.up -= dt; feel.down -= dt; feel.tick -= dt;
+  if (Math.floor((feel.dist + v * dt) / HAPTIC.joint) !== Math.floor(feel.dist / HAPTIC.joint)) feel.tick = 0.03;
+  feel.dist += v * dt;
   if (phase === 'racing') {
-    // Road: a fine buzz that grows with speed like the camera's road shake, and bumps fixed in the tarmac
-    if (feel.idx >= 0) for (let n = 0, i = feel.idx; n < 20 && i !== c.idx; n++) { i = (i + 1) % track.M; if (hash(i) < HAPTIC.bumpOdds && c.surf === 'tarmac') feel.bump = 0.05; }
-    feel.idx = c.idx;
-    if (c.surf === 'tarmac') tW += 0.2 * sp * sp;
-    if (feel.bump > 0) { S = Math.max(S, 0.4 * slow); W += 0.15; }
+    const fast = smooth(30, 85, v);   // about 110 to 300 km/h
+    if (feel.tick > 0 && v > 30 && c.surf === 'tarmac') W += 0.15 + 0.2 * fast;
     // Kerbs: one ridge per metre-long stripe (a steady buzz once they come faster than the motor can follow),
     // strongest in the hand on the side you hit: the big motor sits in the left grip, the small one in the right
     if (c.surf === 'kerb') {
@@ -2219,28 +2225,30 @@ function padFeel(dt, now) {
     }
     if (c.surf === 'grass') { S = Math.max(S, (0.3 + 0.4 * vnoise(feel.dist * 0.8)) * slow); W += 0.1 * slow; }
     if (c.surf === 'gravel') { S = Math.max(S, (0.55 + 0.45 * vnoise(feel.dist * 3)) * slow); W += (0.3 + 0.3 * vnoise(feel.dist * 7 + 50)) * slow; }
-    // Tyres: fronts loading up fizz in the right hand (understeer), rears shimmy low (oversteer), a slide judders both
-    tW += smooth(0.8, 1, c.gripF || 0) * 0.5 * slow;
-    tS = Math.max(tS, smooth(0.85, 1, c.gripR || 0) * 0.45 * slow);
-    const slide = clamp(c.slip * 6, 0, 1) * slow; S = Math.max(S, slide * 0.7); W += slide * 0.3;
-    // Gas trigger: wheelspin you could feel through your foot. An F1 car is traction-limited below about 200 km/h, so
-    // traction control cutting is normal on a straight; it only means something off the line and on a corner exit,
-    // where the rear tyres are cornering and driving at once. A flutter like a tyre at the limit.
-    const ws = c.wspin || 0, spin = Math.max(smooth(0.3, 0.9, ws) * (1 - smooth(10, 20, v)), smooth(0.2, 0.8, ws) * smooth(0.5, 0.9, c.gripR || 0));
-    if (spin > 0) RT = (0.25 + 0.7 * spin) * (0.8 + 0.2 * pulse(30));
-    // Brake trigger: ABS pumping about 12 times a second like the real thing, and a light hum at full braking force
-    if (c.abs > 0.02) { const k = pulse(12); LT = (0.5 + 0.5 * Math.min(1, c.abs * 3)) * k; S = Math.max(S, 0.35 * k); }
-    LT = Math.max(LT, smooth(25, 45, -(c.ax || 0)) * 0.3 * Math.min(1, input.brk * 2));
-    if (c.rpm >= RPM_LIMIT - 50 && input.thr > 0.5) W += 0.45 * pulse(16);   // limiter bouncing
-  } else W += 0.12 + input.thr * 0.3 * (0.7 + 0.3 * pulse(20));   // the engine on the grid
-  if (feel.up > 0) { RT = Math.max(RT, 0.8); S = Math.max(S, 0.45); }   // upshift: the 40 ms torque cut lands as a thump
-  if (feel.down > 0) W += 0.35;                                       // downshift blip
+    // Fighting the car: cornering load as weight in the left hand (eased in, grainy like the road through the tyres),
+    // and a judder when stability control catches a slide (it does, lightly, on a quarter of a clean lap)
+    const aLat = MU * (9.81 + 0.5 * 1.225 * CP.ClA * v * v / CP.m);
+    feel.load += (smooth(0.75, 1.05, Math.abs(c.ay || 0) / aLat) * smooth(15, 60, v) - feel.load) * Math.min(1, dt * 6);
+    tS = feel.load * 0.2 * (0.7 + 0.3 * vnoise(feel.dist * 0.4));
+    const squirm = smooth(0.2, 0.6, c.esc || 0) * slow; S = Math.max(S, squirm * (0.35 + 0.25 * vnoise(now / 40))); W += squirm * 0.2;
+    spin = smooth(0.3, 0.9, c.wspin || 0) * (1 - smooth(10, 20, v));   // wheelspin off the line (traction control cuts on a third of a clean lap, so only here)
+    abs = c.abs > 0.5 ? 1 : 0;   // ABS throwing away over half the brake you asked for (braking while turning trims a little on most corners)
+    if (abs) S = Math.max(S, 0.35 * pulse(12));
+    limiter = c.rpm >= RPM_LIMIT - 50 && input.thr > 0.5 ? 1 : 0;
+    if (limiter) W += 0.45 * pulse(16);
+  } else tW += 0.12 + input.thr * 0.3 * (0.7 + 0.3 * pulse(20));   // the engine on the grid
+  if (feel.up > 0) S = Math.max(S, 0.45);   // upshift: the 40 ms torque cut lands as a thump
+  if (feel.down > 0) W += 0.35;             // downshift blip
   S = Math.max(S, feel.hit); W += feel.hit * 0.5;
-  const duck = 1 - 0.6 * clamp(Math.max(S, W, LT), 0, 1);   // like a mixing desk: a texture steps back when an event speaks
-  S = Math.max(S, tS * duck); W += tW * duck;
-  // Out: scale, lift over the start threshold, overdrive each start, and only resend when something changed
-  const want = [S, W, LT, RT].map((x, i) => { x = clamp(x, 0, 1) * RUMBLE[rumble]; const fl = i < 2 ? HAPTIC.floor : HAPTIC.trigFloor; return x < 0.05 ? 0 : fl + (1 - fl) * x; });
-  want.forEach((x, i) => { if (x && !feel.sent[i]) feel.kickTo[i] = now + HAPTIC.kickMs; if (x && now < feel.kickTo[i]) want[i] = Math.min(1, x + HAPTIC.kick); });
+  // Impulse triggers (Xbox on Windows): ABS pumping and a light hum at full braking force; wheelspin and upshifts in the gas
+  const LT = Math.max(abs * pulse(12), smooth(25, 45, -(c.ax || 0)) * 0.3 * Math.min(1, input.brk * 2));
+  const RT = Math.max(spin ? (0.25 + 0.7 * spin) * (0.8 + 0.2 * pulse(30)) : 0, feel.up > 0 ? 0.8 : 0);
+  dsTriggers({ abs, spin, limiter, up: feel.up > 0 });
+  // Out: textures step back when an event speaks; scale, lift over the start threshold, overdrive event starts only
+  const ev = [S, W, LT, RT].map(x => x >= 0.05), duck = 1 - 0.6 * clamp(Math.max(S, W), 0, 1);
+  const want = [Math.max(S, tS * duck), W + tW * duck, LT, RT].map((x, i) => { x = clamp(x, 0, 1) * RUMBLE[rumble]; const fl = i < 2 ? HAPTIC.floor : HAPTIC.trigFloor; return x < 0.05 ? 0 : fl + (1 - fl) * x; });
+  want.forEach((x, i) => { if (ev[i] && !feel.ev[i]) feel.kickTo[i] = now + HAPTIC.kickMs; if (ev[i] && now < feel.kickTo[i]) want[i] = Math.min(1, x + HAPTIC.kick); });
+  feel.ev = ev;
   const quiet = !want.some(Boolean) && !feel.sent.some(Boolean);
   if (quiet || (!want.some((x, i) => Math.abs(x - feel.sent[i]) > 0.03) && now - feel.last < HAPTIC.refreshMs)) return;
   feel.sent = want; feel.last = now; feel.live = true;
@@ -2254,6 +2262,92 @@ function playRumble(a, [S, W, LT, RT], ms = HAPTIC.durMs) {   // one call per pa
 function cycleRumble() {
   rumble = RUMBLE_NEXT[rumble]; store.set('rbgp-rumble', rumble); syncRumbleBtn();
   const k = RUMBLE[rumble]; if (k) for (const a of padActuators()) playRumble(a, [0.6 * k, 0.6 * k, 0.6 * k, 0.6 * k], 180);   // a taste of the new strength
+}
+
+// ---------- DualSense, direct ----------
+// Browsers can't reach the DualSense's adaptive triggers, so once you connect it here (Chrome and Edge, one prompt) the
+// game talks to it over WebHID: one output report carries both motors and both trigger effects, and while the link is
+// live the pad is also read from its own reports, because Bluetooth switches to a report format the Gamepad API can't
+// parse. Report layout after Linux's hid-playstation driver; trigger effect encodings after Nielk1's DualSense notes.
+const DS_PRODUCTS = [0x0ce6, 0x0df2];   // DualSense, DualSense Edge
+const ds = { dev: null, bt: false, len: 47, seq: 0, out: null, key: '', writing: false, pad: null, padAt: 0 };
+const DS_CRC = Array.from({ length: 256 }, (_, n) => { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; return c >>> 0; });
+const crc32 = bytes => { let c = 0xffffffff; for (const b of bytes) c = DS_CRC[(c ^ b) & 0xff] ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0; };
+// Trigger effects: 11 bytes each. The trigger's travel is ten zones; force and amplitude are 1 to 8 per zone.
+const trigOff = () => [0x05, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+function trigZones(mode, levels, freq = 0) {   // levels[0..9]: 0 = free, 1 to 8 = strength
+  let on = 0, packed = 0;
+  levels.forEach((l, i) => { if (l > 0) { on |= 1 << i; packed += ((Math.round(l) - 1) & 7) * 2 ** (3 * i); } });
+  if (!on) return trigOff();
+  const b = [mode, on & 0xff, on >> 8, packed & 0xff, (packed >>> 8) & 0xff, (packed >>> 16) & 0xff, Math.floor(packed / 2 ** 24) & 0xff, 0, 0, 0, 0];
+  if (mode === 0x26) b[9] = freq;
+  return b;
+}
+const zones = (from, a, b = a) => Array.from({ length: 10 }, (_, i) => i < from ? 0 : lerp(a, b, (i - from) / Math.max(1, 9 - from)));
+function dsTriggers(f) {   // f: this frame's cues, or null when the race isn't running
+  if (!ds.dev) return;
+  const k = f && RUMBLE[rumble], z = (from, a, b) => zones(from, a * k, b * k).map(l => l && Math.max(1, l));
+  const R = !k ? trigOff() : f.up ? trigZones(0x26, z(1, 7, 7), 60) : f.spin ? trigZones(0x26, z(1, 2 + 5 * f.spin, 2 + 5 * f.spin), 40)
+    : f.limiter ? trigZones(0x26, z(3, 3, 3), 55) : trigZones(0x21, z(2, 1, 2));   // a light spring on the throttle
+  const L = !k ? trigOff() : f.abs ? trigZones(0x26, z(1, 6, 6), 28) : trigZones(0x21, z(1, 2, 7));   // brake: firms up the further you squeeze
+  dsWrite({ R, L });
+}
+function dsWrite(part) {
+  ds.out = { S: 0, W: 0, R: trigOff(), L: trigOff(), ...ds.out, ...part };
+  const key = JSON.stringify(ds.out);
+  if (key === ds.key || ds.writing || !ds.dev) return;
+  ds.key = key; ds.writing = true;
+  const o = ds.out, common = new Uint8Array(47);
+  common[0] = 0x01 | 0x02 | 0x04 | 0x08;   // motors (compatible vibration + haptics select), right and left trigger effects
+  common[2] = Math.round(o.W * 255); common[3] = Math.round(o.S * 255); common.set(o.R, 10); common.set(o.L, 21);
+  let id = 0x02, data = new Uint8Array(ds.len); data.set(common);
+  if (ds.bt) {
+    id = 0x31; data = new Uint8Array(77); data[0] = (ds.seq++ & 15) << 4; data[1] = 0x10; data.set(common, 2);
+    new DataView(data.buffer).setUint32(73, crc32([0xa2, 0x31, ...data.subarray(0, 73)]), true);
+  }
+  ds.dev.sendReport(id, data).catch(() => {}).finally(() => { ds.writing = false; if (JSON.stringify(ds.out) !== ds.key) dsWrite({}); });
+}
+function dsRumble(S, W) { dsWrite({ S, W }); }
+const dsActuator = { effects: ['dual-rumble'], playEffect: (t, o) => { dsRumble(o.strongMagnitude || 0, o.weakMagnitude || 0); return Promise.resolve('complete'); }, reset: () => { dsRumble(0, 0); return Promise.resolve(); } };
+function dsInput(e) {   // one input report -> a standard-mapping gamepad
+  const d = e.data, at = ds.bt ? 1 : 0;
+  if (ds.bt ? e.reportId !== 0x31 : e.reportId !== 0x01 || d.byteLength < 10) return;
+  const u = i => d.getUint8(at + i), ax = i => clamp((u(i) - 128) / 127, -1, 1), b0 = u(7), b1 = u(8), b2 = u(9), hat = b0 & 15;
+  const bits = [b0 & 0x20, b0 & 0x40, b0 & 0x10, b0 & 0x80, b1 & 1, b1 & 2, 0, 0, b1 & 0x10, b1 & 0x20, b1 & 0x40, b1 & 0x80,
+    hat === 7 || hat <= 1, hat >= 3 && hat <= 5, hat >= 5 && hat <= 7, hat >= 1 && hat <= 3, b2 & 1];
+  const buttons = bits.map(x => ({ pressed: !!x, touched: !!x, value: x ? 1 : 0 }));
+  buttons[6] = { pressed: u(4) > 30, touched: u(4) > 0, value: u(4) / 255 }; buttons[7] = { pressed: u(5) > 30, touched: u(5) > 0, value: u(5) / 255 };
+  ds.pad = { id: 'DualSense (054c) via WebHID', index: 90, connected: true, mapping: 'standard', axes: [ax(0), ax(1), ax(2), ax(3)], buttons, vibrationActuator: dsActuator };
+  ds.padAt = performance.now();
+}
+async function dsOpen(dev) {
+  try { if (!dev.opened) await dev.open(); } catch (e) { flash('Could not reach the controller. Close other apps using it and try again.', true, 3000); return; }
+  const outs = dev.collections.flatMap(c => c.outputReports || []), r2 = outs.find(r => r.reportId === 0x02);
+  Object.assign(ds, { dev, bt: outs.some(r => r.reportId === 0x31), key: '', out: null, pad: null });
+  if (r2) ds.len = r2.items.reduce((n, it) => n + it.reportSize * it.reportCount, 0) / 8 || 47;
+  dev.addEventListener('inputreport', dsInput);
+  dsTriggers(null); syncTrigBtn();
+}
+function dsClose() {
+  if (!ds.dev) return;
+  const dev = ds.dev; dsWrite({ S: 0, W: 0, R: trigOff(), L: trigOff() });
+  setTimeout(() => { dev.removeEventListener('inputreport', dsInput); dev.close().catch(() => {}); }, 100);
+  ds.dev = ds.pad = null; syncTrigBtn();
+}
+async function toggleTriggers() {
+  if (ds.dev) { dsClose(); store.set('rbgp-triggers', 'off'); return; }
+  let dev;
+  try { [dev] = await navigator.hid.requestDevice({ filters: DS_PRODUCTS.map(productId => ({ vendorId: 0x054c, productId })) }); } catch (e) {}
+  if (!dev) return;
+  store.set('rbgp-triggers', 'on'); await dsOpen(dev);
+  if (ds.dev) flash('Triggers connected. Feel the brake firm up.', false, 2200);
+}
+function syncTrigBtn() { $('#trigBtn').textContent = 'PS5 triggers: ' + (ds.dev ? 'on' : 'off'); }
+if (navigator.hid) {
+  navigator.hid.addEventListener('disconnect', e => { if (e.device === ds.dev) { ds.dev = ds.pad = null; syncTrigBtn(); } });
+  if (store.get('rbgp-triggers') === 'on') navigator.hid.getDevices().then(list => { const d = list.find(x => x.vendorId === 0x054c && DS_PRODUCTS.includes(x.productId)); if (d) dsOpen(d); });
+  addEventListener('pagehide', dsClose);
+  document.addEventListener('visibilitychange', () => { if (document.hidden) dsWrite({ S: 0, W: 0, R: trigOff(), L: trigOff() }); });   // frames stop when hidden; motors hold their last value
 }
 function syncRumbleBtn() { $('#rumbleBtn').textContent = 'Rumble: ' + rumble; }
 
@@ -2806,7 +2900,7 @@ function syncLineBtn() { const b = $('#lineBtn'); b.textContent = 'Braking line:
 syncLineBtn(); $('#lineBtn').addEventListener('click', toggleLine);
 $('#pauseBtn').addEventListener('click', () => { if (phase === 'racing') setPhase('paused'); });
 $('#setupBtn').addEventListener('click', openSetup);
-syncRumbleBtn(); $('#rumbleBtn').addEventListener('click', cycleRumble);
+syncRumbleBtn(); $('#rumbleBtn').addEventListener('click', cycleRumble); syncTrigBtn(); $('#trigBtn').addEventListener('click', toggleTriggers);
 $('#setupSkip').addEventListener('click', nextStep);
 $('#setupCancel').addEventListener('click', () => endSetup(false));
 document.addEventListener('visibilitychange', () => { if (document.hidden && phase === 'racing') setPhase('paused'); });

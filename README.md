@@ -44,15 +44,16 @@ Then open <http://localhost:8000>. Opening `index.html` straight from disk also 
 
 **Controllers.** Xbox, PlayStation, Switch Pro, 8BitDo and most other pads work as soon as you press a button. Menus work with the d-pad or stick, A picks and B goes back. On-screen hints switch to your controller's own button names. In Chrome and Edge you can feel the car through the pad (see below). Set rumble to full, soft or off in the pause menu.
 
-**What you feel.** Copied from how Forza, Gran Turismo 7 and the F1 games use a pad, then tuned with a robot driver that laps the track and logs every rumble command:
+**What you feel.** Copied from how Forza, Gran Turismo 7 and the F1 games use a pad, then tuned with a robot driver that laps the track and logs every rumble command. Clean driving is quiet, so the moments that matter stand out:
 
-- **Tyres:** a fizz in your right hand as the front tyres load up past 80% of their grip (understeer coming), a low shimmy from the left as the rears do, and a judder when you slide.
-- **Gas trigger:** wheelspin off the line and on corner exits. Not on straights, where traction control cutting in is normal for an F1 car.
-- **Brake trigger:** the ABS pumping about 12 times a second when you brake mid-corner, and a light hum at full braking force.
-- **Track:** kerbs one stripe at a time, strongest on the side you hit them. Grass and gravel each have their own feel. Bumps sit in fixed places in the tarmac, so every lap feels the same. A light hum grows with speed.
-- **Car:** a thump on every upshift, a blip on downshifts, the rev limiter bouncing, and impacts.
+- **Speed:** a tick from each tarmac joint every 25 m, coming faster the quicker you go.
+- **Fighting the car:** a low, grainy weight in your left hand that grows with cornering load and speed, and a judder when stability control has to catch a slide.
+- **Track:** kerbs one stripe at a time, strongest on the side you hit them. Grass and gravel each have their own feel.
+- **Car:** a thump on every upshift, a blip on downshifts, the rev limiter bouncing, ABS pumping when you brake hard mid-corner, and impacts.
 
-Big moments briefly quiet the background textures so they stand out. Rumble motors don't turn at all below about 15% power, so every cue is lifted above that and starts with a short kick.
+**PS5 triggers.** Browsers can't reach the DualSense's adaptive triggers on their own. In Chrome or Edge, pause and press **PS5 triggers** once to connect the controller directly. The brake then firms up as you squeeze it and judders under ABS. The throttle gets a light spring and shakes with wheelspin, the rev limiter and each upshift. On Xbox controllers under Windows, the triggers buzz for ABS, wheelspin and upshifts instead.
+
+Big moments briefly quiet the background textures. Rumble motors don't turn at all below about 15% power, so every cue is lifted above that, and events start with a short kick.
 
 **Wheels and pedals.** The first time you use a wheel, a 20-second setup asks you to turn it, press each pedal, and pick buttons for pause and rewind. It learns how far you turn for full lock, works with pedal boxes plugged in separately, and remembers your setup. Run it again any time from the pause menu. Browsers can't drive a wheel's force feedback motor, so wheels stay light.
 
