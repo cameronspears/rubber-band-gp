@@ -277,7 +277,20 @@ Pick **Full**, **Some** or **Off** on the track screen, or change it from the pa
 
 - **Full** (the default) can't spin. The steering holds the turn you ask for, ABS stops the wheels locking, traction control stops wheelspin, and stability control catches any slide. It also cuts power in a corner so the car never pushes wide on the throttle, and if you're at full lock and still running wide, it lifts and dabs the brake until the car makes the turn.
 - **Some** keeps ABS and traction control, but nothing catches a slide. Brake or lift too sharply into a corner and the rear steps out, and you catch it with opposite lock.
-- **Off** is how an F1 car really drives: no aids at all. Hold full brake as the car slows and the wheels lock. Get greedy with the throttle out of a slow corner and the rears spin and swing round. Squeeze the gas on, bleed the brake off, and catch the slides.
+- **Off** is how an F1 car really drives: no aids at all. On pedals, hold full brake as the car slows and the wheels lock. Get greedy with the throttle out of a slow corner and the rears spin and swing round. Squeeze the gas on, bleed the brake off, and catch the slides.
+
+**A brake trigger you can't fumble.** A controller trigger has a few millimetres of travel. When it pushed a fixed brake force, a soft squeeze with aids off locked the wheels: the best stop was at 65% of the trigger and a lock came at 70%. Once locked, the wheels only caught again if you let off to 15%. Now a trigger or key asks each axle for a share of the grip it has right now, so the same squeeze works at any speed and in the rain. The last quarter of travel eases up to just short of the tyres' limit, and the rears ask for less than the fronts, so if a wheel does lock it's a front (the car runs wide) rather than a rear (it spins). Pedals you set up still push a real force. Taken from Forza players' fix for twitchy controller brakes (a deadzone and linearity setting) and F1 games' braking assist, but done without a setting to find. Measured with `node tools/brake-bench.mjs` (a squeeze held with a little hand tremor, aids off):
+
+| Controller, aids off | Before | Now |
+|---|---|---|
+| Trigger that locks the wheels, straight line | 68 to 92% | never |
+| Trigger that locks the wheels, braking while turning | 64 to 66% | 87 to 91% |
+| Trigger travel that stops within 5% of the best, straight | 5 to 8% | 18 to 23% |
+| Trigger travel that stops within 5% of the best, turning | 5 to 6% | 15 to 19% |
+| Once locked, ease the trigger to | 15% | 75 to 95% |
+| Lockups per lap, a robot that only squeezes halfway (30 tracks) | 3.0 | 0.3 |
+
+A driver who stamps on the trigger while turning still locks, though less (9.3 to 5.8 times a lap). That's the skill left in Off. Skid marks now appear only when a tyre really slides or locks. Before, any brake past halfway drew them, even when ABS was holding the wheels.
 
 What makes the car honest without aids:
 
@@ -438,7 +451,7 @@ index.html                  The whole game: physics, track builder, car, CPU dri
 docs/                       README images
 tools/seed-hunt.mjs         Finds the featured tracks: drops thousands of bands and measures each circuit
 tools/line-bench.mjs        Measures the braking line: robot drivers that only read its colours drive 30 tracks
-tools/brake-bench.mjs       Measures how fast braking shows on screen: nose dive and camera, frame by frame
+tools/brake-bench.mjs       Measures braking: how fast it shows on screen, and how forgiving the trigger is
 tools/handling-bench.mjs    Measures each driving aids level: set moves, robot drivers of different skill, CPU races
 tools/gearbox-bench.mjs     Measures the gearboxes: launches, shift points, downshifts, and robots that shift like people
 textures/                   Photo-scanned ground, road, gravel and bark (CC0), 4 MB

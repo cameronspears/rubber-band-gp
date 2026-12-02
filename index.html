@@ -2386,7 +2386,14 @@ const pedalTo = (p, down, dt) => clamp(p + (down ? dt / BOX.press : -dt / BOX.re
 // Brakes split front:rear by `bias`; a full pedal pushes `max` N, the tyres' limit in a straight line at about 300 km/h,
 // so slower than that a full pedal locks the wheels unless ABS holds them, and you bleed off pressure as the car slows.
 // Lifting gives up to `eb` N of engine braking at the rear.
-const BRAKE = { rise: 0.03, fall: 0.02, abs: 0.95, max: 20000, bias: 0.64, eb: 2200 };   // rise, fall: line pressure time constants (s); abs: ABS target (share of grip, squared)
+const BRAKE = { rise: 0.03, fall: 0.02, abs: 0.95, max: 20000, bias: 0.64, eb: 2200, knee: 0.75, at: 0.92, top: 0.99 };   // rise, fall: line pressure time constants (s); abs: ABS target (share of grip, squared); knee, at, top: the controller brake (below)
+// A controller trigger or a key has a few millimetres of travel and no foot behind it. Pushing newtons, a soft squeeze
+// locked the wheels: with no aids the best stop sat at 65% of the trigger and a lock at 70%, and once locked they held
+// until you let off to 15%. So a trigger asks each axle for a share of the grip it has right now (load, downforce, rain):
+// straight to `at` at the `knee`, then the last quarter of travel eases from `at` to `top`, just short of the tyres'
+// peak. Squeeze anywhere deep and you stop near the limit at any speed; braking hard while turning can still lock the
+// fronts, as it would in Forza with ABS off. Pedals you set up push newtons, like a real car.
+const padBrake = p => p < BRAKE.knee ? p * BRAKE.at / BRAKE.knee : BRAKE.at + (BRAKE.top - BRAKE.at) * smooth(BRAKE.knee, 1, p);
 // How hard the car can brake at speed v on tarmac using `grip` of its tyres, `share` of it left over from turning: tyres plus drag.
 // The CPU drivers and the braking line plan with this, so they brake where the car really can.
 const brakeAccel = (v, grip, share = 1) => (share * Math.sqrt(BRAKE.abs) * MU * grip * (CP.m * 9.81 + 0.5 * 1.225 * CP.ClA * v * v) + 0.5 * 1.225 * CP.CdA * v * v) / CP.m;
@@ -2542,7 +2549,10 @@ function carStep(T, c, inp, dt) {
   const us = A.esc && c.vx > 8 ? smooth(STEER.us, 1, Math.abs(inp.steer)) * smooth(0, STEER.usOut, out) * (out < 1 ? 1 : 0) : 0, brk = Math.max(inp.brk, us * STEER.usB);   // understeer control
   if (us && dR > 0) dR *= 1 - us;
   c.bp += (brk - c.bp) * Math.min(1, dt / (brk > c.bp ? BRAKE.rise : BRAKE.fall));
-  if (c.bp > 0.002 && c.vx > 1) { dF -= c.bp * BRAKE.max * BRAKE.bias; dR -= c.bp * BRAKE.max * (1 - BRAKE.bias); }
+  if (c.bp > 0.002 && c.vx > 1) {
+    if (inp.brkGrip) { const s = padBrake(c.bp); dF -= s * muF * Fzf; dR -= s * muR * Fzr * 0.7; }   // a trigger: a share of each axle's grip
+    else { dF -= c.bp * BRAKE.max * BRAKE.bias; dR -= c.bp * BRAKE.max * (1 - BRAKE.bias); }   // a pedal: line pressure
+  }
   else if (inp.brk > 0 && c.vx <= 1 && inp.thr <= 0) dR -= inp.brk * (c.vx > -6 ? 4500 : 0);   // reverse
   c.wf = c.wf || 0; c.wr = c.wr || 0;
   const rF = roomOf(latF(af, Fzf, muF), Fzf, muF, BRAKE.abs), rR = roomOf(latF(ar, Fzr, muR), Fzr, muR, BRAKE.abs);   // what ABS and traction control leave each axle
@@ -2951,7 +2961,7 @@ function readInput(dt) {
   const rate = steerT === 0 ? 7 : (Math.sign(steerT) !== Math.sign(kbSteer) ? 9 : STEER.key);   // keys ramp like a quick thumb on a stick
   kbSteer += clamp(steerT - kbSteer, -rate * dt, rate * dt);
   input.steer = Math.abs(pad.steer) > Math.abs(kbSteer) ? pad.steer : kbSteer;
-  input.thr = Math.max(thr, pad.thr); input.brk = Math.max(brk, pad.brk);
+  input.thr = Math.max(thr, pad.thr); input.brk = Math.max(brk, pad.brk); input.brkGrip = !(pad.pedal > 0 && pad.pedal >= input.brk);   // only set-up pedals push newtons
   input.rew = !!(keys.Backspace || touchIn.w || pad.rew);
   const held = gearbox === 'clutch' && !!(keys.ShiftLeft || keys.ShiftRight || touchIn.c || pad.clutchBtn);
   kbClutch = pedalTo(kbClutch, held, dt);
@@ -2978,7 +2988,7 @@ const GLYPH = {
   ps: { a: '✕', b: '○', x: '□', y: '△', lb: 'L1', rb: 'R1', lt: 'L2', rt: 'R2', menu: 'Options', view: 'Create' },
   nintendo: { a: 'B', b: 'A', x: 'Y', y: 'X', lb: 'L', rb: 'R', lt: 'ZL', rt: 'ZR', menu: '+', view: '−' },
 };
-const pad = { steer: 0, thr: 0, brk: 0, clutch: 0, clutchBtn: false, rew: false, list: [], hits: [], raw: [] };   // this frame's merged controller state
+const pad = { steer: 0, thr: 0, brk: 0, pedal: 0, clutch: 0, clutchBtn: false, rew: false, list: [], hits: [], raw: [] };   // this frame's merged controller state
 let padBinds = store.get('rbgp-controls') || {};   // taught controls: { steer, gas, brake, clutch, pause, rewind, up, down } -> { id, axis, rest, peak } or { id, button }
 const padMem = new Map();   // pad.index -> { b: last frame's buttons, rest: axes at first sight, nav: repeat timers }
 const padAsked = new Set(); // device ids we already offered setup to this visit
@@ -3002,7 +3012,7 @@ function navHit(mem, dir, held, now) {
 function pollPads(now) {
   pad.list = navigator.getGamepads ? [...navigator.getGamepads()].filter(p => p && p.connected) : [];
   if (ds.pad && now - ds.padAt < 300) pad.list = [...pad.list.filter(p => padKind(p) !== 'ps'), ds.pad];   // a connected DualSense is read from its own reports
-  pad.steer = pad.thr = pad.brk = pad.clutch = 0; pad.rew = pad.clutchBtn = false; pad.hits.length = 0; pad.raw.length = 0;
+  pad.steer = pad.thr = pad.brk = pad.pedal = pad.clutch = 0; pad.rew = pad.clutchBtn = false; pad.hits.length = 0; pad.raw.length = 0;
   const manual = gearbox !== 'auto';
   let used = null, untaught = null;
   for (const p of pad.list) {
@@ -3038,7 +3048,7 @@ function pollPads(now) {
         if (Math.abs(s) > 0.3) busy = true;
       } else if (k === 'gas' || k === 'brake' || k === 'clutch') {
         const t = clamp((v - 0.03) / 0.95, 0, 1);   // a hair of dead travel at the top and bottom, like a real pedal
-        if (k === 'gas') pad.thr = Math.max(pad.thr, t); else if (k === 'brake') pad.brk = Math.max(pad.brk, t); else pad.clutch = Math.max(pad.clutch, t);
+        if (k === 'gas') pad.thr = Math.max(pad.thr, t); else if (k === 'brake') pad.brk = pad.pedal = Math.max(pad.brk, t); else pad.clutch = Math.max(pad.clutch, t);
         if (t > 0.1) busy = true;
       } else if (k === 'pause' && down(b.button) && !mem.b[b.button]) pad.hits.push('pause');
       else if ((k === 'up' || k === 'down') && hit(b.button)) pad.hits.push(k === 'up' ? 'shiftUp' : 'shiftDown');
@@ -4080,7 +4090,7 @@ const _m4 = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Eul
 function resetSkids() { skids.count = 0; skidNext = 0; skidLast = [null, null]; skids.instanceMatrix.needsUpdate = true; }
 function laySkids() {
   const c = car, onRoad = c.surf === 'tarmac' || c.surf === 'kerb';
-  const marking = onRoad && c.vx > 6 && (c.slip > 0.03 || (input.brk > 0.5 && c.vx > 20));
+  const marking = onRoad && c.vx > 6 && c.slip > 0.03;   // only a tyre that really slides, locks or spins leaves rubber (ABS stops don't)
   const ch = Math.cos(c.h), sh = Math.sin(c.h);
   [-CARDIM.trackR, CARDIM.trackR].forEach((side, w) => {
     const x = c.x + ch * CARDIM.rear - sh * side, z = c.z + sh * CARDIM.rear + ch * side;

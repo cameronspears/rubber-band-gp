@@ -6,6 +6,10 @@
 //   node tools/brake-bench.mjs old.html        measure another version (e.g. git show HEAD~1:index.html > old.html)
 //
 // Answer time: how long after you press until each cue reaches a level you notice (nose 3 px, camera 0.25 m, 1 g).
+// Forgiveness: a controller with driving aids off, on an endless strip of tarmac. A squeeze reaches its depth in 0.12 s
+// and is held with a little hand tremor (±3% at 6 Hz). Sweet spot: the share of trigger travel that brakes within 5% of
+// the best stop without locking a wheel (past the tyre's peak slip). Ease to unlock: after locking with a full squeeze,
+// the deepest trigger at which the wheels catch again.
 import { readFileSync } from 'node:fs';
 const GAME = process.argv.slice(2).find(a => !a.startsWith('--')) || new URL('../index.html', import.meta.url);
 const threeSrc = await (await fetch('https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js')).text();
@@ -17,7 +21,7 @@ const hasFeel = L.some(l => l.includes('// @feel-start'));
 const code = [pick(/^const (TAU|clamp|lerp|smooth|angDiff) /), grab('function rng(', 'const store'), grab('// ---------- World constants', 'const BAND_COLORS'),
   pick(/^const BAND_COLORS/), grab('const BAND_W = RB', '// ---------- Band rendering'), grab('const NAMES_A', '// ---------- Track meshes'),
   grab('function nearestTrack(', '// ---------- Scenery'), grab('const MU = 1.75', '// ---------- CPU drivers'), pick(/^const AI =/), hasFeel ? grab('// @feel-start', '// @feel-end') : ''].join('\n');
-const E = new Function('THREE', code + `\nreturn { simulate, SIZES, newCarState, carStep, MU, CP, STEER, clamp${hasFeel ? ', bodyFeel' : ''} };`)(module.exports);
+const E = new Function('THREE', code + `\nreturn { simulate, SIZES, newCarState, carStep, MU, CP, STEER, clamp, strip: () => { surfaceOf = () => ({ name: 'tarmac', mu: MU, roll: 0.012, bump: 0 }); }${hasFeel ? ', bodyFeel' : ''} };`)(module.exports);
 const { MU, CP, STEER, clamp } = E;
 // Before bodyFeel(): the dive as placeCar did it (1 deg per 4 g, eased at 12/s on the car's smoothed acceleration).
 const feel = hasFeel ? E.bodyFeel : (s, c, dt) => { s.dive = (s.dive || 0) + (clamp((c.ax || 0) * 0.00045, -0.03, 0.03) - (s.dive || 0)) * (1 - Math.exp(-dt * 12)); return s; };
@@ -67,3 +71,25 @@ console.log(`  nose visibly dips (3 px) by  ${med(tot.nose) ?? 'never'}${med(tot
 console.log(`  camera closes 0.25 m by      ${med(tot.cam)} ms`);
 console.log(`  deepest nose dive            ${med(tot.peakNose).toFixed(1)} px (${med(tot.peakDeg).toFixed(2)} deg)`);
 console.log(`  nose back up after release   ${med(tot.release)} ms`);
+
+E.strip();   // from here on every metre is dry tarmac
+const T0 = E.simulate(53, E.SIZES.l), locked = c => Math.max(Math.abs(c.wf || 0), Math.abs(c.wr || 0)) > 1.5;
+function squeeze(kmh, p, steer, after) {   // brake from kmh holding the trigger at p (then `after`, from 0.6 s); returns the stop and whether a wheel locked
+  const c = E.newCarState(T0); Object.assign(c, { x: 0, z: 0, h: 0, vx: kmh / 3.6, gear: 8 });
+  for (let g = 7; g >= 1; g--) if (kmh < [108, 143, 177, 210, 243, 278, 313][g - 1]) c.gear = g;
+  const dt = 1 / 240; let t = 0, lock = 0, late = 0;
+  while (t < 1.2) {
+    const want = after != null && t > 0.6 ? after : p, brk = clamp(want * Math.min(1, t / 0.12) + 0.03 * Math.sin(t * 6 * 2 * Math.PI), 0, 1);
+    E.carStep(T0, c, { steer, thr: 0, brk, aids: 'off', shift: 0, brkGrip: true }, dt); t += dt;
+    if (locked(c)) { lock += dt; if (t > 1) late += dt; }
+    if (after == null && c.vx < kmh / 3.6 * 0.5 || c.vx < 3) break;
+  }
+  return { g: (kmh / 3.6 - c.vx) / t / 9.81, lock: lock > 0.03, late: late > 0.02 };
+}
+console.log(`\nController, driving aids off: how forgiving is the brake?`);
+for (const [kmh, steer] of [[300, 0], [200, 0], [120, 0], [80, 0], [200, 0.5], [120, 0.5]]) {
+  const runs = []; for (let p = 0.05; p <= 1.0001; p += 0.01) runs.push({ p, ...squeeze(kmh, p, steer) });
+  const best = Math.max(...runs.filter(r => !r.lock).map(r => r.g)), lockAt = runs.find(r => r.lock), sweet = runs.filter(r => !r.lock && r.g >= best * 0.95).length / runs.length;
+  let unlock = null; for (let q = 0.95; q >= 0; q -= 0.05) if (!squeeze(kmh, 1, steer, q).late) { unlock = q; break; }
+  console.log(`  ${String(kmh).padStart(3)} km/h${steer ? ', turning' : '        '}  locks at ${lockAt ? (lockAt.p * 100).toFixed(0).padStart(3) + '%' : 'never'}   sweet spot ${(sweet * 100).toFixed(0).padStart(3)}% of travel   ease to unlock ${unlock == null ? 'n/a' : (unlock * 100).toFixed(0) + '%'}   best ${best.toFixed(2)} g`);
+}
