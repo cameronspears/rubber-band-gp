@@ -787,8 +787,8 @@ const mats = {
   light: new THREE.MeshBasicMaterial({ color: 0x3a1214 }),
 };
 // Low-poly trees: tiered pines and faceted round broadleaves, flat shaded.
+const merge = parts => { const pos = []; for (const p of parts) pos.push(...(p.index ? p.toNonIndexed() : p).attributes.position.array); const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.computeVertexNormals(); return g; };
 const TREE_GEO = (() => {
-  const merge = parts => { const pos = []; for (const p of parts) pos.push(...(p.index ? p.toNonIndexed() : p).attributes.position.array); const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.computeVertexNormals(); return g; };
   const lumpy = (r, y, x = 0, z = 0) => { const g = new THREE.IcosahedronGeometry(r, 1), p = g.attributes.position;   // same jitter for shared corners, so no cracks
     for (let i = 0; i < p.count; i++) { const k = 1 + 0.16 * Math.sin(p.getX(i) * 1.7 + p.getY(i) * 2.3) * Math.cos(p.getZ(i) * 1.9); p.setXYZ(i, p.getX(i) * k + x, p.getY(i) * k * 0.85 + y, p.getZ(i) * k + z); } return g; };
   return {
@@ -797,7 +797,7 @@ const TREE_GEO = (() => {
     trunk: new THREE.CylinderGeometry(0.6, 0.9, 5, 6).translate(0, 2.5, 0),
   };
 })();
-let trackGroup = null, revealMeshes = [], trees = [], gantryLights = [], lineMesh = null;
+let trackGroup = null, revealMeshes = [], gantryLights = [], lineMesh = null;
 let showLine = store.get('rbgp-line') !== false;
 function buildTrackMeshes(T) {
   const g = new THREE.Group(); const hw = W / 2;
@@ -835,30 +835,7 @@ function buildTrackMeshes(T) {
     for (const sgn of [-1, 1]) { const m = new THREE.Mesh(post, mats.dark); m.position.set(T.X[i] + T.NX[i] * sgn * (hw + 2.4), hgt / 2, T.Z[i] + T.NZ[i] * sgn * (hw + 2.4)); details.add(m); }
     const beam = new THREE.Mesh(new THREE.BoxGeometry(W + 5.4, 1.2, 0.8), mats.dark); beam.position.set(T.X[i], hgt, T.Z[i]); beam.rotation.y = -Math.atan2(T.NZ[i], T.NX[i]); details.add(beam);
     for (let k = 0; k < 5; k++) { const lm = new THREE.Mesh(new THREE.SphereGeometry(0.42, 12, 8), mats.light.clone()); const o = (k - 2) * 1.4; lm.position.set(T.X[i] + T.NX[i] * o - T.TX[i] * 0.5, hgt, T.Z[i] + T.NZ[i] * o - T.TZ[i] * 0.5); const halo = new THREE.Sprite(glowMat); halo.scale.setScalar(3.2); halo.visible = false; lm.add(halo); details.add(lm); gantryLights.push(lm); } }
-  // Grandstand along the main straight, on whichever side is clear
-  { const side = [-1, 1].find(sg => { for (let k = -30; k <= 10; k += 5) { const i = (k + T.M) % T.M; if (nearestTrack(T, T.X[i] + T.NX[i] * sg * 40, T.Z[i] + T.NZ[i] * sg * 40, true).d < 30) return false; } return true; }) || 1;
-    const seats = std({ color: 0x3b5f8f }), roof = std({ color: 0xdedede, roughness: 0.4 });
-    for (let k = -32; k <= 8; k += 10) { const i = (k + T.M) % T.M, rotY = -Math.atan2(T.TZ[i], T.TX[i]);
-      for (let row = 0; row < 4; row++) { const m = new THREE.Mesh(new THREE.BoxGeometry(38, 2 + row * 2.2, 4), row % 2 ? seats : mats.concrete); const o = side * (hw + 12 + row * 4); m.position.set(T.X[i] + T.NX[i] * o, (2 + row * 2.2) / 2, T.Z[i] + T.NZ[i] * o); m.rotation.y = rotY; details.add(m); }
-      const rf = new THREE.Mesh(new THREE.BoxGeometry(40, 0.5, 18), roof); const o = side * (hw + 18); rf.position.set(T.X[i] + T.NX[i] * o, 13, T.Z[i] + T.NZ[i] * o); rf.rotation.y = rotY; details.add(rf); } }
-  // Trees, kept clear of the circuit
-  const r = rng(T.M * 31 + 7), cnt = 900;
-  let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity; for (let i = 0; i < T.M; i++) { minX = Math.min(minX, T.X[i]); maxX = Math.max(maxX, T.X[i]); minZ = Math.min(minZ, T.Z[i]); maxZ = Math.max(maxZ, T.Z[i]); }
-  const pad = 700, kinds = [new THREE.InstancedMesh(TREE_GEO.pine, mats.leaf, cnt), new THREE.InstancedMesh(TREE_GEO.broad, mats.leaf, cnt)], trunks = new THREE.InstancedMesh(TREE_GEO.trunk, mats.trunk, cnt);
-  const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), col = new THREE.Color(), V = new THREE.Vector3(), Sc = new THREE.Vector3(), n = [0, 0]; let placed = 0;
-  for (let tries = 0; tries < cnt * 6 && placed < cnt; tries++) {
-    // cluster trees into copses of one kind: dark tiered pines or rounder, brighter broadleaves
-    const cx = lerp(minX - pad, maxX + pad, r()), cz = lerp(minZ - pad, maxZ + pad, r()), kind = r() < 0.4 ? 0 : 1, im = kinds[kind];
-    for (let c = 0; c < 6 && placed < cnt; c++) {
-      const x = cx + (r() - .5) * 90, z = cz + (r() - .5) * 90; if (nearestTrack(T, x, z, true).d < hw + 45) continue;
-      const sc = 0.7 + r() * 0.9; q.setFromAxisAngle(up, r() * TAU); Sc.set(sc, sc * (0.85 + r() * 0.3), sc);
-      m4.compose(V.set(x, 0, z), q, Sc); im.setMatrixAt(n[kind], m4); trunks.setMatrixAt(placed, m4);
-      im.setColorAt(n[kind]++, kind ? col.setHSL(0.2 + r() * 0.08, 0.52, 0.24 + r() * 0.1) : col.setHSL(0.29 + r() * 0.05, 0.42, 0.15 + r() * 0.06)); placed++;
-    }
-    tries += 5;
-  }
-  kinds.forEach((k, i) => k.count = n[i]); trunks.count = placed; trees = [...kinds, trunks];
-  for (const t of trees) { t.castShadow = t.receiveShadow = true; details.add(t); }
+  const scenery = buildScenery(T, details);
   // Braking line chevrons (colours set live)
   const lp = [];
   for (let i = 0; i < T.M; i++) {
@@ -871,8 +848,9 @@ function buildTrackMeshes(T) {
   lg.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(T.M * 24), 4));
   lineMesh = new THREE.Mesh(lg, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide }));
   lineMesh.visible = false; lineMesh.userData.win = [];
-  g.add(tarmac, lineL, lineR, details, lineMesh); g.userData.details = details;
+  g.add(tarmac, lineL, lineR, details, lineMesh); g.userData.details = details; g.userData.scenery = scenery;
   g.traverse(o => { if (o.isMesh && o !== lineMesh) { o.castShadow = true; o.receiveShadow = o.material !== mats.concrete && o.material !== mats.wall; } });   // double-sided walls would shade themselves in stripes
+  g.add(scenery);   // sets its own shadows
   return g;
 }
 // Nearest centreline sample. With `free`, search everywhere (used for placement); otherwise only near `hint`.
@@ -881,6 +859,268 @@ function nearestTrack(T, x, z, free, hint, span) {
   if (free) { for (let i = 0; i < T.M; i += 1) { const d = (T.X[i] - x) ** 2 + (T.Z[i] - z) ** 2; if (d < bd) { bd = d; best = i; } } }
   else { for (let k = -span; k <= span; k++) { const i = ((hint + k) % T.M + T.M) % T.M; const d = (T.X[i] - x) ** 2 + (T.Z[i] - z) ** 2; if (d < bd) { bd = d; best = i; } } }
   return { i: best, d: Math.sqrt(bd) };
+}
+
+// ---------- Scenery ----------
+// The venue, built per track: a circuit in farm country, seen like a model railway layout. Trackside: sponsor boards,
+// tyre walls behind the gravel, catch fences, marshal posts, braking boards, a pit building and grandstands full of
+// people. Further out: a car park, a campsite, a lake, woods, and a patchwork of fields and hedgerows running out to
+// hills on the horizon. Each kind of prop is one instanced mesh, so tens of thousands of them cost a few draw calls.
+const DENS = LOW ? 0.5 : 1;                              // phones get half the clutter
+const UP = new THREE.Vector3(0, 1, 0);
+const PROP = {
+  box: new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0),
+  body: new THREE.BoxGeometry(0.46, 1.1, 0.3).translate(0, 0.55, 0),
+  head: new THREE.BoxGeometry(0.24, 0.27, 0.26).translate(0, 1.26, 0),
+  car: merge([new THREE.BoxGeometry(4.3, 0.7, 1.8).translate(0, 0.55, 0), new THREE.BoxGeometry(2.2, 0.55, 1.6).translate(-0.3, 1.17, 0)]),
+  tent: new THREE.SphereGeometry(1, 7, 3, 0, TAU, 0, Math.PI / 2),
+  lump: new THREE.OctahedronGeometry(1, 0).translate(0, 0.8, 0),   // hedges and wood canopies: 8 faces
+  board: new THREE.PlaneGeometry(1.5, 1.1),
+};
+const FIELD_COLS = [0xc2a65a, 0xcdb978, 0xc2a65a, 0xd3c24e, 0x7a6048, 0x8a6c50, 0x7c9a48, 0x6b8f48, 0xa8a970, 0xb39a6a, 0x86a057];   // wheat, barley, wheat, rapeseed, ploughed, ploughed, young crop, pasture, hay, stubble, grass ley
+const ADS = [['RUBBER BAND GP', '#d8423a', '#ffffff'], ['TWANG', '#151a1f', '#ffd23a'], ['SNAPBACK TYRES', '#2f6fd6', '#ffffff'], ['LATEX', '#f4f4f4', '#151a1f'], ['LOOPWELL', '#2fa36b', '#ffffff'], ['ELASTICA', '#7b3fb8', '#ffffff']];
+const SHIRTS = [0xf2f2f2, 0x1c1d20, 0x2b3e5c, 0x6b7076, 0xd9d0bd, 0x3d5a3a];   // white, black, navy, grey, beige, olive
+const TENT_COLS = [0x3f6e4a, 0x2f5d8a, 0x8a8f95, 0xd8703a, 0x5b6b3a, 0xe0c25a, 0x9b3b32, 0x2a6f78, 0xd9d6cf];
+const TEAM_COLS = [0xd8423a, 0x1d3b6e, 0xf28a1a, 0x0a8a7a, 0xc8c8c8, 0x2a2d31, 0x2f6fd6, 0x1f7a3a, 0xf2f2f2, 0x9b1b30];
+let scnMats = null;   // made on first use: the sponsor boards need the web font loaded
+function sceneryMats() {
+  if (scnMats) return scnMats;
+  const font = px => `800 ${px}px "Atkinson Hyperlegible Next", system-ui, sans-serif`;
+  const ads = canvasTex(4096, 128, (g, w, h) => { const cw = w / ADS.length; ADS.forEach(([t, bg, fg], k) => {
+    g.fillStyle = bg; g.fillRect(k * cw, 0, cw, h); g.fillStyle = fg; g.font = font(80); g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(t, k * cw + cw / 2, h / 2 + 4, cw - 70);
+    g.fillStyle = 'rgba(0,0,0,.3)'; g.fillRect(k * cw, 0, 3, h); }); });
+  const tyres = canvasTex(256, 64, (g, w, h) => {   // tyre wall under a red and white conveyor belt, bolted every metre
+    g.fillStyle = '#16171a'; g.fillRect(0, 0, w, h);
+    for (let k = 0; k < 4; k++) { g.fillStyle = k % 2 ? '#f2f2f2' : '#d42a24'; g.fillRect(k * 64 + 1, 4, 62, 48); g.fillStyle = 'rgba(0,0,0,.35)'; for (const y of [10, 46]) for (const x of [8, 56]) g.fillRect(k * 64 + x, y, 3, 3); }
+    g.fillStyle = '#2a2b2f'; for (let x = 0; x < w; x += 16) { g.beginPath(); g.arc(x + 8, 60, 7, 0, TAU); g.fill(); } });
+  const fence = canvasTex(64, 64, (g, w, h) => { g.strokeStyle = '#b9bec4'; g.lineWidth = 4; g.beginPath(); g.moveTo(0, 0); g.lineTo(w, h); g.moveTo(w, 0); g.lineTo(0, h); g.stroke(); }, 1, 5);   // 65 mm wire diamonds, five rows up the fence
+  const rows = canvasTex(64, 64, (g, w, h) => { g.fillStyle = '#ffffff'; g.fillRect(0, 0, w, h); g.fillStyle = '#cfcfcf'; for (let y = 0; y < h; y += 8) g.fillRect(0, y, w, 3); speckle(g, w, h, 300, ['#e4e4e4', '#f7f7f7'], 2); });
+  const rubber = canvasTex(64, 4, (g, w) => { const gr = g.createLinearGradient(0, 0, w, 0); gr.addColorStop(0, '#000'); gr.addColorStop(0.5, '#fff'); gr.addColorStop(1, '#000'); g.fillStyle = gr; g.fillRect(0, 0, w, 4); });
+  const digit = d => std({ map: canvasTex(128, 96, (g, w, h) => { g.fillStyle = '#f4f4f4'; g.fillRect(0, 0, w, h); g.strokeStyle = '#151a1f'; g.lineWidth = 8; g.strokeRect(4, 4, w - 8, h - 8); g.fillStyle = '#151a1f'; g.font = font(76); g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(d, w / 2, h / 2 + 4); }) });
+  const fade = 'gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor, smoothstep(12000., 29000., distance(vWorld, cameraPosition)));';   // same melt into the sky as the grass
+  return scnMats = {
+    paint: std({ color: 0xffffff, roughness: 0.8 }),
+    leaf: mats.leaf,
+    ads: std({ map: ads, roughness: 0.5 }),
+    back: std({ color: 0x8a8f95 }),
+    tyres: std({ map: tyres, roughness: 0.7 }),
+    fence: std({ map: fence, alphaTest: 0.5, side: THREE.DoubleSide, roughness: 0.4, metalness: 0.6 }),
+    field: lit(new THREE.MeshStandardMaterial({ map: rows, vertexColors: true, roughness: 1, envMapIntensity: 0.4, side: THREE.DoubleSide }), 'field', '', fade),
+    hills: lit(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, envMapIntensity: 0.4, side: THREE.DoubleSide }), 'hills', '', fade),
+    shore: std({ color: 0x8c8a5a }),
+    shallows: std({ color: 0x2d4f45, roughness: 0.08, envMapIntensity: 0.8 }),
+    water: std({ color: 0x15303a, roughness: 0.04, envMapIntensity: 0.9 }),
+    rubber: new THREE.MeshBasicMaterial({ color: 0x0c0c0e, alphaMap: rubber, transparent: true, opacity: 0.32, depthWrite: false, side: THREE.DoubleSide }),
+    digits: ['1', '2', '3'].map(digit),
+  };
+}
+// Instanced meshes from a flat list of [x, y, z, yaw, sx, sy, sz, colour] records: one per 1.5 km tile, each with its
+// true bounds, so the camera and the sun's shadow camera skip every tile they can't see.
+const _hc = new THREE.Color(), hsl = (h, s, l) => _hc.setHSL(h, s, l).getHex();
+function props(geo, mat, L, out, shadow = true) {
+  const tiles = new Map(), m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), v = new THREE.Vector3(), s = new THREE.Vector3(), c = new THREE.Color();
+  for (let o = 0; o < L.length; o += 8) { const k = Math.floor(L[o] / 1500) * 4096 + Math.floor(L[o + 2] / 1500); if (!tiles.has(k)) tiles.set(k, []); tiles.get(k).push(o); }
+  if (!geo.boundingSphere) geo.computeBoundingSphere();
+  for (const offs of tiles.values()) {
+    const g = new THREE.BufferGeometry(), box = new THREE.Box3(); let big = 0;
+    for (const a in geo.attributes) g.setAttribute(a, geo.attributes[a]); g.setIndex(geo.index);
+    const im = new THREE.InstancedMesh(g, mat, offs.length);
+    offs.forEach((o, k) => { q.setFromAxisAngle(UP, L[o + 3]); m4.compose(v.set(L[o], L[o + 1], L[o + 2]), q, s.set(L[o + 4], L[o + 5], L[o + 6])); im.setMatrixAt(k, m4); im.setColorAt(k, c.set(L[o + 7])); box.expandByPoint(v); big = Math.max(big, L[o + 4], L[o + 5], L[o + 6]); });
+    g.boundingSphere = box.getBoundingSphere(new THREE.Sphere()); g.boundingSphere.radius += (geo.boundingSphere.radius + geo.boundingSphere.center.length()) * big;
+    im.castShadow = shadow; im.receiveShadow = true; out.add(im);
+  }
+}
+// Distance to the nearest centreline (coarse, capped at R) and whether a point is inside the loop, on a 16 m grid.
+function venueMap(T) {
+  let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+  for (let i = 0; i < T.M; i++) { x0 = Math.min(x0, T.X[i]); x1 = Math.max(x1, T.X[i]); z0 = Math.min(z0, T.Z[i]); z1 = Math.max(z1, T.Z[i]); }
+  const R = 320, c = 16, cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, ext = Math.hypot(x1 - x0, z1 - z0) / 2;
+  x0 -= R; z0 -= R; const nx = Math.ceil((x1 + R - x0) / c), nz = Math.ceil((z1 + R - z0) / c), D = new Float32Array(nx * nz).fill(R * R), IN = new Uint8Array(nx * nz), r = Math.ceil(R / c);
+  for (let i = 0; i < T.M; i += 2) { const ci = Math.floor((T.X[i] - x0) / c), cj = Math.floor((T.Z[i] - z0) / c);
+    for (let a = Math.max(0, ci - r); a <= Math.min(nx - 1, ci + r); a++) for (let b = Math.max(0, cj - r); b <= Math.min(nz - 1, cj + r); b++) { const dx = x0 + (a + .5) * c - T.X[i], dz = z0 + (b + .5) * c - T.Z[i], d = dx * dx + dz * dz, k = b * nx + a; if (d < D[k]) D[k] = d; } }
+  for (let k = 0; k < D.length; k++) D[k] = Math.sqrt(D[k]);
+  for (let b = 0; b < nz; b++) {   // winding number along each row: nonzero means inside the loop (both lobes of a figure eight)
+    const z = z0 + (b + .5) * c, xs = [];
+    for (let i = 0; i < T.M; i++) { const j = (i + 1) % T.M; if ((T.Z[i] <= z) !== (T.Z[j] <= z)) xs.push([T.X[i] + (z - T.Z[i]) / (T.Z[j] - T.Z[i]) * (T.X[j] - T.X[i]), T.Z[j] > T.Z[i] ? 1 : -1]); }
+    xs.sort((p, q) => p[0] - q[0]);
+    for (let a = 0, k = 0, wn = 0; a < nx; a++) { const x = x0 + (a + .5) * c; while (k < xs.length && xs[k][0] < x) wn += xs[k++][1]; IN[b * nx + a] = wn !== 0 ? 1 : 0; }
+  }
+  const cell = (x, z) => { const a = Math.floor((x - x0) / c), b = Math.floor((z - z0) / c); return a < 0 || b < 0 || a >= nx || b >= nz ? -1 : b * nx + a; };
+  return { R, cx, cz, ext, dist: (x, z) => { const k = cell(x, z); return k < 0 ? R : D[k]; }, inside: (x, z) => { const k = cell(x, z); return k >= 0 && IN[k] === 1; },
+    cells: fn => { for (let b = 0; b < nz; b++) for (let a = 0; a < nx; a++) fn(x0 + (a + .5) * c, z0 + (b + .5) * c, D[b * nx + a], IN[b * nx + a]); } };
+}
+// Vertical face along the track at lateral offset off(i) (signed), y0..y1 above the road, u running along the lap.
+// `flip` turns it to face the other way.
+function trackFace(T, off, y0, y1, inc, uLen, flip) {
+  const pos = [], uv = [];
+  for (let i = 0; i < T.M; i++) {
+    const j = (i + 1) % T.M; if (!inc(i) || !inc(j)) continue;
+    const p = (k, y) => [T.X[k] + T.NX[k] * off(k), T.E[k] + y, T.Z[k] + T.NZ[k] * off(k)], u0 = (flip ? -T.s[i] : T.s[i]) / uLen, u1 = u0 + (flip ? -T.ds : T.ds) / uLen;   // flipped faces run the other way, so text still reads left to right
+    const A = p(i, y1), Bq = p(i, y0), C = p(j, y1), D = p(j, y0);
+    if (flip) { pos.push(...A, ...C, ...Bq, ...Bq, ...C, ...D); uv.push(u0, 1, u1, 1, u0, 0, u0, 0, u1, 1, u1, 0); }
+    else { pos.push(...A, ...Bq, ...C, ...C, ...Bq, ...D); uv.push(u0, 1, u0, 0, u1, 1, u1, 1, u0, 0, u1, 0); }
+  }
+  return geoFrom(pos, uv);
+}
+function buildScenery(T, details) {
+  const M = sceneryMats(), V = venueMap(T), hw = W / 2, r = rng(T.M * 131 + 17), g = new THREE.Group();
+  const L = { paint: [], body: [], head: [], car: [], tent: [], lump: [], pine: [], broad: [], d1: [], d2: [], d3: [] };
+  const put = (list, x, y, z, yaw, sx, sy, sz, col) => L[list].push(x, y, z, yaw, sx, sy, sz, col);
+  const wi = i => (i % T.M + T.M) % T.M, yawAt = i => -Math.atan2(T.TZ[i], T.TX[i]);
+  const at = (i, along, off) => [T.X[i] + T.TX[i] * along + T.NX[i] * off, T.Z[i] + T.TZ[i] * along + T.NZ[i] * off];
+  const clearOf = (x, z, d) => nearestTrack(T, x, z, true).d > d;
+  const keep = [];   // circles that fields and trees stay out of: buildings, lots, the lake
+  const free = (x, z, rad) => keep.every(k => (x - k[0]) ** 2 + (z - k[1]) ** 2 > (k[2] + rad) ** 2);
+  const skin = () => r() < 0.5 ? 0xe0ac86 : r() < 0.5 ? 0xa8714c : r() < 0.6 ? 0xf1c9a5 : 0x6b4429;
+  const shirt = () => r() < 0.3 ? T.color : r() < 0.45 ? SHIRTS[Math.floor(r() * SHIRTS.length)] : hsl(r(), 0.5 + r() * 0.3, 0.4 + r() * 0.25);   // a third of the fans wear the band's colour
+  const person = (x, y, z, yaw, h) => { put('body', x, y, z, yaw, 1, h, 1, shirt()); put('head', x, y + 1.26 * (h - 1), z, yaw, 1, 1, 1, skin()); };
+  const box = (i, along, off, y, len, ht, dep, col) => { const [x, z] = at(i, along, off); put('paint', x, y, z, yawAt(i), len, ht, dep, col); };
+
+  // Rubber laid down on the racing line: a darker band where every car drives.
+  details.add(new THREE.Mesh(strip(T, i => [T.LO[i] - 1.4, T.LO[i] + 1.4], 0.075, 1e9), M.rubber));
+
+  // Main straight: grandstands on the clear side, the pit building opposite.
+  const clearSide = (sg, k0, k1, o) => { for (let k = k0; k <= k1; k += 4) { const i = wi(k), [x, z] = at(i, 0, sg * o); if (!clearOf(x, z, o - 10)) return false; } return true; };
+  const gs = [-1, 1].find(sg => clearSide(sg, -34, 10, 40)) || 1, ps = -gs, pit = clearSide(ps, -50, 22, 48);
+  for (let k = -32; k <= 8; k += 10) {   // grandstands: eight stepped rows, seated fans, a cantilever roof in the band's colour
+    const i = wi(k), seat = [0x2f6fd6, 0xd8423a, 0x2f6fd6, 0xe0a63a, 0x2f6fd6][(k + 32) / 10];
+    for (let row = 0; row < 8; row++) {
+      const o = hw + 14 + row * 1.1, ht = 0.7 + row * 0.55; box(i, 0, gs * o, 0, 38, ht, 1.1, 0xbdb8ae); box(i, 0, gs * (o - 0.2), ht, 38, 0.14, 0.5, seat);
+      for (let a = -18.6; a <= 18.6; a += 0.62) if (r() < 0.72 * DENS + 0.2) { const [x, z] = at(i, a + (r() - .5) * 0.1, gs * (o + 0.1)); person(x, ht - 0.35, z, yawAt(i), 0.8); }
+    }
+    const top = 0.7 + 7 * 0.55; box(i, 0, gs * (hw + 23.2), 0, 38, top + 4.6, 0.5, 0xd9d6cf);
+    box(i, 0, gs * (hw + 18), top + 4.6, 39.6, 0.45, 12, 0xe8e8e8); box(i, 0, gs * (hw + 12.1), top + 3.9, 39.6, 1.2, 0.25, T.color);
+    for (const a of [-19, 0, 19]) box(i, a, gs * (hw + 22.8), 0, 0.5, top + 4.6, 0.5, 0x8a8f95);
+    keep.push([...at(i, 0, gs * (hw + 20)), 30]);
+  }
+  const pitWin = i => pit && (i >= T.M - 50 || i <= 22);
+  if (pit) {   // pit lane, pit wall and a row of team garages with glass above
+    details.add(new THREE.Mesh(strip(T, i => pitWin(i) ? [ps * (hw + 5.6), ps * (hw + 19.5)] : null, 0.05, 14), mats.tarmac));
+    details.add(new THREE.Mesh(strip(T, i => pitWin(i) ? [ps * (hw + 12.4), ps * (hw + 12.7)] : null, 0.07, 10), mats.line));
+    details.add(new THREE.Mesh(trackFace(T, i => ps * (hw + 5), 0, 1.1, pitWin, 8, ps > 0), mats.concrete));
+    for (let k = -48, n = 0; k <= 20; k += 3, n++) {
+      const i = wi(k), team = TEAM_COLS[(n >> 1) % TEAM_COLS.length];
+      box(i, 0, ps * (hw + 27), 0, 12.2, 8.2, 14, 0xeceae6); box(i, 0, ps * (hw + 20), 0, 9.6, 4.6, 0.4, team); box(i, 0, ps * (hw + 19.9), 5.3, 12.2, 2.3, 0.3, 0x22313f);
+      box(i, 0, ps * (hw + 25.6), 8.2, 12.4, 0.5, 17, 0xd9d6cf);
+      if (n % 2) box(i, 0, ps * (hw + 40), 0, 15, 4, 2.6, team);
+      for (let m = 0; m < 3; m++) if (r() < 0.5) { const [x, z] = at(i, (r() - .5) * 9, ps * (hw + 17 + r() * 2)); person(x, 0, z, r() * TAU, 1); }   // mechanics in team colours
+      keep.push([...at(i, 0, ps * (hw + 30)), 16]);
+    }
+  }
+
+  // Barriers: tyre walls behind the gravel, sponsor boards everywhere else, never cutting across another part of the lap.
+  const corner = Array.from({ length: T.M }, (_, i) => Math.abs(T.K[i]));
+  T.bar = [-1, 1].map(sg => {
+    const want = Array.from({ length: T.M }, (_, i) => { let o = T.GW[i] > 0 && T.GS[i] === sg ? hw + 1.5 + T.GW[i] + 4 : hw + 9; if (T.GS[i] !== sg) o = Math.min(o, Math.max(hw + 3, 0.6 / Math.max(1e-4, corner[i]))); return o; });
+    const o = want.map((_, i) => { let s = 0; for (let k = -6; k <= 6; k++) s += want[wi(i + k)]; return s / 13; });
+    const ok = o.map((d, i) => { const [x, z] = at(i, 0, sg * d); return T.E[i] < 0.3 && !(sg === ps && pitWin(i)) && nearestTrack(T, x, z, true).d > d - 0.5; });
+    return { o, ok, tyre: i => ok[i] && T.GW[i] > 0 && T.GS[i] === sg };
+  });
+  T.bar.forEach((b, s) => { const sg = s ? 1 : -1, off = i => sg * b.o[i], back = i => sg * (b.o[i] + 0.15), ads = i => b.ok[i] && !b.tyre(i);
+    g.add(new THREE.Mesh(trackFace(T, off, 0, 1, ads, 32, sg > 0), M.ads), new THREE.Mesh(trackFace(T, back, 0, 1, ads, 32, sg < 0), M.back));
+    g.add(new THREE.Mesh(trackFace(T, off, 0, 1.1, b.tyre, 4, sg > 0), M.tyres), new THREE.Mesh(strip(T, i => b.tyre(i) ? [sg * b.o[i], sg * (b.o[i] + 1.2)].sort((p, q) => p - q) : null, 1.1, 4), M.tyres));
+    g.add(new THREE.Mesh(trackFace(T, i => sg * (b.o[i] + 1.2), 1.1, 4.4, b.tyre, 0.66, sg < 0), M.fence));
+    for (let i = 0; i < T.M; i += 3) if (b.tyre(i)) box(i, 0, sg * (b.o[i] + 1.25), 0, 0.14, 4.5, 0.14, 0x5d6268);   // fence posts
+    for (let i = 20 + s * 35; i < T.M; i += 70) if (b.ok[i]) { box(i, 0, sg * (b.o[i] + 3.5), 0, 2.4, 2.5, 2.4, 0xf2f2f2); box(i, 0, sg * (b.o[i] + 3.5), 2.5, 2.8, 0.3, 2.8, 0xf28a1a); }   // marshal posts
+  });
+  g.children.forEach(m => { m.castShadow = true; m.receiveShadow = m.material !== M.fence; });   // the double-sided fence would shade itself in stripes
+
+  // Corners: braking boards on the way in, a bank of fans on the outside.
+  const apex = [];
+  for (let i = 0; i < T.M; i++) { let lo = true, hi = 0; for (let k = -25; k <= 25; k++) if (T.VT[wi(i + k)] < T.VT[i]) lo = false; for (let k = -90; k < 0; k++) hi = Math.max(hi, T.VT[wi(i + k)]); if (lo && hi - T.VT[i] > 12) apex.push([hi - T.VT[i], i]); }
+  apex.sort((a, b) => b[0] - a[0]);
+  for (const [, ap] of apex) {
+    const sg = T.GS[ap], b = T.bar[sg > 0 ? 1 : 0];
+    for (let d = 1; d <= 3; d++) { const i = wi(ap - 12 - d * 25), [x, z] = at(i, 0, sg * (hw + 5)); if (b.ok[i] && clearOf(x, z, hw + 4)) { box(i, 0, sg * (hw + 5), 0, 0.12, 2.2, 0.12, 0x2a2d31); put('d' + d, x, 2.1, z, Math.atan2(-T.TX[i], -T.TZ[i]), 1, 1, 1, 0xffffff); } }
+  }
+  for (const [, ap] of apex.slice(0, 6)) {
+    const sg = T.GS[ap], b = T.bar[sg > 0 ? 1 : 0], deep = 6 + r() * 12;
+    for (let k = -20; k <= 20; k++) { const i = wi(ap + k); if (!b.ok[i]) continue;
+      for (let n = 0; n < 6 * DENS; n++) { const o = b.o[i] + 3 + r() * deep, [x, z] = at(i, (r() - .5) * T.ds, sg * o); if (clearOf(x, z, o - 1)) person(x, 0, z, yawAt(i) + (sg > 0 ? Math.PI / 2 : -Math.PI / 2) + (r() - .5), 0.95 + r() * 0.12); } }
+    keep.push([...at(ap, 0, sg * (b.o[ap] + 12)), 20]);
+  }
+
+  // Lots: a car park and a campsite on clear ground near the start.
+  const lot = (w, l, fill) => {
+    for (let step = 0; step < T.M; step += 15) for (const sg of [1, -1]) {
+      const i = wi(step % 2 ? -step : step), [cx, cz] = at(i, 0, sg * (hw + 70 + w / 2)), rad = Math.hypot(w, l) / 2;
+      if (!free(cx, cz, rad)) continue;
+      let ok = true; for (const a of [-.5, 0, .5]) for (const c of [-.5, 0, .5]) { const [x, z] = at(i, a * l, sg * (hw + 70 + w / 2 + c * w)); if (!clearOf(x, z, 45)) ok = false; }
+      if (!ok) continue;
+      keep.push([cx, cz, rad]); fill(i, sg, hw + 70); return;
+    }
+  };
+  lot(90, 180, (i, sg, o0) => {
+    box(i, 0, sg * (o0 + 45), 0, 184, 0.06, 94, 0x6e6d6b);
+    const paint = [0xf2f2f2, 0xc7cacd, 0x1c1d20, 0x5a5e63, 0x2b4f86, 0x9b1b30, 0xe8e2d4, 0x3d6b4a];
+    for (let row = 0; row < 12; row++) for (let a = -88; a <= 88; a += 2.7) if (r() < 0.82 * DENS + 0.1) { const [x, z] = at(i, a, sg * (o0 + 4 + row * 7.6 + (row % 2) * 1.6)); put('car', x, 0.05, z, yawAt(i) + Math.PI / 2 + (r() - .5) * 0.08, 1, 1, 1, paint[Math.floor(r() * paint.length)]); }
+  });
+  lot(110, 150, (i, sg, o0) => {
+    for (let n = 0; n < 520 * DENS; n++) { const a = (r() - .5) * 146, o = o0 + 3 + r() * 104, [x, z] = at(i, a, sg * o), y = r() * TAU;
+      if (r() < 0.2) put('car', x, 0, z, y, 1.15, 1.35, 1.1, 0xf2f2f2);   // camper vans
+      else put('tent', x, 0, z, y, 1.6 + r() * 1.4, 1.1 + r() * 0.6, 1.4 + r() * 1, TENT_COLS[Math.floor(r() * TENT_COLS.length)]);
+      if (r() < 0.25) person(x + 2, 0, z + 1, r() * TAU, 1); }
+  });
+
+  // A lake in the biggest open space inside the loop, ringed with reeds and trees.
+  let lk = null; V.cells((x, z, d, inn) => { if (inn && d > 110 && free(x, z, d - 55) && (!lk || d > lk[2])) lk = [x, z, d]; });
+  if (lk) {
+    const rad = Math.min(lk[2] - 55, 210), ph = r() * TAU, blob = (s, a) => (1 + 0.16 * Math.sin(3 * a + ph) + 0.08 * Math.sin(5 * a + ph * 2)) * rad * s;
+    const shape = s => { const sh = new THREE.Shape(); for (let k = 0; k <= 48; k++) { const a = k / 48 * TAU, d = blob(s, a); sh[k ? 'lineTo' : 'moveTo'](lk[0] + Math.cos(a) * d, -lk[1] - Math.sin(a) * d); } return new THREE.ShapeGeometry(sh, 2).rotateX(-Math.PI / 2); };
+    for (const [sc, y, mat] of [[1.07, 0.14, M.shore], [1, 0.2, M.shallows], [0.9, 0.26, M.water]]) { const m = new THREE.Mesh(shape(sc).translate(0, y, 0), mat); m.receiveShadow = true; g.add(m); }   // sandy edge, green shallows, dark deep water
+    keep.push([lk[0], lk[1], rad * 1.2]);
+    for (let k = 0; k < 40 * DENS; k++) { const a = r() * TAU, d = blob(1.2 + r() * 0.35, a); put('broad', lk[0] + Math.cos(a) * d, 0, lk[1] + Math.sin(a) * d, r() * TAU, 0.8, 0.8 + r() * 0.5, 0.8, hsl(0.22 + r() * 0.06, 0.5, 0.25 + r() * 0.1)); }
+  }
+
+  // Trees: copses in the parkland around the circuit, keeping clear of the tarmac.
+  const tree = (x, z, sc, kind) => { if (kind) put('broad', x, 0, z, r() * TAU, sc, sc * (0.85 + r() * 0.3), sc, hsl(0.2 + r() * 0.08, 0.52, 0.24 + r() * 0.1));
+    else put('pine', x, 0, z, r() * TAU, sc, sc * (0.85 + r() * 0.3), sc, hsl(0.29 + r() * 0.05, 0.42, 0.15 + r() * 0.06)); };
+  for (let n = 0; n < 160 * DENS; n++) {
+    const a = r() * TAU, d = Math.sqrt(r()) * (V.ext + 260), cx = V.cx + Math.cos(a) * d, cz = V.cz + Math.sin(a) * d, kind = r() < 0.4 ? 0 : 1;
+    for (let c = 0; c < 6; c++) { const x = cx + (r() - .5) * 90, z = cz + (r() - .5) * 90; if (V.dist(x, z) > 160 && !V.inside(x, z)) continue; if (!free(x, z, 8) || !clearOf(x, z, hw + 45)) continue; tree(x, z, 0.7 + r() * 0.9, kind); }
+  }
+
+  V.cells((x, z, d, inn) => { if (!inn && d > 145 && d < 175 && r() < 0.4 * DENS && free(x, z, 6)) tree(x + (r() - .5) * 14, z + (r() - .5) * 14, 0.9 + r() * 0.7, r() < 0.3 ? 0 : 1); });   // a tree belt rings the venue
+
+  // Farmland: a patchwork of fields with hedgerows close in, bigger plain fields out to the hills.
+  const rot = r() * Math.PI / 2, ca = Math.cos(rot), sa = Math.sin(rot), fp = [], fc = [], fu = [];
+  const toW = (u, v) => [V.cx + u * ca - v * sa, V.cz + u * sa + v * ca], nearR = V.ext + 1800;
+  const farm = (u0, v0, u1, v1, y, near) => {
+    const pts = [[u0, v0], [u1, v0], [u0, v1], [u1, v1], [(u0 + u1) / 2, (v0 + v1) / 2]].map(p => toW(...p));
+    if (pts.some(([x, z]) => V.dist(x, z) < 150 || V.inside(x, z) || (near && !free(x, z, 0)))) return;
+    const wood = near && r() < 0.08, col = new THREE.Color(wood ? 0x46602f : FIELD_COLS[Math.floor(r() * FIELD_COLS.length)]).offsetHSL(0, (r() - .5) * 0.08, (r() - .5) * 0.06), along = r() < 0.5;
+    const e = near ? 2.5 : 6, quad = [[u0 + e, v0 + e], [u0 + e, v1 - e], [u1 - e, v0 + e], [u1 - e, v0 + e], [u0 + e, v1 - e], [u1 - e, v1 - e]];   // grass margins between fields
+    for (const [u, v] of quad) { const [x, z] = toW(u, v); fp.push(x, y, z); fc.push(col.r, col.g, col.b); fu.push((along ? u : v) / 12, (along ? v : u) / 12); }
+    if (!near) return;
+    if (wood) for (let u = u0 + 8; u < u1 - 6; u += 15) for (let v = v0 + 8; v < v1 - 6; v += 15) { const [x, z] = toW(u + (r() - .5) * 9, v + (r() - .5) * 9), sc = 7 + r() * 4; put('lump', x, sc * 0.4, z, r() * TAU, sc, sc * (0.9 + r() * 0.5), sc, hsl(0.22 + r() * 0.1, 0.45, 0.13 + r() * 0.08)); }   // a wood is a rolling canopy
+    const hedge = (ua, va, ub, vb) => { if (r() > 0.6) return; const len = Math.hypot(ub - ua, vb - va), yaw = -Math.atan2((vb - va) * ca + (ub - ua) * sa, (ub - ua) * ca - (vb - va) * sa);
+      for (let t = 0; t < len; t += 5.5 / DENS) { const f = t / len, [x, z] = toW(lerp(ua, ub, f), lerp(va, vb, f)); if (r() < 0.06) { const sc = 3.2 + r() * 1.6; put('lump', x, sc * 0.2, z, r() * TAU, sc, sc * 0.85, sc, hsl(0.22 + r() * 0.06, 0.48, 0.2 + r() * 0.08)); }   // hedgerow oaks, cheap: seen from afar
+        else put('lump', x, 0, z, yaw + (r() - .5) * 0.3, 4.2, 1.6 + r() * 0.7, 2.4, hsl(0.24 + r() * 0.05, 0.45, 0.17 + r() * 0.06)); } };
+    hedge(u0, v0, u1, v0); hedge(u0, v0, u0, v1);
+  };
+  const F = 220; for (let u = -nearR; u < nearR; u += F) for (let v = -nearR; v < nearR; v += F) {
+    if (Math.hypot(u + F / 2, v + F / 2) > nearR) continue;
+    if (r() < 0.5) { const s = u + F * (0.3 + r() * 0.4); farm(u, v, s, v + F, 0.12, true); farm(s, v, u + F, v + F, 0.12, true); }
+    else { const s = v + F * (0.3 + r() * 0.4); farm(u, v, u + F, s, 0.12, true); farm(u, s, u + F, v + F, 0.12, true); }
+  }
+  for (let u = -24000; u < 24000; u += 520) for (let v = -24000; v < 24000; v += 520) { const d = Math.hypot(u + 260, v + 260); if (d > nearR && d < 24000) farm(u, v, u + 520, v + 520, 0.06, false); }
+  const fg = new THREE.BufferGeometry(); fg.setAttribute('position', new THREE.Float32BufferAttribute(fp, 3)); fg.setAttribute('color', new THREE.Float32BufferAttribute(fc, 3)); fg.setAttribute('uv', new THREE.Float32BufferAttribute(fu, 2)); fg.computeVertexNormals();
+  const fields = new THREE.Mesh(fg, M.field); fields.receiveShadow = true; g.add(fields);
+
+  // Hills on the horizon, hazy blue with distance.
+  { const A = 180, Rn = 10, pos = [], col = [], idx = [], ph = [0, 1, 2, 3, 4].map(() => r() * TAU), c = new THREE.Color();
+    for (let k = 0; k <= Rn; k++) for (let a = 0; a <= A; a++) {
+      const t = k / Rn, rr = lerp(9000, 21000, t), an = a / A * TAU, n = 0.5 + 0.22 * Math.sin(3 * an + ph[0]) + 0.16 * Math.sin(7 * an + ph[1] + t * 2) + 0.1 * Math.sin(13 * an + ph[2]) + 0.06 * Math.sin(29 * an + ph[3] + t * 5);
+      const h = Math.sin(Math.PI * Math.min(1, t * 1.6)) * (120 + 520 * n) * (k === 0 || k === Rn ? 0 : 1);
+      pos.push(V.cx + Math.cos(an) * rr, h - 4, V.cz + Math.sin(an) * rr); c.setHex(0x587d3c).lerp(new THREE.Color(0x35532e), clamp(0.6 * Math.sin(11 * an + ph[4]) + 0.3, 0, 1)); col.push(c.r, c.g, c.b);
+      if (k < Rn && a < A) { const p = k * (A + 1) + a; idx.push(p, p + 1, p + A + 1, p + 1, p + A + 2, p + A + 1); }
+    }
+    const hg = new THREE.BufferGeometry(); hg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); hg.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); hg.setIndex(idx); hg.computeVertexNormals();
+    g.add(new THREE.Mesh(hg, M.hills)); }
+
+  for (const [geo, mat, list] of [[PROP.box, M.paint, L.paint], [PROP.body, M.paint, L.body], [PROP.head, M.paint, L.head], [PROP.car, M.paint, L.car], [PROP.tent, M.paint, L.tent], [PROP.lump, M.leaf, L.lump],
+    [TREE_GEO.pine, M.leaf, L.pine], [TREE_GEO.broad, M.leaf, L.broad], [TREE_GEO.trunk, mats.trunk, L.pine.concat(L.broad).map((v, k) => k % 8 === 7 ? 0xffffff : v)], ...[1, 2, 3].map(d => [PROP.board, M.digits[d - 1], L['d' + d]])]) props(geo, mat, list, g);
+  return g;
 }
 
 // ---------- Car ----------
@@ -1085,9 +1325,9 @@ function carStep(T, c, inp, dt) {
   let VX = c.vx * ch - c.vy * sh, VZ = c.vx * sh + c.vy * ch;
   c.x += VX * dt; c.z += VZ * dt;
   locate(T, c);
-  // Bridge walls
-  const lim = W / 2 + 1.0;
-  if (T.E[c.idx] > 1.2 && Math.abs(c.lat) > lim) {
+  // Walls: bridge parapets, and the trackside barriers the scenery put up (T.bar), touched from the track side only
+  const bar = T.bar && T.bar[c.lat > 0 ? 1 : 0], lim = T.E[c.idx] > 1.2 ? W / 2 + 1.0 : bar && bar.ok[c.idx] ? bar.o[c.idx] - 1.1 : Infinity;
+  if (Math.abs(c.lat) > lim && (T.E[c.idx] > 1.2 || Math.abs(c.lat) < lim + 3)) {
     const sgn = Math.sign(c.lat), nx = T.NX[c.idx], nz = T.NZ[c.idx];
     c.x -= nx * (c.lat - sgn * lim); c.z -= nz * (c.lat - sgn * lim); c.lat = sgn * lim;
     const vn = VX * nx + VZ * nz;
@@ -1545,7 +1785,7 @@ function drop() { initAudio(); band = makeBand(seed, SIZES[sizeKey]); drawBand(b
 function finishDrop() {
   track = buildTrack(band);
   trackGroup = buildTrackMeshes(track); scene.add(trackGroup);
-  trackGroup.userData.details.visible = false;
+  trackGroup.userData.details.visible = trackGroup.userData.scenery.visible = false;
   for (const m of revealMeshes) m.geometry.setDrawRange(0, 0);
   const saved = store.get('rbgp-' + codeOf());
   $('#trackName').textContent = track.name; $('#hudName').textContent = track.name;
@@ -1751,7 +1991,7 @@ function frame(now) {
       bandMat.opacity = 1 - smooth(0, 0.35, t);
       bandMesh.visible = bandMat.opacity > 0.01; bandMesh.castShadow = bandMat.opacity > 0.5;
       const cnt = Math.floor(ease(t) * track.M) * 6; for (const m of revealMeshes) m.geometry.setDrawRange(0, m === revealMeshes[0] ? cnt : Math.floor(cnt));
-      if (t > 0.85) { trackGroup.userData.details.visible = true; const gr = smooth(0.85, 1, t); for (const tr of trees) tr.scale.y = Math.max(0.01, gr); }
+      if (t > 0.85) { trackGroup.userData.details.visible = trackGroup.userData.scenery.visible = true; trackGroup.userData.scenery.scale.y = Math.max(0.01, smooth(0.85, 1, t)); }   // the venue pops up like a card model
       applyPose(overviewPose(dt), follow(dt));
       if (t >= 1) setPhase('track');
       break;
