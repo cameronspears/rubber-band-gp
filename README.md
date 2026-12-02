@@ -464,6 +464,8 @@ What the scores taught:
 - **The setting is now obvious.** City reads correctly 93% of the time, forest 86%, desert 79%, ocean town 71%. Alpine (57%) and parkland (50%) are the weakest: from the road, grass and trees look alike.
 - **Photorealism didn't move, and scenery can't fix it.** Every chase-height frame scores under 1% "photograph", before and after. Only low views across open ground score well. Removing the brightly coloured sponsor boards was the biggest single gain (+50%, still under 4%), and exposure and fences made no difference. The camera height and the simple shapes dominate.
 
+- **The car is the giveaway, and the camera is why.** Put the car in a frame and its photo score falls 6.6 times (2.19% to 0.33%); nothing else tested comes close (lighter tarmac, cloud, lens angle, colour grade, grain, lens fringing and compression were all neutral or worse). A team livery (two-tone paint, pinstripe, sponsor names, a race number), charcoal tyres and satin carbon cut the model's "low-poly cartoon" reading from 10% to 6% of real gameplay frames. But real gameplay frames, motion blur and all, score about 0.05% "photograph" whichever camera you race with (chase, cockpit), with the old car or the new one: the model files any third-person or cockpit view of an F1 car as a racing game. Photorealism from the driving cameras needs a different judge, such as blind A/B tests against real onboard footage.
+
 Frame time at 1280 × 720 on Apple M4: about 9 ms for the open settings and 11 ms for a whole city (6.9 ms before), inside 60 fps. Phones get half the trees, people and background blocks. Every scenery shader is compiled on the start screen, so the reveal doesn't stall.
 
 ### The look

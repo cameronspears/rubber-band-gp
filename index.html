@@ -2233,7 +2233,7 @@ const RIM_R = 0.2286;
 function sidewallTex(blur) {   // u runs round the tyre, v from the shoulder (canvas top) in to the rim; blur is the share of a turn the shutter smears
   const W = 1024, H = 64, c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d');
   const sharp = document.createElement('canvas'); sharp.width = W; sharp.height = H; const s = sharp.getContext('2d');
-  s.fillStyle = '#1d1f23'; s.fillRect(0, 0, W, H);
+  s.fillStyle = '#141518'; s.fillRect(0, 0, W, H);   // rubber is charcoal, about 4% reflectance
   s.fillStyle = '#d9b21f'; s.fillRect(0, H * 0.28, W, H * 0.1);   // compound band, nearest the rim
   s.fillStyle = '#cfd2d4'; s.font = '600 26px Arial, sans-serif'; s.textBaseline = 'middle';
   for (const x0 of [0, W / 2]) { s.fillText('SNAPBACK', x0 + 60, H * 0.7); s.font = '600 14px Arial, sans-serif'; s.fillText('RACING SLICK  MEDIUM', x0 + 290, H * 0.7); s.font = '600 26px Arial, sans-serif'; }
@@ -2273,21 +2273,57 @@ const deflectorGeo = (() => {
 // undersides stop glowing with reflected haze.
 const carEnv = (() => {
   const pm = new THREE.PMREMGenerator(renderer), env = new THREE.Scene(); env.add(sky.clone());
-  const ground = new THREE.Mesh(new THREE.CircleGeometry(40000, 48).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x4b5045 })); ground.position.y = -2; env.add(ground);
+  const ground = new THREE.Mesh(new THREE.CircleGeometry(40000, 48).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x46474a })); ground.position.y = -2; env.add(ground);   // asphalt under the car, not olive grass: dark parts stay grey
   const t = pm.fromScene(env, 0, 0.5, 100000).texture; pm.dispose(); return t;
 })();
 const carStd = (o, wheel) => lit(new THREE.MeshStandardMaterial({ roughness: 0.85, envMap: carEnv, ...o }), wheel ? 'wheel' : 'car', null, wheel ? 2 : 1);
 const SIDEWALL = [0, 0.04, 0.15, 1].map(sidewallTex);   // sharp, then smeared by more of a turn as the wheel spins faster
-const carMats = { carbon: carStd({ color: 0x141518, roughness: 0.82, envMapIntensity: 0.5 }), dark: carStd({ color: 0x08090a, roughness: 0.9 }),
-  tyre: carStd({ color: 0x1d1f23, roughness: 0.95, envMapIntensity: 0.3 }, true), sidewall: carStd({ map: SIDEWALL[0], roughness: 0.9, envMapIntensity: 0.3 }, true),
+const carMats = { carbon: carStd({ color: 0x141518, roughness: 0.6, envMapIntensity: 0.8 })   // bare carbon, satin: a soft sky sheen keeps it grey, not brown, dark: carStd({ color: 0x08090a, roughness: 0.9 }),
+  tyre: carStd({ color: 0x121315, roughness: 0.88, envMapIntensity: 0.35 }, true), sidewall: carStd({ map: SIDEWALL[0], roughness: 0.9, envMapIntensity: 0.3 }, true),
   rim: carStd({ color: 0x9a9fa5, roughness: 0.3, metalness: 0.9 }, true), cover: carStd({ color: 0x1b1d21, roughness: 0.45, metalness: 0.3 }, true),
   helmet: carStd({ color: 0xf4f4f2, roughness: 0.3 }), visor: carStd({ color: 0x101418, roughness: 0.1, metalness: 0.5 }) };
+// Livery, painted by the shader in the car's own frame (x forward, y up, z across): a contrasting nose, a pinstriped
+// sweep rising along the sidepods, a spine stripe over the engine cover, and sponsor names and the race number as
+// decals projected from the side and from above, like every real F1 car's wrap. Accent: white on dark paint, black on light.
+const LIVERY_TEX = canvasTex(1024, 512, (g, w, h) => {
+  g.clearRect(0, 0, w, h); g.fillStyle = '#fff'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  const f = (px, wgt = 800) => `${wgt} ${px}px "Atkinson Hyperlegible Next", system-ui, sans-serif`;
+  g.font = f(150); g.fillText('SNAPBACK', w / 2, h * 0.17, w * 0.94);        // row 0: sidepod sponsor
+  g.font = f(130); g.fillText('ELASTICA', w / 2, h * 0.5, w * 0.9);           // row 1: engine cover sponsor
+  g.font = f(160, 900); g.fillText('7', w * 0.25, h * 0.83); g.font = f(110); g.fillText('TWANG', w * 0.7, h * 0.83, w * 0.5);   // row 2: number, endplate sponsor
+});
+LIVERY_TEX.wrapS = LIVERY_TEX.wrapT = THREE.ClampToEdgeWrapping;
+const LIVERY_GLSL = `
+  vec3 o = vObj, on = normalize(vObjN); float side = step(.55, abs(on.z)), topF = step(.6, on.y);
+  #define rd(t) (o.z > 0. ? (t) : 1. - (t))   // text reads front to back on the right side, back to front on the left, so it's never mirrored
+  vec3 acc = dot(diffuseColor.rgb, vec3(.2126, .7152, .0722)) > .25 ? vec3(.02) : vec3(.86, .86, .84);
+  float ln = .004 / max(.002, length(fwidth(o)));   // keeps thin stripes antialiased
+  float sweep = o.y - (.3 + .12 * clamp(-(o.x - .6) / 2.2, 0., 1.));            // rises front to back along the pods
+  float m = smoothstep(2.48, 2.52, o.x);                                       // nose
+  m = max(m, smoothstep(.5, -.5, sweep * ln * 20.) * step(-1.6, o.x) * step(o.x, 1.));   // lower pods in the accent
+  float pin = (1. - smoothstep(.0, .9, abs(sweep - .035) * ln * 40.)) * step(-1.8, o.x) * step(o.x, 1.2);   // pinstripe
+  m = max(m, (1. - smoothstep(.0, 1., (abs(o.z) - .03) * ln * 40.)) * step(.6, o.y) * step(-2., o.x) * step(o.x, .1) * topF);   // spine stripe
+  vec3 col = mix(diffuseColor.rgb, acc, m); col = mix(col, vec3(.85, .62, .1), pin * .9);
+  vec2 duv = vec2(-1.); vec3 dcol = acc;
+  if (side > .5 && o.x > -.45 && o.x < .75 && o.y > .3 && o.y < .5) duv = vec2(rd((o.x + .45) / 1.2), .66 + (o.y - .3) / .2 * .32);   // pods
+  if (side > .5 && o.x > -1.5 && o.x < -.45 && o.y > .55 && o.y < .82) duv = vec2(rd((o.x + 1.5) / 1.05), .34 + (o.y - .55) / .27 * .3);   // engine cover
+  if (topF > .5 && o.x > 2.05 && o.x < 2.45) { duv = vec2(.06 + (o.z + .2) / .4 * .38, .04 + (o.x - 2.05) / .4 * .28); dcol = acc; }   // number on the nose
+  if (side > .5 && o.x < -2.06 && o.x > -2.5 && o.y > .45 && o.y < .82) duv = vec2(.45 + .52 * rd((o.x + 2.5) / .44), .04 + (o.y - .45) / .37 * .26);   // endplates
+  if (duv.x >= 0.) { float a = texture2D(tLivery, duv).a; col = mix(col, m > .5 ? diffuseColor.rgb : dcol, a); }
+  diffuseColor.rgb = col;`;
+function livery(mat) {
+  const b = mat.onBeforeCompile; mat.customProgramCacheKey = () => 'lit-paint-livery';
+  mat.onBeforeCompile = sh => { b(sh); sh.uniforms.tLivery = { value: LIVERY_TEX };
+    sh.vertexShader = 'varying vec3 vObj, vObjN;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vObj = position; vObjN = normal;');
+    sh.fragmentShader = 'varying vec3 vObj, vObjN; uniform sampler2D tLivery;\n' + sh.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\n' + LIVERY_GLSL); };
+  return mat;
+}
 const paintCache = new Map();
 function makeCar(color, ghost) {
   const g = new THREE.Group(), body = new THREE.Group(), ghostMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.32, depthWrite: false });
   if (!paintCache.has(color)) {   // race liveries are deep and saturated: the band's hue at paint depth, under a thin hard clearcoat
     const hsl = new THREE.Color(color).getHSL({}), base = hsl.s < 0.2 ? new THREE.Color(color) : new THREE.Color().setHSL(hsl.h, Math.max(hsl.s, 0.8), Math.min(hsl.l, 0.42));   // white, silver and black stay as they are
-    paintCache.set(color, lit(new THREE.MeshPhysicalMaterial({ color: base, vertexColors: true, roughness: 0.42, clearcoat: 1, clearcoatRoughness: 0.04, envMap: carEnv, envMapIntensity: 0.8 }), 'paint', null, 1));
+    paintCache.set(color, livery(lit(new THREE.MeshPhysicalMaterial({ color: base, vertexColors: true, roughness: 0.42, clearcoat: 1, clearcoatRoughness: 0.04, envMap: carEnv, envMapIntensity: 0.8 }), 'paint', null, 1)));
   }
   const lamp = new THREE.MeshBasicMaterial({ color: 0x3a0806 }), mats = { ...carMats, paint: paintCache.get(color), lamp };
   const mesh = (b) => { const m = new THREE.Mesh(b.geo, ghost ? ghostMat : b.keys.map(k => mats[k])); m.castShadow = !ghost; return m; };
