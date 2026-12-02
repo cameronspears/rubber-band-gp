@@ -190,11 +190,11 @@ Measured with `node tools/weather-bench.mjs`, which drives the game's own car th
 
 | Condition | Lap time vs dry | Braking 200 km/h to 0 | Real F1 |
 |---|---|---|---|
-| Dry, slicks | baseline | 77 m | |
-| Damp, intermediates | +11% | 92 m | inters about 10% slower |
-| Rain 25 mm/h, intermediates | +22% | 98 m | |
-| Storm 50 mm/h, full wets | +25% | 104 m | full wets about 15 to 20% slower, in lighter rain than this |
-| Rain 8 mm/h, slicks | +74% | 159 m | undriveable |
+| Dry, slicks | baseline | 73 m | |
+| Damp, intermediates | +11% | 88 m | inters about 10% slower |
+| Rain 25 mm/h, intermediates | +22% | 93 m | |
+| Storm 50 mm/h, full wets | +26% | 99 m | full wets about 15 to 20% slower, in lighter rain than this |
+| Rain 8 mm/h, slicks | +74% | 151 m | undriveable |
 
 A full race simulated with 8 CPU drivers ran with no extra trips off the road in Showers or Storm. Dry physics is unchanged: the braking-line bench gives identical results before and after.
 
