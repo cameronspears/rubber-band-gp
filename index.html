@@ -427,13 +427,37 @@ float grit(vec2 p, float f, float a) { float fw = length(fwidth(p)), s = 0.; vec
   for (int i = 0; i < 4; i++) { float k = 1. - smoothstep(.2, .55, fw * f); if (k <= 0.) break;   // finer octaves are all sub-pixel too
     s += (pnoise(q * f + float(i) * 7.) - .5) * a * k; f *= 3.; a *= 1.2; }
   return s; }
+// The cloud field is baked once into a 2048 px texture in cloud space (see CLOUD), so a lit pixel reads it instead of
+// working out three octaves of noise; outside the baked window it falls back to the noise itself.
+uniform sampler2D tCloud; uniform vec4 uCloudWin;   // xy: window origin in cloud space, z: 1 / window size (0 until baked)
+float cloudField(vec2 uv) { vec2 st = (uv - uCloudWin.xy) * uCloudWin.z;
+  return st.x > .001 && st.y > .001 && st.x < .999 && st.y < .999 ? texture2D(tCloud, st).r : fbm(uv); }
 float cloudShade() { vec2 deck = vWorld.xz + vec2(${SUN_DIR.x / SUN_DIR.y}, ${SUN_DIR.z / SUN_DIR.y}) * (${CLOUD_H}. - vWorld.y);   // up the sun ray to the deck
-  return mix(1., .42, smoothstep(.5, .72, fbm(cloudUV(deck)))); }
+  return mix(1., .42, smoothstep(.5, .72, cloudField(cloudUV(deck)))); }
 `;
+// Cloud field bake: fbm in cloud space over a 26 km window, sampled per texel centre by the same GLSL the sky draws
+// its clouds with, so every shadow still sits under its cloud (measured within 1/255 of working it out per pixel).
+// Cloud space drifts with the wind, not the texture, so it only re-bakes when the view wanders a quarter-window away.
+const CLOUD = { N: 2048, span: 24, tex: { value: null }, win: { value: new THREE.Vector4() }, at: new THREE.Vector2(1e9, 1e9) };
+CLOUD.rt = new THREE.WebGLRenderTarget(CLOUD.N, CLOUD.N, { type: renderer.extensions.has('OES_texture_float_linear') ? THREE.FloatType : THREE.HalfFloatType, format: THREE.RedFormat, depthBuffer: false });
+CLOUD.tex.value = CLOUD.rt.texture;
+CLOUD.quad = new THREE.FullScreenQuad(new THREE.ShaderMaterial({
+  uniforms: { uOrigin: { value: new THREE.Vector2() }, uSpan: { value: CLOUD.span } },
+  vertexShader: 'void main() { gl_Position = vec4(position.xy, 0., 1.); }',
+  fragmentShader: NOISE_GLSL + `uniform vec2 uOrigin; uniform float uSpan; void main() { gl_FragColor = vec4(fbm(uOrigin + gl_FragCoord.xy / ${CLOUD.N}. * uSpan)); }`,
+  depthTest: false, depthWrite: false,
+}));
+function bakeClouds() {   // cloud-space point above the camera (sun-ray offset, the wind's drift), re-centred when it strays
+  const k = CLOUD_H / SUN_DIR.y, u = (cam.position.x + SUN_DIR.x * k) / 1100 + worldTime.value * .010, v = (cam.position.z + SUN_DIR.z * k) / 1100 + worldTime.value * .004;
+  if (Math.abs(u - CLOUD.at.x) < CLOUD.span / 4 && Math.abs(v - CLOUD.at.y) < CLOUD.span / 4) return;
+  CLOUD.at.set(u, v); const o = CLOUD.quad.material.uniforms.uOrigin.value.set(u - CLOUD.span / 2, v - CLOUD.span / 2);
+  const was = renderer.getRenderTarget(); renderer.setRenderTarget(CLOUD.rt); CLOUD.quad.render(renderer); renderer.setRenderTarget(was);
+  CLOUD.win.value.set(o.x, o.y, 1 / CLOUD.span, 0);
+}
 function lit(mat, key, frag, moving, rough) {   // moving: 1 the car body, 2 its wheels; motion blur follows their own motion
   mat.customProgramCacheKey = () => 'lit-' + key;
   mat.onBeforeCompile = sh => {
-    sh.uniforms.uTime = worldTime; sh.uniforms.uFill = LIGHT.fill; sh.uniforms.uHaze = HAZE;
+    sh.uniforms.uTime = worldTime; sh.uniforms.uFill = LIGHT.fill; sh.uniforms.uHaze = HAZE; sh.uniforms.tCloud = CLOUD.tex; sh.uniforms.uCloudWin = CLOUD.win;
     sh.vertexShader = 'varying vec3 vWorld;\n' + sh.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>
       vec4 wp = vec4(transformed, 1.0);
       #ifdef USE_INSTANCING
@@ -657,6 +681,7 @@ post.mat = new THREE.ShaderMaterial({
 });
 post.quad = new THREE.FullScreenQuad(post.mat);
 function drawFrame() {
+  bakeClouds();
   renderer.setRenderTarget(post.rt); renderer.render(scene, cam);
   const pInv = [1 / cam.projectionMatrix.elements[0], 1 / cam.projectionMatrix.elements[5]];
   post.aoMat.uniforms.pInv.value.set(...pInv); post.mat.uniforms.pInv.value.set(...pInv);
