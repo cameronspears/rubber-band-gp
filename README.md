@@ -239,6 +239,17 @@ What changed:
 - **Mown grass.** Groundskeepers mow circuit grass in passes both ways. A 3.5 m diamond pattern gives the eye edges to track beside the road. It fades out with distance before it could shimmer.
 - **Road buzz.** The camera vibrates a little more the faster you go, like an onboard camera. It's off if your system asks for reduced motion.
 
+Blur alone isn't enough. A study run with Disney on a commercial racing game ([Sharan et al., 2013](https://people.csail.mit.edu/lavanya/motionblur.html)) found players could see motion blur, but it didn't change how fast they thought they were going. Research on drivers and pilots points to two other cues: how fast the ground flows relative to your eye height, and the *edge rate*, how often objects flash past at the edges of your view. A second rig renders at 240 frames a second and counts sharp brightness jumps at the left and right edges of the screen.
+
+| At 300 km/h | Before | Now |
+|---|---|---|
+| Edge rate, chase camera (jumps per pixel per second) | 36 | 62 |
+| Edge rate, cockpit | 37 | 55 |
+| Ground flow, chase camera (eye heights per second) | 21 | 28 |
+
+- **Debris fencing on every barrier**, as at real Grade 1 circuits, with a post every 4 m. At 300 km/h about 20 posts a second flick past.
+- **The camera squats at speed**, from 4 m up to 2.9 m and a metre closer. Slow corners keep the high view for reading the track.
+
 ## Known limits
 
 - Sideways bending in the ribbon is about 7× stiffer than flat bending. For this band's cross-section the real ratio is about 50×. Past 7× it makes little visible difference to how the band lands.

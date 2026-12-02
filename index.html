@@ -1173,6 +1173,10 @@ function buildScenery(T, details) {
     g.add(new THREE.Mesh(trackFace(T, i => sg * (b.o[i] + 1.2), 1.1, 4.4, b.tyre, 0.66, sg < 0), M.fence));
     wallAlong(T, i => sg * (b.o[i] + 0.075), 0.1, () => 0, () => 1, ads); wallAlong(T, i => sg * (b.o[i] + 0.6), 0.6, () => 0, () => 1.1, b.tyre, 0.05);   // boards bounce a little, tyres soak it up
     for (let i = 0; i < T.M; i += 3) if (b.tyre(i)) box(i, 0, sg * (b.o[i] + 1.25), 0, 0.14, 4.5, 0.14, 0x5d6268);   // fence posts
+    // Debris fence behind the boards too, as at every Grade 1 circuit. Its posts every 4 m are what the eye counts at
+    // speed: about 20 a second flicker past at 300 km/h, the strongest single cue to how fast you're going.
+    g.add(new THREE.Mesh(trackFace(T, i => sg * (b.o[i] + 0.3), 1, 3.6, ads, 0.66, sg < 0), M.fence));
+    for (let i = 0; i < T.M; i++) if (ads(i)) box(i, 0, sg * (b.o[i] + 0.3), 0, 0.12, 3.7, 0.12, 0x5d6268);
     for (let i = 20 + s * 35; i < T.M; i += 70) if (b.ok[i]) { box(i, 0, sg * (b.o[i] + 3.5), 0, 2.4, 2.5, 2.4, 0xf2f2f2); box(i, 0, sg * (b.o[i] + 3.5), 2.5, 2.8, 0.3, 2.8, 0xf28a1a); }   // marshal posts
   });
   g.children.forEach(m => { m.castShadow = true; m.receiveShadow = m.material !== M.fence; });   // the double-sided fence would shade itself in stripes
@@ -2331,8 +2335,10 @@ function chasePose(dt, snap) {
   const fx = Math.cos(camH), fz = Math.sin(camH), f2x = Math.cos(c.h), f2z = Math.sin(c.h);
   if (camMode === 1) return { pos: new THREE.Vector3(c.x + f2x * 0.4, c.y + 1.25, c.z + f2z * 0.4), look: new THREE.Vector3(c.x + f2x * 30, c.y + 0.9, c.z + f2z * 30) };
   if (camMode === 2) return { pos: new THREE.Vector3(c.x - fx * 26, c.y + 14, c.z - fz * 26), look: new THREE.Vector3(c.x + fx * 8, c.y, c.z + fz * 8) };
-  const back = 10.5 + camG * 0.45;
-  return { pos: new THREE.Vector3(c.x - fx * back, c.y + 4.0 + camG * 0.12, c.z - fz * back), look: new THREE.Vector3(c.x + f2x * 5, c.y + 1.1, c.z + f2z * 5) };
+  // Speed squat: the faster you go, the lower and closer the camera rides. Ground flow is speed over eye height, so
+  // dropping from 4 m to 2.9 m makes the road rush past 38% faster at full speed, and slow corners keep the high view.
+  const sq = smooth(30, 90, Math.abs(c.vx)), back = 10.5 - sq + camG * 0.45;
+  return { pos: new THREE.Vector3(c.x - fx * back, c.y + 4.0 - sq * 1.1 + camG * 0.12, c.z - fz * back), look: new THREE.Vector3(c.x + f2x * 5, c.y + 1.1, c.z + f2z * 5) };
 }
 const follow = (dt, rate = 3) => 1 - Math.exp(-dt * rate);   // frame-rate independent easing
 function applyPose(p, k) { if (!isFinite(cam.position.x)) k = 1; cam.position.lerp(p.pos, k); camLook.lerp(p.look, k); cam.lookAt(camLook); }
