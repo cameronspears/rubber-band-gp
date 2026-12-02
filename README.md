@@ -249,6 +249,7 @@ Blur alone isn't enough. A study run with Disney on a commercial racing game ([S
 
 - **Debris fencing on every barrier**, as at real Grade 1 circuits, with a post every 4 m. At 300 km/h about 20 posts a second flick past.
 - **The camera squats at speed**, from 4 m up to 2.9 m and a metre closer. Slow corners keep the high view for reading the track.
+- **The car blurs by its own motion.** It shares the camera's speed, so it stays mostly sharp, as in real tracking shots. Camera lag and road buzz still soften it a little. The wheels blur round their axles, so the sidewall lettering smears into a ring at speed instead of strobing.
 
 ## Known limits
 
