@@ -331,7 +331,13 @@ const canvas = $('#c');
 const LOW = matchMedia('(pointer: coarse)').matches;            // phones and tablets: smaller shadow map, fewer pixels
 THREE.ColorManagement.legacyMode = false;                        // hex colours are sRGB; lighting maths runs in linear
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, logarithmicDepthBuffer: true, powerPreference: 'high-performance' });
-renderer.setPixelRatio(Math.min(LOW ? 1.25 : 1.5, devicePixelRatio));   // 4x MSAA at 1.5x looks as crisp as 2x and costs half
+// Resolution governor: the one owner of the pixel ratio. 1.5x with 4x MSAA looks as crisp as 2x and costs half, so that
+// is the ceiling; when the GPU can't hold 60 fps (a big circuit, a fanless laptop getting warm) it trades pixels for
+// frames, a few percent at a time, and creeps back up once there's room. Frame pacing is its clock: GPU timer queries
+// in browsers can't be trusted (Chrome on Apple silicon reports 35 to 335 ms for a 23 ms frame).
+const gov = { pr: 0, max: Math.min(LOW ? 1.25 : 1.5, devicePixelRatio), min: LOW ? 0.6 : 0.8, dts: [], cpu: 0, calm: 0, step: 'hold', from: 0, med: 0, floor: 0, hold: 0, wait: 15000 };
+gov.pr = gov.max;
+renderer.setPixelRatio(gov.pr);
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 const scene = new THREE.Scene();
 const cam = new THREE.PerspectiveCamera(55, 1, 0.5, 30000);
@@ -418,7 +424,8 @@ float hashp(vec2 p) { vec3 q = fract(p.xyx * .1031); q += dot(q, q.yzx + 33.33);
 float pnoise(vec2 p) { vec2 i = floor(p), f = fract(p), a = mod(i, 1024.), b = mod(i + 1., 1024.); f = f * f * (3. - 2. * f);
   return mix(mix(hashp(a), hashp(vec2(b.x, a.y)), f.x), mix(hashp(vec2(a.x, b.y)), hashp(b), f.x), f.y); }
 float grit(vec2 p, float f, float a) { float fw = length(fwidth(p)), s = 0.; vec2 q = mod(p, 640.);
-  for (int i = 0; i < 4; i++) { s += (pnoise(q * f + float(i) * 7.) - .5) * a * (1. - smoothstep(.2, .55, fw * f)); f *= 3.; a *= 1.2; }
+  for (int i = 0; i < 4; i++) { float k = 1. - smoothstep(.2, .55, fw * f); if (k <= 0.) break;   // finer octaves are all sub-pixel too
+    s += (pnoise(q * f + float(i) * 7.) - .5) * a * k; f *= 3.; a *= 1.2; }
   return s; }
 float cloudShade() { vec2 deck = vWorld.xz + vec2(${SUN_DIR.x / SUN_DIR.y}, ${SUN_DIR.z / SUN_DIR.y}) * (${CLOUD_H}. - vWorld.y);   // up the sun ray to the deck
   return mix(1., .42, smoothstep(.5, .72, fbm(cloudUV(deck)))); }
@@ -497,14 +504,14 @@ const ground = new THREE.Mesh(new THREE.PlaneGeometry(120000, 120000), scanned(l
 ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; scene.add(ground);
 // Tarmac: aggregate down to the stone, darker sealed repair patches, and polished stones that catch the sun.
 const TARMAC_GLSL = `vec2 P = vWorld.xz;
-   diffuseColor.rgb *= (1. + grit(P, 48., .07) * (1. - uScan)) * (.92 + .16 * fbm(P / 90.)) * mix(1., .8, smoothstep(.66, .69, fbm(P / 31. + 5.)));`;
-const TARMAC_ROUGH = `roughnessFactor = clamp(roughnessFactor + grit(vWorld.xz, 48., .5) * (1. - uScan), .35, 1.);`;
+   diffuseColor.rgb *= (1. + (uScan < 1. ? grit(P, 48., .07) * (1. - uScan) : 0.)) * (.92 + .16 * fbm(P / 90.)) * mix(1., .8, smoothstep(.66, .69, fbm(P / 31. + 5.)));`;
+const TARMAC_ROUGH = `roughnessFactor = clamp(roughnessFactor + (uScan < 1. ? grit(vWorld.xz, 48., .5) * (1. - uScan) : 0.), .35, 1.);`;
 // Kerbs: painted concrete, scuffed and dusted, with tyre rubber smeared on in patches.
 const KERB_GLSL = `vec2 P = vWorld.xz; diffuseColor.rgb *= (1. + grit(P, 4.8, .07)) * mix(vec3(1.), vec3(.55, .55, .58), smoothstep(.55, .8, fbm(P / 2.6 + 1.)) * .7);`;
 // Hedges and distant woods stay cheap (20 faces, ~30k of them) but drop the facets: normals point out from the middle,
 // and a broken leafy pattern in world space breaks the surface up like foliage.
 const BUSH_GLSL = `vec2 Bq = vWorld.xz + vWorld.y * .7; diffuseColor.rgb *= .78 + .5 * fbm(Bq / 2.2) + grit(Bq, 1.6, .35);`;
-const GRAVEL_GLSL = `vec2 P = vWorld.xz; diffuseColor.rgb *= 1. + (grit(P, 1.6, .3) + (vnoise(P * 9.) - .5) * .25 * (1. - smoothstep(.1, .3, length(fwidth(P))))) * (1. - uScan);`;
+const GRAVEL_GLSL = `vec2 P = vWorld.xz; if (uScan < 1.) diffuseColor.rgb *= 1. + (grit(P, 1.6, .3) + (vnoise(P * 9.) - .5) * .25 * (1. - smoothstep(.1, .3, length(fwidth(P))))) * (1. - uScan);   // the scan carries this once loaded`;
 const gravelTex = canvasTex(128, 128, (g, w, h) => { g.fillStyle = '#cdb88a'; g.fillRect(0, 0, w, h); speckle(g, w, h, 3000, ['#b9a273', '#dcc99d', '#a99061'], 2); });
 const kerbTex = canvasTex(4, 64, (g, w, h) => { g.fillStyle = '#c0332b'; g.fillRect(0, 0, w, h / 2); g.fillStyle = '#e6e4df'; g.fillRect(0, h / 2, w, h / 2); });
 const glowMat = new THREE.SpriteMaterial({ map: canvasTex(64, 64, (g, w, h) => { const gr = g.createRadialGradient(32, 32, 0, 32, 32, 32); gr.addColorStop(0, '#fff'); gr.addColorStop(0.25, 'rgba(255,255,255,.5)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.fillRect(0, 0, w, h); }), color: 0xff3a24, blending: THREE.AdditiveBlending, depthWrite: false, fog: false });   // start-light halo
@@ -517,20 +524,30 @@ const shadowTex = canvasTex(64, 64, (g, w, h) => { const gr = g.createRadialGrad
 const post = { dof: 1, dir: new THREE.Vector3(), blur: false, lastPos: new THREE.Vector3(), frame: 0, carPrev: new THREE.Matrix4(), inv: new THREE.Matrix4(), lastSpin: 0 };
 post.rt = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: LOW ? 2 : 4, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, depthTexture: new THREE.DepthTexture(1, 1, THREE.FloatType) });
 post.ao = new THREE.WebGLRenderTarget(1, 1, { depthBuffer: false });
+// Half-size view distance, decoded once from the log depth buffer: the AO pass reads it 44 times per pixel, and a small
+// float texture it can walk through in cache costs a fraction of scattered reads into the full-size depth buffer.
+post.lin = new THREE.WebGLRenderTarget(1, 1, { type: THREE.FloatType, format: THREE.RedFormat, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, depthBuffer: false });
+post.linQuad = new THREE.FullScreenQuad(new THREE.ShaderMaterial({
+  uniforms: { tDepth: { value: post.rt.depthTexture }, logF: { value: Math.log2(cam.far + 1) } },
+  vertexShader: 'void main() { gl_Position = vec4(position.xy, 0., 1.); }',
+  fragmentShader: 'precision highp float; uniform sampler2D tDepth; uniform float logF; void main() { gl_FragColor = vec4(exp2(texelFetch(tDepth, min(ivec2(gl_FragCoord.xy) * 2, textureSize(tDepth, 0) - 1), 0).r * logF) - 1.); }',
+  depthTest: false, depthWrite: false,
+}));
 const DEPTH_GLSL = `uniform sampler2D tDepth; uniform float logF; uniform vec2 pInv, dRes;
     float viewW(vec2 uv) { return exp2(texture2D(tDepth, uv).r * logF) - 1.; }   // log depth -> view distance
     vec3 viewPos(vec2 uv) { uv = (floor(uv * dRes) + .5) / dRes; float w = viewW(uv); return vec3((uv * 2. - 1.) * pInv * w, -w); }   // texel centre, so flat ground stays flat`;
 // Ambient occlusion: how much of the sky each point can't see, within a few metres (wider from far away so trees and
 // stands still sit in their own shade). Rotated per pixel and cleaned up when it's upsampled.
 post.aoMat = new THREE.ShaderMaterial({
-  uniforms: { dRes: { value: new THREE.Vector2(1, 1) }, tDepth: { value: post.rt.depthTexture }, logF: { value: Math.log2(cam.far + 1) }, pInv: { value: new THREE.Vector2(1, 1) } },
+  uniforms: { dRes: { value: new THREE.Vector2(1, 1) }, tLin: { value: post.lin.texture }, pInv: { value: new THREE.Vector2(1, 1) } },
   vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }',
-  fragmentShader: `precision highp float; varying vec2 vUv; ${DEPTH_GLSL}
+  fragmentShader: `precision highp float; varying vec2 vUv; uniform sampler2D tLin; uniform vec2 pInv, dRes;   // dRes: the half-size grid
+    vec3 viewPos(vec2 uv) { uv = (floor(uv * dRes) + .5) / dRes; float w = texture2D(tLin, uv).r; return vec3((uv * 2. - 1.) * pInv * w, -w); }
     void main() {
       vec3 p = viewPos(vUv); float w = -p.z;
       if (w > 20000.) { gl_FragColor = vec4(1.); return; }
       // Surface direction from the nearer neighbour on each axis, so silhouettes don't smear it.
-      vec2 e = 2. / dRes; vec3 l = viewPos(vUv - vec2(e.x, 0.)), r = viewPos(vUv + vec2(e.x, 0.)), d = viewPos(vUv - vec2(0., e.y)), u = viewPos(vUv + vec2(0., e.y));
+      vec2 e = 1. / dRes; vec3 l = viewPos(vUv - vec2(e.x, 0.)), r = viewPos(vUv + vec2(e.x, 0.)), d = viewPos(vUv - vec2(0., e.y)), u = viewPos(vUv + vec2(0., e.y));
       vec3 n = normalize(cross(abs(r.z - p.z) < abs(p.z - l.z) ? r - p : p - l, abs(u.z - p.z) < abs(p.z - d.z) ? u - p : p - d));
       // Horizon-based: march 4 directions both ways and keep how high the surroundings rise above this surface.
       // Right beside a wall, its side of the sky is gone (half dark); open ground blocks nothing.
@@ -643,6 +660,7 @@ function drawFrame() {
   renderer.setRenderTarget(post.rt); renderer.render(scene, cam);
   const pInv = [1 / cam.projectionMatrix.elements[0], 1 / cam.projectionMatrix.elements[5]];
   post.aoMat.uniforms.pInv.value.set(...pInv); post.mat.uniforms.pInv.value.set(...pInv);
+  renderer.setRenderTarget(post.lin); post.linQuad.render(renderer);
   renderer.setRenderTarget(post.ao); post.aoQuad.render(renderer);
   // Motion blur needs last frame's camera. A cut (new camera, respawn, rewind) is not motion: skip that frame.
   const U = post.mat.uniforms, moved = cam.position.distanceTo(post.lastPos);
@@ -664,7 +682,28 @@ function drawFrame() {
   renderer.setRenderTarget(null); post.quad.render(renderer);
   U.prevVP.value.copy(U.curVP.value); post.lastPos.copy(cam.position);
 }
-function sizePost(w, h) { const pr = renderer.getPixelRatio(); post.rt.setSize(w * pr, h * pr); post.ao.setSize(Math.ceil(w * pr / 2), Math.ceil(h * pr / 2)); post.mat.uniforms.res.value.set(w * pr, h * pr); post.aoMat.uniforms.dRes.value.set(w * pr, h * pr); post.mat.uniforms.dRes.value.set(w * pr, h * pr); }
+function governRes(dt, cpu, now) {   // dt: ms since the last frame, cpu: ms this frame took on the main thread
+  if (dt > 250 || document.hidden || phase === 'paused') { gov.dts.length = 0; gov.cpu = 0; return; }   // tab switch, track build, menu
+  gov.dts.push(dt); gov.cpu = Math.max(gov.cpu, cpu);
+  if (gov.dts.length < 30) return;
+  const BUDGET = 1000 / 60, med = gov.dts.sort((a, b) => a - b)[15], slow = med > BUDGET * 1.12, cpuBound = gov.cpu > BUDGET * 0.6;
+  const floor = now > gov.hold ? gov.min : gov.floor;
+  gov.dts.length = 0; gov.cpu = 0;
+  let pr = gov.pr, step = 'hold';
+  if (gov.step === 'down' && med > gov.med * 0.93) {   // fewer pixels didn't help: the cap is elsewhere (a 30 Hz screen, low power mode)
+    pr = gov.from; gov.floor = pr; gov.hold = now + 60000;   // undo it, and don't go lower for a minute
+  } else if (gov.step === 'up' && slow) {   // that notch up was one too many: back off and stay put a while
+    pr = gov.from; gov.floor = gov.min; gov.hold = now + gov.wait; gov.wait = Math.min(120000, gov.wait * 2);
+  } else if (slow && !cpuBound && gov.pr > floor) {   // dropping frames: shed pixels in proportion (cost goes with pr squared)
+    pr = Math.max(floor, pr * clamp(Math.sqrt(BUDGET / med), 0.8, 0.95)); step = 'down';
+  } else if (!slow && ++gov.calm >= 4 && now > gov.hold) { pr *= 1.06; step = 'up'; }   // 2 s smooth: try a notch up
+  pr = clamp(Math.round(pr * 20) / 20, gov.min, gov.max);
+  if (pr === gov.pr) step = 'hold';
+  if (step !== 'hold' || slow) gov.calm = 0;
+  gov.step = step; gov.from = gov.pr; gov.med = med;
+  if (pr !== gov.pr) { gov.pr = pr; renderer.setPixelRatio(pr); resize(); }
+}
+function sizePost(w, h) { const pr = renderer.getPixelRatio(); post.rt.setSize(w * pr, h * pr); const hw = Math.ceil(w * pr / 2), hh = Math.ceil(h * pr / 2); post.ao.setSize(hw, hh); post.lin.setSize(hw, hh); post.mat.uniforms.res.value.set(w * pr, h * pr); post.aoMat.uniforms.dRes.value.set(hw, hh); post.mat.uniforms.dRes.value.set(w * pr, h * pr); }
 
 // ---------- Rubber band physics: Cosserat rod ----------
 // Kugelstadt & Schoemer 2016, "Position and Orientation Based Cosserat Rods": every segment carries an orientation
@@ -798,12 +837,28 @@ function bandStep(B) {
     }
   };
   const R2 = RB * RB, qa = RB / BTU;   // self-contact: RB wide, BTU thick
+  const push = (i, j) => {
+    const dx = x[j] - x[i], dy = y[j] - y[i], dz = z[j] - z[i], d2 = dx * dx + dy * dy + dz * dz * qa * qa;
+    if (d2 < R2 && d2 > 1e-12) { const d = Math.sqrt(d2), f = (RB - d) / d * 0.5; x[i] -= dx * f; y[i] -= dy * f; z[i] -= dz * f; x[j] += dx * f; y[j] += dy * f; z[j] += dz * f; }
+  };
+  const repelAll = () => { for (let i = 0; i < n; i++) for (let j = i + 4; j < n; j++) if (j - i <= n - 4) push(i, j); };
+  // Same result as testing every pair, in a fraction of the time: sweep along x (the order barely changes between
+  // passes, so re-sorting is nearly free) to find the pairs within reach (contact distance plus a margin), then visit
+  // them in the original order. Pairs out of reach can't touch unless a point moved more than the margin during the
+  // pass; if one did, the pass is undone and run in full. Every drop lands bit for bit as before.
+  const REACH = RB * 2, lim2 = (RB / 2 * 0.999) ** 2;
+  if (!B.ord) { B.ord = Int32Array.from({ length: n }, (_, i) => i); B.x0 = new Float64Array(n); B.y0 = new Float64Array(n); B.z0 = new Float64Array(n); }
+  const ord = B.ord, x0 = B.x0, y0 = B.y0, z0 = B.z0, cand = [];
+  const far = i => { const dx = x[i] - x0[i], dy = y[i] - y0[i], dz = (z[i] - z0[i]) * qa; return dx * dx + dy * dy + dz * dz > lim2; };
   const repel = () => {
-    for (let i = 0; i < n; i++) for (let j = i + 4; j < n; j++) {
-      if (j - i > n - 4) continue;
-      const dx = x[j] - x[i], dy = y[j] - y[i], dz = z[j] - z[i], d2 = dx * dx + dy * dy + dz * dz * qa * qa;
-      if (d2 < R2 && d2 > 1e-12) { const d = Math.sqrt(d2), f = (RB - d) / d * 0.5; x[i] -= dx * f; y[i] -= dy * f; z[i] -= dz * f; x[j] += dx * f; y[j] += dy * f; z[j] += dz * f; }
-    }
+    x0.set(x); y0.set(y); z0.set(z); cand.length = 0;
+    for (let a = 1; a < n; a++) { const v = ord[a]; let b = a - 1; while (b >= 0 && x[ord[b]] > x[v]) { ord[b + 1] = ord[b]; b--; } ord[b + 1] = v; }   // insertion sort by x
+    for (let a = 0; a < n; a++) { const i = ord[a];
+      for (let b = a + 1; b < n; b++) { const j = ord[b], dx = x[j] - x[i]; if (dx >= REACH) break;
+        const lo = i < j ? i : j, hi = i < j ? j : i; if (hi - lo < 4 || hi - lo > n - 4) continue;
+        const dy = y[j] - y[i], dz = (z[j] - z[i]) * qa; if (dx * dx + dy * dy + dz * dz < REACH * REACH) cand.push(lo * n + hi); } }
+    cand.sort((p, q) => p - q);
+    for (const c of cand) { const i = Math.floor(c / n), j = c % n; push(i, j); if (far(i) || far(j)) { x.set(x0); y.set(y0); z.set(z0); repelAll(); return; } }
   };
   for (let it = 0, its = B.iters || 12; it < its; it++) {
     stretch(); bendTwist(); if (!B.open) ground();
@@ -918,7 +973,8 @@ function buildTrack(B) {
   for (let i = 0; i < M; i++) if (Math.abs(Kr[i]) > 1 / 220) for (let k = -3; k <= 3; k++) kerb[w(i + k)] = 1;
   const gRaw = Kr.map(k => smooth(1 / 200, 1 / 70, Math.abs(k)));
   const gSm = gauss(gRaw, 8);
-  for (let i = 0; i < M; i++) { GW[i] = gSm[i] > 0.06 && E[i] < 0.5 ? 26 * Math.min(1, gSm[i] * 1.6) : 0; GS[i] = -Math.sign(gauss(Kr, 10)[i] || 1); }
+  const Kside = gauss(Kr, 10);
+  for (let i = 0; i < M; i++) { GW[i] = gSm[i] > 0.06 && E[i] < 0.5 ? 26 * Math.min(1, gSm[i] * 1.6) : 0; GS[i] = -Math.sign(Kside[i] || 1); }
   // Corners: bends tighter than 300 m radius; same-direction pieces closer than 12 samples count once.
   let turns = 0, sign = 0, gap = 99;
   for (let i = 0; i < M; i++) { const k = Kr[i]; if (Math.abs(k) > 1 / 300) { if (Math.sign(k) !== sign || gap > 12) turns++; sign = Math.sign(k); gap = 0; } else gap++; }
@@ -2786,7 +2842,7 @@ function rewindStep() {
 let last = performance.now(), carAcc = 0, lightsPlan = null, soundHinted = false;
 function frame(now) {
   requestAnimationFrame(frame);
-  const dt = Math.min(0.05, (now - last) / 1000); last = now; phaseT += dt;
+  const t0 = performance.now(), rawDt = now - last, dt = Math.min(0.05, rawDt / 1000); last = now; phaseT += dt;
   if (msgTimer > 0) { msgTimer -= dt; if (msgTimer <= 0) $('#msg').className = ''; }
   pollPads(now); padActions();
   switch (phase) {
@@ -2878,6 +2934,7 @@ function frame(now) {
   if (close) aimSun(car.x + Math.cos(car.h) * 45, car.z + Math.sin(car.h) * 45, camMode === 2 ? 110 : 80);
   else { const lift = overview.y / SUN_DIR.y; aimSun(overview.x - SUN_DIR.x * lift, overview.z - SUN_DIR.z * lift, overview.ext * 1.25 + overview.span * 2 + 80, overview.y + overview.span); }   // centred on the band's shadow: watch them meet as it lands
   drawFrame();
+  governRes(rawDt, performance.now() - t0, now);
 }
 function placeCars(dt) { for (const c of race.cars) placeCar(c === car ? carMesh : c.mesh, c, dt); }
 function placeCar(m, c0, dt) {
