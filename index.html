@@ -493,7 +493,7 @@ const ground = new THREE.Mesh(new THREE.PlaneGeometry(120000, 120000), scanned(l
    // diamond crosshatch. Close up it gives the eye edges to track at speed; it fades out before it could shimmer.
    vec2 mw = vec2(vWorld.x + vWorld.z, vWorld.x - vWorld.z) * .1, mf = fwidth(mw) + 1e-4;
    vec2 st = clamp((abs(fract(mw) - .5) - .25) / mf + .5, 0., 1.);
-   diffuseColor.rgb *= 1. + .1 * (2. * (st.x + st.y - 2. * st.x * st.y) - 1.) * (1. - smoothstep(.15, .5, max(mf.x, mf.y)));`), 'grass_ground', 2.51, { det: 0.9, bump: 0.6 }));
+   diffuseColor.rgb *= 1. + .1 * (2. * (st.x + st.y - 2. * st.x * st.y) - 1.) * (1. - smoothstep(.08, .25, max(mf.x, mf.y)));`), 'grass_ground', 2.51, { det: 0.9, bump: 0.6 }));
 ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; scene.add(ground);
 // Tarmac: aggregate down to the stone, darker sealed repair patches, and polished stones that catch the sun.
 const TARMAC_GLSL = `vec2 P = vWorld.xz;
@@ -1254,7 +1254,9 @@ function sceneryMats() {
     ads: std({ map: ads, roughness: 0.5 }),
     back: std({ color: 0x8a8f95 }),
     tyres: std({ map: tyres, roughness: 0.7 }),
-    fence: std({ map: fence, alphaTest: 0.5, side: THREE.DoubleSide, roughness: 0.4, metalness: 0.6 }),
+    // Blended, not alpha-tested: mipmapped wires fade to a haze with distance, as real chain-link does, instead of
+    // crawling. Measured frame-to-frame shimmer while driving: alpha-test +9.5%, alpha-to-coverage +21%, blended +5.6%.
+    fence: std({ map: fence, transparent: true, depthWrite: false, side: THREE.DoubleSide, roughness: 0.4, metalness: 0.6 }, 'fence'),
     field: lit(new THREE.MeshStandardMaterial({ map: rows, vertexColors: true, roughness: 1, envMapIntensity: 0.4, side: THREE.DoubleSide }), 'field'),
     hills: lit(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, envMapIntensity: 0.4, side: THREE.DoubleSide }), 'hills'),
     shore: std({ color: 0x8c8a5a }),
