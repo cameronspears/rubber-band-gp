@@ -216,6 +216,7 @@ const store = { get(k) { try { return JSON.parse(localStorage.getItem(k)); } cat
 // ---------- World constants ----------
 const S = 22;            // metres per band unit
 const W = 16;            // track width (m)
+const ROAD_Y = 0.06;     // tarmac sits this far above the ground; the car drives on it
 const RB = 1.7;          // band width as a contact distance (units) -> min gap between track centrelines
 const BT = 5;            // band thickness (m): a real rubber band is a flat strap
 const BTU = BT / S;      // ... in band units
@@ -723,7 +724,7 @@ let trackGroup = null, revealMeshes = [], trees = [], gantryLights = [], lineMes
 let showLine = store.get('rbgp-line') !== false;
 function buildTrackMeshes(T) {
   const g = new THREE.Group(); const hw = W / 2;
-  const tarmac = new THREE.Mesh(strip(T, () => [-hw, hw], 0.06, 14), mats.tarmac);
+  const tarmac = new THREE.Mesh(strip(T, () => [-hw, hw], ROAD_Y, 14), mats.tarmac);
   const lineL = new THREE.Mesh(strip(T, () => [-hw + 0.3, -hw + 0.6], 0.08, 10), mats.line);
   const lineR = new THREE.Mesh(strip(T, () => [hw - 0.6, hw - 0.3], 0.08, 10), mats.line);
   revealMeshes = [tarmac, lineL, lineR];
@@ -733,8 +734,8 @@ function buildTrackMeshes(T) {
   details.add(new THREE.Mesh(strip(T, i => T.GW[i] > 0 ? (T.GS[i] > 0 ? [hw + 1.5, hw + 1.5 + T.GW[i]] : [-hw - 1.5 - T.GW[i], -hw - 1.5]) : null, 0.03, 8), mats.gravel));
   // Start line + grid slots
   const sl = []; const lineAt = (i, o0, o1, l0, l1, y) => { const p = (k, o, l) => [T.X[k] + T.NX[k] * o + T.TX[k] * l, T.E[k] + y, T.Z[k] + T.NZ[k] * o + T.TZ[k] * l]; const A = p(i, o0, l0), Bq = p(i, o1, l0), C = p(i, o0, l1), D = p(i, o1, l1); sl.push(...A, ...C, ...Bq, ...Bq, ...C, ...D); };
-  lineAt(0, -hw, hw, -0.6, 0.6, 0.1);
-  for (let k = 0; k < 10; k++) { const side = k % 2 ? 1 : -1, back = 10 + k * 8; const i = (T.M - Math.round(back / T.ds)) % T.M; lineAt(i, side * 4.5 - 1.6, side * 4.5 + 1.6, -0.2, 0.2, 0.1); }
+  lineAt(0, -hw, hw, -0.6, 0.6, 0.08);
+  for (let k = 0; k < 10; k++) { const side = k % 2 ? 1 : -1, back = 10 + k * 8; const i = (T.M - Math.round(back / T.ds)) % T.M; lineAt(i, side * 4.5 - 1.6, side * 4.5 + 1.6, -0.2, 0.2, 0.08); }
   details.add(new THREE.Mesh(geoFrom(sl), mats.line));
   // Bridges: deck where crossing, embankment elsewhere when raised; walls on top
   const raised = i => T.E[i] > 0.4;
@@ -1026,7 +1027,7 @@ function locate(T, c) {
   const along = dx * T.TX[i] + dz * T.TZ[i];
   c.idx = i; c.lat = dx * T.NX[i] + dz * T.NZ[i];
   const f = along / T.ds, e0 = T.E[i], e1 = along >= 0 ? T.E[j] : T.E[k];
-  let ey = e0 + (e1 - e0) * Math.abs(f);
+  let ey = e0 + (e1 - e0) * Math.abs(f) + ROAD_Y;
   const off = Math.abs(c.lat) - (W / 2 + 1.6);
   if (off > 0) ey *= Math.max(0, 1 - off / 6);
   c.y = ey; c.pitch = Math.atan2(T.E[j] - T.E[k], 2 * T.ds) * (off > 0 ? 0 : 1); c.along = along;
@@ -1611,7 +1612,7 @@ function updateLine() {
   lineMesh.userData.win = win; col.needsUpdate = true;
 }
 // ---------- Skid marks ----------
-const SKIDS = 4000, skidGeo = new THREE.PlaneGeometry(0.42, 1); skidGeo.rotateX(-Math.PI / 2);
+const SKIDS = 4000, skidGeo = new THREE.PlaneGeometry(CARDIM.tyreR, 1); skidGeo.rotateX(-Math.PI / 2);
 const skids = new THREE.InstancedMesh(skidGeo, new THREE.MeshBasicMaterial({ color: 0x15161a, transparent: true, opacity: 0.5, depthWrite: false }), SKIDS);
 skids.count = 0; skids.frustumCulled = false; scene.add(skids);
 let skidNext = 0, skidLast = [null, null];
@@ -1621,15 +1622,15 @@ function laySkids() {
   const c = car, onRoad = c.surf === 'tarmac' || c.surf === 'kerb';
   const marking = onRoad && c.vx > 6 && (c.slip > 0.03 || (input.brk > 0.5 && c.vx > 20));
   const ch = Math.cos(c.h), sh = Math.sin(c.h);
-  [-0.88, 0.88].forEach((side, w) => {
-    const x = c.x - ch * 1.55 - sh * side, z = c.z - sh * 1.55 + ch * side;
+  [-CARDIM.trackR, CARDIM.trackR].forEach((side, w) => {
+    const x = c.x + ch * CARDIM.rear - sh * side, z = c.z + sh * CARDIM.rear + ch * side;
     const last = skidLast[w];
     if (!marking) { skidLast[w] = null; return; }
     if (!last) { skidLast[w] = [x, z]; return; }
     const dx = x - last[0], dz = z - last[1], d = Math.hypot(dx, dz);
     if (d < 0.6) return;
     _e.set(0, Math.atan2(dx, dz), 0); _q.setFromEuler(_e);
-    _m4.compose(_v.set((x + last[0]) / 2, c.y + 0.12, (z + last[1]) / 2), _q, _s.set(1, 1, d + 0.05));
+    _m4.compose(_v.set((x + last[0]) / 2, c.y + 0.03, (z + last[1]) / 2), _q, _s.set(1, 1, d + 0.05));
     skids.setMatrixAt(skidNext, _m4); skidNext = (skidNext + 1) % SKIDS; skids.count = Math.min(SKIDS, skids.count + 1);
     skids.instanceMatrix.needsUpdate = true; skidLast[w] = [x, z];
   });

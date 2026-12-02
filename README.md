@@ -12,7 +12,7 @@ Every drop is different. Every drop is a real physics simulation. Nothing about 
 
 | The drop | The circuit | The race |
 |---|---|---|
-| ![The band falling through the air](docs/fall.jpg) | ![The finished circuit seen from above, a figure-eight with a bridge](docs/circuit.jpg) | ![Chase view of the car with red braking chevrons ahead](docs/race.jpg) |
+| ![The band falling through the air](docs/fall.jpg) | ![The finished circuit seen from above, a figure-eight with a bridge](docs/circuit.jpg) | ![Chase view of the F1 car heading for a bridge, with braking chevrons ahead](docs/race.jpg) |
 
 ## Play it
 
