@@ -774,10 +774,11 @@ function wallStrip(T, off, top, bot, inc) {
   return geoFrom(pos);
 }
 const mats = {
-  tarmac: std({ map: asphaltTex, roughness: 0.78, side: THREE.DoubleSide }),
-  line: std({ color: 0xf4f4f4, roughness: 0.6, side: THREE.DoubleSide }),
-  kerb: std({ map: kerbTex, roughness: 0.55, side: THREE.DoubleSide }),
-  gravel: std({ map: gravelTex, roughness: 1, side: THREE.DoubleSide }),
+  // Flat strips face down, so only their underside casts: bridge decks still shade the road below, the road never shades itself.
+  tarmac: std({ map: asphaltTex, roughness: 0.78, side: THREE.DoubleSide, shadowSide: THREE.FrontSide }),
+  line: std({ color: 0xf4f4f4, roughness: 0.6, side: THREE.DoubleSide, shadowSide: THREE.FrontSide }),
+  kerb: std({ map: kerbTex, roughness: 0.55, side: THREE.DoubleSide, shadowSide: THREE.FrontSide }),
+  gravel: std({ map: gravelTex, roughness: 1, side: THREE.DoubleSide, shadowSide: THREE.FrontSide }),
   concrete: std({ color: 0xb8b4ac, side: THREE.DoubleSide }),
   wall: std({ color: 0xe8e8e8, side: THREE.DoubleSide }),
   dark: std({ color: 0x2a2d31, roughness: 0.5 }),
@@ -871,7 +872,7 @@ function buildTrackMeshes(T) {
   lineMesh = new THREE.Mesh(lg, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide }));
   lineMesh.visible = false; lineMesh.userData.win = [];
   g.add(tarmac, lineL, lineR, details, lineMesh); g.userData.details = details;
-  g.traverse(o => { if (o.isMesh && o !== lineMesh) o.castShadow = o.receiveShadow = true; });
+  g.traverse(o => { if (o.isMesh && o !== lineMesh) { o.castShadow = true; o.receiveShadow = o.material !== mats.concrete && o.material !== mats.wall; } });   // double-sided walls would shade themselves in stripes
   return g;
 }
 // Nearest centreline sample. With `free`, search everywhere (used for placement); otherwise only near `hint`.
