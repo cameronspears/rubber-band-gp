@@ -336,7 +336,11 @@ const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, logarithmic
 // frames, a few percent at a time, and creeps back up once there's room. Frame pacing is its clock: GPU timer queries
 // in browsers can't be trusted (Chrome on Apple silicon reports 35 to 335 ms for a 23 ms frame).
 const OUT_PR = Math.min(LOW ? 1.25 : 1.5, devicePixelRatio);   // output pixels per CSS pixel: what the screen gets
-const gov = { pr: 0, max: OUT_PR, min: LOW ? 0.6 : 0.8, dts: [], cpu: 0, calm: 0, mode: 'free', step: 'hold', from: 0, med: 0, ref: 0, hold: 0, wait: 15000 };
+// Render scale (scene pixels / output pixels), picked by photo score and shimmer tests on 4 scales: 0.67 scores as
+// well as 1.0 with leaves within 8% of full detail and less shimmer, for 0.72x the frame time; 0.5 softens leaves 25%,
+// so it's the floor, used only under load.
+const SCALE = { normal: 0.67, floor: 0.5 };
+const gov = { pr: 0, max: OUT_PR * SCALE.normal, min: OUT_PR * SCALE.floor, dts: [], cpu: 0, calm: 0, mode: 'free', step: 'hold', from: 0, med: 0, ref: 0, hold: 0, wait: 15000 };
 gov.pr = gov.max;
 // A paused game is a still picture: draw it until the temporal pass has settled, then stop drawing (the screen keeps
 // the last frame). Anything that can change it (a phase change, a resize, a key, a click) asks for another round.
