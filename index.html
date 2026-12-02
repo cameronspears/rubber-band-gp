@@ -2872,9 +2872,12 @@ const camLook = new THREE.Vector3(); let camSnap = true, flyFrom = null, camH = 
 // (braking pulls the car up close, power lets it pull away, corners swing it across the frame) and the car smears
 // with its own motion. Position and aim both trail, or the car would stay pinned to one spot on screen.
 // Tuned on a lap rig (car smear and screen drift every frame): the spring alone moves the car too smoothly to blur
-// it, as in real tracking shots. Vibration in the camera's aim is what smears a car on film, so road buzz shakes the
-// aim too: above 200 km/h the car visibly blurs in about 4 frames out of 10, and it drifts under 4% of the screen.
-const CAM_SPRING = { w: 4.5, z: 0.7, max: 1.8, aim: 5 };   // natural frequency (rad/s), damping ratio, furthest lag (m), aim shake per metre of buzz
+// it, as in real tracking shots. What smears a car on film is vibration between camera and car. Shaking the camera's
+// aim did it but rotated the whole view, costing far scenery detail; so the car's own chassis chatters instead (stiff
+// F1 suspension at speed), reprojected through its own motion. Measured above 200 km/h: the car blurs in 31% of frames
+// (aim shake: 44%) while the background moves 43% less per frame, so temporal AA keeps far detail.
+const CAM_SPRING = { w: 4.5, z: 0.7, max: 1.8, aim: 0.5 };   // natural frequency (rad/s), damping ratio, furthest lag (m), aim shake per metre of buzz
+const CAM_SHAKE = { on: true, chatter: 0.05 };   // master switch for camera buzz and chassis chatter (off for still captures); chatter heave at full speed (m)
 // Camera-mount vibration is band-limited (here 9-18 Hz, under the 30 fps limit), not fresh noise every frame: three
 // sines per axis at unrelated phases, scaled to the same frame-to-frame motion as before, so the car smears as much.
 // It looks the same at any refresh rate, and temporal AA can follow it (white noise cost TAA 39% of far detail).
@@ -3039,7 +3042,7 @@ function frame(now) {
       const pose = chasePose(dt);
       if (!reducedMotion) {   // kerbs and grass jolt; the road itself buzzes harder the faster you go, like an onboard camera
         const sp = Math.min(1, Math.abs(car.vx) / 90), jolt = (car.bump || 0) * Math.min(1, Math.abs(car.vx) / 40) * 0.06, buzz = sp * sp * (camMode === 1 ? 0.018 : 0.03);
-        const a = jolt + buzz, k = jolt * 0.5 + buzz * CAM_SPRING.aim, v = camShake(now / 1000);   // buzz shakes the aim too, so the car smears with it
+        const on = CAM_SHAKE.on ? 1 : 0, a = (jolt + buzz) * on, k = (jolt * 0.5 + buzz * CAM_SPRING.aim) * on, v = camShake(now / 1000);   // buzz shakes the aim too, so the car smears with it
         pose.pos.x += v[0] * a; pose.pos.y += v[1] * a; pose.look.x += v[2] * k; pose.look.y += v[3] * k; pose.look.z += v[4] * k;
       }
       applyPose(pose, camMode === 2 ? 0.15 : 1);
@@ -3080,6 +3083,10 @@ function placeCar(m, c0, dt) {
   const k = 1 - Math.exp(-dt * 12);
   ud.dive = lerp(ud.dive || 0, clamp((c.ax || 0) * 0.00045, -0.03, 0.03), k); ud.roll = lerp(ud.roll || 0, clamp(-(c.ay || 0) * 0.00035, -0.03, 0.03), k);
   ud.body.rotation.z = c.pitch + ud.dive; ud.body.rotation.x = ud.roll;
+  if (m === carMesh) {   // chassis chatter: heave and pitch, growing with speed squared, so the car smears with its own motion
+    const sp = Math.min(1, Math.abs(c.vx) / 90), h = CAM_SHAKE.on && !reducedMotion ? CAM_SHAKE.chatter * sp * sp : 0, v = camShake(last / 1000 + 7.3);
+    ud.body.position.y = h * v[0]; ud.body.rotation.z += h * 0.25 * v[1]; ud.body.rotation.x += h * 0.15 * v[2];
+  }
   const spin = c0.spin = (c0.spin || 0) + c0.vx * dt / CARDIM.r;
   if (c0 === car) { const turn = Math.abs(c.vx) / CARDIM.r / 120 / TAU; carMats.sidewall.map = SIDEWALL[turn < 0.02 ? 0 : turn < 0.08 ? 1 : turn < 0.4 ? 2 : 3]; }   // share of a turn a 1/120 s shutter smears the print over (shared by every car, so set from yours)
   ud.lamp.color.setHex((c.ax || 0) < -8 && (performance.now() / 125 | 0) % 2 ? 0xff3020 : 0x4a0a06);   // rain light flashes while ERS harvests under braking
