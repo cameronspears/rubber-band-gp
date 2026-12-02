@@ -123,6 +123,43 @@ It was tuned by rendering a scripted lap offline and measuring it. Compared with
 | Full throttle vs lift-off | 15 dB louder | 9 dB louder |
 | 300 km/h vs idle | 11 dB louder | 12 dB louder |
 
+### Rivals drive the same car you do
+
+Seven CPU drivers race you over about 4 minutes (6 laps on a small band, 4 on medium, 3 on large). Pick the field on the track screen: **Club**, **Pro** or **Elite**, or **Solo** to chase your own ghost.
+
+They get no help. Each one drives the same car through the same physics with the same three controls you have: steering, throttle and brake. There's no extra grip and no catch-up, so a driver who is behind stays behind unless they're faster. Each driver has a pace (how close to the car's limit they drive), a consistency (how much their corner speeds wander from lap to lap, and how often they overcook one) and a grid slot from qualifying. You start at the back.
+
+How they drive:
+- **Line and speed.** They follow the racing line and work out the fastest speed for every metre of it, including where to brake. Tuned on a test bench across six drops, the fastest setting laps within about 1% of the best lap I could find. Learning each corner over 25 practice laps gained 0 to 1.8%, which wasn't worth the extra code.
+- **Lanes.** Every car plans its lane at the point it's steering towards. A car alongside fences it in on that side, and a car pinned to the edge on a corner exit keeps a car's width.
+- **Following.** They never drive into the back of anyone. They leave enough room to stop behind you, using their own braking ability, so they can sit close and take the slipstream.
+- **Passing.** They wait in the slipstream and go for the inside of the next corner, or either side on a straight. They never stay out on the outside of a corner, where the longer path means they gain nothing.
+- **Yielding.** With no room beside a car that's level or ahead, they back out and tuck in behind.
+
+**The tow is new physics for everyone.** Right behind another car you get up to 25% less drag, fading out over 40 m. That works for you too.
+
+Measured on a headless test bench that runs whole races about 90 times faster than real time. The stand-in "player" is a CPU driver 3% off the limit.
+
+Across 36 races (Club, Pro and Elite fields, 6 drops, 2 starts each):
+
+| Check | Result |
+|---|---|
+| Time off the road, all cars | 0 s per race |
+| Cars stuck or not finishing | 0 |
+| Time cars spend touching each other | about 0.005 s per race |
+| Finishing order matches pace (rank correlation, 1 = perfect) | 0.82 Elite, 0.87 Pro, 0.94 Club |
+| A car 3% faster gets past a slower one | 6 of 6 drops, within 16 to 73 s |
+
+What tuning changed, measured the same way before and after:
+
+| Check | First version | Now |
+|---|---|---|
+| Time touching, Pro races | 0.08 s per race | 0.005 s per race |
+| Order matches pace, Pro races | 0.22 (the pole sitter usually won) | 0.87 |
+| A car 4% faster gets past | 5 of 6 drops | 6 of 6, within 13 to 67 s |
+
+Against a player who never gives room (drives their line and ignores cars beside them), touches fell from 29 per race to about 5. A car only 2% faster rarely gets past an equal car in 4 laps. That's close to real F1 without DRS.
+
 ### Every track is raceable
 
 The drop is deterministic, so each band is simulated once before you see it. If two parts of the circuit would share the same space, the game picks the next variation of that band instead. Where the band crossed itself, the upper road climbs onto a bridge (up to three levels, ramps no steeper than 12%), and crossings close together along the lap are set to agree about which road goes over.
@@ -141,7 +178,7 @@ In testing, 29 of 32 drops were raceable on the first try, and the next variatio
 ## Project layout
 
 ```
-index.html                  The whole game: physics, track builder, car, audio, UI
+index.html                  The whole game: physics, track builder, car, CPU drivers, audio, UI
 docs/                       README images
 ```
 
@@ -203,6 +240,8 @@ What changed:
 - Sideways bending in the ribbon is about 7× stiffer than flat bending. For this band's cross-section the real ratio is about 50×. Past 7× it makes little visible difference to how the band lands.
 - The band is drawn narrower than a real mini band (about 1% of its length, against 8%). At full width, track sections would sit about 300 m apart.
 - Ground bounce and rubber-on-grass friction are estimates. I couldn't find measured values.
+- You can't hear the CPU cars. Only your own engine is synthesised.
+- Rivals don't defend. They hold their line and give room, so a brave dive up the inside works.
 
 ## Credits
 
