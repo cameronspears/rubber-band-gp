@@ -610,19 +610,21 @@ post.mat = new THREE.ShaderMaterial({
           float w = 1. - abs(clamp(t.a - 1., 0., 1.) - car);   // car and world each smear only into themselves
           acc += t.rgb * w; n += w;
         }
-        c = acc / n;
+        c = mix(c, acc / n, smoothstep(1., 3., vpx));   // eases in: a hard on/off drew a seam that slid along the road
       }
       float w0 = viewW(uv);
-      c *= 1. - (1. - share) * (1. - ao(uv, w0));   // occlude only the sky-fill share
       // Depth of field: the blur circle grows with distance from the focal plane, like a macro lens over a model.
       // Tested: a photo-trained image model rates the overview as a photo more often with it (0.44 without, 0.51-0.64 with);
       // strengths from 25 to 80 score alike, so it's set light enough to keep the whole circuit sharp.
+      // It runs before ambient occlusion so blurred and sharp pixels are shaded alike, and eases in from zero:
+      // switching on at a threshold drew fine lines along the focal band.
       float coc = min(12., abs(1. - focus / w0) * aperture) * res.y / 720.;
-      if (coc > .5) {
+      if (coc > .25) {
         vec3 acc = c;
         for (int i = 0; i < 16; i++) { float a = float(i) * 2.39996, r = sqrt(float(i) + .5) / 4.; acc += texture2D(tColor, uv + vec2(cos(a), sin(a)) * r * coc / res).rgb; }
-        c = acc / 17.;
+        c = mix(c, acc / 17., smoothstep(.25, 1.25, coc));
       }
+      c *= 1. - (1. - share) * (1. - ao(uv, w0));   // occlude only the sky-fill share
       // Lens glare: every real lens spreads a few percent of the light in a wide soft halo, so the sun-lit sky
       // bleeds over the treeline and bright paint glows a little.
       vec3 glare = textureLod(tColor, uv, 3.5).rgb * .2 + textureLod(tColor, uv, 5.).rgb * .3 + textureLod(tColor, uv, 6.5).rgb * .5;
