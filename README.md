@@ -567,9 +567,34 @@ What changed to get there:
 - **Real sun and sky.** The sun is a 4500 K blackbody, about 3.5 times the sky's light, as on a clear afternoon. Sky fill comes from the sky itself, plus light bouncing up off sunlit grass.
 - **Ambient occlusion.** A horizon-based pass darkens only the sky-light part of each pixel, so contacts and corners sit in their own shade and sunlit walls stay sunlit.
 - **Aerial haze.** 35 km visibility at ground level, thinning with height, in the sky's own horizon colour.
-- **Real turf.** Grass reflects about 22% of light, as lawn does.
+- **Real turf, in visible light.** Grass reflects about 22% of sunlight, but most of that is infrared, which leaves bounce strongly and cameras don't see. In visible light lawn is about 11%, so the turf, trees, hedges and fields are set to that (see below).
 
 In blind A/B tests, judges who didn't know which render was new picked it in 12 of 14 pairs, then 11 of 14 after more changes. The wide shots that lost were then fixed and won 5 of 6. Frame time is about 8 ms at 1280 × 720 on Apple M4 (about 0.6 ms more than before), well inside the 16.7 ms that 60 fps allows. Phones get a smaller shadow map and fewer pixels.
+
+### Seen in visible light
+
+The environment was scored again on 12 circuits (two per setting) from 8 or 9 fixed views each, 102 frames, with the cars hidden. The same CLIP model judged each frame with two sets of five "photo or game" prompt pairs: one used while making changes, one held back and only read at the end. Every change was compared frame by frame against the old build, with a 95% interval.
+
+| Check | Before | Now |
+|---|---|---|
+| Picked as a photo, tuning prompts | 28.9% | 33.4% |
+| Picked as a photo, held-back prompts | 8.0% | 9.8% |
+| Frames that improved (held-back prompts) | | 77% |
+| Frame time, 1280 × 720 on Apple M4 (chase views, 12 tracks) | 6.2 ms | 6.2 ms |
+
+![Before and after: the race start, then parkland, forest, alpine, desert and city at road height](docs/before-after-env.jpg)
+
+What changed:
+- **Grass, trees, hedges and fields are as dark as a camera sees them.** The turf had been set to how much sunlight lawn reflects, about 22%, but most of that is near infrared. In visible light lawn is about 11%. This was the biggest single gain, and it held on the held-back prompts.
+- **Weathered grey tarmac** instead of near black: aged asphalt reflects 15 to 20% (fresh is 4 to 5%). Street-circuit run-off matches it.
+- **A rubbered racing line.** A dark, slightly glossy band where every car drives, drawn in the tarmac shader from the racing line itself. It replaces a see-through strip that barely showed.
+
+What the scores taught:
+- **The old test rig had been half-drawing the road.** The game's reveal animation kept running between test shots, so most earlier frames showed grass where the tarmac should be. With the full road drawn, road-height views scored about half as "photo", so the road was a bigger giveaway than it looked.
+- **The fake-looking part is the middle distance.** Blurring one patch at a time showed the judge reacting to the band of bridges, stands, buildings and trees along the horizon. The road and sky were neutral.
+- **Procedural wear lost.** Joints where the asphalt was laid in lanes, extra mottling, dust off the racing line, and rain streaks and grime on concrete all looked right to the eye, but scored as less photographic, so they were left out.
+- **Stronger haze, cloud cover, fill light and building colour were neutral.** Rendering at full resolution scored lower, at both full-frame and tile scale.
+- **The images are still too smooth.** Photos have a power-spectrum slope near −2.0 (fine detail falls off slowly). The game's ground is about −2.9 before and after this change. Closing that gap without the extra detail looking computer-made is the next problem.
 
 ### Speed you can feel
 

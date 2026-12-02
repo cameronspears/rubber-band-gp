@@ -588,7 +588,10 @@ const grassTex = canvasTex(256, 256, (g, w, h) => { g.fillStyle = '#6c8548'; g.f
 // (venueMap), over the window uDistWin; uSeaDir is the coast's facing (xy), offset (z) and wave phase (w).
 const GROUND = { uSand: { value: 0 }, uSea: { value: 0 }, uUrban: { value: 0 }, tDist: { value: new THREE.DataTexture(new Uint8Array([255, 0]), 1, 1, THREE.RGFormat) }, uDistWin: { value: new THREE.Vector4(0, 0, 1, 1) }, uSeaDir: { value: new THREE.Vector4(1, 0, 1e9, 0) }, uSeaC: { value: new THREE.Vector2() } };
 GROUND.tDist.value.needsUpdate = true;
-const groundMat = lit(new THREE.MeshStandardMaterial({ map: grassTex, roughness: 1 }), 'grass',
+// Visible light, not sunlight: turf reflects ~22% of the sun's energy, but most of that is near infrared, which
+// leaves reflect strongly and cameras don't see. In visible light lawn is about 11%, so the turf is kept at that.
+const VEG_VIS = 0.55;
+const groundMat = lit(new THREE.MeshStandardMaterial({ map: grassTex, color: new THREE.Color().setRGB(VEG_VIS, VEG_VIS * 1.055, VEG_VIS * .965), roughness: 1 }), 'grass',
   `vec2 P = vWorld.xz; vec3 V = normalize(cameraPosition - vWorld); float fw = length(fwidth(P));
    float m = fbm(P / 300.), m2 = fbm(P / 41. + 11.), wd = fbm(P / 5.3 + 3.);
    diffuseColor.rgb *= mix(vec3(.86, .9, .82), vec3(1.12, 1.05, .9), smoothstep(.3, .75, m)) * (.88 + .24 * m2);
@@ -618,17 +621,22 @@ const groundMat = lit(new THREE.MeshStandardMaterial({ map: grassTex, roughness:
        urb = uUrban * (1. - park) * (1. - wetM);
        vec2 sl = fract(P / .6), sj = fwidth(P / .6); float joint = (1. - smoothstep(.0, 1., min(min(sl.x, 1. - sl.x) / max(sj.x, 1e-3), min(sl.y, 1. - sl.y) / max(sj.y, 1e-3)) * .5)) * (1. - smoothstep(.15, .5, max(sj.x, sj.y)));
        vec3 slab = vec3(.3, .285, .26) * (.9 + .2 * hashp(floor(P / .6))) * (1. - .35 * joint) * (.85 + .3 * fbm(P / 7.));
-       vec3 asph = vec3(.062, .06, .062) * (.85 + .3 * fbm(P / 30.)) * (1. + grit(P, 16., .1));
+       vec3 asph = vec3(.16, .155, .152) * (.85 + .3 * fbm(P / 30.)) * (1. + grit(P, 16., .1));
        urbC = mix(asph, slab, step(12.3, dT) * (1. - step(19.5, dT)) + step(19.5, dT) * smoothstep(.45, .55, fbm(P / 60.)) * .8); }
      diffuseColor.rgb = mix(mix(mix(diffuseColor.rgb, sand, sd), urbC, urb), sea, wetM);
      sFade *= (1. - wetM) * (1. - urb); }`, false, `roughnessFactor = mix(roughnessFactor, .07, wetM);`);
 { const b = groundMat.onBeforeCompile; groundMat.onBeforeCompile = sh => { b(sh); Object.assign(sh.uniforms, GROUND); sh.fragmentShader = 'uniform float uSand, uSea, uUrban; uniform sampler2D tDist; uniform vec4 uDistWin, uSeaDir; uniform vec2 uSeaC; float wetM;\n' + sh.fragmentShader; }; }
 const ground = new THREE.Mesh(new THREE.PlaneGeometry(120000, 120000), scanned(groundMat, 'grass_ground', 2.51, { det: 0.9, bump: 0.6 }));
 ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; scene.add(ground);
-// Tarmac: aggregate down to the stone, darker sealed repair patches, and polished stones that catch the sun.
+// Tarmac, as circuit photos show it: weathered grey, not black. Aggregate down to the stone, darker sealed repair
+// patches, polished stones that catch the sun, and on the circuit itself (vRoad: x metres across from the centreline,
+// y the racing line's offset, z 1 on the racing surface) the dark, slightly glossy band of rubber every car lays down
+// on the racing line. Paver lane joints, extra mottling and off-line dust were tried and scored as less photographic.
 const TARMAC_GLSL = `vec2 P = vWorld.xz;
-   diffuseColor.rgb *= (1. + (uScan < 1. ? grit(P, 48., .07) * (1. - uScan) : 0.)) * (.92 + .16 * fbm(P / 90.)) * mix(1., .8, smoothstep(.66, .69, fbm(P / 31. + 5.)));`;
-const TARMAC_ROUGH = `roughnessFactor = clamp(roughnessFactor + (uScan < 1. ? grit(vWorld.xz, 48., .5) * (1. - uScan) : 0.), .35, 1.);`;
+   diffuseColor.rgb *= (1. + (uScan < 1. ? grit(P, 48., .07) * (1. - uScan) : 0.)) * (.92 + .16 * fbm(P / 90.)) * mix(1., .8, smoothstep(.66, .69, fbm(P / 31. + 5.)));
+   rubberM = vRoad.z > .5 ? (1. - smoothstep(.5, 2.2, abs(vRoad.x - vRoad.y) + (fbm(P / 4.7) - .5) * 1.2)) * (.75 + .25 * fbm(P / 37. + 9.)) : 0.;
+   diffuseColor.rgb *= 1. - .38 * rubberM;`;
+const TARMAC_ROUGH = `roughnessFactor = clamp(roughnessFactor + (uScan < 1. ? grit(vWorld.xz, 48., .5) * (1. - uScan) : 0.), .35, 1.) - .14 * rubberM;`;
 // Kerbs: painted concrete, scuffed and dusted, with tyre rubber smeared on in patches.
 const KERB_GLSL = `vec2 P = vWorld.xz; diffuseColor.rgb *= (1. + grit(P, 4.8, .07)) * mix(vec3(1.), vec3(.55, .55, .58), smoothstep(.55, .8, fbm(P / 2.6 + 1.)) * .7);`;
 // Hedges and distant woods stay cheap (20 faces, ~30k of them) but drop the facets: normals point out from the middle,
@@ -1293,17 +1301,26 @@ function wallStrip(T, off, top, bot, inc) {
   }
   return geoFrom(pos);
 }
+// The racing surface's own coordinates for the tarmac shader (aRoad, see TARMAC_GLSL). Strips without it (bridge
+// shoulders) read 0 and get plain tarmac.
+function roadVarying(mat) {
+  const before = mat.onBeforeCompile;
+  mat.onBeforeCompile = sh => { before(sh);
+    sh.vertexShader = 'attribute vec3 aRoad; varying vec3 vRoad;\n' + sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\n vRoad = aRoad;');
+    sh.fragmentShader = 'varying vec3 vRoad; float rubberM;\n' + sh.fragmentShader; };
+  return mat;
+}
 const mats = {
   // Flat strips face down, so only their underside casts: bridge decks still shade the road below, the road never shades itself.
-  tarmac: scanned(std({ color: 0x504f50, roughness: 0.78, side: THREE.DoubleSide, shadowSide: THREE.FrontSide }, 'tarmac', TARMAC_GLSL, TARMAC_ROUGH), 'asphalt_track', 2, { bump: 0.8, shine: 0.7 }),
+  tarmac: roadVarying(scanned(std({ color: 0x858483, roughness: 0.78, side: THREE.DoubleSide, shadowSide: THREE.FrontSide }, 'tarmac', TARMAC_GLSL, TARMAC_ROUGH), 'asphalt_track', 2, { bump: 0.8, shine: 0.7 })),
   line: std({ color: 0xf4f4f4, roughness: 0.6, side: THREE.DoubleSide, shadowSide: THREE.FrontSide }),
   kerb: std({ map: kerbTex, roughness: 0.55, side: THREE.DoubleSide, shadowSide: THREE.FrontSide }, 'kerb', KERB_GLSL),
   gravel: scanned(std({ map: gravelTex, roughness: 1, side: THREE.DoubleSide, shadowSide: THREE.FrontSide }, 'gravel', GRAVEL_GLSL), 'gravel_floor', 2.25, { bump: 1 }),
   concrete: std({ color: 0xb8b4ac, side: THREE.DoubleSide }),
   wall: std({ color: 0xe8e8e8, side: THREE.DoubleSide }),
   dark: std({ color: 0x2a2d31, roughness: 0.5 }),
-  leaf: leafMaterial(),
-  bush: std({ color: 0xffffff, roughness: 1 }, 'bush', BUSH_GLSL),
+  leaf: (m => (m.color.multiplyScalar(0.7), m))(leafMaterial()),
+  bush: std({ color: new THREE.Color().setScalar(0.7), roughness: 1 }, 'bush', BUSH_GLSL),   // leaves in visible light, as the turf (VEG_VIS)
   trunk: barkMaterial(),
   light: new THREE.MeshBasicMaterial({ color: 0x3a1214 }),
 };
@@ -1424,6 +1441,9 @@ function buildTrackMeshes(T) {
   const g = new THREE.Group(); const hw = W / 2;
   T.solid = [];
   const tarmac = new THREE.Mesh(strip(T, () => [-hw, hw], ROAD_Y, 14), mats.tarmac);
+  { const r = [];   // across-track position, racing line offset, on-circuit flag: same vertex order as strip()
+    for (let i = 0; i < T.M; i++) { const j = (i + 1) % T.M; r.push(-hw, T.LO[i], 1, hw, T.LO[i], 1, -hw, T.LO[j], 1, hw, T.LO[i], 1, hw, T.LO[j], 1, -hw, T.LO[j], 1); }
+    tarmac.geometry.setAttribute('aRoad', new THREE.Float32BufferAttribute(r, 3)); }
   const lineL = new THREE.Mesh(strip(T, () => [-hw + 0.3, -hw + 0.6], 0.08, 10), mats.line);
   const lineR = new THREE.Mesh(strip(T, () => [hw - 0.6, hw - 0.3], 0.08, 10), mats.line);
   revealMeshes = [tarmac, lineL, lineR];
@@ -1627,7 +1647,6 @@ function sceneryMats() {
     g.fillStyle = '#2a2b2f'; for (let x = 0; x < w; x += 16) { g.beginPath(); g.arc(x + 8, 60, 7, 0, TAU); g.fill(); } });
   const fence = canvasTex(64, 64, (g, w, h) => { g.strokeStyle = '#b9bec4'; g.lineWidth = 4; g.beginPath(); g.moveTo(0, 0); g.lineTo(w, h); g.moveTo(w, 0); g.lineTo(0, h); g.stroke(); }, 1, 5);   // 65 mm wire diamonds, five rows up the fence
   const rows = canvasTex(64, 64, (g, w, h) => { g.fillStyle = '#ffffff'; g.fillRect(0, 0, w, h); g.fillStyle = '#cfcfcf'; for (let y = 0; y < h; y += 8) g.fillRect(0, y, w, 3); speckle(g, w, h, 300, ['#e4e4e4', '#f7f7f7'], 2); });
-  const rubber = canvasTex(64, 4, (g, w) => { const gr = g.createLinearGradient(0, 0, w, 0); gr.addColorStop(0, '#000'); gr.addColorStop(0.5, '#fff'); gr.addColorStop(1, '#000'); g.fillStyle = gr; g.fillRect(0, 0, w, 4); });
   const digit = d => std({ map: canvasTex(128, 96, (g, w, h) => { g.fillStyle = '#f4f4f4'; g.fillRect(0, 0, w, h); g.strokeStyle = '#151a1f'; g.lineWidth = 8; g.strokeRect(4, 4, w - 8, h - 8); g.fillStyle = '#151a1f'; g.font = font(76); g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(d, w / 2, h / 2 + 4); }) });
   return scnMats = {
     paint: std({ color: 0xffffff, roughness: 0.8 }),
@@ -1638,12 +1657,11 @@ function sceneryMats() {
     // Blended, not alpha-tested: mipmapped wires fade to a haze with distance, as real chain-link does, instead of
     // crawling. Measured frame-to-frame shimmer while driving: alpha-test +9.5%, alpha-to-coverage +21%, blended +5.6%.
     fence: std({ map: fence, transparent: true, depthWrite: false, side: THREE.DoubleSide, roughness: 0.4, metalness: 0.6 }, 'fence'),
-    field: lit(new THREE.MeshStandardMaterial({ map: rows, vertexColors: true, roughness: 1, envMapIntensity: 0.4, side: THREE.DoubleSide }), 'field'),
-    hills: lit(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, envMapIntensity: 0.4, side: THREE.DoubleSide }), 'hills'),
+    field: lit(new THREE.MeshStandardMaterial({ map: rows, vertexColors: true, color: new THREE.Color().setScalar(0.75), roughness: 1, envMapIntensity: 0.4, side: THREE.DoubleSide }), 'field'),
+    hills: lit(new THREE.MeshStandardMaterial({ vertexColors: true, color: new THREE.Color().setScalar(0.7), roughness: 1, envMapIntensity: 0.4, side: THREE.DoubleSide }), 'hills'),
     shore: std({ color: 0x8c8a5a }),
     shallows: std({ color: 0x2d4f45, roughness: 0.08, envMapIntensity: 0.8 }),
     water: std({ color: 0x15303a, roughness: 0.04, envMapIntensity: 0.9 }),
-    rubber: new THREE.MeshBasicMaterial({ color: 0x0c0c0e, alphaMap: rubber, transparent: true, opacity: 0.32, depthWrite: false, side: THREE.DoubleSide }),
     digits: ['1', '2', '3'].map(digit),
     // Office towers: storeys every 3.6 m and 3.1 m bays of glass, which mirrors the sky; plain stone at a distance.
     tower: facadeMat(0), town: facadeMat(1), block: facadeMat(2),
@@ -1756,9 +1774,6 @@ function buildScenery(T, details) {
   const shirt = () => r() < 0.3 ? T.color : r() < 0.45 ? SHIRTS[Math.floor(r() * SHIRTS.length)] : hsl(r(), 0.5 + r() * 0.3, 0.4 + r() * 0.25);   // a third of the fans wear the band's colour
   const person = (x, y, z, yaw, h) => { if (put('body', x, y, z, yaw, 1, h, 1, shirt())) { put('legs', x, y, z, yaw, 1, h, 1, TROUSERS[Math.floor(r() * TROUSERS.length)]); put('head', x, y + 1.45 * (h - 1), z, yaw, 1, 1, 1, skin()); } };
   const box = (i, along, off, y, len, ht, dep, col) => { const [x, z] = at(i, along, off); put('paint', x, y, z, yawAt(i), len, ht, dep, col); };
-
-  // Rubber laid down on the racing line: a darker band where every car drives.
-  details.add(new THREE.Mesh(strip(T, i => [T.LO[i] - 1.4, T.LO[i] + 1.4], 0.075, 1e9), M.rubber));
 
   // Main straight: grandstands on the clear side, the pit building opposite.
   // Each stand and garage is tested whole (roof, back wall and all) against every part of the lap, bridges included.
