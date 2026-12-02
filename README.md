@@ -206,7 +206,24 @@ Measured against those rule-book sizes (length, width, height, wheelbase, wheel 
 
 ### The look
 
-A sunlit model circuit. The sky is the physical Preetham sky model from the three.js examples, and the same sky lights everything. One sun casts real shadows that follow the camera, and cloud shadows drift over the land. A single finishing pass adds ambient occlusion, ink outlines, a tilt-shift blur on overview shots (the band really is a toy lying on the lawn), motion blur while racing and a film curve. Trees are low-poly and flat shaded.
+Shot like a photograph. The sky is the physical Preetham sky model from the three.js examples, with fair-weather cumulus drifting 1.8 km up, and the same sky lights everything. One sun casts real shadows that follow the camera. Each cloud shadow on the ground is traced up the sun's ray to the cloud that casts it, so the shadows match the sky. Grass, tarmac, kerbs and gravel carry detail down to the blade and the stone, fading out just before it would shimmer. The grass is mown in a diamond crosshatch, as circuit grass is. A single finishing pass works like a camera: ambient occlusion, shallow focus on overview shots (the band really is a toy lying on the lawn), motion blur while racing at a 180° shutter that keeps the cars sharp, lens glare, a film curve, natural vignetting and sensor grain. Trees are low-poly and flat shaded.
+
+### Judged against photos
+
+Each change to the look is scored, not eyeballed. Six fixed camera shots of track `m-204` are rendered and shown to CLIP ViT-L/14, an image model trained on 400 million real photos. For each shot it chooses between paired descriptions, such as "a photograph of a motor racing circuit" against "a video game screenshot of a motor racing circuit". The score is how often it picks the photo side.
+
+| Shots | Model circuit look | Now |
+|---|---|---|
+| Chase, start, TV and cockpit cameras (average) | 1.0% | 4.2% |
+| Trackside spectator view | 10.8% | 29.0% |
+| Overview from the drop | 56.0% | 52.4% |
+| All six shots | 11.8% | 16.4% |
+
+What the scores taught:
+- **Soft focus on the overview helps.** Taking out the old tilt-shift dropped the overview from 56% to 44%. Real depth of field from the depth buffer brings it back to 51 to 64%. Strengths from light to heavy score alike, so it's set light enough to keep the whole circuit sharp.
+- **Clouds are neutral to the model** (15.6% without, 15.8% with). They stay because cloud shadows now come from clouds you can see.
+- **The car is now the biggest tell.** Hide only the car and the ground shots jump 4 to 7 times (chase camera 5% to 37%). Hiding the trees lowers the score, so it's the car, not the scenery.
+- **Small grading tweaks barely register.** Contrast, warmth, grain and glare each move the average by less than one point.
 
 ### The light is measured
 

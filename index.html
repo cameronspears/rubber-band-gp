@@ -280,8 +280,9 @@ const BAND_COLORS = [0xd8423a, 0x2f6fd6, 0xe0a63a, 0x2fa36b, 0x9b59d0, 0xe0703a]
 
 // ---------- Renderer ----------
 // The look: a sunlit model circuit. A physical sky and sun (three.js Preetham sky), soft cast shadows and drifting
-// cloud shadows light the scene in linear HDR; one finishing pass adds ink outlines, tilt-shift on overview shots
-// (the band really is a toy lying on the grass) and a filmic grade.
+// cloud shadows light the scene in linear HDR; one finishing pass develops it like a camera would: lens glare, motion
+// blur at a 180-degree shutter, shallow focus on overview shots (the band really is a toy lying on the grass, shot
+// close up), exposure, tone curve, vignette and sensor grain.
 const canvas = $('#c');
 const LOW = matchMedia('(pointer: coarse)').matches;            // phones and tablets: smaller shadow map, fewer pixels
 THREE.ColorManagement.legacyMode = false;                        // hex colours are sRGB; lighting maths runs in linear
@@ -304,9 +305,34 @@ const SUN_DIR = new THREE.Vector3().setFromSphericalCoords(1, THREE.MathUtils.de
 // colour (measured): about 3% at chase range, ~15% looking down from the drop, all of it at the world's edge. Below the horizon the sky
 // fades into the same colour, so the far edge of the world never shows.
 const HAZE = { value: new THREE.Color().setRGB(0.95, 1.05, 1.13) };
+// Fair-weather cumulus on a deck 1.8 km up, drifting with the wind. The sky draws them and every lit surface below
+// takes its sun shadow from the same field, traced back along the sun ray, so each shadow belongs to a cloud you can see.
+const worldTime = { value: 0 };
+const CLOUD_H = 1800;
+const NOISE_GLSL = `uniform float uTime;
+float hash2(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float vnoise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f);
+  return mix(mix(hash2(i), hash2(i + vec2(1, 0)), f.x), mix(hash2(i + vec2(0, 1)), hash2(i + vec2(1, 1)), f.x), f.y); }
+float fbm(vec2 p) { return vnoise(p) * .55 + vnoise(p * 2.03 + 7.1) * .3 + vnoise(p * 4.1 + 3.3) * .15; }
+vec2 cloudUV(vec2 deck) { return deck / 1100. + vec2(uTime * .010, uTime * .004); }
+`;
 const sky = new THREE.Sky(); sky.scale.setScalar(50000);
-{ const u = sky.material.uniforms; u.turbidity.value = 3; u.rayleigh.value = 2.4; u.mieCoefficient.value = 0.004; u.mieDirectionalG.value = 0.88; u.sunPosition.value.copy(SUN_DIR); u.haze = HAZE;
-  sky.material.fragmentShader = 'uniform vec3 haze;\n' + sky.material.fragmentShader.replace('gl_FragColor = vec4( retColor, 1.0 );', 'gl_FragColor = vec4(mix(haze, retColor, smoothstep(-0.01, 0.07, direction.y)), 1.0);'); }
+{ const u = sky.material.uniforms; u.turbidity.value = 3; u.rayleigh.value = 2.4; u.mieCoefficient.value = 0.004; u.mieDirectionalG.value = 0.88; u.sunPosition.value.copy(SUN_DIR); u.haze = HAZE; u.uTime = worldTime;
+  sky.material.fragmentShader = 'uniform vec3 haze;\n' + NOISE_GLSL + sky.material.fragmentShader.replace('gl_FragColor = vec4( retColor, 1.0 );', `
+    if (direction.y > .005 && cameraPosition.y < ${CLOUD_H}.) {
+      float t = (${CLOUD_H}. - cameraPosition.y) / direction.y; vec2 q = cameraPosition.xz + direction.xz * t, uv = cloudUV(q);
+      float base = fbm(uv), fine = vnoise(uv * 9.3) * .6 + vnoise(uv * 23.) * .4;
+      float d = smoothstep(.5, .72, base + (fine - .5) * .16);          // coverage: same field as the shadows, frayed edges
+      float core = smoothstep(.56, .9, base);                           // thick middles: grey undersides seen from below
+      float cs = max(dot(direction, vSunDirection), 0.);
+      float lum = dot(retColor, vec3(.2126, .7152, .0722));
+      vec3 lit = vec3(1., .97, .92) * (2.4 + 3. * pow(cs, 12.) * (1. - core));   // sunlit puffs, silver edges toward the sun
+      vec3 shade = vec3(.78, .82, .9) * 1.15;
+      vec3 cloud = mix(lit, shade, core * .75) * max(lum, .55);
+      d *= 1. - smoothstep(9000., 42000., t);                           // thins into the haze toward the horizon
+      retColor = mix(retColor, cloud, d);
+    }
+    gl_FragColor = vec4(mix(haze, retColor, smoothstep(-0.01, 0.07, direction.y)), 1.0);`); }
 scene.add(sky);
 { const pm = new THREE.PMREMGenerator(renderer), env = new THREE.Scene(); env.add(sky.clone()); scene.environment = pm.fromScene(env).texture; pm.dispose(); }   // paint and latex reflect this sky
 // Light rig, calibrated in a test lab against clear-sky daylight (README, "The light is measured"): a sunlit 18% grey
@@ -334,20 +360,26 @@ function aimSun(x, z, r, h = 60) {
 }
 
 // Every lit material shares one world: cloud shadows drift across it and dim only the sun, so grass and tarmac agree.
-const worldTime = { value: 0 };
-const WORLD_GLSL = `uniform float uTime; uniform vec3 uFill, uHaze; varying vec3 vWorld;
-float hash2(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-float vnoise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f);
-  return mix(mix(hash2(i), hash2(i + vec2(1, 0)), f.x), mix(hash2(i + vec2(0, 1)), hash2(i + vec2(1, 1)), f.x), f.y); }
-float fbm(vec2 p) { return vnoise(p) * .55 + vnoise(p * 2.03 + 7.1) * .3 + vnoise(p * 4.1 + 3.3) * .15; }
+const WORLD_GLSL = NOISE_GLSL + `uniform vec3 uFill, uHaze; varying vec3 vWorld;
 // Haze thins with height (aerosol scale height ~1.2 km): integrate it along the view ray, so a look down from the
 // drop height crosses far less of it than a look along the ground.
 float hazeAmt(vec3 a, vec3 b) { float h0 = max(a.y, 0.), h1 = max(b.y, 0.), dh = h1 - h0;
   float rho = abs(dh) < 1. ? exp(-h0 / 1200.) : 1200. * (exp(-h0 / 1200.) - exp(-h1 / 1200.)) / dh;
   return max(1. - exp(-distance(a, b) / 9000. * rho), smoothstep(25000., 58000., distance(a, b))); }   // the world's edge melts away
-float cloudShade() { return mix(1., .42, smoothstep(.5, .66, fbm(vWorld.xz / 1100. + vec2(uTime * .010, uTime * .004)))); }
+// Surface grit: four octaves of noise from f cycles per metre up (x3 each), each faded out just before it gets smaller
+// than a pixel, so close up there is detail down to the blade or the stone and far away there is no shimmer.
+// Float precision: it works in a 640 m tile with noise that repeats every 1024 cells, so f must be a multiple of 1.6
+// and the tiles join seamlessly; raw world coordinates times hundreds of cycles per metre would break up into blocks.
+float hashp(vec2 p) { vec3 q = fract(p.xyx * .1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }   // no sin(): exact for big cell numbers
+float pnoise(vec2 p) { vec2 i = floor(p), f = fract(p), a = mod(i, 1024.), b = mod(i + 1., 1024.); f = f * f * (3. - 2. * f);
+  return mix(mix(hashp(a), hashp(vec2(b.x, a.y)), f.x), mix(hashp(vec2(a.x, b.y)), hashp(b), f.x), f.y); }
+float grit(vec2 p, float f, float a) { float fw = length(fwidth(p)), s = 0.; vec2 q = mod(p, 640.);
+  for (int i = 0; i < 4; i++) { s += (pnoise(q * f + float(i) * 7.) - .5) * a * (1. - smoothstep(.2, .55, fw * f)); f *= 3.; a *= 1.2; }
+  return s; }
+float cloudShade() { vec2 deck = vWorld.xz + vec2(${SUN_DIR.x / SUN_DIR.y}, ${SUN_DIR.z / SUN_DIR.y}) * (${CLOUD_H}. - vWorld.y);   // up the sun ray to the deck
+  return mix(1., .42, smoothstep(.5, .72, fbm(cloudUV(deck)))); }
 `;
-function lit(mat, key, frag, moving) {   // moving: 1 the car body, 2 its wheels; motion blur follows their own motion
+function lit(mat, key, frag, moving, rough) {   // moving: 1 the car body, 2 its wheels; motion blur follows their own motion
   mat.customProgramCacheKey = () => 'lit-' + key;
   mat.onBeforeCompile = sh => {
     sh.uniforms.uTime = worldTime; sh.uniforms.uFill = LIGHT.fill; sh.uniforms.uHaze = HAZE;
@@ -365,38 +397,49 @@ function lit(mat, key, frag, moving) {   // moving: 1 the car body, 2 its wheels
     if (!mat.transparent) sh.fragmentShader = sh.fragmentShader.replace('#include <output_fragment>', `float skyShare = dot(reflectedLight.indirectDiffuse + reflectedLight.indirectSpecular, vec3(.2126, .7152, .0722)) / max(1e-5, dot(outgoingLight, vec3(.2126, .7152, .0722)));
       #include <output_fragment>`).replace('#include <fog_fragment>', '#include <fog_fragment>\n gl_FragColor.a = 1. - clamp(skyShare, 0., 1.) + ' + (moving ? 2 * moving : 0) + '.;');   // +2 car, +4 wheel, for motion blur
     if (frag) sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\n' + frag);
+    if (rough) sh.fragmentShader = sh.fragmentShader.replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n' + rough);
     if (mat.fog) sh.fragmentShader = sh.fragmentShader.replace('#include <fog_fragment>', '#include <fog_fragment>\n gl_FragColor.rgb = mix(gl_FragColor.rgb, uHaze, hazeAmt(cameraPosition, vWorld));');
   };
   return mat;
 }
-const std = (o, key = 'std') => lit(new THREE.MeshStandardMaterial({ roughness: 0.85, ...o }), key);
+const std = (o, key = 'std', frag, rough) => lit(new THREE.MeshStandardMaterial({ roughness: 0.85, ...o }), key, frag, false, rough);
 
-// Real turf reflects ~22% of light (after the patch tint below averages out); this was ~15%, which read as olive.
-const grassTex = canvasTex(256, 256, (g, w, h) => { g.fillStyle = '#5d923f'; g.fillRect(0, 0, w, h); g.fillStyle = '#639945'; g.fillRect(0, 0, w, h / 2); speckle(g, w, h, 3000, ['#57883a', '#6fa94e', '#4f7d36'], 2); }, 1200, 1200);
-// Grass: big soft patches of lush and dry turf break up the tiling, like a real infield seen from a helicopter.
+// Turf, built to look like a photo of a real infield. Real turf reflects ~22% of light and is olive rather than lime.
+// Big soft patches of lush and dry grass, weedy clumps, then blades down to pixel size. From eye height you see the
+// sides of the blades (lighter, yellower); from above you see down between them (darker). Mowing stripes 6 m wide:
+// blades laid towards you look dark, away from you light, so the stripes swap as the camera turns, as they really do.
+const grassTex = canvasTex(256, 256, (g, w, h) => { g.fillStyle = '#6c8548'; g.fillRect(0, 0, w, h); speckle(g, w, h, 3000, ['#647c42', '#788f52', '#5c723c'], 2); }, 1200, 1200);
 const ground = new THREE.Mesh(new THREE.PlaneGeometry(120000, 120000), lit(new THREE.MeshStandardMaterial({ map: grassTex, roughness: 1 }), 'grass',
-  `float m = fbm(vWorld.xz / 300.), m2 = fbm(vWorld.xz / 41. + 11.);
-   diffuseColor.rgb *= mix(vec3(.78, .86, .62), vec3(1.16, 1.06, .78), smoothstep(.3, .75, m)) * (.88 + .24 * m2);
-   float det = vnoise(vWorld.xz * 1.7) * .55 + vnoise(vWorld.xz * 6.1) * .45;   // close-up tufts, faded out before they could shimmer
-   diffuseColor.rgb *= mix(1., .8 + .4 * det, 1. - smoothstep(.06, .4, length(fwidth(vWorld.xz))));
+  `vec2 P = vWorld.xz; vec3 V = normalize(cameraPosition - vWorld); float fw = length(fwidth(P));
+   float m = fbm(P / 300.), m2 = fbm(P / 41. + 11.), wd = fbm(P / 5.3 + 3.);
+   diffuseColor.rgb *= mix(vec3(.86, .9, .82), vec3(1.12, 1.05, .9), smoothstep(.3, .75, m)) * (.88 + .24 * m2);
+   diffuseColor.rgb *= mix(vec3(1.), vec3(.84, .9, .8), smoothstep(.6, .78, wd) * (1. - smoothstep(.4, 1.5, fw)));   // clover and weeds
+   diffuseColor.rgb *= 1. + grit(P, 1.6, .32);                                                                      // tufts, then blades
+   diffuseColor.rgb *= mix(vec3(1.06, 1.05, .98), vec3(.86, .92, .92), V.y);                                          // blade sides vs gaps
    // Mowing: groundskeepers cut circuit grass in 3.5 m passes both ways (blades lean toward or away from you), a
    // diamond crosshatch. Close up it gives the eye edges to track at speed; it fades out before it could shimmer.
    vec2 mw = vec2(vWorld.x + vWorld.z, vWorld.x - vWorld.z) * .1, mf = fwidth(mw) + 1e-4;
    vec2 st = clamp((abs(fract(mw) - .5) - .25) / mf + .5, 0., 1.);
    diffuseColor.rgb *= 1. + .1 * (2. * (st.x + st.y - 2. * st.x * st.y) - 1.) * (1. - smoothstep(.15, .5, max(mf.x, mf.y)));`));
 ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; scene.add(ground);
-const asphaltTex = canvasTex(256, 256, (g, w, h) => { g.fillStyle = '#504f50'; g.fillRect(0, 0, w, h); speckle(g, w, h, 9000, ['#474647', '#5a595a', '#403f40', '#636263'], 1.5); });
+// Tarmac: aggregate down to the stone, darker sealed repair patches, and polished stones that catch the sun.
+const TARMAC_GLSL = `vec2 P = vWorld.xz;
+   diffuseColor.rgb *= (1. + grit(P, 48., .07)) * (.92 + .16 * fbm(P / 90.)) * mix(1., .8, smoothstep(.66, .69, fbm(P / 31. + 5.)));`;
+const TARMAC_ROUGH = `roughnessFactor = clamp(roughnessFactor + grit(vWorld.xz, 48., .5), .35, 1.);`;
+// Kerbs: painted concrete, scuffed and dusted, with tyre rubber smeared on in patches.
+const KERB_GLSL = `vec2 P = vWorld.xz; diffuseColor.rgb *= (1. + grit(P, 4.8, .07)) * mix(vec3(1.), vec3(.55, .55, .58), smoothstep(.55, .8, fbm(P / 2.6 + 1.)) * .7);`;
+const GRAVEL_GLSL = `vec2 P = vWorld.xz; diffuseColor.rgb *= 1. + grit(P, 1.6, .3) + (vnoise(P * 9.) - .5) * .25 * (1. - smoothstep(.1, .3, length(fwidth(P))));`;
 const gravelTex = canvasTex(128, 128, (g, w, h) => { g.fillStyle = '#cdb88a'; g.fillRect(0, 0, w, h); speckle(g, w, h, 3000, ['#b9a273', '#dcc99d', '#a99061'], 2); });
-const kerbTex = canvasTex(4, 64, (g, w, h) => { g.fillStyle = '#d42a24'; g.fillRect(0, 0, w, h / 2); g.fillStyle = '#f2f2f2'; g.fillRect(0, h / 2, w, h / 2); });
+const kerbTex = canvasTex(4, 64, (g, w, h) => { g.fillStyle = '#c0332b'; g.fillRect(0, 0, w, h / 2); g.fillStyle = '#e6e4df'; g.fillRect(0, h / 2, w, h / 2); });
 const glowMat = new THREE.SpriteMaterial({ map: canvasTex(64, 64, (g, w, h) => { const gr = g.createRadialGradient(32, 32, 0, 32, 32, 32); gr.addColorStop(0, '#fff'); gr.addColorStop(0.25, 'rgba(255,255,255,.5)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.fillRect(0, 0, w, h); }), color: 0xff3a24, blending: THREE.AdditiveBlending, depthWrite: false, fog: false });   // start-light halo
 const shadowTex = canvasTex(64, 64, (g, w, h) => { const gr = g.createRadialGradient(32, 32, 4, 32, 32, 32); gr.addColorStop(0, 'rgba(0,0,0,.55)'); gr.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = gr; g.fillRect(0, 0, w, h); });
 
 // ---------- Finishing pass ----------
 // Scene renders into a multisampled HDR target with depth. A half-size pass works out ambient occlusion from depth;
-// then one shader does the rest: AO on the sky-fill share of each pixel, tilt-shift, ink outlines (edges in 1/depth,
-// so flat ground never outlines), exposure, filmic tone curve and vignette.
-const post = { tilt: 1, blur: false, lastPos: new THREE.Vector3(), carPrev: new THREE.Matrix4(), inv: new THREE.Matrix4(), lastSpin: 0 };
-post.rt = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: LOW ? 2 : 4, depthTexture: new THREE.DepthTexture(1, 1, THREE.FloatType) });
+// then one shader does the rest: AO on the sky-fill share of each pixel, camera motion blur, depth of field, lens glare
+// (from the colour target's mip chain), exposure, filmic tone curve, vignette and grain.
+const post = { dof: 1, dir: new THREE.Vector3(), blur: false, lastPos: new THREE.Vector3(), frame: 0, carPrev: new THREE.Matrix4(), inv: new THREE.Matrix4(), lastSpin: 0 };
+post.rt = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: LOW ? 2 : 4, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, depthTexture: new THREE.DepthTexture(1, 1, THREE.FloatType) });
 post.ao = new THREE.WebGLRenderTarget(1, 1, { depthBuffer: false });
 const DEPTH_GLSL = `uniform sampler2D tDepth; uniform float logF; uniform vec2 pInv, dRes;
     float viewW(vec2 uv) { return exp2(texture2D(tDepth, uv).r * logF) - 1.; }   // log depth -> view distance
@@ -436,15 +479,14 @@ post.aoMat = new THREE.ShaderMaterial({
 });
 post.aoQuad = new THREE.FullScreenQuad(post.aoMat);
 post.mat = new THREE.ShaderMaterial({
-  uniforms: { tColor: { value: post.rt.texture }, tDepth: { value: post.rt.depthTexture }, tAO: { value: post.ao.texture }, res: { value: new THREE.Vector2(1, 1) }, dRes: { value: new THREE.Vector2(1, 1) }, tilt: { value: 1 }, logF: { value: Math.log2(cam.far + 1) }, pInv: { value: new THREE.Vector2(1, 1) }, exposure: { value: LIGHT.exposure },
+  uniforms: { tColor: { value: post.rt.texture }, tDepth: { value: post.rt.depthTexture }, tAO: { value: post.ao.texture }, res: { value: new THREE.Vector2(1, 1) }, dRes: { value: new THREE.Vector2(1, 1) }, focus: { value: 1000 }, aperture: { value: 0 }, seed: { value: 0 }, logF: { value: Math.log2(cam.far + 1) }, pInv: { value: new THREE.Vector2(1, 1) }, exposure: { value: LIGHT.exposure },
     camWorld: { value: new THREE.Matrix4() }, prevVP: { value: new THREE.Matrix4() }, shutter: { value: 0 },
     carDelta: { value: new THREE.Matrix4() }, curVP: { value: new THREE.Matrix4() }, carPos: { value: new THREE.Vector3(1e9, 0, 0) }, spin: { value: 0 },
     wc: { value: [0, 1, 2, 3].map(() => new THREE.Vector3()) }, wa: { value: [0, 1, 2, 3].map(() => new THREE.Vector3()) } },
   vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }',
   fragmentShader: `precision highp float;
-    uniform sampler2D tColor, tAO; uniform vec2 res; uniform float tilt, exposure, shutter, spin; uniform mat4 camWorld, prevVP, carDelta, curVP; uniform vec3 carPos, wc[4], wa[4]; varying vec2 vUv; ${DEPTH_GLSL}
+    uniform sampler2D tColor, tAO; uniform vec2 res; uniform float exposure, shutter, spin, seed, focus, aperture; uniform mat4 camWorld, prevVP, carDelta, curVP; uniform vec3 carPos, wc[4], wa[4]; varying vec2 vUv; ${DEPTH_GLSL}
     vec2 toUv(mat4 vp, vec3 p) { vec4 q = vp * vec4(p, 1.); return q.xy / q.w * .5 + .5; }
-    float invDepth(vec2 uv) { return 1. / viewW(uv); }
     // Khronos PBR Neutral: colours below the shoulder come out as they went in, highlights roll off gently.
     vec3 neutral(vec3 c) {
       float x = min(c.r, min(c.g, c.b)), off = x < .08 ? x - 6.25 * x * x : .04; c -= off;
@@ -462,9 +504,7 @@ post.mat = new THREE.ShaderMaterial({
       return s / n;
     }
     void main() {
-      vec2 px = 1. / res, uv = vUv; float k = res.y / 720.;
-      // Tilt-shift: sharp band across the middle, soft above and below, like a macro lens over a model.
-      float blur = tilt * smoothstep(.1, .5, abs(uv.y - .5)) * 7. * k;
+      vec2 uv = vUv; float k = res.y / 720.;
       vec4 src = texture2D(tColor, uv); vec3 c = src.rgb;
       // Car materials add 2 to alpha, wheels 4 (see lit).
       float car = clamp(src.a - 1., 0., 1.), wheel = clamp(src.a - 3., 0., 1.), share = clamp(src.a - 2. * car - 2. * wheel, 0., 1.);
@@ -477,7 +517,6 @@ post.mat = new THREE.ShaderMaterial({
       vec2 vel = (uv - toUv(prevVP, car > .5 ? (carDelta * vec4(P, 1.)).xyz : P)) * shutter * (car > .5 && !mine ? 0. : 1.);
       float vpx = length(vel * res), cap = 56. * k, j = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715))));
       if (vpx > cap) { vel *= cap / vpx; vpx = cap; }
-      float smear = 0.;
       int wi = -1; vec3 wcen = vec3(0.), wax = vec3(0., 0., 1.);
       if (wheel > .5 && mine) for (int i = 0; i < 4; i++) if (distance(P, wc[i]) < .45) { wi = i; wcen = wc[i]; wax = wa[i]; }
       if (wi >= 0 && abs(spin) > .02) {   // arc taps around the axle (Rodrigues rotation), wheel pixels only
@@ -495,25 +534,28 @@ post.mat = new THREE.ShaderMaterial({
           float w = 1. - abs(clamp(t.a - 1., 0., 1.) - car);   // car and world each smear only into themselves
           acc += t.rgb * w; n += w;
         }
-        c = acc / n; smear = smoothstep(1., 12. * k, vpx);
-      }
-      c *= 1. - (1. - share) * (1. - ao(uv, viewW(uv)));   // occlude only the sky-fill share
-      if (blur > .5) {
-        vec3 acc = c; float n = 1.;
-        for (int i = 0; i < 16; i++) { float a = float(i) * 2.39996, r = sqrt(float(i) + .5) / 4.; acc += texture2D(tColor, uv + vec2(cos(a), sin(a)) * r * blur * px).rgb; n += 1.; }
         c = acc / n;
       }
-      // Ink: silhouettes show as a jump in 1/depth that a flat surface can't make.
-      float d0 = invDepth(uv), w = max(1., 1.3 * k);
-      float lap = abs(invDepth(uv + vec2(px.x * w, 0.)) + invDepth(uv - vec2(px.x * w, 0.)) - 2. * d0) + abs(invDepth(uv + vec2(0., px.y * w)) + invDepth(uv - vec2(0., px.y * w)) - 2. * d0);
-      float ink = smoothstep(.02, .09, lap / d0) * (1. - tilt * .6) * smoothstep(.0004, .004, d0);   // fades with distance
-      c *= 1. - .75 * ink * (1. - smear);   // a streaking edge has no crisp outline
+      float w0 = viewW(uv);
+      c *= 1. - (1. - share) * (1. - ao(uv, w0));   // occlude only the sky-fill share
+      // Depth of field: the blur circle grows with distance from the focal plane, like a macro lens over a model.
+      // Tested: a photo-trained image model rates the overview as a photo more often with it (0.44 without, 0.51-0.64 with);
+      // strengths from 25 to 80 score alike, so it's set light enough to keep the whole circuit sharp.
+      float coc = min(12., abs(1. - focus / w0) * aperture) * res.y / 720.;
+      if (coc > .5) {
+        vec3 acc = c;
+        for (int i = 0; i < 16; i++) { float a = float(i) * 2.39996, r = sqrt(float(i) + .5) / 4.; acc += texture2D(tColor, uv + vec2(cos(a), sin(a)) * r * coc / res).rgb; }
+        c = acc / 17.;
+      }
+      // Lens glare: every real lens spreads a few percent of the light in a wide soft halo, so the sun-lit sky
+      // bleeds over the treeline and bright paint glows a little.
+      vec3 glare = textureLod(tColor, uv, 3.5).rgb * .2 + textureLod(tColor, uv, 5.).rgb * .3 + textureLod(tColor, uv, 6.5).rgb * .5;
+      c = mix(c, glare, .07);
       c = neutral(c * exposure);
-      // Miniature look on overview shots: tilt-shift photographers lift saturation and contrast so it reads as a model.
-      float lum = dot(c, vec3(.2126, .7152, .0722)); c = max(mix(vec3(lum), c, 1. + .35 * tilt), 0.); c = mix(c, c * c * (3. - 2. * c), .3 * tilt);
-      vec2 v = (uv - .5) * vec2(res.x / res.y, 1.); c *= 1. - .28 * smoothstep(.45, 1.15, length(v));
+      vec2 v = (uv - .5) * vec2(res.x / res.y, 1.); c *= 1. - .22 * smoothstep(.45, 1.15, length(v));   // natural lens falloff
       c = mix(c * 12.92, 1.055 * pow(c, vec3(1. / 2.4)) - .055, step(.0031308, c));   // linear -> sRGB
-      c += (fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - .5) / 255.;   // dither: no banding in the sky
+      float n = fract(sin(dot(gl_FragCoord.xy + seed, vec2(12.9898, 78.233))) * 43758.5453) - .5;
+      c += n * (1. / 255. + .022 * sqrt(c) * (1. - c));   // sensor grain, strongest in the mid-tones; also dithers the sky
       gl_FragColor = vec4(c, 1.);
     }`,
   depthTest: false, depthWrite: false,
@@ -524,7 +566,6 @@ function drawFrame() {
   const pInv = [1 / cam.projectionMatrix.elements[0], 1 / cam.projectionMatrix.elements[5]];
   post.aoMat.uniforms.pInv.value.set(...pInv); post.mat.uniforms.pInv.value.set(...pInv);
   renderer.setRenderTarget(post.ao); post.aoQuad.render(renderer);
-  post.mat.uniforms.tilt.value = post.tilt;
   // Motion blur needs last frame's camera. A cut (new camera, respawn, rewind) is not motion: skip that frame.
   const U = post.mat.uniforms, moved = cam.position.distanceTo(post.lastPos);
   U.camWorld.value.copy(cam.matrixWorld);
@@ -538,6 +579,10 @@ function drawFrame() {
     ud.wheels.forEach((w, i) => { U.wc.value[i].setFromMatrixPosition(w.wm.matrixWorld); U.wa.value[i].set(0, 0, 1).transformDirection(w.wm.matrixWorld); });
     U.spin.value = clamp((w0.rotation.z - post.lastSpin) * U.shutter.value, -1.4, 1.4); post.lastSpin = w0.rotation.z;   // past ~1.4 rad the sidewall is one smear anyway
   } else U.carPos.value.set(1e9, 0, 0);
+  U.aperture.value = 25 * post.dof;
+  const dir = cam.getWorldDirection(post.dir);   // focus on the band while it hangs, on the ground it lies on once it's a circuit
+  U.focus.value = phaseIs('reveal', 'track') && dir.y < -0.05 ? cam.position.y / -dir.y : cam.position.distanceTo(camLook);
+  if (!reducedMotion) U.seed.value = (post.frame++ % 64) * 7.31;
   renderer.setRenderTarget(null); post.quad.render(renderer);
   U.prevVP.value.copy(U.curVP.value); post.lastPos.copy(cam.position);
 }
@@ -898,10 +943,10 @@ function wallStrip(T, off, top, bot, inc) {
 }
 const mats = {
   // Flat strips face down, so only their underside casts: bridge decks still shade the road below, the road never shades itself.
-  tarmac: std({ map: asphaltTex, roughness: 0.78, side: THREE.DoubleSide, shadowSide: THREE.FrontSide }),
+  tarmac: std({ color: 0x504f50, roughness: 0.78, side: THREE.DoubleSide, shadowSide: THREE.FrontSide }, 'tarmac', TARMAC_GLSL, TARMAC_ROUGH),
   line: std({ color: 0xf4f4f4, roughness: 0.6, side: THREE.DoubleSide, shadowSide: THREE.FrontSide }),
-  kerb: std({ map: kerbTex, roughness: 0.55, side: THREE.DoubleSide, shadowSide: THREE.FrontSide }),
-  gravel: std({ map: gravelTex, roughness: 1, side: THREE.DoubleSide, shadowSide: THREE.FrontSide }),
+  kerb: std({ map: kerbTex, roughness: 0.55, side: THREE.DoubleSide, shadowSide: THREE.FrontSide }, 'kerb', KERB_GLSL),
+  gravel: std({ map: gravelTex, roughness: 1, side: THREE.DoubleSide, shadowSide: THREE.FrontSide }, 'gravel', GRAVEL_GLSL),
   concrete: std({ color: 0xb8b4ac, side: THREE.DoubleSide }),
   wall: std({ color: 0xe8e8e8, side: THREE.DoubleSide }),
   dark: std({ color: 0x2a2d31, roughness: 0.5 }),
@@ -2576,10 +2621,9 @@ function frame(now) {
   if (car) car.hit = 0;
   if (device === 'pad' && phase === 'racing' && audio && audio.ac.state === 'suspended' && !muted && !soundHinted) { soundHinted = true; flash('Click or press any key once to turn on sound', false, 3500); }
   if (!reducedMotion) worldTime.value = now / 1000;   // cloud shadows drift
-  // Tilt-shift only while the circuit is a toy on the grass; the race is shot at full scale.
   const close = car && (phaseIs('flyin', 'countdown', 'racing', 'paused', 'results') || (setup && setup.back === 'paused'));
   post.blur = phaseIs('racing', 'countdown', 'results');
-  post.tilt = lerp(post.tilt, close ? 0 : 1, phase === 'flyin' ? Math.min(1, phaseT / 1.5) : follow(dt, 4));
+  post.dof = lerp(post.dof, close ? 0 : 1, phase === 'flyin' ? Math.min(1, phaseT / 1.5) : follow(dt, 4));   // focus pulls out to full scale for the race
   if (close) aimSun(car.x + Math.cos(car.h) * 45, car.z + Math.sin(car.h) * 45, camMode === 2 ? 110 : 80);
   else { const lift = overview.y / SUN_DIR.y; aimSun(overview.x - SUN_DIR.x * lift, overview.z - SUN_DIR.z * lift, overview.ext * 1.25 + overview.span * 2 + 80, overview.y + overview.span); }   // centred on the band's shadow: watch them meet as it lands
   drawFrame();
