@@ -1931,7 +1931,7 @@ function carStep(T, c, inp, dt) {
   const ay = (Fyr + Fyf * cs + Fxf * sn) / CP.m - c.vx * c.r;
   const rd = (CP.a * (Fyf * cs + Fxf * sn) - CP.b * Fyr) / CP.Iz;
   c.vx += ax * dt; c.vy += ay * dt; c.r += rd * dt;
-  c.ax += ((ax - c.vy * c.r) - c.ax) * Math.min(1, dt * 8);
+  c.axr = ax - c.vy * c.r; c.ax += (c.axr - c.ax) * Math.min(1, dt * 8);   // axr: this step's push; ax: eased like the suspension, for weight transfer
   // Stability control: no spins. Cap yaw rate at what grip allows and pull a slide back in line.
   c.esc = 0;
   if (c.vx > 4) {
@@ -2843,7 +2843,7 @@ function updateAudio(active) {
   const e = audio.engine;
   if (e) {
     const p = e.parameters, set = (k, v, tc) => p.get(k).setTargetAtTime(v, t, tc);
-    set('rpm', c ? c.rpm : 4000, 0.02); set('load', c ? Math.max(c.thr, c.blipT > 0 ? 0.9 : 0) : 0, c && c.blipT > 0 ? 0.008 : 0.03); set('speed', c ? Math.abs(c.vx) : 0, 0.05); set('slip', c ? c.slip : 0, 0.04);
+    set('rpm', c ? c.rpm : 4000, 0.02); set('load', c ? Math.max(c.thr, c.blipT > 0 ? 0.9 : 0) : 0, c && c.blipT > 0 ? 0.008 : 0.03); set('speed', c ? Math.abs(c.vx) : 0, 0.05); set('slip', c ? Math.max(c.slip, 0.02 + 0.15 * smooth(0.15, 0.6, c.abs || 0)) : 0, 0.04);   // the tyres sing as ABS starts holding back: braking into a turn is asking more than they have
     p.get('cut').setValueAtTime(c && c.shiftT > 0 ? 1 : 0, t); p.get('on').setValueAtTime(on ? 1 : 0, t); p.get('surf').setValueAtTime(c ? SURF_CODE[c.surf] || 0 : 0, t);
     if (c && c.hit) e.port.postMessage(c.hit);
     // The world, once a frame: the camera is the listener, and the worklet works out the air between it and each rival.
@@ -3250,12 +3250,24 @@ function frame(now) {
   governRes(rawDt, performance.now() - t0, now);
 }
 function placeCars(dt) { for (const c of race.cars) placeCar(c === car ? carMesh : c.mesh, c, dt); }
+// @feel-start
+// Body motion you can see from the chase camera. A real F1 car pitches about a quarter of a degree per g, which from
+// 10 m back moves its nose 2 px: braking looked like nothing at all. Pitch is a spring hit by this step's push, not a
+// smoothed one, so the nose drops in the same frames the brakes bite, overshoots a touch as the weight lands on the
+// front tyres, and bobs back past level when you let go. Rivals dip too, so you see the car ahead brake.
+const FEEL = { pitch: 0.0018, max: 0.07, w: 20, z: 0.6, roll: 0.00035, rollMax: 0.03 };   // pitch per m/s² (1 deg per g), most pitch (rad), spring (rad/s), damping ratio, roll per m/s² and most roll
+function bodyFeel(s, c, dt) {
+  const want = clamp((c.axr ?? c.ax ?? 0) * FEEL.pitch, -FEEL.max, FEEL.max);
+  s.dive ??= 0; s.diveV ??= 0;
+  for (let n = Math.ceil(dt * 240), h = dt / n; n > 0; n--) { s.diveV += (FEEL.w * FEEL.w * (want - s.dive) - 2 * FEEL.z * FEEL.w * s.diveV) * h; s.dive += s.diveV * h; }
+  s.roll = lerp(s.roll ?? 0, clamp(-(c.ay || 0) * FEEL.roll, -FEEL.rollMax, FEEL.rollMax), 1 - Math.exp(-dt * 12));
+  return s;
+}
+// @feel-end
 function placeCar(m, c0, dt) {
   const c = carView(c0), ud = m.userData;
   m.position.set(c.x, c.y, c.z); m.rotation.y = -c.h;
-  // Body motion: about 1 degree of pitch per 4 g and roll per 5 g, like a stiffly sprung F1 car.
-  const k = 1 - Math.exp(-dt * 12);
-  ud.dive = lerp(ud.dive || 0, clamp((c.ax || 0) * 0.00045, -0.03, 0.03), k); ud.roll = lerp(ud.roll || 0, clamp(-(c.ay || 0) * 0.00035, -0.03, 0.03), k);
+  bodyFeel(ud, c, dt);
   ud.body.rotation.z = c.pitch + ud.dive; ud.body.rotation.x = ud.roll;
   if (m === carMesh) {   // chassis chatter: heave and pitch, growing with speed squared, so the car smears with its own motion
     const sp = Math.min(1, Math.abs(c.vx) / 90), h = CAM_SHAKE.on && !reducedMotion ? CAM_SHAKE.chatter * sp * sp : 0, v = camShake(last / 1000 + 7.3);

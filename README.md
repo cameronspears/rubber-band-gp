@@ -167,6 +167,22 @@ Braking is where laps are won, so the brakes were rebuilt and measured on a test
 | Braking in a corner at half lock (160 km/h) | 1.50 g | 1.64 g |
 | Turn you get vs turn you asked for, braking into a corner | 118 to 134% | 106 to 109% |
 
+### Braking you can see and hear
+
+The brakes bite in 33 ms, but from the chase camera you couldn't tell. A real F1 car pitches about a quarter of a degree per g, which moves its nose 2 pixels from 10 m back. A bench (`node tools/brake-bench.mjs`) stamps on the brake at 252 km/h on six tracks and logs what reaches the screen each frame:
+
+| Stamp on the brake at 252 km/h | Before | Now |
+|---|---|---|
+| Nose visibly dips (3 px at 1080p) | never | 67 ms |
+| Deepest nose dive | 2.3 px (0.6°) | 10.8 px (2.9°) |
+| Nose back up after you let go | 283 ms | 100 ms |
+
+- **The nose drops in the same frames the brakes bite.** The body pitches 1° per g on a spring driven by this instant's braking force, not a smoothed copy, so it lands slightly past its mark as the weight hits the front tyres and bobs past level when you let go. Power squats it the other way.
+- **You see the car ahead brake.** Rivals pitch the same way, so their noses dip before the gap closes.
+- **The tyres sing at the limit.** Braking into a turn harder than the tyres can take used to be silent until the car slid. Now the tyres start to squeal as ABS holds back, louder the more it does: on a robot lap that's 9% of the time, all of it braking into turns.
+
+The car's physics are untouched, so the CPU drivers and the braking line behave exactly as before.
+
 Tried and dropped: brake discs that glow when hot. The heat model worked (discs at 650 to 820 °C into slow corners), but from the chase camera the glow is hidden behind the car, and up close it read as a painted ring.
 
 The handling is forgiving on purpose: steering never asks the front tyres for more grip than they have, stability control prevents spins, grass and gravel slow you without wrecking you, and you can rewind up to 15 seconds.
@@ -274,6 +290,7 @@ index.html                  The whole game: physics, track builder, car, CPU dri
 docs/                       README images
 tools/seed-hunt.mjs         Finds the featured tracks: drops thousands of bands and measures each circuit
 tools/line-bench.mjs        Measures the braking line: robot drivers that only read its colours drive 30 tracks
+tools/brake-bench.mjs       Measures how fast braking shows on screen: nose dive and camera, frame by frame
 textures/                   Photo-scanned ground, road, gravel and bark (CC0), 4 MB
 ```
 
