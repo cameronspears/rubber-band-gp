@@ -54,16 +54,28 @@ The rule for this project: if the real world has a number for it, use the number
 
 ### The band is real latex
 
-The band is a typical mini exercise band: 61 cm around, 5 cm wide, about 1 mm thick, natural latex.
+The band is the lightest band in a typical 5-pack of mini exercise bands: about 60 cm around, 5 cm wide, 0.35 mm thick, natural latex.
 
 | Property | Value | Source |
 |---|---|---|
 | Young's modulus | 1.5 MPa (published range 1 to 5) | [NETZSCH](https://analyzing-testing.netzsch.com/en/polymers-netzsch-com/elastomers/nr-natural-rubber) |
 | Density | 920 kg/m³ | [NETZSCH](https://analyzing-testing.netzsch.com/en/polymers-netzsch-com/elastomers/nr-natural-rubber) |
-| Size | 305 × 51 mm, 0.7 to 1.5 mm thick | [Bells of Steel](https://bellsofsteel.us/collections/summer-sale/products/mini-bands) |
+| Size | 600 × 50 mm around, 0.35 mm thick (packs run 0.35 to 1.1 mm) | [latex 5-pack](https://www.desertcart.co.th/products/190154573), [Bells of Steel](https://bellsofsteel.us/collections/summer-sale/products/mini-bands) |
 | Drop height | 0.8 m, held from one point | |
 
-How floppy a strip is comes down to one length: how far it can stick out before its own weight bends it (the [elastogravity length](https://arxiv.org/pdf/1809.04620)). For this band that's 24 mm. The simulation is tuned so its band has the same ratio of length to floppiness as the real one.
+How floppy a strip is comes down to one length: how far it can stick out before its own weight bends it (the [elastogravity length](https://arxiv.org/pdf/1809.04620)). For this band that's 12 mm. The simulation is tuned so its band has the same ratio of length to floppiness as the real one.
+
+**Why the thinnest band.** A test bench dropped every band in a real 5-pack and scored the circuits each one makes, by driving the racing line with the car's real power and grip. Thinner bands curl tighter, and tight curls are what make corners. Over 32 drops per band:
+
+| Band thickness | Braking zones per km | Slowest corner (median) | Left-right switches | Flat out |
+|---|---|---|---|---|
+| 1.1 mm | 1.1 | 139 km/h | 1.3 | 53% |
+| 0.9 mm | 1.1 | 170 km/h | 0.6 | 64% |
+| 0.7 mm | 1.3 | 117 km/h | 1.6 | 49% |
+| 0.5 mm | 1.8 | 103 km/h | 2.4 | 47% |
+| **0.35 mm** | **2.3** | **91 km/h** | **3.9** | **44%** |
+
+Real F1 circuits have about 1.5 to 3 braking zones per km. The thick bands land as near-ovals with three or four corners, mostly flat out. The thin band lands in loops, hairpins and esses.
 
 The band is simulated as a **Cosserat rod** ([Kugelstadt & Schömer, 2016](https://animation.rwth-aachen.de/media/papers/2016-SCA-Cosserat-Rods.pdf)). Each of its 170 segments carries its own orientation, so it can twist. A flat ribbon is easy to bend across its face and very hard to bend along its width, so it rolls onto its edge in tight curls and lies flat where it straightens. Stiffness uses XPBD, which works in physical units, so the material behaves the same however many solver steps run.
 
@@ -115,7 +127,7 @@ It was tuned by rendering a scripted lap offline and measuring it. Compared with
 
 The drop is deterministic, so each band is simulated once before you see it. If two parts of the circuit would share the same space, the game picks the next variation of that band instead. Where the band crossed itself, the upper road climbs onto a bridge (up to three levels, ramps no steeper than 12%), and crossings close together along the lap are set to agree about which road goes over.
 
-In testing, 24 of 24 drops were raceable on the first try.
+In testing, 29 of 32 drops were raceable on the first try, and the next variation fixed the other 3.
 
 ## How a drop becomes a circuit
 
