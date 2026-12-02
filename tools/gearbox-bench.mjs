@@ -15,7 +15,7 @@ const code = [pick(/^const (TAU|clamp|lerp|smooth|angDiff) /), grab('function rn
   pick(/^const BAND_COLORS/), grab('const BAND_W = RB', '// ---------- Band rendering'), grab('const NAMES_A', '// ---------- Track meshes'),
   grab('function nearestTrack(', '// ---------- Scenery'), grab('const MU = 1.75', '// ---------- CPU drivers'), pick(/^const AI =/)].join('\n');
 const make = straight => new Function('THREE', code + (straight ? '\nfunction locate(T, c) { c.idx = 0; c.lat = 0; c.y = 0; c.pitch = 0; c.along = 0; }\nfunction hitScenery() { return 0; }' : '') +
-  `\nreturn { simulate, SIZES, newCarState, carStep, speedProfile, gearRpm, pedalTo, MU, CP, STEER, BOX, SHIFT_AT, GEAR_TOP, RPM_LIMIT, clamp };`)(module.exports);
+  `\nreturn { simulate, SIZES, newCarState, carStep, speedProfile, gearRpm, pedalTo, MU, CP, STEER, BOX, SHIFT_AT, GEAR_TOP, RPM_LIMIT, clamp, shiftCue: typeof shiftCue !== "undefined" ? shiftCue : null, shiftLight: typeof shiftLight !== "undefined" ? shiftLight : null };`)(module.exports);
 const S = make(true), E = make(false), { clamp } = E, dt = 1 / 240;
 const FLAT = { kerb: [0], GW: [0], GS: [0], X: [0], Z: [0], TX: [1], TZ: [0], NX: [0], NZ: [1], E: [0], M: 1 };
 
@@ -136,3 +136,45 @@ for (const code of TRACKS) {
 const med = a => a.slice().sort((x, y) => x - y)[a.length >> 1];
 console.log('automatic'.padEnd(44), '  0.00%', f(med(autoShifts), 0).padStart(9));
 MODES.forEach(([name], i) => console.log(name.padEnd(44), ((gaps[i] = med(gaps[i])) >= 0 ? '+' : '') + f(gaps[i]) + '%', f(med(sh[i]), 0).padStart(9), String(st[i]).padStart(8)));
+
+// People: robots that drive the manual gearbox the way a person does. Upshifts: react to the shift light after their own
+// reaction time (0.15 to 0.5 s). Downshifts: on time (perfect), eager (click every downshift for the corner at the start
+// of braking, 0.12 s apart, like a real driver), or lazy (never; only anti-stall). Against the perfect manual driver.
+const fixedLight = c => c.gear >= 1 && c.gear < 8 && c.rpm + E.gearRpm(c.gear, Math.max(0, c.ax) * 0.25) >= E.SHIFT_AT ? 1 : 0;   // before the shift lights learned
+function personLap(T, P) {
+  const V = E.speedProfile(T, 0.97, 1.12), c = E.newCarState(T, 'paddles'), M = T.M, inp = { steer: 0, thr: 0, brk: 0, shift: 0 };
+  if (E.shiftCue) Object.assign(E.shiftCue, { lead: 0.25, on: null, gear: 0 });
+  let t = 0, laps = -1, last = c.idx, t0 = 0, times = [], litAt = null, g0 = c.gear, taps = [], brk0 = 0, refused = 0, errs = [], lim = 0;
+  while (laps < 2 && t < 600) {
+    const e = V[(c.idx + Math.round(Math.max(c.vx, 2) * 0.1 / T.ds) + 1) % M] - c.vx, thr = e > 0 ? clamp(e * 2, 0, 1) : 0;
+    inp.thr = thr; inp.steer = steerTo(T, c); inp.brk = e < -0.3 ? clamp(-e * 0.6, 0, 1) : 0;
+    const lit = (E.shiftLight && P.learn !== false ? E.shiftLight(c, t) : fixedLight(c)) >= 1;
+    if (lit && litAt === null) litAt = t;
+    if (litAt !== null && t >= litAt + P.tau && thr > 0) { inp.shift += 1; errs.push(c.rpm - E.SHIFT_AT); litAt = null; }
+    if (P.down === 'ontime' && c.gear > 1 && E.gearRpm(c.gear - 1, c.vx) < 9600 && !inp.shift) inp.shift = -1;
+    if (P.down === 'eager' && inp.brk > 0.3 && brk0 <= 0.3) {   // braking starts: how many gears down for the corner ahead?
+      let vmin = c.vx; for (let k = 0, d = 0; d < 200; k++, d += T.ds) vmin = Math.min(vmin, V[(c.idx + k) % M]);
+      let g = 1; while (g < 8 && E.gearRpm(g, vmin) > 11000) g++;
+      for (let k = 0; k < c.gear - g; k++) taps.push(t + P.tau + k * 0.12);
+    }
+    brk0 = inp.brk;
+    while (taps.length && taps[0] <= t) { taps.shift(); inp.shift -= 1; }
+    E.carStep(T, c, inp, dt); t += dt;
+    if (c.note) { if (/Too fast/.test(c.note)) refused++; c.note = ''; }
+    if (c.gear !== g0) { litAt = null; g0 = c.gear; }
+    if (c.rpm >= E.RPM_LIMIT - 50 && thr > 0.5) lim += dt;
+    if (c.idx < last - M / 2) { laps++; if (laps >= 1) times.push(t - t0); t0 = t; } last = c.idx;
+  }
+  const mae = errs.length ? errs.reduce((a, b) => a + Math.abs(b), 0) / errs.length : NaN;
+  return { t: times.reduce((a, b) => a + b) / times.length, refused: refused / (laps + 1), mae, lim: lim / (laps + 1), lead: E.shiftCue ? E.shiftCue.lead : 0.25 };
+}
+const PEOPLE = [['quick (0.15 s), on-time downshifts', { tau: 0.15, down: 'ontime' }], ['average (0.25 s)', { tau: 0.25, down: 'ontime' }],
+  ['relaxed (0.35 s)', { tau: 0.35, down: 'ontime' }], ['slow (0.5 s)', { tau: 0.5, down: 'ontime' }],
+  ['average, eager downshifts', { tau: 0.25, down: 'eager' }], ['average, lazy (anti-stall only)', { tau: 0.25, down: 'lazy' }]];
+console.log('\nPEOPLE, manual gearbox, vs a perfect manual driver   lap time   upshift off by   on limiter/lap   refused/lap   light lead');
+const pp = PEOPLE.map(() => ({ g: [], mae: [], lim: [], ref: 0, lead: [] }));
+for (const code of TRACKS.slice(0, 6)) {
+  const T = E.simulate(+code.slice(2), E.SIZES[code[0]]), ideal = lap(T, 'paddles');
+  PEOPLE.forEach(([, P], i) => { const r = personLap(T, P), o = pp[i]; o.g.push((r.t / ideal.t - 1) * 100); o.mae.push(r.mae); o.lim.push(r.lim); o.ref += r.refused; o.lead.push(r.lead); });
+}
+PEOPLE.forEach(([name], i) => { const o = pp[i]; console.log(name.padEnd(52), ('+' + f(med(o.g)) + '%').padStart(8), (f(med(o.mae), 0) + ' rpm').padStart(16), (f(med(o.lim)) + ' s').padStart(16), f(o.ref / 6, 1).padStart(13), (f(med(o.lead)) + ' s').padStart(12)); });

@@ -44,7 +44,7 @@ Then open <http://localhost:8000>. Opening `index.html` straight from disk also 
 | Sound | M | | |
 | Pause | Esc or P | Menu | Pause button |
 
-**Gearbox.** Pick it on the track screen or in the pause menu. **Automatic** shifts itself. **Manual** is a real F1 car: you shift, and the car works the clutch, blips your downshifts, refuses a downshift that would over-rev, and drops to a low gear before you stall. **Clutch** hands you all of it: hold the clutch to change gear, rev it up and let it out to launch, blip the throttle to match revs on the way down, or stall it. You start in neutral. In both manual modes the rev bar turns blue when it's time to shift, a reaction time early, and the bumpers become paddles, so the braking line moves to the d-pad (up) and the camera to View.
+**Gearbox.** Pick it on the track screen or in the pause menu. **Automatic** shifts itself. **Manual** is a real F1 car: you shift, and the car works the clutch, blips your downshifts, refuses a downshift that would over-rev, and drops to a low gear before you stall. **Clutch** hands you all of it: hold the clutch to change gear, rev it up and let it out to launch, blip the throttle to match revs on the way down, or stall it. You start in neutral. In both manual modes the rev bar becomes an F1 wheel's shift lights: green, yellow and red as the revs climb, all blue to shift. They learn your reaction time, so the blue comes on early enough for you. Click your downshifts as early as you like: each one waits and goes in the moment the revs allow. The bumpers become paddles, so the braking line moves to the d-pad (up) and the camera to View.
 
 **Controllers.** Xbox, PlayStation, Switch Pro, 8BitDo and most other pads work as soon as you press a button. Menus work with the d-pad or stick, A picks and B goes back. On-screen hints switch to your controller's own button names. In Chrome and Edge you can feel the car through the pad (see below). Set rumble to full, soft or off in the pause menu.
 
@@ -155,7 +155,7 @@ A test bench (`node tools/gearbox-bench.mjs`) drives the game's own car with rob
 | Clutch, quick foot, lifting to shift | 2.67 s | 5.79 s | 10.23 s | 341 km/h |
 | Clutch, keeping the throttle pinned | 2.67 s | 5.61 s | 9.79 s | 341 km/h |
 
-- **The shift lights are measured.** The bench tried every shift point from 11,400 to 12,800 rpm. 12,000 is quickest, about 0.4% quicker to 300 km/h than the automatic's 12,200, so shifting on the lights earns a little. The light comes on 0.25 s early at the rate the revs are climbing: a robot that reacts 0.25 s after it lands within 30 rpm of 12,000 in gears 1 to 5 (the ones checked).
+- **The shift lights are measured.** The bench tried every shift point from 11,400 to 12,800 rpm. 12,000 is quickest, about 0.4% quicker to 300 km/h than the automatic's 12,200, so shifting on the lights earns a little.
 - **Blip your downshifts.** At 100 km/h, 3rd straight to 1st with a blip locks the rear tyres for 0.01 s. Without one, 0.42 s, and the pad thumps. A money shift, 6th to 2nd at 250 km/h, over-revs the engine to its 15,500 rpm ceiling and locks the rears for 0.9 s.
 - **Manual protects you.** It refuses a downshift that would pass the limiter ("Too fast for gear 2") and drops to the gear that pulls hardest before the engine stalls.
 - **Stall it and recover.** Brake to a stop in gear with the clutch out and the engine stalls just before the car stops, at 1,800 rpm. Hold the clutch and the starter has it running again in 0.6 s.
@@ -163,11 +163,29 @@ A test bench (`node tools/gearbox-bench.mjs`) drives the game's own car with rob
 | Laps, perfect driver of the CPU plan, median of 10 tracks | Against automatic |
 |---|---|
 | Manual, shifting on the lights | +0.01% |
-| Clutch with an analog pedal (0.12 s release) | +0.13% |
-| Clutch on a key, quick foot | +0.54% |
-| Clutch on a key, no blips | +0.55% |
+| Clutch with an analog pedal (0.12 s release) | +0.22% |
+| Clutch on a key, quick foot | +0.65% |
+| Clutch on a key, no blips | +0.71% |
 
-So manual costs nothing, and the clutch costs about half a percent on a keyboard: the price of doing it yourself. Rivals always drive the automatic.
+So manual costs nothing, and the clutch costs about two thirds of a percent on a keyboard: the price of doing it yourself. Rivals always drive the automatic.
+
+#### Shifting like a person
+
+The bench also drives the manual gearbox the way people do. Upshifting robots react to the blue light after their own reaction time, from 0.15 to 0.5 s. Downshifting robots either click every downshift for a corner as they hit the brakes, 0.12 s apart, like a real driver, or downshift exactly on time. Six tracks:
+
+| | Before | Now |
+|---|---|---|
+| Downshifts refused per lap, clicking them all at the start of braking | 22.9 | 0.6 |
+| Quick driver (0.15 s): average upshift off the shift point | 210 rpm | 40 rpm |
+| Relaxed driver (0.35 s) | 319 rpm | 78 rpm |
+| Slow driver (0.5 s) | 609 rpm | 205 rpm |
+| Slow driver on the rev limiter, per lap | 0.12 s | 0.03 s |
+| Downshift taps lost when pressed within one frame of each other | all but one | none |
+
+- **Downshifts wait instead of saying no.** A downshift that would over-rev now waits for as long as you are braking (then 1.5 s more) and goes in the moment the revs allow, one blip at a time. The gear number shows where you are heading, greyed until it arrives. Before, three of four quick taps vanished and the fourth was refused.
+- **The lights learn you.** Each upshift you make after the light nudges its timing toward how long you took. The bench robots' lights settled on 0.16, 0.26, 0.36 and 0.51 s for drivers who react in 0.15, 0.25, 0.35 and 0.5 s. Shifts before the light are your choice, not a reaction, so they teach it nothing. It's remembered between visits.
+- **What it didn't change: lap time.** Every robot is within 0.06% of a perfect shifter, before and after. The power band is flat around the shift point, so upshifting a few hundred rpm off costs almost nothing. The gains are in feel: no buzzing refusals, no bouncing off the limiter, a light that's on time for you.
+- **An honest finding.** A lazy robot that never downshifts, leaving it all to anti-stall, is 0.27% *faster* than one that downshifts on time. Below about 150 km/h the car is limited by grip, not power, so gear choice in slow corners barely matters, as in a real F1 car where hybrid power fills in low revs.
 
 ### Rain the car really feels
 

@@ -101,7 +101,12 @@ button { font: inherit; color: inherit; cursor: pointer; }
 #rev { grid-column: 1 / -1; height: 6px; background: #262b31; border-radius: 3px; overflow: hidden; }
 #rev i { display: block; height: 100%; width: 0; background: var(--t-green); }
 #rev i.hot { background: var(--danger); }
-#rev i.shift { background: var(--focus); width: 100% !important; }   /* shift lights: now, a reaction time early */
+/* Manual gearboxes swap the rev bar for an F1 wheel's shift lights: green, yellow, red as the revs climb, all blue to shift */
+#leds { grid-column: 1 / -1; display: none; grid-template-columns: repeat(10, 1fr); gap: 4px; }
+#leds i { height: 12px; border-radius: 3px; background: #262b31; }
+#leds i.on:nth-child(-n+4) { background: var(--t-green); } #leds i.on:nth-child(n+5) { background: var(--t-yellow); } #leds i.on:nth-child(n+8) { background: var(--danger); }
+#leds.now i:nth-child(n) { background: var(--focus); }   /* outranks the colour bands */
+body.box-paddles #leds, body.box-clutch #leds { display: grid; } body.box-paddles #rev, body.box-clutch #rev { display: none; }
 .gear.free { color: var(--ink-muted); }   /* clutch in: the engine is off the road */
 .spd { display: flex; align-items: baseline; gap: 8px; }
 .spd b { font-size: 48px; line-height: 52px; font-weight: 700; min-width: 3ch; text-align: right; letter-spacing: -.03em; }
@@ -284,7 +289,7 @@ body.touch #speedo { bottom: max(100px, calc(env(safe-area-inset-bottom, 0px) + 
   </div>
   <canvas id="map" class="panel" aria-hidden="true"></canvas>
   <button id="pauseBtn" aria-label="Pause"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><rect x="3" y="2" width="3.5" height="12" rx="1" fill="currentColor"/><rect x="9.5" y="2" width="3.5" height="12" rx="1" fill="currentColor"/></svg></button>
-  <div id="speedo" class="panel"><div id="rev"><i id="revBar"></i></div><div class="spd"><b id="hudSpd" class="num">0</b><span>km/h</span></div><div class="gear num" id="hudGear">N</div></div>
+  <div id="speedo" class="panel"><div id="rev"><i id="revBar"></i></div><div id="leds" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div><div class="spd"><b id="hudSpd" class="num">0</b><span>km/h</span></div><div class="gear num" id="hudGear">N</div></div>
   <div id="help"><kbd>↑</kbd> <kbd>↓</kbd> <kbd>←</kbd> <kbd>→</kbd> or <kbd>WASD</kbd> drive · hold <kbd>⌫</kbd> rewind · <kbd>L</kbd> braking line · <kbd>R</kbd> back on track · <kbd>C</kbd> camera · <kbd>M</kbd> sound · <kbd>Esc</kbd> pause</div>
 </div>
 <div id="lights" hidden aria-hidden="true"><span></span><span></span><span></span><span></span><span></span></div>
@@ -1914,6 +1919,21 @@ const gearRpm = (g, v) => Math.max(0, v) * 3.6 / GEAR_TOP[g - 1] * RPM_SHIFT;   
 // Shift lights: the quickest upshift point, found on the gearbox bench (tools/gearbox-bench.mjs). Shifting at 12,000 rpm
 // reaches 320 km/h about 1% sooner than the automatic's 12,200, so a driver who shifts on the lights earns a little.
 const SHIFT_AT = 12000;
+// The lights learn your reaction time. They come on `lead` seconds before the shift point, at the rate the revs are
+// climbing, and each upshift you make after they light nudges `lead` toward how long you took. Upshifts before the light
+// are your choice, not a reaction, so they teach nothing. Measured on the bench: see the README.
+const shiftCue = { lead: 0.25, on: null, gear: 0 };   // on: when the light lit in this gear (race seconds)
+function shiftLight(c, t) {   // 0 to 1 as the revs climb to the shift point; 1 is shift now
+  if (c.gear !== shiftCue.gear) {
+    const took = shiftCue.on === null ? -1 : t - shiftCue.on;
+    if (c.gear === shiftCue.gear + 1 && took >= 0 && took < 0.8) shiftCue.lead += (clamp(took, 0.05, 0.6) - shiftCue.lead) * 0.3;
+    shiftCue.gear = c.gear; shiftCue.on = null;
+  }
+  if (c.box === 'auto' || c.gear < 1 || c.gear > 7) return 0;
+  const f = clamp((c.rpm + gearRpm(c.gear, Math.max(0, c.ax) * shiftCue.lead) - (SHIFT_AT - 3000)) / 3000, 0, 1);
+  if (f < 1) shiftCue.on = null; else if (shiftCue.on === null) shiftCue.on = t;
+  return f;
+}
 // Three ways to drive the gearbox, one per car in c.box:
 //   auto     shifts itself, seamlessly (CPU drivers, and the default)
 //   paddles  you shift; like a real F1 car it still works the clutch, blips downshifts, refuses one that would over-rev
@@ -1950,14 +1970,18 @@ function newCarState(T, box = 'auto') {
 }
 const refuse = (c, why) => { c.note = why; c.deny = 0.15; };   // the gearbox says no: a message, and a buzz in the pad
 // Auto and paddles: rpm follows road speed, with a slipping clutch holding 4,000 rpm in 1st. Upshifts cut torque for 40 ms.
-function seamlessShift(c, inp, want) {
+// Paddles: a downshift clicked early waits (c.pend gears; c.pendT seconds once off the brakes) and goes in as soon as the revs allow, one
+// blip at a time. Drivers click every downshift for a corner as they hit the brakes; refusing them was 20 refusals a lap.
+function seamlessShift(c, inp, want, dt) {
   const v = c.vx, up = () => { c.gear++; c.shiftT = 0.04; c.shifted++; }, down = () => { c.gear--; c.blipT = 0.07; };   // downshifts blip to match revs
   if (c.box === 'auto') {
     if (c.gear < 8 && gearRpm(c.gear, v) > RPM_SHIFT - 300 && inp.thr > 0) up();
     else if (c.gear > 1 && gearRpm(c.gear - 1, v) < 9600) down();
   } else {
-    if (want > 0 && c.gear < 8) up();
-    else if (want < 0 && c.gear > 1) gearRpm(c.gear - 1, v) > RPM_LIMIT ? refuse(c, 'Too fast for gear ' + (c.gear - 1)) : down();
+    if (want > 0) { c.pend = 0; if (c.gear < 8) up(); }
+    else if (want < 0) { c.pend = Math.min(c.gear - 1, (c.pend || 0) + 1); c.pendT = 1.5; }
+    if (c.pend > 0 && !(c.blipT > 0) && gearRpm(c.gear - 1, v) <= RPM_LIMIT) { down(); c.pend--; }
+    else if (c.pend > 0 && inp.brk <= 0 && (c.pendT -= dt) <= 0) { refuse(c, 'Too fast for gear ' + (c.gear - 1)); c.pend = 0; }   // waits as long as you brake, then 1.5 s more
     if (c.gear > 1 && gearRpm(c.gear, v) < RPM_STALL + 400) {   // anti-stall: down to the gear that pulls hardest
       while (c.gear > 1 && gearRpm(c.gear - 1, v) < SHIFT_AT) c.gear--;
       c.note = 'Anti-stall: gear ' + c.gear;
@@ -2052,14 +2076,14 @@ function carStep(T, c, inp, dt) {
   };
   // Gearbox: what the engine asks of the rear tyres (traction control, if on, trims it below)
   const tcCap = A.tc ? roomOf(latF(ar, Fzr, muR * A.tc), Fzr, muR * A.tc, BRAKE.abs) : muR * Fzr;
-  const want = inp.shift || 0; if (want) inp.shift = 0;   // a shift request is used once
+  const want = Math.sign(inp.shift || 0); inp.shift -= want;   // shift presses are used one gear at a time
   c.wspin = c.lurch = 0;
   let dF = 0, dR = 0;
   if (c.box === 'clutch') {
     const F = clutchDrive(c, inp, want, tcCap, dt);   // sets wspin, and lurch: a clumsy downshift locking the rears
     if (c.vx > -0.5) dR = F;
   } else {
-    seamlessShift(c, inp, want);
+    seamlessShift(c, inp, want, dt);
     c.shiftT = Math.max(0, (c.shiftT || 0) - dt); c.blipT = Math.max(0, (c.blipT || 0) - dt);
     if (inp.thr > 0 && c.vx > -0.5) dR = inp.thr * (c.shiftT > 0 || c.rpm >= RPM_LIMIT ? 0 : powerAt(c.rpm) / Math.max(c.vx, 3));
   }
@@ -2445,8 +2469,8 @@ const input = { steer: 0, thr: 0, brk: 0, rew: false, shift: 0, clutch: 0 };   /
 // Gearbox mode (see BOX): auto, paddles or clutch. Manual modes add shift controls; clutch adds a clutch.
 const BOXES = { auto: 'automatic', paddles: 'manual', clutch: 'manual with clutch' };
 let gearbox = BOXES[store.get('rbgp-gearbox')] ? store.get('rbgp-gearbox') : 'auto';
-let kbClutch = 0, shiftQ = null;   // shiftQ: a shift pressed a moment before the clutch got there, { dir, t }
-function queueShift(dir) { if (gearbox !== 'auto' && phaseIs('racing', 'countdown')) shiftQ = { dir, t: 0 }; }
+let kbClutch = 0, shiftQ = null;   // shiftQ: presses not yet handed to the car, { n: gears (+ up, - down), t: seconds waited for the clutch }
+function queueShift(dir) { if (gearbox !== 'auto' && phaseIs('racing', 'countdown')) shiftQ = { n: (shiftQ ? shiftQ.n : 0) + dir, t: shiftQ ? shiftQ.t : 0 }; }   // every press counts, however fast
 const isTouch = matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window;
 if (isTouch) document.body.classList.add('touch');
 let kbSteer = 0, device = isTouch ? 'touch' : 'keys', padStyle = 'xbox';
@@ -2481,7 +2505,7 @@ function readInput(dt) {
   const held = gearbox === 'clutch' && !!(keys.ShiftLeft || keys.ShiftRight || touchIn.c || pad.clutchBtn);
   kbClutch = pedalTo(kbClutch, held, dt);
   input.clutch = gearbox === 'clutch' ? Math.max(kbClutch, pad.clutch) : 0;
-  if (shiftQ && !((held || pad.clutch > 0.1) && input.clutch < 0.75 && (shiftQ.t += dt) < 0.25)) { input.shift = shiftQ.dir; shiftQ = null; }   // pressed together, the shift waits for the clutch
+  if (shiftQ && !((held || pad.clutch > 0.1) && input.clutch < 0.75 && (shiftQ.t += dt) < 0.25)) { input.shift += shiftQ.n; shiftQ = null; }   // pressed together, the shift waits for the clutch
 }
 for (const [id, dir] of [['tUp', 1], ['tDown', -1]]) $('#' + id).addEventListener('pointerdown', e => { e.preventDefault(); queueShift(dir); });
 for (const [id, k] of [['tLeft', 'l'], ['tRight', 'r'], ['tGas', 'g'], ['tBrake', 'b'], ['tRew', 'w'], ['tClutch', 'c']]) {
@@ -3267,7 +3291,7 @@ function finishRace() {
 }
 function respawn() {
   const i = car.idx; car.x = track.X[i]; car.z = track.Z[i]; car.h = Math.atan2(track.TZ[i], track.TX[i]); car.vx = car.vy = car.r = car.steer = 0; car.prev = null; locate(track, car);
-  Object.assign(car, { gear: car.box === 'clutch' ? 0 : 1, eng: 'run', drive: 'slip', rpm: RPM_MIN });   // engine running, in neutral or 1st
+  Object.assign(car, { gear: car.box === 'clutch' ? 0 : 1, eng: 'run', drive: 'slip', rpm: RPM_MIN, pend: 0 });   // engine running, in neutral or 1st
   if (lap.started) { lap.valid = false; flash('Back on track. Lap deleted.', true, 1500); }
 }
 
@@ -3654,7 +3678,7 @@ function frame(now) {
       gantryLights.forEach((l, k) => { const lit = !out && k < on; lit ? l.material.color.setRGB(4, 0.15, 0.1) : l.material.color.setHex(0x3a1214); l.children[0].visible = lit; });
       if (phaseT < dt * 1.5 && car.box === 'clutch') flash('Hold the clutch and shift up to 1st', false, 3500);
       readInput(dt); car.thr = input.thr;
-      if (car.box === 'clutch') for (let k = 0; k < 4; k++) clutchDrive(car, input, k ? 0 : input.shift, Infinity, dt / 4);   // the brakes hold the car: rev it, pick 1st, or stall it
+      if (car.box === 'clutch') for (let k = 0; k < 4; k++) clutchDrive(car, input, k ? 0 : Math.sign(input.shift), Infinity, dt / 4);   // the brakes hold the car: rev it, pick 1st, or stall it
       else car.rpm = 4000 + input.thr * 6000 + Math.sin(now / 60) * 150;
       input.shift = 0; sayNote();
       applyPose(chasePose(dt), 1); placeCars(dt); updateHud();
@@ -3751,11 +3775,14 @@ function updateHud() {
   const c = car;
   $('#hudSpd').textContent = Math.round(Math.abs(c.vx) * 3.6);
   const gearEl = $('#hudGear');
-  gearEl.textContent = phase === 'racing' || c.box === 'clutch' ? (c.vx < -0.5 ? 'R' : c.eng === 'off' ? 'Off' : c.gear || 'N') : 'N';
-  gearEl.classList.toggle('free', c.box === 'clutch' && input.clutch > 0.6);
-  // Shift lights come on a reaction time (0.25 s) before the shift point, at the rate the car's acceleration is lifting the revs
-  const lit = c.box !== 'auto' && c.gear >= 1 && c.gear < 8 && c.rpm + gearRpm(c.gear, Math.max(0, c.ax) * 0.25) >= SHIFT_AT;
-  const rv = (c.rpm - 4000) / 8000, bar = $('#revBar'); bar.style.width = (clamp(rv, 0, 1) * 100).toFixed(1) + '%'; bar.className = lit ? 'shift' : rv > 0.9 ? 'hot' : '';
+  gearEl.textContent = phase === 'racing' || c.box === 'clutch' ? (c.vx < -0.5 ? 'R' : c.eng === 'off' ? 'Off' : (c.gear - (c.pend || 0)) || 'N') : 'N';
+  gearEl.classList.toggle('free', (c.box === 'clutch' && input.clutch > 0.6) || c.pend > 0);   // muted: clutch in, or a downshift on its way
+  const rv = (c.rpm - 4000) / 8000, bar = $('#revBar'); bar.style.width = (clamp(rv, 0, 1) * 100).toFixed(1) + '%'; bar.className = rv > 0.9 ? 'hot' : '';
+  if (c.box !== 'auto') {   // shift lights, a reaction time early (learned)
+    const f = phase === 'racing' ? shiftLight(c, race.t) : 0, n = f >= 1 ? 10 : Math.floor(f * 10), leds = $('#leds');
+    leds.classList.toggle('now', f >= 1); [...leds.children].forEach((x, k) => x.classList.toggle('on', k < n));
+    if (Math.abs(shiftCue.lead - (store.get('rbgp-shiftlead') || 0)) > 0.01) store.set('rbgp-shiftlead', shiftCue.lead);
+  }
   if (lap && lap.started) {
     $('#hudTime').textContent = fmt(lap.t);
     if (lap.bestAt && lap.bestAt[c.idx] && lap.valid) { const d = lap.t - lap.bestAt[c.idx], el = $('#hudDelta'); el.textContent = (d >= 0 ? '+' : '−') + Math.abs(d).toFixed(2); el.className = 'num ' + (d >= 0 ? 'd-pos' : 'd-neg'); }
@@ -3839,7 +3866,7 @@ function setGearbox(b) {
 }
 function fitGearbox(c) {   // the car takes on the chosen gearbox, mid-race too
   if (c.box === gearbox) return;
-  Object.assign(c, { box: gearbox, gear: gearbox === 'clutch' ? (c.vx < 1 ? 0 : c.gear) : Math.max(1, c.gear), eng: 'run', drive: 'slip', rpm: Math.max(RPM_MIN, c.rpm) });
+  Object.assign(c, { box: gearbox, gear: gearbox === 'clutch' ? (c.vx < 1 ? 0 : c.gear) : Math.max(1, c.gear), eng: 'run', drive: 'slip', rpm: Math.max(RPM_MIN, c.rpm), pend: 0 });
 }
 function syncBox() {
   document.querySelectorAll('#boxSeg button').forEach(x => x.setAttribute('aria-pressed', String(x.dataset.box === gearbox)));
@@ -3848,6 +3875,7 @@ function syncBox() {
   syncHelp();
 }
 const BOX_NEXT = { auto: 'paddles', paddles: 'clutch', clutch: 'auto' };
+shiftCue.lead = clamp(store.get('rbgp-shiftlead') || 0.25, 0.05, 0.6);   // your reaction time, as the shift lights learned it
 document.querySelectorAll('#boxSeg button').forEach(b => b.addEventListener('click', () => setGearbox(b.dataset.box)));
 syncBox(); $('#boxBtn').addEventListener('click', () => setGearbox(BOX_NEXT[gearbox]));
 $('#pauseBtn').addEventListener('click', () => { if (phase === 'racing') setPhase('paused'); });
