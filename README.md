@@ -167,6 +167,27 @@ It was tuned by rendering a scripted lap offline and measuring it. Compared with
 | Full throttle vs lift-off | 15 dB louder | 9 dB louder |
 | 300 km/h vs idle | 11 dB louder | 12 dB louder |
 
+### You hear the whole field, through real air
+
+Every rival runs the same engine model, and the camera listens with two ears 18 cm apart. Each car's sound is written into its own delay line and read back after the distance divided by the speed of sound (343 m/s). Nothing is faked: the pitch drop as a car screams past, the lag before you hear a distant car, and which ear hears it first all come out of the geometry. Air soaks up treble with distance, and a car is louder and brighter from behind, where its exhaust points.
+
+Your own engine echoes off whatever is actually beside you: walls, tyre barriers (which soak up sound), grandstands and garages. Under a bridge it flutters between road and deck. The crowd in the grandstands murmurs from where they sit and cheers at lights out and the flag.
+
+Measured with an offline rig that runs the game's own audio code:
+
+| Measure | Physics says | The game |
+|---|---|---|
+| Pitch ratio, car passing at 288 km/h | 1.608 | 1.606 |
+| Level per doubling of distance | −6.0 dB | −5.7 to −6.3 dB |
+| Treble lost to air at 4 kHz, 144 m (ISO 9613-1) | −3.1 dB | −3.1 dB |
+| Treble lost to air at 8 kHz, 144 m | −10.3 dB | −10.1 dB |
+| Gap between your ears, car 10 m to one side | up to ±650 µs | ±625 µs |
+| Echo from a wall 6 m away | 35.0 ms | 35.1 ms |
+| Echo from a bridge deck 5 m up | 29.2 ms | 29.2 ms |
+| Your engine in open country, before vs after | | within 0.1 dB in every band |
+
+The worst case (you flat out, eight cars round you, walls both sides, under a deck) uses about a quarter of the audio thread's time on a laptop.
+
 ### Rivals drive the same car you do
 
 Seven CPU drivers race you over about 4 minutes: the lap count comes from how long the track takes, usually 3 or 4 laps. Pick the field on the track screen: **Club**, **Pro** or **Elite**, or **Solo** to chase your own ghost.
@@ -333,7 +354,7 @@ Blur alone isn't enough. A study run with Disney on a commercial racing game ([S
 - Sideways bending in the ribbon is about 7× stiffer than flat bending. For this band's cross-section the real ratio is about 50×. Past 7× it makes little visible difference to how the band lands.
 - The band is drawn narrower than a real mini band (about 1% of its length, against 8%). At full width, track sections would sit about 300 m apart.
 - Ground bounce and rubber-on-grass friction are estimates. I couldn't find measured values.
-- You can't hear the CPU cars. Only your own engine is synthesised.
+- Echoes come from the nearest wall each side and a deck overhead, not from every surface. Rivals don't echo.
 - Rivals don't defend. They hold their line and give room, so a brave dive up the inside works.
 
 ## Credits
