@@ -97,7 +97,7 @@ function drive(T, P, V, aids) {
       brk *= clamp(1.6 - Math.max(kf, kr), 0.2, 1);
     }
     if (P.keys) {
-      const want = Math.abs(steer) < 0.15 ? 0 : Math.sign(steer), rate = want === 0 ? 7 : Math.sign(want) !== Math.sign(ks) ? 9 : 4.5;
+      const want = Math.abs(steer) < 0.15 ? 0 : Math.sign(steer), rate = want === 0 ? 7 : Math.sign(want) !== Math.sign(ks) ? 9 : (STEER.key || 4.5);
       ks += clamp(want - ks, -rate * DT, rate * DT); steer = ks;
       thr = thr > 0.02 ? ((t * 5) % 1 < thr ? 1 : 0) : 0;   // a learned thumb taps; an unlearned one holds (thr is 1 then)
       brk = brk > 0.02 ? ((t * 5) % 1 < brk ? 1 : 0) : 0;

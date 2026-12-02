@@ -275,7 +275,7 @@ Tried and dropped: brake discs that glow when hot. The heat model worked (discs 
 
 Pick **Full**, **Some** or **Off** on the track screen, or change it from the pause menu mid-race.
 
-- **Full** (the default) can't spin. The steering holds the turn you ask for, ABS stops the wheels locking, traction control stops wheelspin, and stability control catches any slide. It also cuts power in a corner so the car never pushes wide on the throttle.
+- **Full** (the default) can't spin. The steering holds the turn you ask for, ABS stops the wheels locking, traction control stops wheelspin, and stability control catches any slide. It also cuts power in a corner so the car never pushes wide on the throttle, and if you're at full lock and still running wide, it lifts and dabs the brake until the car makes the turn.
 - **Some** keeps ABS and traction control, but nothing catches a slide. Brake or lift too sharply into a corner and the rear steps out, and you catch it with opposite lock.
 - **Off** is how an F1 car really drives: no aids at all. Hold full brake as the car slows and the wheels lock. Get greedy with the throttle out of a slow corner and the rears spin and swing round. Squeeze the gas on, bleed the brake off, and catch the slides.
 
@@ -312,6 +312,28 @@ Then robot drivers chase the CPU drivers' full-pace plan for 3 laps on each of 1
 With full aids, every driving style is safe, and the car is steadier than before: the clumsiest robots now spend 0 s and 16 s off the road in 36 laps, down from 17 s and 38 s. CPU races are unchanged at 0 spins and 0 s off the road over 6 races. With no aids, technique is everything: a robot that holds the keys down can't finish a lap.
 
 Grass and gravel still slow you without wrecking you, and you can rewind up to 15 seconds at every level.
+
+### Steering that always has a bit more
+
+Running wide with the wheel at full lock felt like the car ignoring you. Two causes, measured on a steering bench: full lock asked for 97% of the grip, and the braking line sent you into corners at exactly 97%. Any small late turn-in left nothing in hand. A driver who reacts 0.12 s late and follows the green chevrons spent 44% of every corner at full lock.
+
+- **Full lock now asks for all the grip.** The braking line still plans at 97%, so there's always a little more when you need it.
+- **Understeer control (Full aids).** At full lock while the car still heads for the outside of the turn, it lifts the throttle and dabs the brake, as a road car's stability control does. The car slows into the turn it can make. Turning in towards the apex never triggers it.
+- **Quicker keys.** The keys reach full lock in 0.14 s instead of 0.22 s.
+
+Is understeer realistic? Yes: real F1 cars are set up to understeer a little in fast corners because it's stable. Too much speed into a corner washes the front out in any car. What changed is that the game now gives you a margin and, on Full aids, a way out.
+
+Measured with `node tools/steer-bench.mjs`, full aids, 12 tracks:
+
+| Test | Before | Now |
+|---|---|---|
+| Corner time at full lock, controller | 44% | 7% |
+| Time running 2 m+ wide, controller | 261 s | 3 s |
+| Time running 2 m+ wide, keys (tapping) | 317 s | 14 s |
+| Turn-in on keys, 160 km/h | 213 ms | 138 ms |
+| Lap time, controller / keys | | 0.6% / 2.4% slower (the dabs of brake) |
+
+CPU races are unchanged (0 spins, 0 s off the road). The price: on Some or Off, a robot that holds the keys down spins more (100 to 144 in 36 laps), because quicker keys are easier to overdo without help.
 
 ### The engine is synthesised live
 
@@ -354,7 +376,7 @@ Seven CPU drivers race you over about 4 minutes: the lap count comes from how lo
 They get no help. Each one drives the same car through the same physics with the same three controls you have: steering, throttle and brake. There's no extra grip and no catch-up, so a driver who is behind stays behind unless they're faster. Each driver has a pace (how close to the car's limit they drive), a consistency (how much their corner speeds wander from lap to lap, and how often they overcook one) and a grid slot from qualifying. You start at the back.
 
 How they drive:
-- **Line and speed.** They follow the racing line and work out the fastest speed for every metre of it. Tyres can't brake and turn flat out at once, so braking that runs into a corner gets only the grip the turn leaves (plus a little: these tyres give more than a textbook friction circle). The fastest driver uses 97% of the grip, all that full steering lock asks for. More than that drifts wide through long corners.
+- **Line and speed.** They follow the racing line and work out the fastest speed for every metre of it. Tyres can't brake and turn flat out at once, so braking that runs into a corner gets only the grip the turn leaves (plus a little: these tyres give more than a textbook friction circle). The fastest driver uses 97% of the grip, the same plan as the braking line, just inside full lock.
 - **Lanes.** Every car plans its lane at the point it's steering towards. A car alongside fences it in on that side, and a car pinned to the edge on a corner exit keeps a car's width.
 - **Following.** They never drive into the back of anyone. They leave just enough room to stop behind you, using their own braking ability, so they sit right on your gearbox through the corners and take the slipstream. On the bunched first lap they leave an extra car's length.
 - **Passing.** They wait in the slipstream and go for the inside of the next corner, or either side on a straight. They never stay out on the outside of a corner, where the longer path means they gain nothing.
