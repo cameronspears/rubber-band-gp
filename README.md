@@ -150,22 +150,22 @@ A test bench (`node tools/gearbox-bench.mjs`) drives the game's own car with rob
 
 | Straight line | 0 to 100 km/h | 0 to 200 | 0 to 300 | Top speed |
 |---|---|---|---|---|
-| Automatic | 2.60 s | 5.50 s | 9.59 s | 341 km/h |
-| Manual, shifting on the lights | 2.60 s | 5.50 s | 9.55 s | 341 km/h |
+| Automatic | 2.60 s | 5.48 s | 9.55 s | 341 km/h |
+| Manual, shifting on the lights | 2.60 s | 5.48 s | 9.51 s | 341 km/h |
 | Clutch, quick foot, lifting to shift | 2.67 s | 5.79 s | 10.23 s | 341 km/h |
 | Clutch, keeping the throttle pinned | 2.67 s | 5.61 s | 9.79 s | 341 km/h |
 
 - **The shift lights are measured.** The bench tried every shift point from 11,400 to 12,800 rpm. 12,000 is quickest, about 0.4% quicker to 300 km/h than the automatic's 12,200, so shifting on the lights earns a little. The light comes on 0.25 s early at the rate the revs are climbing: a robot that reacts 0.25 s after it lands within 30 rpm of 12,000 in gears 1 to 5 (the ones checked).
-- **Blip your downshifts.** At 100 km/h, 3rd straight to 1st with a blip locks the rear tyres for 0.01 s. Without one, 0.42 s, and the pad thumps. A money shift, 6th to 2nd at 250 km/h, over-revs the engine and locks the rears for most of a second.
+- **Blip your downshifts.** At 100 km/h, 3rd straight to 1st with a blip locks the rear tyres for 0.01 s. Without one, 0.42 s, and the pad thumps. A money shift, 6th to 2nd at 250 km/h, over-revs the engine to its 15,500 rpm ceiling and locks the rears for 0.9 s.
 - **Manual protects you.** It refuses a downshift that would pass the limiter ("Too fast for gear 2") and drops to the gear that pulls hardest before the engine stalls.
 - **Stall it and recover.** Brake to a stop in gear with the clutch out and the engine stalls just before the car stops, at 1,800 rpm. Hold the clutch and the starter has it running again in 0.6 s.
 
 | Laps, perfect driver of the CPU plan, median of 10 tracks | Against automatic |
 |---|---|
 | Manual, shifting on the lights | +0.01% |
-| Clutch with an analog pedal (0.12 s release) | +0.10% |
-| Clutch on a key, quick foot | +0.51% |
-| Clutch on a key, no blips | +0.52% |
+| Clutch with an analog pedal (0.12 s release) | +0.13% |
+| Clutch on a key, quick foot | +0.54% |
+| Clutch on a key, no blips | +0.55% |
 
 So manual costs nothing, and the clutch costs about half a percent on a keyboard: the price of doing it yourself. Rivals always drive the automatic.
 

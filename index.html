@@ -2029,13 +2029,14 @@ function carStep(T, c, inp, dt) {
     if (c.vx > -0.5) Fxr = F;
   } else {
     seamlessShift(c, inp, want);
+    c.shiftT = Math.max(0, (c.shiftT || 0) - dt); c.blipT = Math.max(0, (c.blipT || 0) - dt);
     if (inp.thr > 0 && c.vx > -0.5) {
       const engine = c.shiftT > 0 || c.rpm >= RPM_LIMIT ? 0 : powerAt(c.rpm) / Math.max(c.vx, 3);
       Fxr = inp.thr * Math.min(engine, tc);
       c.wspin = engine > tc ? inp.thr * (1 - tc / engine) : 0;   // how hard traction control is holding back wheelspin (for the pad's haptics)
     }
   }
-  c.shiftT = Math.max(0, (c.shiftT || 0) - dt); c.blipT = Math.max(0, (c.blipT || 0) - dt); c.deny = Math.max(0, (c.deny || 0) - dt);
+  c.deny = Math.max(0, (c.deny || 0) - dt);
   if (inp.thr > 0 && c.vx <= -0.5) Fxr = inp.thr * 6000;   // rolling backwards: the throttle stops the car first
   // Brakes: the pedal sets line pressure, which builds and bleeds through the hydraulics in a few hundredths of a second.
   c.bp += (inp.brk - c.bp) * Math.min(1, dt / (inp.brk > c.bp ? BRAKE.rise : BRAKE.fall));
