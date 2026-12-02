@@ -143,7 +143,7 @@ Measured against those rule-book sizes (length, width, height, wheelbase, wheel 
 
 ### The look
 
-A sunlit model circuit. The sky is the physical Preetham sky model from the three.js examples, and the same sky lights everything. One sun casts real shadows that follow the camera, and cloud shadows drift over the land. A single finishing pass adds ambient occlusion, ink outlines, a tilt-shift blur on overview shots (the band really is a toy lying on the lawn) and a film curve. Trees are low-poly and flat shaded.
+A sunlit model circuit. The sky is the physical Preetham sky model from the three.js examples, and the same sky lights everything. One sun casts real shadows that follow the camera, and cloud shadows drift over the land. A single finishing pass adds ambient occlusion, ink outlines, a tilt-shift blur on overview shots (the band really is a toy lying on the lawn), motion blur while racing and a film curve. Trees are low-poly and flat shaded.
 
 ### The light is measured
 
@@ -167,6 +167,24 @@ What changed to get there:
 - **Real turf.** Grass reflects about 22% of light, as lawn does.
 
 In blind A/B tests, judges who didn't know which render was new picked it in 12 of 14 pairs, then 11 of 14 after more changes. The wide shots that lost were then fixed and won 5 of 6. Frame time is about 8 ms at 1280 × 720 on Apple M4 (about 0.6 ms more than before), well inside the 16.7 ms that 60 fps allows. Phones get a smaller shadow map and fewer pixels.
+
+### Speed you can feel
+
+Your eye judges speed from how the world flows past, not from the speedometer. A test rig puts the car on the longest straight at a set speed, renders two frames 1/60 s apart, and measures how much the picture changes (mean brightness change per pixel, on a 0 to 255 scale).
+
+Before, 300 km/h changed the picture only about 1.5 times as much as 100 km/h. The reason is that at 300 km/h the road near the bottom of the screen moves about 110 pixels a frame. Fine detail moving that fast can't be tracked, so it reads as flicker and stops growing with speed.
+
+| Picture change per frame | 100 km/h | 200 km/h | 300 km/h | 300 vs 100 |
+|---|---|---|---|---|
+| Chase camera, before | 5.2 | 6.1 | 8.5 | 1.6× |
+| Chase camera, now | 5.5 | 8.2 | 11.5 | 2.1× |
+| Cockpit, before | 3.6 | 4.4 | 5.2 | 1.4× |
+| Cockpit, now | 3.4 | 5.8 | 9.2 | 2.7× |
+
+What changed:
+- **Motion blur like a film camera.** A 180° shutter is open for half of each frame, so everything the camera passes smears along its own path. Each pixel works out where it was last frame. The car rides with the camera and stays sharp. Streak length keeps growing with speed where flicker can't. It costs no measurable frame time.
+- **Mown grass.** Groundskeepers mow circuit grass in passes both ways. A 3.5 m diamond pattern gives the eye edges to track beside the road. It fades out with distance before it could shimmer.
+- **Road buzz.** The camera vibrates a little more the faster you go, like an onboard camera. It's off if your system asks for reduced motion.
 
 ## Known limits
 

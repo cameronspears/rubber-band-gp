@@ -302,7 +302,7 @@ float hazeAmt(vec3 a, vec3 b) { float h0 = max(a.y, 0.), h1 = max(b.y, 0.), dh =
   return max(1. - exp(-distance(a, b) / 9000. * rho), smoothstep(25000., 58000., distance(a, b))); }   // the world's edge melts away
 float cloudShade() { return mix(1., .42, smoothstep(.5, .66, fbm(vWorld.xz / 1100. + vec2(uTime * .010, uTime * .004)))); }
 `;
-function lit(mat, key, frag) {
+function lit(mat, key, frag, moving) {   // moving: rides with the camera (the car), so motion blur leaves it sharp
   mat.customProgramCacheKey = () => 'lit-' + key;
   mat.onBeforeCompile = sh => {
     sh.uniforms.uTime = worldTime; sh.uniforms.uFill = LIGHT.fill; sh.uniforms.uHaze = HAZE;
@@ -318,7 +318,7 @@ function lit(mat, key, frag) {
     // Opaque surfaces tell the finishing pass how much of their light is sky fill (alpha = 1 - share), so ambient
     // occlusion darkens only that part: a sunlit wall stays sunlit right down to its foot, its shady side does not.
     if (!mat.transparent) sh.fragmentShader = sh.fragmentShader.replace('#include <output_fragment>', `float skyShare = dot(reflectedLight.indirectDiffuse + reflectedLight.indirectSpecular, vec3(.2126, .7152, .0722)) / max(1e-5, dot(outgoingLight, vec3(.2126, .7152, .0722)));
-      #include <output_fragment>`).replace('#include <fog_fragment>', '#include <fog_fragment>\n gl_FragColor.a = 1. - clamp(skyShare, 0., 1.);');
+      #include <output_fragment>`).replace('#include <fog_fragment>', '#include <fog_fragment>\n gl_FragColor.a = 1. - clamp(skyShare, 0., 1.)' + (moving ? ' + 2.;' : ';'));   // +2 flags the car for motion blur
     if (frag) sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\n' + frag);
     if (mat.fog) sh.fragmentShader = sh.fragmentShader.replace('#include <fog_fragment>', '#include <fog_fragment>\n gl_FragColor.rgb = mix(gl_FragColor.rgb, uHaze, hazeAmt(cameraPosition, vWorld));');
   };
@@ -333,7 +333,12 @@ const ground = new THREE.Mesh(new THREE.PlaneGeometry(120000, 120000), lit(new T
   `float m = fbm(vWorld.xz / 300.), m2 = fbm(vWorld.xz / 41. + 11.);
    diffuseColor.rgb *= mix(vec3(.78, .86, .62), vec3(1.16, 1.06, .78), smoothstep(.3, .75, m)) * (.88 + .24 * m2);
    float det = vnoise(vWorld.xz * 1.7) * .55 + vnoise(vWorld.xz * 6.1) * .45;   // close-up tufts, faded out before they could shimmer
-   diffuseColor.rgb *= mix(1., .8 + .4 * det, 1. - smoothstep(.06, .4, length(fwidth(vWorld.xz))));`));
+   diffuseColor.rgb *= mix(1., .8 + .4 * det, 1. - smoothstep(.06, .4, length(fwidth(vWorld.xz))));
+   // Mowing: groundskeepers cut circuit grass in 3.5 m passes both ways (blades lean toward or away from you), a
+   // diamond crosshatch. Close up it gives the eye edges to track at speed; it fades out before it could shimmer.
+   vec2 mw = vec2(vWorld.x + vWorld.z, vWorld.x - vWorld.z) * .1, mf = fwidth(mw) + 1e-4;
+   vec2 st = clamp((abs(fract(mw) - .5) - .25) / mf + .5, 0., 1.);
+   diffuseColor.rgb *= 1. + .1 * (2. * (st.x + st.y - 2. * st.x * st.y) - 1.) * (1. - smoothstep(.15, .5, max(mf.x, mf.y)));`));
 ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; scene.add(ground);
 const asphaltTex = canvasTex(256, 256, (g, w, h) => { g.fillStyle = '#504f50'; g.fillRect(0, 0, w, h); speckle(g, w, h, 9000, ['#474647', '#5a595a', '#403f40', '#636263'], 1.5); });
 const gravelTex = canvasTex(128, 128, (g, w, h) => { g.fillStyle = '#cdb88a'; g.fillRect(0, 0, w, h); speckle(g, w, h, 3000, ['#b9a273', '#dcc99d', '#a99061'], 2); });
@@ -345,7 +350,7 @@ const shadowTex = canvasTex(64, 64, (g, w, h) => { const gr = g.createRadialGrad
 // Scene renders into a multisampled HDR target with depth. A half-size pass works out ambient occlusion from depth;
 // then one shader does the rest: AO on the sky-fill share of each pixel, tilt-shift, ink outlines (edges in 1/depth,
 // so flat ground never outlines), exposure, filmic tone curve and vignette.
-const post = { tilt: 1 };
+const post = { tilt: 1, blur: false, lastPos: new THREE.Vector3() };
 post.rt = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: LOW ? 2 : 4, depthTexture: new THREE.DepthTexture(1, 1, THREE.FloatType) });
 post.ao = new THREE.WebGLRenderTarget(1, 1, { depthBuffer: false });
 const DEPTH_GLSL = `uniform sampler2D tDepth; uniform float logF; uniform vec2 pInv, dRes;
@@ -386,10 +391,11 @@ post.aoMat = new THREE.ShaderMaterial({
 });
 post.aoQuad = new THREE.FullScreenQuad(post.aoMat);
 post.mat = new THREE.ShaderMaterial({
-  uniforms: { tColor: { value: post.rt.texture }, tDepth: { value: post.rt.depthTexture }, tAO: { value: post.ao.texture }, res: { value: new THREE.Vector2(1, 1) }, dRes: { value: new THREE.Vector2(1, 1) }, tilt: { value: 1 }, logF: { value: Math.log2(cam.far + 1) }, pInv: { value: new THREE.Vector2(1, 1) }, exposure: { value: LIGHT.exposure } },
+  uniforms: { tColor: { value: post.rt.texture }, tDepth: { value: post.rt.depthTexture }, tAO: { value: post.ao.texture }, res: { value: new THREE.Vector2(1, 1) }, dRes: { value: new THREE.Vector2(1, 1) }, tilt: { value: 1 }, logF: { value: Math.log2(cam.far + 1) }, pInv: { value: new THREE.Vector2(1, 1) }, exposure: { value: LIGHT.exposure },
+    camWorld: { value: new THREE.Matrix4() }, prevVP: { value: new THREE.Matrix4() }, shutter: { value: 0 } },
   vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }',
   fragmentShader: `precision highp float;
-    uniform sampler2D tColor, tAO; uniform vec2 res; uniform float tilt, exposure; varying vec2 vUv; ${DEPTH_GLSL}
+    uniform sampler2D tColor, tAO; uniform vec2 res; uniform float tilt, exposure, shutter; uniform mat4 camWorld, prevVP; varying vec2 vUv; ${DEPTH_GLSL}
     float invDepth(vec2 uv) { return 1. / viewW(uv); }
     // Khronos PBR Neutral: colours below the shoulder come out as they went in, highlights roll off gently.
     vec3 neutral(vec3 c) {
@@ -412,7 +418,25 @@ post.mat = new THREE.ShaderMaterial({
       // Tilt-shift: sharp band across the middle, soft above and below, like a macro lens over a model.
       float blur = tilt * smoothstep(.1, .5, abs(uv.y - .5)) * 7. * k;
       vec4 src = texture2D(tColor, uv); vec3 c = src.rgb;
-      c *= 1. - (1. - src.a) * (1. - ao(uv, viewW(uv)));   // occlude only the sky-fill share
+      float car = clamp(src.a - 1., 0., 1.), share = clamp(src.a - 2. * car, 0., 1.);   // the car's materials add 2 to alpha
+      // Motion blur, as a film camera sees it: a 180-degree shutter is open for half of each frame, so everything the
+      // camera passes smears along its own path on screen. Each pixel finds where it was last frame (the world holds
+      // still; only the car rides along, and it stays sharp). Streak length grows with speed where flicker can't.
+      vec4 was = prevVP * camWorld * vec4(viewPos(uv), 1.);
+      vec2 vel = (uv - (was.xy / was.w * .5 + .5)) * shutter * (1. - car);
+      float vpx = length(vel * res), cap = 56. * k;
+      if (vpx > cap) { vel *= cap / vpx; vpx = cap; }
+      float smear = 0.;
+      if (vpx > 1.) {
+        vec3 acc = c; float n = 1., j = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715))));
+        for (int i = 0; i < 12; i++) {
+          vec4 t = texture2D(tColor, uv - vel * ((float(i) + j) / 12. - .5));
+          float w = 1. - clamp(t.a - 1., 0., 1.);   // never smear the car onto the road
+          acc += t.rgb * w; n += w;
+        }
+        c = acc / n; smear = smoothstep(1., 12. * k, vpx);
+      }
+      c *= 1. - (1. - share) * (1. - ao(uv, viewW(uv)));   // occlude only the sky-fill share
       if (blur > .5) {
         vec3 acc = c; float n = 1.;
         for (int i = 0; i < 16; i++) { float a = float(i) * 2.39996, r = sqrt(float(i) + .5) / 4.; acc += texture2D(tColor, uv + vec2(cos(a), sin(a)) * r * blur * px).rgb; n += 1.; }
@@ -422,7 +446,7 @@ post.mat = new THREE.ShaderMaterial({
       float d0 = invDepth(uv), w = max(1., 1.3 * k);
       float lap = abs(invDepth(uv + vec2(px.x * w, 0.)) + invDepth(uv - vec2(px.x * w, 0.)) - 2. * d0) + abs(invDepth(uv + vec2(0., px.y * w)) + invDepth(uv - vec2(0., px.y * w)) - 2. * d0);
       float ink = smoothstep(.02, .09, lap / d0) * (1. - tilt * .6) * smoothstep(.0004, .004, d0);   // fades with distance
-      c *= 1. - .75 * ink;
+      c *= 1. - .75 * ink * (1. - smear);   // a streaking edge has no crisp outline
       c = neutral(c * exposure);
       // Miniature look on overview shots: tilt-shift photographers lift saturation and contrast so it reads as a model.
       float lum = dot(c, vec3(.2126, .7152, .0722)); c = max(mix(vec3(lum), c, 1. + .35 * tilt), 0.); c = mix(c, c * c * (3. - 2. * c), .3 * tilt);
@@ -440,7 +464,12 @@ function drawFrame() {
   post.aoMat.uniforms.pInv.value.set(...pInv); post.mat.uniforms.pInv.value.set(...pInv);
   renderer.setRenderTarget(post.ao); post.aoQuad.render(renderer);
   post.mat.uniforms.tilt.value = post.tilt;
+  // Motion blur needs last frame's camera. A cut (new camera, respawn, rewind) is not motion: skip that frame.
+  const U = post.mat.uniforms, moved = cam.position.distanceTo(post.lastPos);
+  U.camWorld.value.copy(cam.matrixWorld);
+  U.shutter.value = post.blur && moved < 8 ? 0.5 : 0;   // 345 km/h at 20 fps is under 5 m a frame; a camera change is more
   renderer.setRenderTarget(null); post.quad.render(renderer);
+  U.prevVP.value.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse); post.lastPos.copy(cam.position);
 }
 function sizePost(w, h) { const pr = renderer.getPixelRatio(); post.rt.setSize(w * pr, h * pr); post.ao.setSize(Math.ceil(w * pr / 2), Math.ceil(h * pr / 2)); post.mat.uniforms.res.value.set(w * pr, h * pr); post.aoMat.uniforms.dRes.value.set(w * pr, h * pr); post.mat.uniforms.dRes.value.set(w * pr, h * pr); }
 
@@ -1225,12 +1254,13 @@ function makeWheelGeo(w) {
   for (const s of [-1, 1]) for (let i = 0; i < 3; i++) parts.push([new THREE.RingGeometry(0.29, 0.305, 10, 1, i * TAU / 3, TAU / 5).translate(0, 0, w / 2 + 0.002).scale(1, 1, s), 'stripe']);
   const b = bake(parts); wheelGeo.set(w, b); return b;
 }
-const carMats = { carbon: std({ color: 0x17181b, roughness: 0.42, envMapIntensity: 0.8 }), dark: std({ color: 0x08090a, roughness: 0.9 }), tyre: std({ color: 0x1b1b1c, roughness: 0.92 }),
-  rim: std({ color: 0x2b2d31, roughness: 0.35, metalness: 0.6 }), stripe: std({ color: 0xf3c316, roughness: 0.6 }), helmet: std({ color: 0xf4f4f2, roughness: 0.3 }), visor: std({ color: 0x101418, roughness: 0.1, metalness: 0.5 }) };
+const carStd = o => lit(new THREE.MeshStandardMaterial({ roughness: 0.85, ...o }), 'car', null, true);
+const carMats = { carbon: carStd({ color: 0x17181b, roughness: 0.42, envMapIntensity: 0.8 }), dark: carStd({ color: 0x08090a, roughness: 0.9 }), tyre: carStd({ color: 0x1b1b1c, roughness: 0.92 }),
+  rim: carStd({ color: 0x2b2d31, roughness: 0.35, metalness: 0.6 }), stripe: carStd({ color: 0xf3c316, roughness: 0.6 }), helmet: carStd({ color: 0xf4f4f2, roughness: 0.3 }), visor: carStd({ color: 0x101418, roughness: 0.1, metalness: 0.5 }) };
 const paintCache = new Map();
 function makeCar(color, ghost) {
   const g = new THREE.Group(), body = new THREE.Group(), ghostMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.32, depthWrite: false });
-  if (!paintCache.has(color)) paintCache.set(color, lit(new THREE.MeshPhysicalMaterial({ color, roughness: 0.5, clearcoat: 0.7, clearcoatRoughness: 0.15, envMapIntensity: 0.55 }), 'paint'));
+  if (!paintCache.has(color)) paintCache.set(color, lit(new THREE.MeshPhysicalMaterial({ color, roughness: 0.5, clearcoat: 0.7, clearcoatRoughness: 0.15, envMapIntensity: 0.55 }), 'paint', null, true));
   const lamp = new THREE.MeshBasicMaterial({ color: 0x3a0806 }), mats = { ...carMats, paint: paintCache.get(color), lamp };
   const mesh = (b) => { const m = new THREE.Mesh(b.geo, ghost ? ghostMat : b.keys.map(k => mats[k])); m.castShadow = !ghost; return m; };
   body.add(mesh(carGeo));
@@ -2025,7 +2055,10 @@ function frame(now) {
       if (fwd < -0.4 && car.vx > 5 && msgTimer <= 0) flash('Wrong way', true, 900);
       placeCar(dt); updateGhost();
       const pose = chasePose(dt);
-      if (!reducedMotion && car.bump) { const a = car.bump * Math.min(1, Math.abs(car.vx) / 40) * 0.06; pose.pos.x += (Math.random() - .5) * a; pose.pos.y += (Math.random() - .5) * a; }
+      if (!reducedMotion) {   // kerbs and grass jolt; the road itself buzzes harder the faster you go, like an onboard camera
+        const sp = Math.min(1, Math.abs(car.vx) / 90), a = (car.bump || 0) * Math.min(1, Math.abs(car.vx) / 40) * 0.06 + sp * sp * (camMode === 1 ? 0.018 : 0.03);
+        pose.pos.x += (Math.random() - .5) * a; pose.pos.y += (Math.random() - .5) * a; pose.look.y += (Math.random() - .5) * a * 0.5;
+      }
       applyPose(pose, camMode === 2 ? 0.15 : 1);
       cam.fov = lerp(cam.fov, (camMode === 1 ? 72 : 60) + Math.min(14, Math.abs(car.vx) * 0.13), 0.08); cam.updateProjectionMatrix();
       updateHud();
@@ -2043,6 +2076,7 @@ function frame(now) {
   if (!reducedMotion) worldTime.value = now / 1000;   // cloud shadows drift
   // Tilt-shift only while the circuit is a toy on the grass; the race is shot at full scale.
   const close = car && (phaseIs('flyin', 'countdown', 'racing', 'paused') || (setup && setup.back === 'paused'));
+  post.blur = phaseIs('racing', 'countdown');
   post.tilt = lerp(post.tilt, close ? 0 : 1, phase === 'flyin' ? Math.min(1, phaseT / 1.5) : follow(dt, 4));
   if (close) aimSun(car.x + Math.cos(car.h) * 45, car.z + Math.sin(car.h) * 45, camMode === 2 ? 110 : 80);
   else { const lift = overview.y / SUN_DIR.y; aimSun(overview.x - SUN_DIR.x * lift, overview.z - SUN_DIR.z * lift, overview.ext * 1.25 + overview.span * 2 + 80, overview.y + overview.span); }   // centred on the band's shadow: watch them meet as it lands
