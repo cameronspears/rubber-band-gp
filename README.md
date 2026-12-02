@@ -268,6 +268,8 @@ What the scores taught:
 - **Real trees help most where you can see them.** On the tree close-ups, leaf-spray crowns beat the faceted low-poly ones 19% to 11% on the same build.
 - **Photographs beat painting.** Swapping code-drawn grain for photo-scanned grass, asphalt and gravel lifted every shot, 17.1% to 23.2% overall.
 - **A photographed sky lost.** A CC0 360° photo of a clear afternoon with the sun at the same height, scaled to the same exposure, scored 17% against 21% for the drawn sky with clouds. Its deep-blue zenith reads darker than a camera would show it, and clear skies have no clouds to break the frame.
+- **Temporal anti-aliasing shows in motion, not stills.** Shimmer fell 57-63% and the car's edge harshness 29-43%, while still-frame scores held level (22.1% vs 22.0%): the scorer sees one frame at 224 pixels.
+- **Screen-space bounce light was neutral** (22.6% without, 22.4% with) and was left out.
 - **Clouds are neutral to the model** (15.6% without, 15.8% with). They stay because cloud shadows now come from clouds you can see.
 - **The car is now the biggest tell.** Hide only the car and the ground shots jump 4 to 7 times (chase camera 5% to 37%). Hiding the trees lowers the score, so it's the car, not the scenery.
 - **Small grading tweaks barely register.** Contrast, warmth, grain and glare each move the average by less than one point.
