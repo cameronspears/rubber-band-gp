@@ -2232,7 +2232,7 @@ function padFeel(dt, now) {
     tS = feel.load * 0.2 * (0.7 + 0.3 * vnoise(feel.dist * 0.4));
     const squirm = smooth(0.2, 0.6, c.esc || 0) * slow; S = Math.max(S, squirm * (0.35 + 0.25 * vnoise(now / 40))); W += squirm * 0.2;
     spin = smooth(0.3, 0.9, c.wspin || 0) * (1 - smooth(10, 20, v));   // wheelspin off the line (traction control cuts on a third of a clean lap, so only here)
-    abs = c.abs > 0.5 ? 1 : 0;   // ABS throwing away over half the brake you asked for (braking while turning trims a little on most corners)
+    abs = c.abs > 0.5 ? 1 : 0;   // ABS holding back over half the grip: hard braking while turning (a quarter of braking on a robot lap; never in a straight line)
     if (abs) S = Math.max(S, 0.35 * pulse(12));
     limiter = c.rpm >= RPM_LIMIT - 50 && input.thr > 0.5 ? 1 : 0;
     if (limiter) W += 0.45 * pulse(16);
