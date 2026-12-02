@@ -164,6 +164,12 @@ The drop is deterministic, so each band is simulated once before you see it. If 
 
 In testing, 29 of 32 drops were raceable on the first try, and the next variation fixed the other 3.
 
+### Nothing stands on the road, and everything beside it is solid
+
+Every grandstand, garage, tree, fan, lake and gravel trap is checked against every part of the lap before it's placed, bridges included. A probe that samples every surface in the scene found something on the road on 23 of 25 test tracks with the old placement: grandstand roofs through bridges, trees on the tarmac, gravel spilling across the next straight. Now it finds nothing on any of them.
+
+What you can see beside the track you can hit: barriers, tyre walls, bridge walls and pillars, the start gantry, grandstands, garages, trees, hedges, parked cars, tents and fans. You pass under bridge decks and grandstand roofs. A head-on hit at 250 km/h bounces you back at about 36 km/h off a barrier and 15 km/h off a tyre wall. In 8 minutes of random flat-out driving the car never ended up inside anything.
+
 ## How a drop becomes a circuit
 
 1. **Hang and drop.** The band hangs pinched from one point, then falls under gravity with self-contact and ground friction until it settles.

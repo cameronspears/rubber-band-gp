@@ -778,8 +778,25 @@ function buildTrack(B) {
   const r = rng(B.seed * 7 + 3);
   const name = NAMES_A[Math.floor(r() * NAMES_A.length)] + ' ' + NAMES_B[Math.floor(r() * NAMES_B.length)];
   const T = { M, ds, len, X, Z, E, K: Kr, NX, NZ, TX: Tx, TZ: Tz, kerb, GW, GS, over: ov, s, name, turns: Math.max(turns, 3), longest: longest * ds, bridges, color: B.color };
+  indexTrack(T);
+  // Gravel stops 3 m short of any other part of the lap at a similar height, instead of spilling across its tarmac.
+  const cap = Float32Array.from(GW, (g, i) => { for (let d = 0; d < g; d += 1) { const o = GS[i] * (W / 2 + 1.5 + d); if (T.gap(X[i] + NX[i] * o, Z[i] + NZ[i] * o, W / 2 + 3, j => idxGap(i, j) > 4 && Math.abs(E[j] - E[i]) < 5) < W / 2 + 3) return Math.max(0, d - 1); } return g; });
+  for (let i = 0; i < M; i++) { let m = Infinity; for (let k = -4; k <= 4; k++) m = Math.min(m, cap[w(i + k)] + Math.abs(k) * 2); GW[i] = m < 4 || GS[w(i + 1)] !== GS[i] ? 0 : m; }   // eased in and out, no slivers, and never bridged across the road where it changes sides
   racingLine(T);
   return T;
+}
+// Spatial index of the centreline, every part of the lap at every height. T.gap(x, z, r, keep) is the distance to the
+// nearest sample (that passes `keep`), capped at r: anything placed beside the track asks it whether it is clear.
+function indexTrack(T) {
+  const cell = 24, grid = new Map(), key = (a, b) => a * 65536 + b;
+  for (let i = 0; i < T.M; i++) { const k = key(Math.floor(T.X[i] / cell), Math.floor(T.Z[i] / cell)); if (!grid.has(k)) grid.set(k, []); grid.get(k).push(i); }
+  T.gap = (x, z, r, keep) => {
+    let best = r * r;
+    for (let a = Math.floor((x - r) / cell); a <= Math.floor((x + r) / cell); a++) for (let b = Math.floor((z - r) / cell); b <= Math.floor((z + r) / cell); b++) {
+      const l = grid.get(key(a, b)); if (l) for (const j of l) { const d = (T.X[j] - x) ** 2 + (T.Z[j] - z) ** 2; if (d < best && (!keep || keep(j))) best = d; }
+    }
+    return Math.sqrt(best);
+  };
 }
 // Ideal line (least curvature inside the white lines) and the fastest safe speed at every point on it.
 function racingLine(T) {
@@ -879,8 +896,40 @@ const TREE_GEO = (() => {
 })();
 let trackGroup = null, revealMeshes = [], gantryLights = [], lineMesh = null;
 let showLine = store.get('rbgp-line') !== false;
+// ---------- Solid things ----------
+// Everything the car can hit is a footprint with a height range: circles (trunks, posts, pillars, people), boxes
+// (buildings, stands, parked cars, hedges) and capsules (walls and barriers, one per track sample). y0..y1 lets the car
+// pass under a bridge deck or a grandstand roof; e is how much of the impact bounces back.
+const hitCircle = (x, z, r, y0, y1, e = 0.15) => ({ k: 0, x, z, r, y0, y1, e, R: r });
+const hitCapsule = (ax, az, bx, bz, r, y0, y1, e = 0.15) => ({ k: 1, ax, az, bx, bz, x: (ax + bx) / 2, z: (az + bz) / 2, r, y0, y1, e, R: Math.hypot(bx - ax, bz - az) / 2 + r });
+const hitBox = (x, z, yaw, hx, hz, y0, y1, e = 0.15) => ({ k: 2, x, z, c: Math.cos(yaw), s: Math.sin(yaw), hx, hz, r: 0, y0, y1, e, R: Math.hypot(hx, hz) });   // yaw as in props(): local x runs along (cos, -sin)
+// A wall following the track at lateral offset off(i), between heights y0(i) and y1(i), wherever inc(i) holds.
+function wallAlong(T, off, r, y0, y1, inc, e) {
+  for (let i = 0; i < T.M; i++) { const j = (i + 1) % T.M; if (!inc(i) || !inc(j)) continue;
+    T.solid.push(hitCapsule(T.X[i] + T.NX[i] * off(i), T.Z[i] + T.NZ[i] * off(i), T.X[j] + T.NX[j] * off(j), T.Z[j] + T.NZ[j] * off(j), r, Math.min(y0(i), y0(j)), Math.max(y1(i), y1(j)), e)); }
+}
+// One 16 m grid over all of them: hits(x, z, r, fn) calls fn once for each solid that might be within r.
+function solidIndex(list) {
+  const cell = 16, grid = new Map(), key = (a, b) => a * 65536 + b; let stamp = 0;
+  const cells = (x, z, r, fn) => { for (let a = Math.floor((x - r) / cell); a <= Math.floor((x + r) / cell); a++) for (let b = Math.floor((z - r) / cell); b <= Math.floor((z + r) / cell); b++) fn(key(a, b)); };
+  for (const s of list) cells(s.x, s.z, s.R, k => { if (!grid.has(k)) grid.set(k, []); grid.get(k).push(s); });
+  return (x, z, r, fn) => { stamp++; cells(x, z, r, k => { const l = grid.get(k); if (l) for (const s of l) if (s.q !== stamp) { s.q = stamp; fn(s); } }); };
+}
+// How far a circle at (px, pz) of radius rc sinks into solid s, and which way is out: [nx, nz, depth] or null.
+function contact(s, px, pz, rc) {
+  let qx = s.x, qz = s.z;
+  if (s.k === 1) { const ux = s.bx - s.ax, uz = s.bz - s.az, t = clamp(((px - s.ax) * ux + (pz - s.az) * uz) / (ux * ux + uz * uz || 1), 0, 1); qx = s.ax + ux * t; qz = s.az + uz * t; }
+  else if (s.k === 2) {
+    const dx = px - s.x, dz = pz - s.z, lx = dx * s.c - dz * s.s, lz = dx * s.s + dz * s.c, ex = s.hx - Math.abs(lx), ez = s.hz - Math.abs(lz);
+    if (ex > 0 && ez > 0) return ex < ez ? [s.c * Math.sign(lx), -s.s * Math.sign(lx), ex + rc] : [s.s * Math.sign(lz), s.c * Math.sign(lz), ez + rc];   // centre inside: out the nearest face
+    const cx = clamp(lx, -s.hx, s.hx), cz = clamp(lz, -s.hz, s.hz); qx = s.x + s.c * cx + s.s * cz; qz = s.z - s.s * cx + s.c * cz;
+  }
+  const dx = px - qx, dz = pz - qz, d = Math.hypot(dx, dz), depth = rc + s.r - d;
+  return depth > 0 ? (d > 1e-6 ? [dx / d, dz / d, depth] : [1, 0, depth]) : null;
+}
 function buildTrackMeshes(T) {
   const g = new THREE.Group(); const hw = W / 2;
+  T.solid = [];
   const tarmac = new THREE.Mesh(strip(T, () => [-hw, hw], ROAD_Y, 14), mats.tarmac);
   const lineL = new THREE.Mesh(strip(T, () => [-hw + 0.3, -hw + 0.6], 0.08, 10), mats.line);
   const lineR = new THREE.Mesh(strip(T, () => [hw - 0.6, hw - 0.3], 0.08, 10), mats.line);
@@ -895,10 +944,11 @@ function buildTrackMeshes(T) {
   for (let k = 0; k < 10; k++) { const side = k % 2 ? 1 : -1, back = 10 + k * 8; const i = (T.M - Math.round(back / T.ds)) % T.M; lineAt(i, side * 4.5 - 1.6, side * 4.5 + 1.6, -0.2, 0.2, 0.08); }
   details.add(new THREE.Mesh(geoFrom(sl), mats.line));
   // Bridges: deck where crossing, embankment elsewhere when raised; walls on top
-  const raised = i => T.E[i] > 0.4;
+  const raised = i => T.E[i] > 0.4, deckBot = i => T.over[i] ? Math.max(0, T.E[i] - 1.4) : 0, wallTop = i => T.E[i] + (T.E[i] > 1.2 ? 1.1 : 0.06);
   for (const sgn of [-1, 1]) {
-    details.add(new THREE.Mesh(wallStrip(T, sgn * (hw + 1.6), i => T.E[i] + 0.06, i => T.over[i] ? Math.max(0, T.E[i] - 1.4) : 0, raised), mats.concrete));
+    details.add(new THREE.Mesh(wallStrip(T, sgn * (hw + 1.6), i => T.E[i] + 0.06, deckBot, raised), mats.concrete));
     details.add(new THREE.Mesh(wallStrip(T, sgn * (hw + 1.6), i => T.E[i] + 1.1, i => T.E[i] + 0.06, i => T.E[i] > 1.2), mats.wall));
+    wallAlong(T, () => sgn * (hw + 1.75), 0.15, deckBot, wallTop, raised);   // parapet from the deck, embankment from the grass, nothing from the road below
   }
   details.add(new THREE.Mesh(strip(T, () => [-hw - 1.6, -hw], 0.06, 14, raised), mats.tarmac));
   details.add(new THREE.Mesh(strip(T, () => [hw, hw + 1.6], 0.06, 14, raised), mats.tarmac));
@@ -906,16 +956,18 @@ function buildTrackMeshes(T) {
   const pillarGeo = new THREE.BoxGeometry(1.6, 1, 1.6);
   for (let i = 0; i < T.M; i += 6) if (T.over[i] && T.E[i] > 3) for (const sgn of [-1, 1]) {
     const x = T.X[i] + T.NX[i] * sgn * (hw - 1), z = T.Z[i] + T.NZ[i] * sgn * (hw - 1);
-    if (nearestTrack(T, x, z, true).d < hw + 2) continue;
+    if (T.gap(x, z, hw + 2.5, j => Math.min(Math.abs(i - j), T.M - Math.abs(i - j)) > 12) < hw + 2.5) continue;   // never on the road it spans
     const m = new THREE.Mesh(pillarGeo, mats.concrete); m.scale.y = T.E[i] - 1.4; m.position.set(x, (T.E[i] - 1.4) / 2, z); details.add(m);
+    T.solid.push(hitBox(x, z, 0, 0.8, 0.8, 0, T.E[i] - 1.4));
   }
   // Start gantry with five lights
   gantryLights = [];
   { const i = 0, hgt = 7.5; const post = new THREE.BoxGeometry(0.6, hgt, 0.6);
-    for (const sgn of [-1, 1]) { const m = new THREE.Mesh(post, mats.dark); m.position.set(T.X[i] + T.NX[i] * sgn * (hw + 2.4), hgt / 2, T.Z[i] + T.NZ[i] * sgn * (hw + 2.4)); details.add(m); }
+    for (const sgn of [-1, 1]) { const m = new THREE.Mesh(post, mats.dark); m.position.set(T.X[i] + T.NX[i] * sgn * (hw + 2.4), hgt / 2, T.Z[i] + T.NZ[i] * sgn * (hw + 2.4)); details.add(m); T.solid.push(hitCircle(m.position.x, m.position.z, 0.4, 0, hgt)); }
     const beam = new THREE.Mesh(new THREE.BoxGeometry(W + 5.4, 1.2, 0.8), mats.dark); beam.position.set(T.X[i], hgt, T.Z[i]); beam.rotation.y = -Math.atan2(T.NZ[i], T.NX[i]); details.add(beam);
     for (let k = 0; k < 5; k++) { const lm = new THREE.Mesh(new THREE.SphereGeometry(0.42, 12, 8), mats.light.clone()); const o = (k - 2) * 1.4; lm.position.set(T.X[i] + T.NX[i] * o - T.TX[i] * 0.5, hgt, T.Z[i] + T.NZ[i] * o - T.TZ[i] * 0.5); const halo = new THREE.Sprite(glowMat); halo.scale.setScalar(3.2); halo.visible = false; lm.add(halo); details.add(lm); gantryLights.push(lm); } }
   const scenery = buildScenery(T, details);
+  T.hits = solidIndex(T.solid);
   // Braking line chevrons (colours set live)
   const lp = [];
   for (let i = 0; i < T.M; i++) {
@@ -1044,24 +1096,43 @@ function trackFace(T, off, y0, y1, inc, uLen, flip) {
 function buildScenery(T, details) {
   const M = sceneryMats(), V = venueMap(T), hw = W / 2, r = rng(T.M * 131 + 17), g = new THREE.Group();
   const L = { paint: [], body: [], head: [], car: [], tent: [], lump: [], pine: [], broad: [], d1: [], d2: [], d3: [] };
-  const put = (list, x, y, z, yaw, sx, sy, sz, col) => L[list].push(x, y, z, yaw, sx, sy, sz, col);
   const wi = i => (i % T.M + T.M) % T.M, yawAt = i => -Math.atan2(T.TZ[i], T.TX[i]);
   const at = (i, along, off) => [T.X[i] + T.TX[i] * along + T.NX[i] * off, T.Z[i] + T.TZ[i] * along + T.NZ[i] * off];
-  const clearOf = (x, z, d) => nearestTrack(T, x, z, true).d > d;
+  const clearOf = (x, z, d) => T.gap(x, z, d) >= d;
+  // Nothing stands on the road or its kerbs, at any height: a box footprint is checked every 3 m or less, anything else
+  // by the radius it spreads to (a pine's lowest tier, a tent). Whatever would clip is simply not put.
+  const edge = hw + 1.5, FOOT = { body: 0.3, head: 0, car: 2.3, tent: 1, lump: 1, pine: 5.6, broad: 6.5, d1: 0.8, d2: 0.8, d3: 0.8 };
+  const rectClear = (x, z, yaw, sx, sz) => { const c = Math.cos(yaw), s = Math.sin(yaw), na = Math.ceil(sx / 3), nb = Math.ceil(sz / 3), pad = edge + Math.hypot(sx / na, sz / nb) / 2;
+    for (let a = 0; a <= na; a++) for (let b = 0; b <= nb; b++) { const u = (a / na - 0.5) * sx, v = (b / nb - 0.5) * sz; if (!clearOf(x + c * u + s * v, z - s * u + c * v, pad)) return false; } return true; };
+  const put = (list, x, y, z, yaw, sx, sy, sz, col) => {
+    if (list === 'paint' ? !rectClear(x, z, yaw, sx, sz) : !clearOf(x, z, edge + FOOT[list] * Math.max(sx, sz))) return false;
+    L[list].push(x, y, z, yaw, sx, sy, sz, col);
+    const S = T.solid;   // and whatever the car could reach is solid
+    if (list === 'paint' && sy > 0.25) S.push(hitBox(x, z, yaw, sx / 2, sz / 2, y, y + sy));
+    else if (list === 'car') S.push(hitBox(x, z, yaw, 2.15 * sx, 0.9 * sz, y, y + 1.45 * sy));
+    else if (list === 'tent') S.push(hitBox(x, z, yaw, 0.8 * sx, 0.8 * sz, y, y + sy, 0.05));
+    else if (list === 'lump') S.push(hitBox(x, z, yaw, 0.55 * sx, 0.55 * sz, y - 0.2 * sy, y + 1.8 * sy, 0.05));   // hedges; a wood's canopy floats above the car
+    else if (list === 'body') S.push(hitCircle(x, z, 0.3, y, y + 1.4 * sy, 0.05));
+    else if (list === 'pine' || list === 'broad') S.push(hitCircle(x, z, 0.8 * sx, y, y + 5 * sy));   // the trunk
+    return true;
+  };
   const keep = [];   // circles that fields and trees stay out of: buildings, lots, the lake
   const free = (x, z, rad) => keep.every(k => (x - k[0]) ** 2 + (z - k[1]) ** 2 > (k[2] + rad) ** 2);
   const skin = () => r() < 0.5 ? 0xe0ac86 : r() < 0.5 ? 0xa8714c : r() < 0.6 ? 0xf1c9a5 : 0x6b4429;
   const shirt = () => r() < 0.3 ? T.color : r() < 0.45 ? SHIRTS[Math.floor(r() * SHIRTS.length)] : hsl(r(), 0.5 + r() * 0.3, 0.4 + r() * 0.25);   // a third of the fans wear the band's colour
-  const person = (x, y, z, yaw, h) => { put('body', x, y, z, yaw, 1, h, 1, shirt()); put('head', x, y + 1.26 * (h - 1), z, yaw, 1, 1, 1, skin()); };
+  const person = (x, y, z, yaw, h) => { if (put('body', x, y, z, yaw, 1, h, 1, shirt())) put('head', x, y + 1.26 * (h - 1), z, yaw, 1, 1, 1, skin()); };
   const box = (i, along, off, y, len, ht, dep, col) => { const [x, z] = at(i, along, off); put('paint', x, y, z, yawAt(i), len, ht, dep, col); };
 
   // Rubber laid down on the racing line: a darker band where every car drives.
   details.add(new THREE.Mesh(strip(T, i => [T.LO[i] - 1.4, T.LO[i] + 1.4], 0.075, 1e9), M.rubber));
 
   // Main straight: grandstands on the clear side, the pit building opposite.
-  const clearSide = (sg, k0, k1, o) => { for (let k = k0; k <= k1; k += 4) { const i = wi(k), [x, z] = at(i, 0, sg * o); if (!clearOf(x, z, o - 10)) return false; } return true; };
-  const gs = [-1, 1].find(sg => clearSide(sg, -34, 10, 40)) || 1, ps = -gs, pit = clearSide(ps, -50, 22, 48);
-  for (let k = -32; k <= 8; k += 10) {   // grandstands: eight stepped rows, seated fans, a cantilever roof in the band's colour
+  // Each stand and garage is tested whole (roof, back wall and all) against every part of the lap, bridges included.
+  const fits = (sg, k, off, len, dep) => { const i = wi(k), [x, z] = at(i, 0, sg * off); return rectClear(x, z, yawAt(i), len, dep); };
+  const stands = [-1, 1].map(sg => [-32, -22, -12, -2, 8].filter(k => fits(sg, k, hw + 18, 39.6, 12.6)));
+  const gs = stands[0].length >= stands[1].length ? -1 : 1, ps = -gs;
+  const pit = Array.from({ length: 24 }, (_, n) => -48 + n * 3).every(k => fits(ps, k, hw + 23.5, 12.4, 37));
+  for (const k of stands[gs > 0 ? 1 : 0]) {   // grandstands: eight stepped rows, seated fans, a cantilever roof in the band's colour
     const i = wi(k), seat = [0x2f6fd6, 0xd8423a, 0x2f6fd6, 0xe0a63a, 0x2f6fd6][(k + 32) / 10];
     for (let row = 0; row < 8; row++) {
       const o = hw + 14 + row * 1.1, ht = 0.7 + row * 0.55; box(i, 0, gs * o, 0, 38, ht, 1.1, 0xbdb8ae); box(i, 0, gs * (o - 0.2), ht, 38, 0.14, 0.5, seat);
@@ -1077,6 +1148,7 @@ function buildScenery(T, details) {
     details.add(new THREE.Mesh(strip(T, i => pitWin(i) ? [ps * (hw + 5.6), ps * (hw + 19.5)] : null, 0.05, 14), mats.tarmac));
     details.add(new THREE.Mesh(strip(T, i => pitWin(i) ? [ps * (hw + 12.4), ps * (hw + 12.7)] : null, 0.07, 10), mats.line));
     details.add(new THREE.Mesh(trackFace(T, i => ps * (hw + 5), 0, 1.1, pitWin, 8, ps > 0), mats.concrete));
+    wallAlong(T, () => ps * (hw + 5), 0.2, i => T.E[i], i => T.E[i] + 1.1, pitWin);
     for (let k = -48, n = 0; k <= 20; k += 3, n++) {
       const i = wi(k), team = TEAM_COLS[(n >> 1) % TEAM_COLS.length];
       box(i, 0, ps * (hw + 27), 0, 12.2, 8.2, 14, 0xeceae6); box(i, 0, ps * (hw + 20), 0, 9.6, 4.6, 0.4, team); box(i, 0, ps * (hw + 19.9), 5.3, 12.2, 2.3, 0.3, 0x22313f);
@@ -1089,16 +1161,17 @@ function buildScenery(T, details) {
 
   // Barriers: tyre walls behind the gravel, sponsor boards everywhere else, never cutting across another part of the lap.
   const corner = Array.from({ length: T.M }, (_, i) => Math.abs(T.K[i]));
-  T.bar = [-1, 1].map(sg => {
+  const bars = [-1, 1].map(sg => {
     const want = Array.from({ length: T.M }, (_, i) => { let o = T.GW[i] > 0 && T.GS[i] === sg ? hw + 1.5 + T.GW[i] + 4 : hw + 9; if (T.GS[i] !== sg) o = Math.min(o, Math.max(hw + 3, 0.6 / Math.max(1e-4, corner[i]))); return o; });
     const o = want.map((_, i) => { let s = 0; for (let k = -6; k <= 6; k++) s += want[wi(i + k)]; return s / 13; });
-    const ok = o.map((d, i) => { const [x, z] = at(i, 0, sg * d); return T.E[i] < 0.3 && !(sg === ps && pitWin(i)) && nearestTrack(T, x, z, true).d > d - 0.5; });
+    const ok = o.map((d, i) => { const [x, z] = at(i, 0, sg * d), [bx, bz] = at(i, 0, sg * (d + 1.5)); return T.E[i] < 0.3 && !(sg === ps && pitWin(i)) && clearOf(x, z, d - 0.5) && clearOf(bx, bz, d + 1); });   // front and back both closer to this road than any other
     return { o, ok, tyre: i => ok[i] && T.GW[i] > 0 && T.GS[i] === sg };
   });
-  T.bar.forEach((b, s) => { const sg = s ? 1 : -1, off = i => sg * b.o[i], back = i => sg * (b.o[i] + 0.15), ads = i => b.ok[i] && !b.tyre(i);
+  bars.forEach((b, s) => { const sg = s ? 1 : -1, off = i => sg * b.o[i], back = i => sg * (b.o[i] + 0.15), ads = i => b.ok[i] && !b.tyre(i);
     g.add(new THREE.Mesh(trackFace(T, off, 0, 1, ads, 32, sg > 0), M.ads), new THREE.Mesh(trackFace(T, back, 0, 1, ads, 32, sg < 0), M.back));
     g.add(new THREE.Mesh(trackFace(T, off, 0, 1.1, b.tyre, 4, sg > 0), M.tyres), new THREE.Mesh(strip(T, i => b.tyre(i) ? [sg * b.o[i], sg * (b.o[i] + 1.2)].sort((p, q) => p - q) : null, 1.1, 4), M.tyres));
     g.add(new THREE.Mesh(trackFace(T, i => sg * (b.o[i] + 1.2), 1.1, 4.4, b.tyre, 0.66, sg < 0), M.fence));
+    wallAlong(T, i => sg * (b.o[i] + 0.075), 0.1, () => 0, () => 1, ads); wallAlong(T, i => sg * (b.o[i] + 0.6), 0.6, () => 0, () => 1.1, b.tyre, 0.05);   // boards bounce a little, tyres soak it up
     for (let i = 0; i < T.M; i += 3) if (b.tyre(i)) box(i, 0, sg * (b.o[i] + 1.25), 0, 0.14, 4.5, 0.14, 0x5d6268);   // fence posts
     for (let i = 20 + s * 35; i < T.M; i += 70) if (b.ok[i]) { box(i, 0, sg * (b.o[i] + 3.5), 0, 2.4, 2.5, 2.4, 0xf2f2f2); box(i, 0, sg * (b.o[i] + 3.5), 2.5, 2.8, 0.3, 2.8, 0xf28a1a); }   // marshal posts
   });
@@ -1109,11 +1182,11 @@ function buildScenery(T, details) {
   for (let i = 0; i < T.M; i++) { let lo = true, hi = 0; for (let k = -25; k <= 25; k++) if (T.VT[wi(i + k)] < T.VT[i]) lo = false; for (let k = -90; k < 0; k++) hi = Math.max(hi, T.VT[wi(i + k)]); if (lo && hi - T.VT[i] > 12) apex.push([hi - T.VT[i], i]); }
   apex.sort((a, b) => b[0] - a[0]);
   for (const [, ap] of apex) {
-    const sg = T.GS[ap], b = T.bar[sg > 0 ? 1 : 0];
+    const sg = T.GS[ap], b = bars[sg > 0 ? 1 : 0];
     for (let d = 1; d <= 3; d++) { const i = wi(ap - 12 - d * 25), [x, z] = at(i, 0, sg * (hw + 5)); if (b.ok[i] && clearOf(x, z, hw + 4)) { box(i, 0, sg * (hw + 5), 0, 0.12, 2.2, 0.12, 0x2a2d31); put('d' + d, x, 2.1, z, Math.atan2(-T.TX[i], -T.TZ[i]), 1, 1, 1, 0xffffff); } }
   }
   for (const [, ap] of apex.slice(0, 6)) {
-    const sg = T.GS[ap], b = T.bar[sg > 0 ? 1 : 0], deep = 6 + r() * 12;
+    const sg = T.GS[ap], b = bars[sg > 0 ? 1 : 0], deep = 6 + r() * 12;
     for (let k = -20; k <= 20; k++) { const i = wi(ap + k); if (!b.ok[i]) continue;
       for (let n = 0; n < 6 * DENS; n++) { const o = b.o[i] + 3 + r() * deep, [x, z] = at(i, (r() - .5) * T.ds, sg * o); if (clearOf(x, z, o - 1)) person(x, 0, z, yawAt(i) + (sg > 0 ? Math.PI / 2 : -Math.PI / 2) + (r() - .5), 0.95 + r() * 0.12); } }
     keep.push([...at(ap, 0, sg * (b.o[ap] + 12)), 20]);
@@ -1143,8 +1216,9 @@ function buildScenery(T, details) {
 
   // A lake in the biggest open space inside the loop, ringed with reeds and trees.
   let lk = null; V.cells((x, z, d, inn) => { if (inn && d > 110 && free(x, z, d - 55) && (!lk || d > lk[2])) lk = [x, z, d]; });
-  if (lk) {
-    const rad = Math.min(lk[2] - 55, 210), ph = r() * TAU, blob = (s, a) => (1 + 0.16 * Math.sin(3 * a + ph) + 0.08 * Math.sin(5 * a + ph * 2)) * rad * s;
+  const rad = lk ? Math.min((T.gap(lk[0], lk[1], 400) - edge - 6) / 1.33, 210) : 0;   // the shore reaches 1.33 radii at most: it stops 6 m short of the kerbs
+  if (rad > 40) {
+    const ph = r() * TAU, blob = (s, a) => (1 + 0.16 * Math.sin(3 * a + ph) + 0.08 * Math.sin(5 * a + ph * 2)) * rad * s;
     const shape = s => { const sh = new THREE.Shape(); for (let k = 0; k <= 48; k++) { const a = k / 48 * TAU, d = blob(s, a); sh[k ? 'lineTo' : 'moveTo'](lk[0] + Math.cos(a) * d, -lk[1] - Math.sin(a) * d); } return new THREE.ShapeGeometry(sh, 2).rotateX(-Math.PI / 2); };
     for (const [sc, y, mat] of [[1.07, 0.14, M.shore], [1, 0.2, M.shallows], [0.9, 0.26, M.water]]) { const m = new THREE.Mesh(shape(sc).translate(0, y, 0), mat); m.receiveShadow = true; g.add(m); }   // sandy edge, green shallows, dark deep water
     keep.push([lk[0], lk[1], rad * 1.2]);
@@ -1464,16 +1538,38 @@ function carStep(T, c, inp, dt) {
   let VX = c.vx * ch - c.vy * sh, VZ = c.vx * sh + c.vy * ch;
   c.x += VX * dt; c.z += VZ * dt;
   locate(T, c);
-  // Walls: bridge parapets, and the trackside barriers the scenery put up (T.bar), touched from the track side only
-  const bar = T.bar && T.bar[c.lat > 0 ? 1 : 0], lim = T.E[c.idx] > 1.2 ? W / 2 + 1.0 : bar && bar.ok[c.idx] ? bar.o[c.idx] - 1.1 : Infinity;
-  if (Math.abs(c.lat) > lim && (T.E[c.idx] > 1.2 || Math.abs(c.lat) < lim + 3)) {
-    const sgn = Math.sign(c.lat), nx = T.NX[c.idx], nz = T.NZ[c.idx];
-    c.x -= nx * (c.lat - sgn * lim); c.z -= nz * (c.lat - sgn * lim); c.lat = sgn * lim;
-    const vn = VX * nx + VZ * nz;
-    if (vn * sgn > 0) { VX -= nx * vn * 1.05; VZ -= nz * vn * 1.05; VX *= 0.985; VZ *= 0.985; c.vx = VX * ch + VZ * sh; c.vy = -VX * sh + VZ * ch; c.r *= 0.3; c.hit = Math.abs(vn); c.wall = true; }
+  const V = [VX, VZ], hit = hitScenery(T, c, V);
+  if (hit) {
+    c.vx = V[0] * ch + V[1] * sh; c.vy = -V[0] * sh + V[1] * ch; locate(T, c);
+    if (hit > 1.5) { c.hit = Math.max(c.hit || 0, hit); c.wall = hit > 12 ? 'Crash!' : 'Wall!'; }   // resting contact stays quiet; the race loop tells the driver
   }
   c.slip = Math.max(0, Math.max(Math.abs(af), Math.abs(ar)) - 0.1) * Math.min(1, Math.abs(c.vx) / 10);
   c.thr = inp.thr; c.bump = sf.bump; c.ay = c.vx * c.r;
+}
+// The car is four 1 m circles down its 5.6 m length. Each one that overlaps something solid at the car's height is
+// pushed out, and the contact takes an impulse: the head-on part bounces back by the solid's restitution, friction
+// scrapes off sliding speed, and an off-centre hit turns the car. A real car crumples, so it bounces back a little
+// (e is 0.05 to 0.15) and only part of the twist reaches it (spin): a 35° hit at 250 km/h turns it about 5 rad/s, not 30.
+// V is the world velocity; returns the hardest impact (m/s).
+const CAR_HIT = { at: [1.9, 0.6, -0.7, -1.7], r: 1, h: 0.95, mu: 0.5, spin: 0.25 };
+function hitScenery(T, c, V) {
+  if (!T.hits) return 0;
+  let hard = 0;
+  for (let it = 0; it < 3; it++) for (const ox of CAR_HIT.at) {
+    const rx = Math.cos(c.h) * ox, rz = Math.sin(c.h) * ox, px = c.x + rx, pz = c.z + rz;
+    T.hits(px, pz, CAR_HIT.r, s => {
+      if (Math.min(s.y1, c.y + CAR_HIT.h) - Math.max(s.y0, c.y) < 0.15) return;   // under a deck or a roof, over a kerb-high ledge
+      const n = contact(s, c.x + rx, c.z + rz, CAR_HIT.r); if (!n) return;
+      c.x += n[0] * n[2]; c.z += n[1] * n[2];
+      const vx = V[0] - c.r * rz, vz = V[1] + c.r * rx, vn = vx * n[0] + vz * n[1];   // velocity of the touching point
+      if (vn >= 0) return;
+      const tx = -n[1], tz = n[0], rn = rx * n[1] - rz * n[0], rt = rx * tz - rz * tx;
+      const j = -(1 + s.e) * vn / (1 / CP.m + rn * rn / CP.Iz), jt = clamp(-(vx * tx + vz * tz) / (1 / CP.m + rt * rt / CP.Iz), -CAR_HIT.mu * j, CAR_HIT.mu * j);
+      V[0] += (j * n[0] + jt * tx) / CP.m; V[1] += (j * n[1] + jt * tz) / CP.m; c.r += CAR_HIT.spin * (rn * j + rt * jt) / CP.Iz;
+      hard = Math.max(hard, -vn);
+    });
+  }
+  return hard;
 }
 function locate(T, c) {
   let n = nearestTrack(T, c.x, c.z, false, c.idx, 30);
@@ -2352,7 +2448,7 @@ function frame(now) {
         carAcc += dt; const prev = car.idx;
         while (carAcc >= 1 / 240) { raceStep(race, input, 1 / 240); carAcc -= 1 / 240; }
         lapTick(dt, prev); snapshot(); laySkids();
-        if (car.wall) { flash('Wall!', true, 600); car.wall = false; }
+        if (car.wall) { flash(car.wall, true, 600); car.wall = false; }
         if (race.laps && car.fin != null) { finishRace(); break; }
       }
       const fwd = track.TX[car.idx] * Math.cos(car.h) + track.TZ[car.idx] * Math.sin(car.h);
