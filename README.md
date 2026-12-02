@@ -231,7 +231,7 @@ Braking is where laps are won, so the brakes were rebuilt and measured on a test
 | 200 to 0 km/h | 82.5 m, 3.18 s | 73.3 m, 2.80 s |
 | 300 to 0 km/h | 158 m, 4.28 s | 140 m, 3.77 s |
 | Tyre grip used, straight-line stop | 88% | 97% |
-| Braking in a corner at half lock (160 km/h) | 1.50 g | 1.64 g |
+| Braking in a corner at half lock (160 km/h) | 1.50 g | about 2.0 g |
 | Turn you get vs turn you asked for, braking into a corner | 118 to 134% | 106 to 109% |
 
 The stopping distances were re-measured after the rear tyres were given 20% more grip than the fronts (see driving aids), which shortened every stop a little.
