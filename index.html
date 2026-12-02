@@ -101,6 +101,8 @@ button { font: inherit; color: inherit; cursor: pointer; }
 #rev { grid-column: 1 / -1; height: 6px; background: #262b31; border-radius: 3px; overflow: hidden; }
 #rev i { display: block; height: 100%; width: 0; background: var(--t-green); }
 #rev i.hot { background: var(--danger); }
+#rev i.shift { background: var(--focus); width: 100% !important; }   /* shift lights: now, a reaction time early */
+.gear.free { color: var(--ink-muted); }   /* clutch in: the engine is off the road */
 .spd { display: flex; align-items: baseline; gap: 8px; }
 .spd b { font-size: 48px; line-height: 52px; font-weight: 700; min-width: 3ch; text-align: right; letter-spacing: -.03em; }
 .spd span { color: var(--ink-muted); font-size: 14px; }
@@ -123,7 +125,18 @@ body.pad .card button:focus { outline: 2px solid var(--focus); outline-offset: 2
 /* Touch */
 #touch { position: fixed; inset: auto 0 0 0; z-index: 4; display: flex; justify-content: space-between; padding: 0 max(16px, env(safe-area-inset-right, 0px)) max(16px, env(safe-area-inset-bottom, 0px)) max(16px, env(safe-area-inset-left, 0px)); pointer-events: none; }
 #touch .grp { display: flex; gap: 12px; pointer-events: auto; align-items: flex-end; }
-#touch #tRew { width: 52px; height: 52px; }
+#touch #tRew, #touch .sh { width: 52px; height: 52px; }
+#touch .col { display: flex; flex-direction: column; align-items: center; gap: 8px; }   /* shift and clutch stack over rewind and steering */
+#touch .sh, #touch #tClutch { display: none; }
+#touch #tClutch { width: 72px; height: 52px; border-radius: 26px; font-size: 12px; }
+body.touch.box-paddles #speedo, body.touch.box-clutch #speedo { bottom: max(164px, calc(env(safe-area-inset-bottom, 0px) + 164px)); }
+@media (max-width: 400px) {   /* every control on screen down to 320 px wide */
+  #touch { padding-left: max(12px, env(safe-area-inset-left, 0px)); padding-right: max(12px, env(safe-area-inset-right, 0px)); }
+  #touch .grp { gap: 8px; } #touch button { width: 60px; height: 60px; } #touch #tRew, #touch .sh { width: 48px; height: 48px; } #touch #tClutch { width: 60px; height: 48px; }
+}
+@media (max-width: 340px) { #touch button { width: 54px; height: 54px; } #touch #tRew, #touch .sh { width: 44px; height: 44px; } #touch #tClutch { width: 54px; height: 44px; } }
+body.box-paddles #touch .sh, body.box-clutch #touch .sh, body.box-clutch #touch #tClutch { display: grid; }
+#touch .sh { font-size: 24px; }
 #touch button { width: 72px; height: 72px; border-radius: 50%; background: rgba(13,15,18,.6); border: 2px solid rgba(238,240,243,.5); display: grid; place-items: center; touch-action: none; font-weight: 700; font-size: 14px; }
 #touch button.on { background: rgba(255,143,63,.85); color: var(--on-accent); border-color: var(--accent); }
 body.touch #help { display: none; }
@@ -199,6 +212,12 @@ body.touch #speedo { bottom: max(100px, calc(env(safe-area-inset-bottom, 0px) + 
     <button data-wx="showers" aria-pressed="false"><b>Showers</b><span>Intermediates</span></button>
     <button data-wx="storm" aria-pressed="false"><b>Storm</b><span>Full wets</span></button>
   </div>
+  <div class="eyebrow" id="boxLabel">Gearbox</div>
+  <div class="seg" role="group" aria-labelledby="boxLabel" id="boxSeg">
+    <button data-box="auto" aria-pressed="true"><b>Automatic</b><span>Shifts itself</span></button>
+    <button data-box="paddles" aria-pressed="false"><b>Manual</b><span>You shift</span></button>
+    <button data-box="clutch" aria-pressed="false"><b>Clutch</b><span>And the clutch</span></button>
+  </div>
   <div class="actions">
     <button class="btn" id="againBtn">Drop again</button>
     <button class="btn primary" id="raceBtn">Race it</button>
@@ -209,6 +228,7 @@ body.touch #speedo { bottom: max(100px, calc(env(safe-area-inset-bottom, 0px) + 
   <h2 id="pauseTitle">Paused</h2>
   <div class="actions">
     <button class="btn" id="lineBtn" aria-pressed="true">Braking line: on</button>
+    <button class="btn" id="boxBtn">Gearbox: automatic</button>
     <button class="btn" id="newBandBtn">New band</button>
     <button class="btn" id="restartBtn">Restart</button>
     <button class="btn" id="setupBtn" hidden>Set up controller</button>
@@ -262,8 +282,8 @@ body.touch #speedo { bottom: max(100px, calc(env(safe-area-inset-bottom, 0px) + 
 </div>
 <div id="lights" hidden aria-hidden="true"><span></span><span></span><span></span><span></span><span></span></div>
 <div id="touch" hidden>
-  <div class="grp"><button id="tLeft" aria-label="Steer left"><svg width="28" height="28" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5 8 12l7 7" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg></button><button id="tRight" aria-label="Steer right"><svg width="28" height="28" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg></button></div>
-  <div class="grp"><button id="tRew" aria-label="Rewind (hold)"><svg width="26" height="26" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 6 4 12l7 6zM20 6l-7 6 7 6z" fill="currentColor"/></svg></button><button id="tBrake">Brake</button><button id="tGas">Gas</button></div>
+  <div class="grp"><div class="col"><button id="tClutch">Clutch</button><button id="tLeft" aria-label="Steer left"><svg width="28" height="28" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5 8 12l7 7" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg></button></div><button id="tRight" aria-label="Steer right"><svg width="28" height="28" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg></button></div>
+  <div class="grp"><button id="tRew" aria-label="Rewind (hold)"><svg width="26" height="26" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 6 4 12l7 6zM20 6l-7 6 7 6z" fill="currentColor"/></svg></button><div class="col"><button id="tDown" class="sh" aria-label="Shift down">−</button><button id="tBrake">Brake</button></div><div class="col"><button id="tUp" class="sh" aria-label="Shift up">+</button><button id="tGas">Gas</button></div></div>
 </div>
 
 <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js"></script>
@@ -1878,17 +1898,94 @@ const MU = 1.75;  // tarmac grip
 // Downforce is deliberately about a fifth of a real F1's: measured on band tracks, real downforce makes them flat out.
 const CP = { m: 798, Iz: 1150, a: 1.8, b: 1.6, h: 0.3, P: 746000, CdA: 1.30, ClA: 0.9, B: 9.5, C: 1.9 };
 // 8-speed seamless gearbox: road speed (km/h) at the 12,500 rpm shift point in each gear.
-const GEAR_TOP = [108, 143, 177, 210, 243, 278, 313, 352], RPM_SHIFT = 12500, RPM_MIN = 4000, RPM_LIMIT = 12800;
-// 1.6 V6 turbo-hybrid power curve (fraction of peak) with ERS deployment flattening the bottom end.
-const powerAt = rpm => CP.P * clamp(0.6 + 0.4 * Math.sin(Math.PI / 2 * clamp((rpm - RPM_MIN) / (10800 - RPM_MIN), 0, 1)) - Math.max(0, rpm - 11800) / 4000, 0, 1);
+const GEAR_TOP = [108, 143, 177, 210, 243, 278, 313, 352], RPM_SHIFT = 12500, RPM_MIN = 4000, RPM_LIMIT = 12800, RPM_STALL = 1800;
+// 1.6 V6 turbo-hybrid power curve (fraction of peak) with ERS deployment flattening the bottom end. Under 4,000 rpm the
+// turbo is off boost and ERS stays out, so a car lugging in too tall a gear fades to nothing at the stall speed.
+const powerAt = rpm => CP.P * (rpm < RPM_MIN ? 0.6 * clamp((rpm - RPM_STALL) / (RPM_MIN - RPM_STALL), 0, 1) ** 1.5
+  : clamp(0.6 + 0.4 * Math.sin(Math.PI / 2 * clamp((rpm - RPM_MIN) / (10800 - RPM_MIN), 0, 1)) - Math.max(0, rpm - 11800) / 4000, 0, 1));
+const gearRpm = (g, v) => Math.max(0, v) * 3.6 / GEAR_TOP[g - 1] * RPM_SHIFT;   // engine speed in gear g at v m/s with the clutch home
+// Shift lights: the quickest upshift point, found on the gearbox bench (tools/gearbox-bench.mjs). Shifting at 12,000 rpm
+// reaches 320 km/h about 1% sooner than the automatic's 12,200, so a driver who shifts on the lights earns a little.
+const SHIFT_AT = 12000;
+// Three ways to drive the gearbox, one per car in c.box:
+//   auto     shifts itself, seamlessly (CPU drivers, and the default)
+//   paddles  you shift; like a real F1 car it still works the clutch, blips downshifts, refuses one that would over-rev
+//            and drops to a low gear before the engine stalls
+//   clutch   you shift and work the clutch. The engine becomes a flywheel of its own: rev it, slip it, stall it, over-rev it.
+// Clutch engine: revs idle to limiter in about 0.15 s and falls back in about 0.4 s (an F1 engine carries almost no flywheel).
+// The clutch holds 1.3x peak torque between the bite points (pedal travel). Over the over-rev limit it can no longer lock.
+const BOX = { J: 0.08, f0: 60, f1: 0.06, cap: 1400, bite: [0.25, 0.85], idle: 4000, over: 15500, crank: 0.6, press: 0.08, release: 0.25 };
+// A clutch on a key or button travels like a quick foot: fully in in 0.08 s, out in 0.25 s. Analog pedals pass straight through.
+const pedalTo = (p, down, dt) => clamp(p + (down ? dt / BOX.press : -dt / BOX.release), 0, 1);
 const BRAKE = { rise: 0.03, fall: 0.02, abs: 0.95 };   // line pressure build and release time constants (s), ABS target (share of grip, squared)
 // How hard the car can brake at speed v on tarmac using `grip` of its tyres, `share` of it left over from turning: tyres plus drag.
 // The CPU drivers and the braking line plan with this, so they brake where the car really can.
 const brakeAccel = (v, grip, share = 1) => (share * Math.sqrt(BRAKE.abs) * MU * grip * (CP.m * 9.81 + 0.5 * 1.225 * CP.ClA * v * v) + 0.5 * 1.225 * CP.CdA * v * v) / CP.m;
 const STEER = { lim: 0.97, kp: 2, kpB: 4, act: 30 };   // share of grip full lock asks for, yaw-rate feedback gain (and extra on the brakes), steering rack speed (1/s)
-function newCarState(T) {
+function newCarState(T, box = 'auto') {
   const i = (T.M - 3) % T.M, lat = -4.5;
-  return { x: T.X[i] + T.NX[i] * lat, z: T.Z[i] + T.NZ[i] * lat, h: Math.atan2(T.TZ[i], T.TX[i]), vx: 0, vy: 0, r: 0, steer: 0, ax: 0, idx: i, lat, y: T.E[i], pitch: 0, spin: 0, slip: 0, surf: 'tarmac', rpm: 4000, gear: 1, thr: 0, bp: 0 };
+  return { x: T.X[i] + T.NX[i] * lat, z: T.Z[i] + T.NZ[i] * lat, h: Math.atan2(T.TZ[i], T.TX[i]), vx: 0, vy: 0, r: 0, steer: 0, ax: 0, idx: i, lat, y: T.E[i], pitch: 0, spin: 0, slip: 0, surf: 'tarmac', rpm: 4000, thr: 0, bp: 0,
+    box, gear: box === 'clutch' ? 0 : 1, eng: 'run', drive: 'locked', shifted: 0 };   // a clutch car waits on the grid in neutral
+}
+const refuse = (c, why) => { c.note = why; c.deny = 0.15; };   // the gearbox says no: a message, and a buzz in the pad
+// Auto and paddles: rpm follows road speed, with a slipping clutch holding 4,000 rpm in 1st. Upshifts cut torque for 40 ms.
+function seamlessShift(c, inp, want) {
+  const v = c.vx, up = () => { c.gear++; c.shiftT = 0.04; c.shifted++; }, down = () => { c.gear--; c.blipT = 0.07; };   // downshifts blip to match revs
+  if (c.box === 'auto') {
+    if (c.gear < 8 && gearRpm(c.gear, v) > RPM_SHIFT - 300 && inp.thr > 0) up();
+    else if (c.gear > 1 && gearRpm(c.gear - 1, v) < 9600) down();
+  } else {
+    if (want > 0 && c.gear < 8) up();
+    else if (want < 0 && c.gear > 1) gearRpm(c.gear - 1, v) > RPM_LIMIT ? refuse(c, 'Too fast for gear ' + (c.gear - 1)) : down();
+    if (c.gear > 1 && gearRpm(c.gear, v) < RPM_STALL + 400) {   // anti-stall: down to the gear that pulls hardest
+      while (c.gear > 1 && gearRpm(c.gear - 1, v) < SHIFT_AT) c.gear--;
+      c.note = 'Anti-stall: gear ' + c.gear;
+    }
+  }
+  c.rpm = clamp(gearRpm(c.gear, v), c.gear === 1 || c.box === 'auto' ? RPM_MIN : 0, RPM_LIMIT + 200);   // the automatic never lugs: it is a gear down before it could
+}
+// Clutch: the engine spins on its own and the clutch couples it to the road. Locked, the two turn together; slipping, the
+// clutch passes up to its grip from the faster side to the slower. The rear tyres have a grip of their own (tc, after
+// cornering): ask for more and they spin, with traction control trimming the engine to hold revs, or they lock. Nothing is
+// scripted: launches, stalls, rev-matching, the lurch of an unblipped downshift and a money shift all come out of the
+// torques. Returns the drive force at the rear tyres (N).
+function clutchDrive(c, inp, want, tc, dt) {
+  const pedal = inp.clutch || 0;
+  if (want && c.gear + want >= 0 && c.gear + want <= 8) {
+    if (pedal < 0.75) refuse(c, 'Clutch in to shift');
+    else { c.gear += want; c.drive = 'slip'; if (want > 0 && c.gear > 1) c.shifted++; }
+  }
+  // The engine's stage: run, off (stalled), or crank (the starter turns while you hold the clutch in or sit in neutral)
+  const free0 = pedal > 0.9 || !c.gear;
+  if (c.eng === 'off' && free0) { c.eng = 'crank'; c.engT = BOX.crank; }
+  else if (c.eng === 'crank' && !free0) c.eng = 'off';
+  else if (c.eng === 'crank' && (c.engT -= dt) <= 0) { c.eng = 'run'; c.rpm = Math.max(c.rpm, BOX.idle); }
+  const run = c.eng === 'run', k = c.gear && c.vx > -0.5 ? RPM_SHIFT * 3.6 / GEAR_TOP[c.gear - 1] * Math.PI / 30 : 0;   // engine rad/s per m/s of road speed
+  const e = clamp((BOX.bite[1] - pedal) / (BOX.bite[1] - BOX.bite[0]), 0, 1), cap = k ? BOX.cap * e * e : 0, grip = k ? tc / k : 0;   // clutch and tyre limits, as engine torque
+  const w = c.rpm * Math.PI / 30, ww = k * Math.max(0, c.vx), over = ww * 30 / Math.PI > BOX.over;
+  const thr = run ? Math.max(inp.thr, clamp((BOX.idle - c.rpm) / 600, 0, 1)) : 0;   // the idle governor opens the throttle below idle
+  const pull = run && c.rpm < RPM_LIMIT ? powerAt(c.rpm) / Math.max(w, 100) : 0, fric = BOX.f0 + BOX.f1 * w;
+  let free = thr * pull - (1 - thr) * fric;   // engine torque with nothing on the clutch
+  // Locked to the road the engine map fills in engine braking (as F1 maps do), so lifting slows the car the same in every
+  // gearbox mode. Past the limiter, or stalled, the engine drags. The tyres cap what reaches the road either way.
+  const held = clamp(run && c.rpm <= RPM_LIMIT + 300 ? thr * pull : free, -grip, grip);
+  let T;   // torque through the clutch
+  if (c.drive === 'locked' && cap > 0 && cap >= Math.abs(held) && !over) { T = held; c.rpm = ww * 30 / Math.PI; }
+  else {
+    const dir = Math.sign(w - ww || held), pass = Math.min(cap, grip), spin = dir > 0 && cap >= grip && free >= grip && grip > 0;
+    T = dir * pass;
+    // Wheelspin: traction control holds the rears about 10% over road speed, and never lets the revs fall under 4,000
+    const w2 = spin ? w + (Math.max(ww * 1.1, RPM_MIN * Math.PI / 30) - w) * Math.min(1, dt / 0.15) : Math.max(0, w + (free - T) * dt / BOX.J);
+    const w3 = Math.min(w2, BOX.over * Math.PI / 30);   // dragged past it, the valves float and the revs stop climbing
+    const meets = (w3 - ww) * (w - ww) <= 0 || (!spin && Math.abs(w3 - ww) < 0.06 * ww);   // within 6% the tyres soak up the rest
+    if (cap > 0 && meets && cap >= Math.abs(held) && !over) { c.drive = 'locked'; T = held; c.rpm = ww * 30 / Math.PI; }
+    else { c.drive = 'slip'; c.rpm = w3 * 30 / Math.PI; }
+    if (spin) c.wspin = Math.min(1, inp.thr); else if (dir < 0 && cap >= grip && grip > 0) c.lurch = 1;   // the tyres, not the clutch, are slipping
+  }
+  if (run && c.rpm < RPM_STALL) { c.eng = 'off'; c.note = 'Stalled. Clutch in to restart.'; }
+  else if (c.eng === 'off' && c.drive === 'locked' && c.rpm > 2500) c.eng = 'run';   // rolling in gear: a bump start
+  if (c.rpm > RPM_LIMIT + 1000) c.note = 'Over-rev!';
+  return T * k;
 }
 function surfaceOf(T, c) {
   const a = Math.abs(c.lat), hw = W / 2, wx = T.wx;
@@ -1923,19 +2020,23 @@ function carStep(T, c, inp, dt) {
   const tyreY = (al, fz, fx, m) => { const F = m * fz * Math.sin(CP.C * Math.atan(CP.B * al)), D = Math.sqrt(Math.max(0, (m * fz) ** 2 - fx * fx)); return -clamp(F, -D, D); };   // friction circle: drive or braking only costs cornering grip once the tyre runs out
   let Fxf = 0, Fxr = 0;
   const latR = Math.abs(tyreY(ar, Fzr, 0, muR));
-  // Gearbox: rpm from road speed, automatic seamless shifts (a 40 ms torque cut on upshift).
-  if (typeof c.gear !== 'number') c.gear = 1;
-  const vkmh = Math.max(0, c.vx) * 3.6;
-  if (c.gear < 8 && vkmh / GEAR_TOP[c.gear - 1] * RPM_SHIFT > RPM_SHIFT - 300 && inp.thr > 0) { c.gear++; c.shiftT = 0.04; c.shifted = (c.shifted || 0) + 1; }
-  else if (c.gear > 1 && vkmh / GEAR_TOP[c.gear - 2] * RPM_SHIFT < 9600) { c.gear--; c.blipT = 0.07; }   // downshift with a throttle blip to match revs
-  c.rpm = clamp(vkmh / GEAR_TOP[c.gear - 1] * RPM_SHIFT, RPM_MIN, RPM_LIMIT + 200);
-  c.shiftT = Math.max(0, (c.shiftT || 0) - dt); c.blipT = Math.max(0, (c.blipT || 0) - dt);
-  if (inp.thr > 0 && c.vx > -0.5) {
-    const tc = Math.sqrt(Math.max(0, (muR * Fzr) ** 2 * 0.95 - latR * latR));   // traction control: cornering grip first
-    const engine = c.shiftT > 0 || c.rpm >= RPM_LIMIT ? 0 : powerAt(c.rpm) / Math.max(c.vx, 3);
-    Fxr = inp.thr * Math.min(engine, tc);
-    c.wspin = engine > tc ? inp.thr * (1 - tc / engine) : 0;   // how hard traction control is holding back wheelspin (for the pad's haptics)
-  } else { c.wspin = 0; if (inp.thr > 0) Fxr = inp.thr * 6000; }   // rolling backwards: the throttle stops the car first
+  // Gearbox: what the engine puts through the rear tyres, after traction control (cornering grip first)
+  const tc = Math.sqrt(Math.max(0, (muR * Fzr) ** 2 * 0.95 - latR * latR));
+  const want = inp.shift || 0; if (want) inp.shift = 0;   // a shift request is used once
+  c.wspin = c.lurch = 0;
+  if (c.box === 'clutch') {
+    const F = clutchDrive(c, inp, want, tc, dt);   // sets wspin, and lurch: a clumsy downshift locking the rears
+    if (c.vx > -0.5) Fxr = F;
+  } else {
+    seamlessShift(c, inp, want);
+    if (inp.thr > 0 && c.vx > -0.5) {
+      const engine = c.shiftT > 0 || c.rpm >= RPM_LIMIT ? 0 : powerAt(c.rpm) / Math.max(c.vx, 3);
+      Fxr = inp.thr * Math.min(engine, tc);
+      c.wspin = engine > tc ? inp.thr * (1 - tc / engine) : 0;   // how hard traction control is holding back wheelspin (for the pad's haptics)
+    }
+  }
+  c.shiftT = Math.max(0, (c.shiftT || 0) - dt); c.blipT = Math.max(0, (c.blipT || 0) - dt); c.deny = Math.max(0, (c.deny || 0) - dt);
+  if (inp.thr > 0 && c.vx <= -0.5) Fxr = inp.thr * 6000;   // rolling backwards: the throttle stops the car first
   // Brakes: the pedal sets line pressure, which builds and bleeds through the hydraulics in a few hundredths of a second.
   c.bp += (inp.brk - c.bp) * Math.min(1, dt / (inp.brk > c.bp ? BRAKE.rise : BRAKE.fall));
   c.abs = 0;
@@ -1972,7 +2073,7 @@ function carStep(T, c, inp, dt) {
     c.vx = V[0] * ch + V[1] * sh; c.vy = -V[0] * sh + V[1] * ch; locate(T, c);
     if (hit > 1.5) { c.hit = Math.max(c.hit || 0, hit); c.wall = hit > 12 ? 'Crash!' : 'Wall!'; }   // resting contact stays quiet; the race loop tells the driver
   }
-  c.slip = Math.max(0, Math.max(Math.abs(af), Math.abs(ar)) - 0.1) * Math.min(1, Math.abs(c.vx) / 10);
+  c.slip = Math.max(c.lurch * 0.4, Math.max(0, Math.max(Math.abs(af), Math.abs(ar)) - 0.1) * Math.min(1, Math.abs(c.vx) / 10));
   c.thr = inp.thr; c.bump = sf.bump; c.ay = c.vx * c.r; c.aq = sf.aq || 0; c.wet = sf.W || 0;
 }
 // The car is four 1 m circles down its 5.6 m length. Each one that overlaps something solid at the car's height is
@@ -2299,8 +2400,13 @@ function gapTo(R, a, b) {
 
 // ---------- Input ----------
 // Keyboard, touch and every controller feed the same `input`. Whichever was touched last owns the on-screen prompts.
-const keys = {}; const touchIn = { l: 0, r: 0, g: 0, b: 0, w: 0 };
-const input = { steer: 0, thr: 0, brk: 0, rew: false };
+const keys = {}; const touchIn = { l: 0, r: 0, g: 0, b: 0, w: 0, c: 0 };
+const input = { steer: 0, thr: 0, brk: 0, rew: false, shift: 0, clutch: 0 };   // shift: a gear change waiting for the car (+1 up, -1 down)
+// Gearbox mode (see BOX): auto, paddles or clutch. Manual modes add shift controls; clutch adds a clutch.
+const BOXES = { auto: 'automatic', paddles: 'manual', clutch: 'manual with clutch' };
+let gearbox = BOXES[store.get('rbgp-gearbox')] ? store.get('rbgp-gearbox') : 'auto';
+let kbClutch = 0, shiftQ = null;   // shiftQ: a shift pressed a moment before the clutch got there, { dir, t }
+function queueShift(dir) { if (gearbox !== 'auto' && phaseIs('racing', 'countdown')) shiftQ = { dir, t: 0 }; }
 const isTouch = matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window;
 if (isTouch) document.body.classList.add('touch');
 let kbSteer = 0, device = isTouch ? 'touch' : 'keys', padStyle = 'xbox';
@@ -2312,6 +2418,7 @@ addEventListener('keydown', e => {
   if (e.code === 'Escape' && phase === 'featured') return setPhase('pick');
   if (e.code === 'Escape' || e.code === 'KeyP') togglePause();
   if (e.code === 'KeyR' && phase === 'racing') respawn();
+  if ((e.code === 'KeyE' || e.code === 'KeyQ') && !e.repeat) queueShift(e.code === 'KeyE' ? 1 : -1);
   if (e.code === 'Backspace' && phaseIs('racing')) e.preventDefault();
   if (e.code === 'KeyL' && phaseIs('racing', 'countdown', 'paused')) toggleLine();
   if (e.code === 'KeyC' && phaseIs('racing', 'countdown')) camMode = (camMode + 1) % 3;
@@ -2331,8 +2438,13 @@ function readInput(dt) {
   input.steer = Math.abs(pad.steer) > Math.abs(kbSteer) ? pad.steer : kbSteer;
   input.thr = Math.max(thr, pad.thr); input.brk = Math.max(brk, pad.brk);
   input.rew = !!(keys.Backspace || touchIn.w || pad.rew);
+  const held = gearbox === 'clutch' && !!(keys.ShiftLeft || keys.ShiftRight || touchIn.c || pad.clutchBtn);
+  kbClutch = pedalTo(kbClutch, held, dt);
+  input.clutch = gearbox === 'clutch' ? Math.max(kbClutch, pad.clutch) : 0;
+  if (shiftQ && !((held || pad.clutch > 0.1) && input.clutch < 0.75 && (shiftQ.t += dt) < 0.25)) { input.shift = shiftQ.dir; shiftQ = null; }   // pressed together, the shift waits for the clutch
 }
-for (const [id, k] of [['tLeft', 'l'], ['tRight', 'r'], ['tGas', 'g'], ['tBrake', 'b'], ['tRew', 'w']]) {
+for (const [id, dir] of [['tUp', 1], ['tDown', -1]]) $('#' + id).addEventListener('pointerdown', e => { e.preventDefault(); queueShift(dir); });
+for (const [id, k] of [['tLeft', 'l'], ['tRight', 'r'], ['tGas', 'g'], ['tBrake', 'b'], ['tRew', 'w'], ['tClutch', 'c']]) {
   const el = $('#' + id);
   const on = e => { e.preventDefault(); touchIn[k] = 1; el.classList.add('on'); initAudio(); };
   const off = e => { e.preventDefault(); touchIn[k] = 0; el.classList.remove('on'); };
@@ -2347,12 +2459,12 @@ for (const [id, k] of [['tLeft', 'l'], ['tRight', 'r'], ['tGas', 'g'], ['tBrake'
 const PAD = { dead: 0.12, curve: 1.4, wheelDead: 0.02, nav: 0.6, navFirst: 400, navRepeat: 120 };
 const PAD_NAME = { xbox: 'Xbox controller', ps: 'PlayStation controller', nintendo: 'Switch controller', pad: 'Controller', wheel: 'Wheel or controller' };
 const GLYPH = {
-  xbox: { a: 'A', b: 'B', x: 'X', y: 'Y', lb: 'LB', rb: 'RB', lt: 'LT', rt: 'RT', menu: 'Menu' },
-  ps: { a: '✕', b: '○', x: '□', y: '△', lb: 'L1', rb: 'R1', lt: 'L2', rt: 'R2', menu: 'Options' },
-  nintendo: { a: 'B', b: 'A', x: 'Y', y: 'X', lb: 'L', rb: 'R', lt: 'ZL', rt: 'ZR', menu: '+' },
+  xbox: { a: 'A', b: 'B', x: 'X', y: 'Y', lb: 'LB', rb: 'RB', lt: 'LT', rt: 'RT', menu: 'Menu', view: 'View' },
+  ps: { a: '✕', b: '○', x: '□', y: '△', lb: 'L1', rb: 'R1', lt: 'L2', rt: 'R2', menu: 'Options', view: 'Create' },
+  nintendo: { a: 'B', b: 'A', x: 'Y', y: 'X', lb: 'L', rb: 'R', lt: 'ZL', rt: 'ZR', menu: '+', view: '−' },
 };
-const pad = { steer: 0, thr: 0, brk: 0, rew: false, list: [], hits: [], raw: [] };   // this frame's merged controller state
-let padBinds = store.get('rbgp-controls') || {};   // taught controls: { steer, gas, brake, pause, rewind } -> { id, axis, rest, peak } or { id, button }
+const pad = { steer: 0, thr: 0, brk: 0, clutch: 0, clutchBtn: false, rew: false, list: [], hits: [], raw: [] };   // this frame's merged controller state
+let padBinds = store.get('rbgp-controls') || {};   // taught controls: { steer, gas, brake, clutch, pause, rewind, up, down } -> { id, axis, rest, peak } or { id, button }
 const padMem = new Map();   // pad.index -> { b: last frame's buttons, rest: axes at first sight, nav: repeat timers }
 const padAsked = new Set(); // device ids we already offered setup to this visit
 function padKind(p) {
@@ -2375,7 +2487,8 @@ function navHit(mem, dir, held, now) {
 function pollPads(now) {
   pad.list = navigator.getGamepads ? [...navigator.getGamepads()].filter(p => p && p.connected) : [];
   if (ds.pad && now - ds.padAt < 300) pad.list = [...pad.list.filter(p => padKind(p) !== 'ps'), ds.pad];   // a connected DualSense is read from its own reports
-  pad.steer = pad.thr = pad.brk = 0; pad.rew = false; pad.hits.length = 0; pad.raw.length = 0;
+  pad.steer = pad.thr = pad.brk = pad.clutch = 0; pad.rew = pad.clutchBtn = false; pad.hits.length = 0; pad.raw.length = 0;
+  const manual = gearbox !== 'auto';
   let used = null, untaught = null;
   for (const p of pad.list) {
     let mem = padMem.get(p.index);
@@ -2387,10 +2500,13 @@ function pollPads(now) {
     if (p.mapping === 'standard') {
       const ax = p.axes[0] || 0, ay = p.axes[1] || 0;
       steerWith(Math.abs(ax) > PAD.dead ? Math.sign(ax) * ((Math.abs(ax) - PAD.dead) / (1 - PAD.dead)) ** PAD.curve : 0);
-      pad.thr = Math.max(pad.thr, val(7), down(0) ? 1 : 0); pad.brk = Math.max(pad.brk, val(6), down(1) ? 1 : 0);
+      pad.thr = Math.max(pad.thr, val(7), down(0) && gearbox !== 'clutch' ? 1 : 0); pad.brk = Math.max(pad.brk, val(6), down(1) ? 1 : 0);
       if (down(3)) pad.rew = true;
+      if (gearbox === 'clutch' && down(0)) pad.clutchBtn = true;   // clutch on A: the thumb holds it while the fingers flick the bumpers
       if (hit(0)) pad.hits.push('select'); if (hit(1)) pad.hits.push('back'); if (hit(9)) pad.hits.push('pause');
-      if (hit(2)) pad.hits.push('respawn'); if (hit(4)) pad.hits.push('line'); if (hit(5) || hit(8)) pad.hits.push('camera');
+      if (hit(2)) pad.hits.push('respawn'); if (hit(8) || (!manual && hit(5))) pad.hits.push('camera');
+      if (manual) { if (hit(5)) pad.hits.push('shiftUp'); if (hit(4)) pad.hits.push('shiftDown'); if (hit(12)) pad.hits.push('line'); }   // bumpers become paddles
+      else if (hit(4)) pad.hits.push('line');
       navHit(mem, 'up', down(12) || ay < -PAD.nav, now); navHit(mem, 'down', down(13) || ay > PAD.nav, now);
       navHit(mem, 'left', down(14) || ax < -PAD.nav, now); navHit(mem, 'right', down(15) || ax > PAD.nav, now);
       if (Math.abs(ax) > 0.3 || Math.abs(ay) > 0.3 || val(6) > 0.1 || val(7) > 0.1) busy = true;
@@ -2405,11 +2521,12 @@ function pollPads(now) {
         const s = clamp(v, -1, 1), a = Math.max(0, Math.abs(s) - PAD.wheelDead) / (1 - PAD.wheelDead);
         steerWith(Math.sign(s) * a); navHit(mem, 'prev', s < -PAD.nav, now); navHit(mem, 'next', s > PAD.nav, now);
         if (Math.abs(s) > 0.3) busy = true;
-      } else if (k === 'gas' || k === 'brake') {
+      } else if (k === 'gas' || k === 'brake' || k === 'clutch') {
         const t = clamp((v - 0.03) / 0.95, 0, 1);   // a hair of dead travel at the top and bottom, like a real pedal
-        if (k === 'gas') pad.thr = Math.max(pad.thr, t); else pad.brk = Math.max(pad.brk, t);
+        if (k === 'gas') pad.thr = Math.max(pad.thr, t); else if (k === 'brake') pad.brk = Math.max(pad.brk, t); else pad.clutch = Math.max(pad.clutch, t);
         if (t > 0.1) busy = true;
       } else if (k === 'pause' && down(b.button) && !mem.b[b.button]) pad.hits.push('pause');
+      else if ((k === 'up' || k === 'down') && hit(b.button)) pad.hits.push(k === 'up' ? 'shiftUp' : 'shiftDown');
       else if (k === 'rewind' && down(b.button)) pad.rew = true;
     }
     if (p.mapping !== 'standard') p.buttons.forEach((x, i) => { if (x.pressed && !mem.b[i] && !own.includes(i)) pad.hits.push('select'); });
@@ -2437,6 +2554,7 @@ function padActions() {
     else if (a === 'back' && phase === 'paused') setPhase('racing');
     else if (a === 'back' && phase === 'featured') setPhase('pick');
     else if (a === 'respawn' && phase === 'racing') respawn();
+    else if (a === 'shiftUp' || a === 'shiftDown') queueShift(a === 'shiftUp' ? 1 : -1);
     else if (a === 'line' && phaseIs('racing', 'countdown', 'paused')) toggleLine();
     else if (a === 'camera' && phaseIs('racing', 'countdown')) camMode = (camMode + 1) % 3;
     else if (cards[phase] && a === 'select') { const el = document.activeElement; if (menuButtons().includes(el)) el.click(); else moveFocus('next'); }
@@ -2472,9 +2590,11 @@ function setDevice(d, style) {
 }
 function syncHelp() {
   const d = device, g = GLYPH[padStyle], k = s => '<kbd>' + s + '</kbd>';
-  $('#help').innerHTML = d !== 'pad' ? KEY_HELP
-    : !g ? 'Wheel and pedals drive · your pause button pauses' + (padBinds.rewind ? ' · hold your rewind button to rewind' : '')
-    : `${k(g.rt)} gas · ${k(g.lt)} brake · hold ${k(g.y)} rewind · ${k(g.x)} back on track · ${k(g.lb)} braking line · ${k(g.rb)} camera · ${k(g.menu)} pause`;
+  const manual = gearbox !== 'auto', clutch = gearbox === 'clutch';
+  $('#help').innerHTML = d !== 'pad' ? (manual ? `${k('E')} ${k('Q')} shift up, down · ` + (clutch ? `hold ${k('Shift')} clutch · ` : '') : '') + KEY_HELP
+    : !g ? 'Wheel and pedals drive · your pause button pauses' + (padBinds.rewind ? ' · hold your rewind button to rewind' : '') + (manual ? (padBinds.up ? ' · your paddles shift' : ' · set up your controller to pick shift paddles') : '')
+    : `${k(g.rt)} gas · ${k(g.lt)} brake · ` + (manual ? `${k(g.rb)} ${k(g.lb)} shift up, down · ` + (clutch ? `hold ${k(g.a)} clutch · ` : '') : '') +
+      `hold ${k(g.y)} rewind · ${k(g.x)} back on track · ${manual ? k('D-pad up') : k(g.lb)} braking line · ${manual ? k(g.view) : k(g.rb)} camera · ${k(g.menu)} pause`;
 }
 const KEY_HELP = $('#help').innerHTML;
 
@@ -2485,15 +2605,21 @@ const SETUP_STEPS = [
   { key: 'brake', kind: 'pedal', title: 'Press the brake', hint: 'Press it all the way down, then let go.' },
   { key: 'pause', kind: 'button', title: 'Press a button for pause', hint: 'Any button you can reach. It pauses the race and resumes it.' },
   { key: 'rewind', kind: 'button', title: 'Press a button for rewind', hint: 'Hold it in a race to wind time back a few seconds.' },
+  { key: 'up', kind: 'button', box: 'paddles', title: 'Pull the upshift paddle', hint: 'Or any button you want for shifting up.' },
+  { key: 'down', kind: 'button', box: 'paddles', title: 'Pull the downshift paddle', hint: 'Or any button you want for shifting down.' },
+  { key: 'clutch', kind: 'pedal', box: 'clutch', title: 'Press the clutch', hint: 'Press it all the way down, then let go. No clutch pedal? Skip this and use a button.' },
 ];
 let setup = null;   // { back, step, binds, stage: 'wait' | 'held' | 'release', base, cand, peak, still, last }
-function openSetup() { setup = { back: phase, step: -1, binds: {} }; setPhase('setup'); nextStep(); }
+function openSetup() {   // shift and clutch steps only for the gearbox you drive
+  const steps = SETUP_STEPS.filter(st => !st.box || (st.box === 'paddles' ? gearbox !== 'auto' : gearbox === 'clutch'));
+  setup = { back: phase, step: -1, binds: {}, steps }; setPhase('setup'); nextStep();
+}
 function nextStep() {
   const s = setup; s.step++;
-  if (s.step >= SETUP_STEPS.length) return endSetup(true);
-  const st = SETUP_STEPS[s.step];
+  if (s.step >= s.steps.length) return endSetup(true);
+  const st = s.steps[s.step];
   Object.assign(s, { stage: 'wait', base: new Map(pad.list.map(p => [p.index, p.axes.slice()])), cand: null });
-  $('#setupStep').textContent = 'Set up controls · step ' + (s.step + 1) + ' of ' + SETUP_STEPS.length;
+  $('#setupStep').textContent = 'Set up controls · step ' + (s.step + 1) + ' of ' + s.steps.length;
   $('#setupTitle').textContent = st.title; $('#setupHint').textContent = st.hint;
   $('#setupMeter').parentNode.hidden = st.kind === 'button'; $('#setupMeter').style.width = '0';
 }
@@ -2502,7 +2628,7 @@ function endSetup(save) {
   const back = setup.back; setup = null; setPhase(back);
 }
 function stepSetup(dt) {
-  const s = setup, st = SETUP_STEPS[s.step], used = (id, b) => Object.values(s.binds).some(x => x.id === id && x.button === b);
+  const s = setup, st = s.steps[s.step], used = (id, b) => Object.values(s.binds).some(x => x.id === id && x.button === b);
   if (st.kind !== 'axis') for (const r of pad.raw) if (!used(r.id, r.i)) { s.binds[st.key] = { id: r.id, button: r.i }; return nextStep(); }   // digital pedals and buttons
   if (st.kind === 'button') return;
   const taken = (id, axis, dir) => Object.entries(s.binds).some(([k, b]) => b.id === id && b.axis === axis && !(k === 'gas' && st.key === 'brake' && Math.sign(b.peak - b.rest) !== dir));   // one axis may carry gas one way and brake the other
@@ -2592,6 +2718,8 @@ function padFeel(dt, now) {
   } else tW += 0.12 + input.thr * 0.3 * (0.7 + 0.3 * pulse(20));   // the engine on the grid
   if (feel.up > 0) S = Math.max(S, 0.45);   // upshift: the 40 ms torque cut lands as a thump
   if (feel.down > 0) W += 0.35;             // downshift blip
+  if (c.deny > 0) W += 0.5;                 // the gearbox refused a shift
+  if (c.lurch) S = Math.max(S, 0.6);        // an unblipped downshift locking the rears
   S = Math.max(S, feel.hit); W += feel.hit * 0.5;
   // Impulse triggers (Xbox on Windows): ABS pumping and a light hum at full braking force; wheelspin and upshifts in the gas
   const LT = Math.max(abs * pulse(12), smooth(25, 45, -(c.ax || 0)) * 0.3 * Math.min(1, input.brk * 2));
@@ -2986,8 +3114,8 @@ function updateAudio(active) {
   const e = audio.engine;
   if (e) {
     const p = e.parameters, set = (k, v, tc) => p.get(k).setTargetAtTime(v, t, tc);
-    set('rpm', c ? c.rpm : 4000, 0.02); set('load', c ? Math.max(c.thr, c.blipT > 0 ? 0.9 : 0) : 0, c && c.blipT > 0 ? 0.008 : 0.03); set('speed', c ? Math.abs(c.vx) : 0, 0.05); set('slip', c ? Math.max(c.slip, 0.02 + 0.15 * smooth(0.15, 0.6, c.abs || 0)) : 0, 0.04);   // the tyres sing as ABS starts holding back: braking into a turn is asking more than they have
-    p.get('cut').setValueAtTime(c && c.shiftT > 0 ? 1 : 0, t); p.get('on').setValueAtTime(on ? 1 : 0, t); p.get('surf').setValueAtTime(c ? SURF_CODE[c.surf] || 0 : 0, t);
+    set('rpm', c ? Math.max(2600, c.rpm) : 4000, 0.02); set('load', c ? Math.max(c.thr, c.blipT > 0 ? 0.9 : 0) : 0, c && c.blipT > 0 ? 0.008 : 0.03); set('speed', c ? Math.abs(c.vx) : 0, 0.05); set('slip', c ? Math.max(c.slip, 0.02 + 0.15 * smooth(0.15, 0.6, c.abs || 0)) : 0, 0.04);   // the tyres sing as ABS starts holding back: braking into a turn is asking more than they have. Revs floor at 2,600, where the synth is voiced
+    p.get('cut').setValueAtTime(c && c.shiftT > 0 ? 1 : 0, t); p.get('on').setValueAtTime(on && c.eng !== 'off' ? 1 : 0, t); p.get('surf').setValueAtTime(c ? SURF_CODE[c.surf] || 0 : 0, t);
     if (c && c.hit) e.port.postMessage(c.hit);
     // The world, once a frame: the camera is the listener, and the worklet works out the air between it and each rival.
     const now = performance.now(), dt = audio.last ? Math.max(0.001, (now - audio.last.t) / 1000) : 1, cp = cam.position, A = audio.cars;
@@ -3003,7 +3131,7 @@ function updateAudio(active) {
     const st = track && track.stands && track.stands.length ? track.stands.reduce((a, s) => [a[0] + s[0] / track.stands.length, a[1] + s[1] / track.stands.length, a[2] + s[2] / track.stands.length], [0, 0, 0]) : null;
     e.port.postMessage({ on: on ? 1 : 0, crowd: st && [st[0], st[2], st[1], Math.min(1, audio.cheer)], L: [cp.x, cp.y, cp.z, ...lv, camFwd.x / fl, camFwd.z / fl], n, cars: A, env: on && track ? soundEnv(track, c) : [0, 0, 0, 0, 0] });
   }
-  if (audio.basic) { const b = audio.basic, rpm = c ? c.rpm : 4000; b.o.frequency.setTargetAtTime((1800 + (rpm - 4000) * 0.82) / 15, t, 0.03); b.f.frequency.setTargetAtTime(600 + (c ? c.thr : 0) * 2000, t, 0.05); b.g.gain.setTargetAtTime(on ? 0.05 + (c ? c.thr : 0) * 0.06 : 0, t, 0.08); }
+  if (audio.basic) { const b = audio.basic, rpm = c ? c.rpm : 4000; b.o.frequency.setTargetAtTime((1800 + (rpm - 4000) * 0.82) / 15, t, 0.03); b.f.frequency.setTargetAtTime(600 + (c ? c.thr : 0) * 2000, t, 0.05); b.g.gain.setTargetAtTime(on && c.eng !== 'off' ? 0.05 + (c ? c.thr : 0) * 0.06 : 0, t, 0.08); }
 }
 
 // ---------- Game state ----------
@@ -3070,7 +3198,7 @@ function finishDrop() {
 function clearRivals() { if (race) for (const c of race.cars) if (c.mesh) { scene.remove(c.mesh); c.mesh = null; } }
 function startRace() {
   initAudio(); clearRivals();
-  car = newCarState(track);
+  car = newCarState(track, gearbox);
   wxInit(track, weather, seed);   // the same link always brings the same rain
   race = makeRace(track, field, car, (Math.random() * 1e9) | 0);
   for (const c of race.cars) if (c.drv) { c.mesh = makeCar(c.drv.color, false); scene.add(c.mesh); }
@@ -3090,6 +3218,7 @@ function startRace() {
 function finishRace() {
   const pos = standings(race).indexOf(car) + 1;
   car.drv = { cool: 1, off: 0, side: 0, grip: 0.7, react: 0, r: rng(1) }; newLap(track, car.drv, true);
+  Object.assign(car, { box: 'auto', gear: Math.max(1, car.gear), eng: 'run' });   // the cool-down lap drives itself
   flash(pos === 1 ? 'You win!' : 'Chequered flag: P' + pos, false, 2500);
   $('#resultsTrack').textContent = track.name + ' · ' + race.laps + ' laps · ' + { club: 'Club', pro: 'Pro', elite: 'Elite' }[race.field];
   $('#resultsTitle').textContent = pos === 1 ? 'You won' : 'You finished P' + pos;
@@ -3097,12 +3226,14 @@ function finishRace() {
 }
 function respawn() {
   const i = car.idx; car.x = track.X[i]; car.z = track.Z[i]; car.h = Math.atan2(track.TZ[i], track.TX[i]); car.vx = car.vy = car.r = car.steer = 0; car.prev = null; locate(track, car);
+  Object.assign(car, { gear: car.box === 'clutch' ? 0 : 1, eng: 'run', drive: 'slip', rpm: RPM_MIN });   // engine running, in neutral or 1st
   if (lap.started) { lap.valid = false; flash('Back on track. Lap deleted.', true, 1500); }
 }
 
 // ---------- Timing ----------
 function fmt(t) { if (t == null) return '–'; const m = Math.floor(t / 60), s = t - m * 60; return m + ':' + (s < 10 ? '0' : '') + s.toFixed(3); }
 let msgTimer = 0;
+const sayNote = () => { if (car.note) { flash(car.note, true, 1400); car.note = ''; } };   // the gearbox's say: stalled, over-rev, refused
 function flash(text, warn, ms) { const el = $('#msg'); el.textContent = text; el.className = 'show' + (warn ? ' warn' : ''); msgTimer = ms / 1000; }
 function lapTick(dt, prevIdx) {
   const T = track, M = T.M, c = car;
@@ -3428,6 +3559,7 @@ function snapshot() { hist.push({ cars: race.cars.map(c => ({ c: { ...c }, d: c.
 function rewindStep() {
   if (hist.length < 2) return false;
   const sn = hist.pop(); race.cars.forEach((c, i) => { Object.assign(c, sn.cars[i].c); if (sn.cars[i].d) Object.assign(c.drv, sn.cars[i].d); c.prev = null; }); race.t = sn.rt; race.flag = sn.flag;
+  if (!car.drv) fitGearbox(car);
   lap.n = sn.l.n; lap.t = sn.l.t; lap.valid = sn.l.valid; lap.secIdx = sn.l.secIdx; lap.sectors = sn.l.sectors.slice(); lap.started = sn.l.started; lap.rec.length = Math.min(lap.rec.length, sn.l.recLen);
   for (let k = 0; k < lap.curAt.length; k++) if (lap.curAt[k] > lap.t) lap.curAt[k] = 0;
   $('#hudLap').textContent = lap.started ? String(lap.n) : 'Out lap'; skidLast = [null, null];
@@ -3479,7 +3611,11 @@ function frame(now) {
       const on = Math.min(5, Math.floor(phaseT)); const out = phaseT >= lightsPlan.out;
       document.querySelectorAll('#lights span').forEach((s, k) => s.classList.toggle('on', !out && k < on));
       gantryLights.forEach((l, k) => { const lit = !out && k < on; lit ? l.material.color.setRGB(4, 0.15, 0.1) : l.material.color.setHex(0x3a1214); l.children[0].visible = lit; });
-      readInput(dt); car.rpm = 4000 + input.thr * 6000 + Math.sin(now / 60) * 150; car.thr = input.thr;
+      if (phaseT < dt * 1.5 && car.box === 'clutch') flash('Hold the clutch and shift up to 1st', false, 3500);
+      readInput(dt); car.thr = input.thr;
+      if (car.box === 'clutch') for (let k = 0; k < 4; k++) clutchDrive(car, input, k ? 0 : input.shift, Infinity, dt / 4);   // the brakes hold the car: rev it, pick 1st, or stall it
+      else car.rpm = 4000 + input.thr * 6000 + Math.sin(now / 60) * 150;
+      input.shift = 0; sayNote();
       applyPose(chasePose(dt), 1); placeCars(dt); updateHud();
       if (out) { setPhase('racing'); flash('Lights out!', false, 1200); if (audio) audio.cheer = 1; }
       break;
@@ -3492,6 +3628,7 @@ function frame(now) {
         while (carAcc >= 1 / 240) { raceStep(race, input, 1 / 240); carAcc -= 1 / 240; }
         lapTick(dt, prev); snapshot(); laySkids();
         if (car.wall) { flash(car.wall, true, 600); car.wall = false; }
+        sayNote();
         if (race.laps && car.fin != null) { finishRace(); break; }
       }
       const fwd = track.TX[car.idx] * Math.cos(car.h) + track.TZ[car.idx] * Math.sin(car.h);
@@ -3572,8 +3709,12 @@ function updateGhost() {
 function updateHud() {
   const c = car;
   $('#hudSpd').textContent = Math.round(Math.abs(c.vx) * 3.6);
-  $('#hudGear').textContent = phase === 'racing' ? (c.vx < -0.5 ? 'R' : c.gear) : 'N';
-  const rv = (c.rpm - 4000) / 8000, bar = $('#revBar'); bar.style.width = (clamp(rv, 0, 1) * 100).toFixed(1) + '%'; bar.className = rv > 0.9 ? 'hot' : '';
+  const gearEl = $('#hudGear');
+  gearEl.textContent = phase === 'racing' || c.box === 'clutch' ? (c.vx < -0.5 ? 'R' : c.eng === 'off' ? 'Off' : c.gear || 'N') : 'N';
+  gearEl.classList.toggle('free', c.box === 'clutch' && input.clutch > 0.6);
+  // Shift lights come on a reaction time (0.25 s) before the shift point, at the rate the car's acceleration is lifting the revs
+  const lit = c.box !== 'auto' && c.gear >= 1 && c.gear < 8 && c.rpm + gearRpm(c.gear, Math.max(0, c.ax) * 0.25) >= SHIFT_AT;
+  const rv = (c.rpm - 4000) / 8000, bar = $('#revBar'); bar.style.width = (clamp(rv, 0, 1) * 100).toFixed(1) + '%'; bar.className = lit ? 'shift' : rv > 0.9 ? 'hot' : '';
   if (lap && lap.started) {
     $('#hudTime').textContent = fmt(lap.t);
     if (lap.bestAt && lap.bestAt[c.idx] && lap.valid) { const d = lap.t - lap.bestAt[c.idx], el = $('#hudDelta'); el.textContent = (d >= 0 ? '+' : '−') + Math.abs(d).toFixed(2); el.className = 'num ' + (d >= 0 ? 'd-pos' : 'd-neg'); }
@@ -3647,6 +3788,23 @@ $('#newBandBtn').addEventListener('click', () => newBand(Math.floor(Math.random(
 function toggleLine() { showLine = !showLine; wake(); store.set('rbgp-line', showLine); syncLineBtn(); if (phase !== 'paused') flash(showLine ? 'Braking line on' : 'Braking line off', false, 900); }
 function syncLineBtn() { const b = $('#lineBtn'); b.textContent = 'Braking line: ' + (showLine ? 'on' : 'off'); b.setAttribute('aria-pressed', String(showLine)); }
 syncLineBtn(); $('#lineBtn').addEventListener('click', toggleLine);
+function setGearbox(b) {
+  gearbox = b; store.set('rbgp-gearbox', b); syncBox(); if (car && !car.drv) fitGearbox(car);
+  if (b !== 'auto' && padBinds.steer && !padBinds.up && pad.list.length) flash('Set up controller to pick your shift paddles', false, 2400);
+}
+function fitGearbox(c) {   // the car takes on the chosen gearbox, mid-race too
+  if (c.box === gearbox) return;
+  Object.assign(c, { box: gearbox, gear: gearbox === 'clutch' ? (c.vx < 1 ? 0 : c.gear) : Math.max(1, c.gear), eng: 'run', drive: 'slip', rpm: Math.max(RPM_MIN, c.rpm) });
+}
+function syncBox() {
+  document.querySelectorAll('#boxSeg button').forEach(x => x.setAttribute('aria-pressed', String(x.dataset.box === gearbox)));
+  $('#boxBtn').textContent = 'Gearbox: ' + BOXES[gearbox];
+  document.body.classList.toggle('box-paddles', gearbox === 'paddles'); document.body.classList.toggle('box-clutch', gearbox === 'clutch');
+  syncHelp();
+}
+const BOX_NEXT = { auto: 'paddles', paddles: 'clutch', clutch: 'auto' };
+document.querySelectorAll('#boxSeg button').forEach(b => b.addEventListener('click', () => setGearbox(b.dataset.box)));
+syncBox(); $('#boxBtn').addEventListener('click', () => setGearbox(BOX_NEXT[gearbox]));
 $('#pauseBtn').addEventListener('click', () => { if (phase === 'racing') setPhase('paused'); });
 $('#setupBtn').addEventListener('click', openSetup);
 syncRumbleBtn(); $('#rumbleBtn').addEventListener('click', cycleRumble); syncTrigBtn(); $('#trigBtn').addEventListener('click', toggleTriggers);

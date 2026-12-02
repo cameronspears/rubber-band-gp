@@ -1,0 +1,138 @@
+// Gearbox bench: the game's own car, on a flat straight and on real tracks, driven by robots that shift like people do.
+//
+//   node tools/gearbox-bench.mjs
+//
+// Straight line: 0-100/200/300 km/h and top speed in each gearbox mode, clutch launches across launch rpm and release
+// speed, and what a clumsy downshift does. Laps: a perfect driver of the CPU drivers' plan in each mode.
+import { readFileSync } from 'node:fs';
+const GAME = process.argv[2] || new URL('../index.html', import.meta.url);
+const threeSrc = await (await fetch('https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js')).text();
+const L = readFileSync(GAME, 'utf8').split('<script>').pop().split('</script>')[0].split('\n');
+const grab = (from, to) => { const a = L.findIndex(l => l.includes(from)), b = L.findIndex((l, i) => i > a && l.includes(to)); if (a < 0 || b < 0) throw new Error('index.html changed shape near: ' + from); return L.slice(a, b).join('\n'); };
+const pick = re => L.filter(l => re.test(l)).join('\n');
+const module = { exports: {} }; new Function('module', 'exports', threeSrc)(module, module.exports);
+const code = [pick(/^const (TAU|clamp|lerp|smooth|angDiff) /), grab('function rng(', 'const store'), grab('// ---------- World constants', 'const BAND_COLORS'),
+  pick(/^const BAND_COLORS/), grab('const BAND_W = RB', '// ---------- Band rendering'), grab('const NAMES_A', '// ---------- Track meshes'),
+  grab('function nearestTrack(', '// ---------- Scenery'), grab('const MU = 1.75', '// ---------- CPU drivers'), pick(/^const AI =/)].join('\n');
+const make = straight => new Function('THREE', code + (straight ? '\nfunction locate(T, c) { c.idx = 0; c.lat = 0; c.y = 0; c.pitch = 0; c.along = 0; }\nfunction hitScenery() { return 0; }' : '') +
+  `\nreturn { simulate, SIZES, newCarState, carStep, speedProfile, gearRpm, pedalTo, MU, CP, STEER, BOX, SHIFT_AT, GEAR_TOP, RPM_LIMIT, clamp };`)(module.exports);
+const S = make(true), E = make(false), { clamp } = E, dt = 1 / 240;
+const FLAT = { kerb: [0], GW: [0], GS: [0], X: [0], Z: [0], TX: [1], TZ: [0], NX: [0], NZ: [1], E: [0], M: 1 };
+
+// A robot's hands and feet. shiftAt(g) is its upshift rpm; clutch cars press, shift, blip or lift, and let out the clutch.
+function hands(box, { lift = true, blip = true, pedal = 'digital' } = {}) {
+  const h = { stage: 'drive', to: 0, p: 0 };   // stage: drive | in (clutch going in) | out (clutch coming out)
+  h.step = (c, inp, wantThr, wantGear) => {
+    inp.shift = 0;
+    if (box === 'auto') { inp.thr = wantThr; return; }
+    if (box === 'paddles') { inp.thr = wantThr; if (wantGear !== c.gear) inp.shift = Math.sign(wantGear - c.gear); return; }
+    if (h.stage === 'drive' && wantGear !== c.gear) { h.stage = 'in'; h.to = wantGear; }
+    const down = h.stage === 'in';
+    h.p = pedal === 'digital' ? S.pedalTo(h.p, down, dt) : clamp(h.p + (down ? dt / 0.05 : -dt / pedal), 0, 1);
+    inp.clutch = h.p;
+    if (h.stage === 'in' && h.p >= 0.75) { inp.shift = Math.sign(h.to - c.gear); h.stage = 'out'; }
+    else if (h.stage === 'out' && h.p === 0) h.stage = 'drive';
+    const target = h.stage !== 'drive' && c.gear ? S.gearRpm(c.gear, c.vx) : 0;   // rev-match: the engine speed the road wants in the new gear
+    inp.thr = h.stage === 'drive' || c.vx < 8 || (h.stage === 'out' && c.drive === 'locked') ? wantThr : blip && target ? (c.rpm < target - 150 ? 1 : 0) : lift ? 0 : wantThr;
+  };
+  return h;
+}
+const autoGear = (c, thr, shiftAt) => {   // where a robot wants to be: up past its shift rpm, down when the gear below drops under 9,600
+  let g = Math.max(1, c.gear);
+  if (g < 8 && thr > 0 && S.gearRpm(g, c.vx) > shiftAt(g)) g++;
+  else if (g > 1 && S.gearRpm(g - 1, c.vx) < 9600) g--;
+  return g;
+};
+
+// Straight line from a standstill. launch: { rpm, release } for clutch cars (release: 'digital' or seconds of pedal travel).
+function sprint(box, opt = {}, launch = { rpm: 9000, release: 'digital' }) {
+  const c = S.newCarState(FLAT, box), h = hands(box, opt), out = { stalls: 0 }, marks = [100, 200, 300];
+  let t = 0, inp = { steer: 0, thr: 0, brk: 0, clutch: 0, shift: 0 };
+  if (box === 'clutch') {   // on the grid: clutch in, 1st, hold launch revs for a second
+    inp.clutch = 1; inp.shift = 1; S.carStep(FLAT, c, inp, dt);
+    for (let k = 0; k < 240; k++) { inp.thr = c.rpm < launch.rpm ? 1 : 0; S.carStep(FLAT, c, inp, dt); }
+    h.p = 1; h.stage = 'launch';   // let the clutch out with the throttle pinned
+    const orig = h.step;
+    h.step = (cc, ii, th, g) => {
+      if (h.stage !== 'launch') return orig(cc, ii, th, g);
+      h.p = launch.release === 'digital' ? S.pedalTo(h.p, false, dt) : Math.max(0, h.p - dt / Math.max(launch.release, dt));
+      ii.clutch = h.p; ii.thr = th; ii.shift = 0; if (h.p === 0) h.stage = 'drive';
+    };
+  }
+  while (t < 60) {
+    h.step(c, inp, 1, autoGear(c, 1, opt.shiftAt || (() => S.SHIFT_AT)));
+    const was = c.eng; S.carStep(FLAT, c, inp, dt); t += dt;
+    if (was === 'run' && c.eng === 'off') out.stalls++;
+    if (c.eng === 'off') return { ...out, stalled: true };
+    while (marks.length && c.vx * 3.6 >= marks[0]) out['t' + marks.shift()] = t;
+  }
+  return { ...out, top: c.vx * 3.6, rpm: c.rpm, gear: c.gear };
+}
+const f = (x, d = 2) => x == null ? '  –  ' : x.toFixed(d);
+console.log('STRAIGHT LINE              0-100   0-200   0-300   top km/h');
+for (let r = 11400; r <= 12800; r += 200) { const x = sprint('paddles', { shiftAt: () => r }); console.log(('paddles, shift at ' + r).padEnd(26), f(x.t100).padStart(6), f(x.t200).padStart(7), f(x.t300).padStart(7), f(x.top, 0).padStart(9)); }
+const rows = [['auto', 'auto'], ['paddles, shift lights', 'paddles'],
+  ['clutch, quick foot', 'clutch'], ['clutch, flat-shift (no lift)', 'clutch', { lift: false, blip: false }]];
+for (const [name, box, opt] of rows) { const r = sprint(box, opt); console.log(name.padEnd(26), f(r.t100).padStart(6), f(r.t200).padStart(7), f(r.t300).padStart(7), f(r.top, 0).padStart(9)); }
+
+console.log('\nCLUTCH LAUNCH 0-100 km/h (s)   release: dump   quick foot   0.5 s   1.0 s');
+for (const rpm of [4000, 6000, 8000, 10000, 12000]) {
+  const cells = [0, 'digital', 0.5, 1].map(rel => { const r = sprint('clutch', {}, { rpm, release: rel }); return r.stalled ? 'stall' : f(r.t100); });
+  console.log(`  launch at ${String(rpm).padStart(5)} rpm`.padEnd(32), cells.map((x, i) => x.padStart([4, 12, 9, 8][i])).join(''));
+}
+
+// Downshift at speed: clutch in, one gear down, clutch out (quick foot), with and without a blip. Peak rear lurch and decel.
+console.log('\nDOWNSHIFT AT SPEED                         peak decel   rear tyres locked   engine peak');
+function downshift(kmh, from, to, blip, box = 'clutch') {
+  const c = S.newCarState(FLAT, box); c.vx = kmh / 3.6; c.gear = from; c.rpm = S.gearRpm(from, c.vx);
+  const inp = { steer: 0, thr: 0, brk: 0, clutch: 0, shift: 0 }; let p = 0, stage = 'in', peak = 0, lock = 0, top = 0, refused = '';
+  for (let k = 0; k < 240; k++) {
+    if (box === 'clutch') {
+      if (stage === 'in' && p >= 0.75) { inp.shift = to - c.gear; stage = 'out'; }
+      p = S.pedalTo(p, stage === 'in', dt); inp.clutch = p;
+      inp.thr = blip && stage !== 'drive' ? (c.rpm < S.gearRpm(c.gear, c.vx) - 150 ? 1 : 0) : 0;
+      if (stage === 'out' && p === 0) stage = 'drive';
+    } else if (k === 0) inp.shift = to - c.gear;
+    const v0 = c.vx; S.carStep(FLAT, c, inp, dt);
+    peak = Math.max(peak, -(c.vx - v0) / dt / 9.81); lock += c.lurch > 0 ? dt : 0; top = Math.max(top, c.rpm); if (c.note) refused = c.note, c.note = '';
+  }
+  return { peak, lock, top, gear: c.gear, refused };
+}
+for (const [name, kmh, from, to, blip, box] of [['180 km/h, 5th to 4th, blipped', 180, 5, 4, true], ['180 km/h, 5th to 4th, no blip', 180, 5, 4, false],
+  ['100 km/h, 3rd to 1st, blipped', 100, 3, 1, true], ['100 km/h, 3rd to 1st, no blip', 100, 3, 1, false], ['250 km/h, 6th to 2nd (money shift)', 250, 6, 2, true],
+  ['paddles: 230 km/h, 6th to 5th', 230, 6, 5, false, 'paddles'], ['paddles: 250 km/h, 3rd to 2nd', 250, 3, 2, false, 'paddles']]) {
+  const r = downshift(kmh, from, to, blip, box);
+  console.log(name.padEnd(42), (f(r.peak) + ' g').padStart(10), (f(r.lock) + ' s').padStart(15), String(Math.round(r.top)).padStart(13), r.refused ? '  ' + r.refused : '');
+}
+
+// Laps: a perfect driver of the CPU drivers' full-pace plan, standing start then two timed laps.
+function lap(T, box, opt) {
+  const V = E.speedProfile(T, 0.97, 1.12), c = E.newCarState(T, box), M = T.M, h = hands(box, opt), inp = { steer: 0, thr: 0, brk: 0, clutch: 0, shift: 0 };
+  if (box === 'clutch') { inp.clutch = 1; inp.shift = 1; E.carStep(T, c, inp, dt); h.p = 1; h.stage = 'out'; }
+  let t = 0, laps = -1, last = c.idx, t0 = 0, times = [], shifts = 0, stalls = 0, g0 = c.gear;
+  while (laps < 2 && t < 600) {
+    const e = V[(c.idx + Math.round(Math.max(c.vx, 2) * 0.1 / T.ds) + 1) % M] - c.vx, thr = e > 0 ? clamp(e * 2, 0, 1) : 0;
+    h.step(c, inp, thr, autoGear(c, thr, (opt && opt.shiftAt) || (() => E.SHIFT_AT)));
+    inp.steer = steerTo(T, c); inp.brk = e < -0.3 ? clamp(-e * 0.6, 0, 1) : 0;
+    const was = c.eng; E.carStep(T, c, inp, dt); t += dt; if (c.gear !== g0) shifts++, g0 = c.gear; if (was === 'run' && c.eng === 'off') stalls++;
+    if (c.idx < last - M / 2) { laps++; if (laps >= 1) times.push(t - t0); t0 = t; } last = c.idx;
+  }
+  return { t: times.length ? times.reduce((a, b) => a + b) / times.length : NaN, shifts: shifts / (laps + 1), stalls };
+}
+function steerTo(T, c) {   // pure pursuit on the racing line
+  const M = T.M, v = Math.max(c.vx, 2), Ld = 9 + 0.4 * v; let j = c.idx, acc = -(c.along || 0); while (acc < Ld) { acc += T.ds; j = (j + 1) % M; }
+  const lat = T.LO[j], dx = T.X[j] + T.NX[j] * lat - c.x, dz = T.Z[j] + T.NZ[j] * lat - c.z, ch = Math.cos(c.h), sh = Math.sin(c.h);
+  const fx = dx * ch + dz * sh, fy = -dx * sh + dz * ch, aLat = E.MU * (9.81 + 0.5 * 1.225 * E.CP.ClA * v * v / E.CP.m);
+  return clamp(v * 2 * fy / (fx * fx + fy * fy) / Math.min(aLat * E.STEER.lim / v, v * Math.tan(0.38) / (E.CP.a + E.CP.b)), -1, 1);
+}
+const TRACKS = 'l-53 l-716 m-772 s-573 l-665 l-887 m-1658 s-226 m-1443 m-1997'.split(' ');
+const MODES = [['paddles, shift lights', 'paddles'], ['clutch, quick foot', 'clutch'], ['clutch, 0.12 s analog pedal', 'clutch', { pedal: 0.12 }], ['clutch, no blips', 'clutch', { blip: false }]];
+console.log('\nLAPS vs automatic (median of ' + TRACKS.length + ' tracks)   time   shifts/lap   stalls');
+const gaps = MODES.map(() => []), sh = MODES.map(() => []), st = MODES.map(() => 0); let autoShifts = [];
+for (const code of TRACKS) {
+  const T = E.simulate(+code.slice(2), E.SIZES[code[0]]), a = lap(T, 'auto'); autoShifts.push(a.shifts);
+  MODES.forEach(([, box, opt], i) => { const r = lap(T, box, opt); gaps[i].push((r.t / a.t - 1) * 100); sh[i].push(r.shifts); st[i] += r.stalls; });
+}
+const med = a => a.slice().sort((x, y) => x - y)[a.length >> 1];
+console.log('automatic'.padEnd(44), '  0.00%', f(med(autoShifts), 0).padStart(9));
+MODES.forEach(([name], i) => console.log(name.padEnd(44), ((gaps[i] = med(gaps[i])) >= 0 ? '+' : '') + f(gaps[i]) + '%', f(med(sh[i]), 0).padStart(9), String(st[i]).padStart(8)));

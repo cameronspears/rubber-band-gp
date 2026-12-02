@@ -35,12 +35,16 @@ Then open <http://localhost:8000>. Opening `index.html` straight from disk also 
 | Steer | Left / right or A / D | Left stick | Arrow buttons |
 | Accelerate | Up or W | Right trigger (or A) | Gas |
 | Brake and reverse | Down, S or Space | Left trigger (or B) | Brake |
+| Shift up, down (manual gearboxes) | E, Q | Right bumper, left bumper | + and − |
+| Clutch (hold, clutch gearbox) | Shift | A | Clutch |
 | Rewind (hold) | Backspace | Y | Rewind button |
 | Back on track | R | X | |
 | Braking line on or off | L | Left bumper | Pause menu |
 | Camera (chase, cockpit, TV) | C | Right bumper or View | |
 | Sound | M | | |
 | Pause | Esc or P | Menu | Pause button |
+
+**Gearbox.** Pick it on the track screen or in the pause menu. **Automatic** shifts itself. **Manual** is a real F1 car: you shift, and the car works the clutch, blips your downshifts, refuses a downshift that would over-rev, and drops to a low gear before you stall. **Clutch** hands you all of it: hold the clutch to change gear, rev it up and let it out to launch, blip the throttle to match revs on the way down, or stall it. You start in neutral. In both manual modes the rev bar turns blue when it's time to shift, a reaction time early, and the bumpers become paddles, so the braking line moves to the d-pad (up) and the camera to View.
 
 **Controllers.** Xbox, PlayStation, Switch Pro, 8BitDo and most other pads work as soon as you press a button. Menus work with the d-pad or stick, A picks and B goes back. On-screen hints switch to your controller's own button names. In Chrome and Edge you can feel the car through the pad (see below). Set rumble to full, soft or off in the pause menu.
 
@@ -55,7 +59,7 @@ Then open <http://localhost:8000>. Opening `index.html` straight from disk also 
 
 Big moments briefly quiet the background textures. Rumble motors don't turn at all below about 15% power, so every cue is lifted above that, and events start with a short kick.
 
-**Wheels and pedals.** The first time you use a wheel, a 20-second setup asks you to turn it, press each pedal, and pick buttons for pause and rewind. It learns how far you turn for full lock, works with pedal boxes plugged in separately, and remembers your setup. Run it again any time from the pause menu. Browsers can't drive a wheel's force feedback motor, so wheels stay light.
+**Wheels and pedals.** The first time you use a wheel, a 20-second setup asks you to turn it, press each pedal, and pick buttons for pause and rewind. With a manual gearbox it also asks for your shift paddles, and with the clutch gearbox your clutch pedal. It learns how far you turn for full lock, works with pedal boxes plugged in separately, and remembers your setup. Run it again any time from the pause menu. Browsers can't drive a wheel's force feedback motor, so wheels stay light.
 
 Every track has a code like `m-204` (size and seed) in the page address. Send someone the link and they get the exact same drop, the same circuit and the same physics. Your best lap and a ghost of it are saved in your browser per track.
 
@@ -130,6 +134,40 @@ One number is deliberately not real: downforce is about a fifth of an F1 car's. 
 - Braking a little later than the line: about 3% faster, so there is room for skill.
 
 The trade-off is longer braking distances than a real F1 car (77 m from 200 km/h, against about 65 m).
+
+### Three gearboxes, one engine
+
+With the clutch gearbox the engine becomes a spinning flywheel of its own, joined to the road through a clutch. Locked, the two turn together. Slipping, the clutch passes torque from the faster side to the slower, up to its grip. The rear tyres have a grip of their own: ask for more and they spin, with traction control holding them about 10% over road speed, or they lock. Nothing is scripted. Launches, stalls, rev-matching, the lurch of a downshift without a blip, and a money shift that sends the engine to 15,500 rpm all come out of those few torques.
+
+| Engine | Value | Why |
+|---|---|---|
+| Idle to limiter, clutch in | about 0.1 s | F1 engines carry almost no flywheel |
+| Clutch grip | 1,400 Nm, 1.3× peak torque | Holds everything once it's home |
+| Under 4,000 rpm | Power fades to nothing at 1,800 rpm | Turbo off boost, no hybrid help: lug a tall gear and it bogs, then stalls |
+| Clutch on a key or button | In in 0.08 s, out in 0.25 s | A quick left foot |
+
+A test bench (`node tools/gearbox-bench.mjs`) drives the game's own car with robots that shift the way people do: on the shift lights, pressing the clutch, blipping or not.
+
+| Straight line | 0 to 100 km/h | 0 to 200 | 0 to 300 | Top speed |
+|---|---|---|---|---|
+| Automatic | 2.60 s | 5.50 s | 9.59 s | 341 km/h |
+| Manual, shifting on the lights | 2.60 s | 5.50 s | 9.55 s | 341 km/h |
+| Clutch, quick foot, lifting to shift | 2.67 s | 5.79 s | 10.23 s | 341 km/h |
+| Clutch, keeping the throttle pinned | 2.67 s | 5.61 s | 9.79 s | 341 km/h |
+
+- **The shift lights are measured.** The bench tried every shift point from 11,400 to 12,800 rpm. 12,000 is quickest, about 0.4% quicker to 300 km/h than the automatic's 12,200, so shifting on the lights earns a little. The light comes on 0.25 s early at the rate the revs are climbing: a robot that reacts 0.25 s after it lands within 30 rpm of 12,000 in gears 1 to 5 (the ones checked).
+- **Blip your downshifts.** At 100 km/h, 3rd straight to 1st with a blip locks the rear tyres for 0.01 s. Without one, 0.42 s, and the pad thumps. A money shift, 6th to 2nd at 250 km/h, over-revs the engine and locks the rears for most of a second.
+- **Manual protects you.** It refuses a downshift that would pass the limiter ("Too fast for gear 2") and drops to the gear that pulls hardest before the engine stalls.
+- **Stall it and recover.** Brake to a stop in gear with the clutch out and the engine stalls just before the car stops, at 1,800 rpm. Hold the clutch and the starter has it running again in 0.6 s.
+
+| Laps, perfect driver of the CPU plan, median of 10 tracks | Against automatic |
+|---|---|
+| Manual, shifting on the lights | +0.01% |
+| Clutch with an analog pedal (0.12 s release) | +0.10% |
+| Clutch on a key, quick foot | +0.51% |
+| Clutch on a key, no blips | +0.52% |
+
+So manual costs nothing, and the clutch costs about half a percent on a keyboard: the price of doing it yourself. Rivals always drive the automatic.
 
 ### Rain the car really feels
 
