@@ -335,7 +335,7 @@ const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, logarithmic
 // is the ceiling; when the GPU can't hold 60 fps (a big circuit, a fanless laptop getting warm) it trades pixels for
 // frames, a few percent at a time, and creeps back up once there's room. Frame pacing is its clock: GPU timer queries
 // in browsers can't be trusted (Chrome on Apple silicon reports 35 to 335 ms for a 23 ms frame).
-const gov = { pr: 0, max: Math.min(LOW ? 1.25 : 1.5, devicePixelRatio), min: LOW ? 0.6 : 0.8, dts: [], cpu: 0, calm: 0, step: 'hold', from: 0, med: 0, floor: 0, hold: 0, wait: 15000 };
+const gov = { pr: 0, max: Math.min(LOW ? 1.25 : 1.5, devicePixelRatio), min: LOW ? 0.6 : 0.8, dts: [], cpu: 0, calm: 0, mode: 'free', step: 'hold', from: 0, med: 0, ref: 0, hold: 0, wait: 15000 };
 gov.pr = gov.max;
 renderer.setPixelRatio(gov.pr);
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -760,21 +760,29 @@ function drawFrame() {
   renderer.setRenderTarget(null); post.quad.render(renderer);
   U.prevVP.value.copy(U.curVP.value); post.lastPos.copy(cam.position);
 }
+// gov.mode, one owner (governRes), each mode ends on its own:
+//   'free'    sheds pixels when frames drop; after 2 s smooth tries a notch up.
+//   'capped'  shedding didn't help (a 30 Hz screen, low power mode, a throttled tab): climbs a notch every half second
+//             and never sheds. Ends after a minute, or when a notch up costs frames.
+//   'settled' a notch up cost frames: holds still (15 s, doubling to 2 min) unless frames get clearly worse than when
+//             it settled, which means the load changed (a bigger view, a warm laptop), and then it's 'free' again.
 function governRes(dt, cpu, now) {   // dt: ms since the last frame, cpu: ms this frame took on the main thread
   if (dt > 250 || document.hidden || phase === 'paused') { gov.dts.length = 0; gov.cpu = 0; return; }   // tab switch, track build, menu
   gov.dts.push(dt); gov.cpu = Math.max(gov.cpu, cpu);
   if (gov.dts.length < 30) return;
   const BUDGET = 1000 / 60, med = gov.dts.sort((a, b) => a - b)[15], slow = med > BUDGET * 1.12, cpuBound = gov.cpu > BUDGET * 0.6;
-  const floor = now > gov.hold ? gov.min : gov.floor;
   gov.dts.length = 0; gov.cpu = 0;
+  if (med > 100) { gov.step = 'hold'; return; }   // under 10 fps: a throttled background page, not the GPU
+  if (gov.mode !== 'free' && (now > gov.hold || (gov.mode === 'settled' && med > gov.ref * 1.15))) gov.mode = 'free';
+  const settle = () => { gov.mode = 'settled'; gov.ref = gov.med; gov.hold = now + gov.wait; gov.wait = Math.min(120000, gov.wait * 2); };
   let pr = gov.pr, step = 'hold';
-  if (gov.step === 'down' && med > gov.med * 0.93) {   // fewer pixels didn't help: the cap is elsewhere (a 30 Hz screen, low power mode)
-    pr = gov.from; gov.floor = pr; gov.hold = now + 60000;   // undo it, and don't go lower for a minute
-  } else if (gov.step === 'up' && slow) {   // that notch up was one too many: back off and stay put a while
-    pr = gov.from; gov.floor = gov.min; gov.hold = now + gov.wait; gov.wait = Math.min(120000, gov.wait * 2);
-  } else if (slow && !cpuBound && gov.pr > floor) {   // dropping frames: shed pixels in proportion (cost goes with pr squared)
-    pr = Math.max(floor, pr * clamp(Math.sqrt(BUDGET / med), 0.8, 0.95)); step = 'down';
-  } else if (!slow && ++gov.calm >= 4 && now > gov.hold) { pr *= 1.06; step = 'up'; }   // 2 s smooth: try a notch up
+  if (gov.step === 'down' && med > gov.med * 0.93) { pr = gov.from; gov.mode = 'capped'; gov.hold = now + 60000; }   // fewer pixels didn't help
+  else if (gov.step === 'up' && med > gov.med * 1.07) { pr = gov.from; settle(); }   // that notch up cost frames: back off
+  else if (gov.mode === 'capped') { pr *= 1.06; step = 'up'; }
+  else if (gov.mode === 'free' && slow && !cpuBound) {
+    if (pr > gov.min) { pr *= clamp(Math.sqrt(BUDGET / med), 0.8, 0.95); step = 'down'; }   // shed in proportion (cost goes with pr squared)
+    else if (now > gov.hold) { gov.mode = 'capped'; gov.hold = now + 60000; }   // slow at the floor: maybe it was never the pixels
+  } else if (gov.mode === 'free' && !slow && ++gov.calm >= 4 && now > gov.hold) { pr *= 1.06; step = 'up'; }
   pr = clamp(Math.round(pr * 20) / 20, gov.min, gov.max);
   if (pr === gov.pr) step = 'hold';
   if (step !== 'hold' || slow) gov.calm = 0;
