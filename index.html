@@ -539,7 +539,8 @@ function lit(mat, key, frag, moving, rough) {   // moving: 1 the car body, 2 its
       #include <output_fragment>`).replace('#include <fog_fragment>', '#include <fog_fragment>\n gl_FragColor.a = 1. - clamp(skyShare, 0., 1.) + ' + (moving ? 2 * moving : 0) + '.;');   // +2 car, +4 wheel, for motion blur
     // One bad pixel (a sun glint on glass overflowing half float) would be smeared into a black square by the glare's
     // mip chain: nothing leaves a lit surface brighter than 40 (a sunlit white wall is about 3) or as not-a-number.
-    sh.fragmentShader = sh.fragmentShader.replace('#include <dithering_fragment>', 'gl_FragColor.rgb = gl_FragColor.rgb == gl_FragColor.rgb ? min(gl_FragColor.rgb, vec3(40.)) : vec3(0.);\n#include <dithering_fragment>');
+    // (A comparison, not x == x: compilers may fold that to true, and a NaN fails every comparison.)
+    sh.fragmentShader = sh.fragmentShader.replace('#include <dithering_fragment>', 'gl_FragColor.rgb = all(lessThan(gl_FragColor.rgb, vec3(1e5))) ? min(gl_FragColor.rgb, vec3(40.)) : vec3(0.);\n#include <dithering_fragment>');
     if (frag) sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\n' + frag);
     if (rough) sh.fragmentShader = sh.fragmentShader.replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n' + rough);
     if (mat.fog) sh.fragmentShader = sh.fragmentShader.replace('#include <fog_fragment>', '#include <fog_fragment>\n gl_FragColor.rgb = mix(gl_FragColor.rgb, uHaze, hazeAmt(cameraPosition, vWorld));');
@@ -726,13 +727,14 @@ post.taaMat = new THREE.ShaderMaterial({
       // weighted by how near it fell (a Gaussian on the distance in output pixels), and let history fill in the rest:
       // over 8 nudges every output pixel gets samples of its own. At scale 1 this is plain TAA.
       bool up = scale < .999; vec2 qi = vUv * dRes, jp = jitN * dRes * .5, ti = floor(qi + jp) + .5, cuv = up ? ti / dRes : vUv;
-      vec4 src = texture2D(tColor, cuv); vec3 cur = yc(tm(src.rgb)), m1 = vec3(0.), m2 = vec3(0.);
-      for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) { vec3 s = yc(tm(texture2D(tColor, cuv + vec2(float(x), float(y)) / dRes).rgb)); m1 += s; m2 += s * s; }
+      vec4 src = texture2D(tColor, cuv); if (!all(lessThan(src.rgb, vec3(1e5)))) src.rgb = vec3(0.);   // a bad pixel never enters the history
+      vec3 cur = yc(tm(src.rgb)), m1 = vec3(0.), m2 = vec3(0.);
+      for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) { vec3 t9 = texture2D(tColor, cuv + vec2(float(x), float(y)) / dRes).rgb, s = yc(tm(all(lessThan(t9, vec3(1e5))) ? t9 : vec3(0.))); m1 += s; m2 += s * s; }
       vec3 mu = m1 / 9., sd = sqrt(abs(m2 / 9. - mu * mu));
       float car = clamp(src.a - 1., 0., 1.), w0 = viewW(cuv);
       vec3 P = (camWorld * vec4(up ? vec3((vUv * 2. - 1.) * pInv * w0, -w0) : viewPos(vUv), 1.)).xyz; bool mine = distance(P, carPos) < 4.;
       vec4 q = prevVP * vec4(car > .5 && mine ? (carDelta * vec4(P, 1.)).xyz : P, 1.); vec2 puv = q.xy / q.w * .5 + .5;
-      vec3 h = yc(tm(hist(puv)));
+      vec3 hh = hist(puv), h = yc(tm(all(lessThan(hh, vec3(1e5))) ? hh : src.rgb));   // nor, if one got in, survives in it
       vec3 d = h - mu, e = sd * 1.25 + 1e-4; float sc = max(abs(d.x) / e.x, max(abs(d.y) / e.y, abs(d.z) / e.z)); if (sc > 1.) h = mu + d / sc;   // variance clip
       float moving = clamp(length((vUv - puv) * res) / 16., 0., 1.);
       float a = reset > .5 || puv.x < 0. || puv.y < 0. || puv.x > 1. || puv.y > 1. ? 1. : car > .5 && !mine ? .5 : mix(.1, .3, moving);
@@ -743,7 +745,8 @@ post.taaMat = new THREE.ShaderMaterial({
           // Gaussian weight over a coarse texel), still favouring near samples. 300 km/h at 0.67: 8% softer than full, was 24-31%.
           float rr = .5 / scale, Eg = sqrt(3.1416 / 2.29) * tanh(1.202 * sqrt(2.29) * rr) / (2. * rr), g = exp(-2.29 * dot(dd, dd)), m = smoothstep(.5, 2.5, length((vUv - puv) * res));   // sub-pixel drift keeps full accumulation
           a = mix(a * max(.15, g), min(1., a * g / (Eg * Eg)), m); } }
-      gl_FragColor = vec4(itm(rgb(mix(h, cur, a))), src.a);
+      vec3 outc = itm(rgb(mix(h, cur, a)));
+      gl_FragColor = vec4(all(lessThan(outc, vec3(1e5))) ? outc : src.rgb, src.a);   // the sharpening filter can divide by almost nothing: a bad result is replaced, never kept
     }`,
   depthTest: false, depthWrite: false,
 });
