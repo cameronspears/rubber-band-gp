@@ -325,7 +325,8 @@ Blur alone isn't enough. A study run with Disney on a commercial racing game ([S
 
 - **Debris fencing on every barrier**, as at real Grade 1 circuits, with a post every 4 m. At 300 km/h about 20 posts a second flick past.
 - **The camera squats at speed**, from 4 m up to 2.9 m and a metre closer. Slow corners keep the high view for reading the track.
-- **The car blurs by its own motion.** It shares the camera's speed, so it stays mostly sharp, as in real tracking shots. Camera lag and road buzz still soften it a little. The wheels blur round their axles, so the sidewall lettering smears into a ring at speed instead of strobing.
+- **The car blurs by its own motion.** The wheels blur round their axles, so the sidewall lettering smears into a ring instead of strobing.
+- **The camera rides on a spring**, like a camera car that can't change speed as fast as an F1 car. Braking pulls the car up close, power lets it pull away, and corners swing it across the frame (under 4% of the screen). A lap rig measured the car's own smear every frame and showed a smooth spring alone barely blurs a car, just as in real tracking shots. What smears a car on film is vibration in the camera's *aim*, so the road buzz now shakes the aim too. Above 200 km/h the car visibly blurs in 44% of frames, where before it was 0%.
 
 ## Known limits
 

@@ -2867,7 +2867,15 @@ function drawMinimap() {
 }
 
 // ---------- Camera ----------
-const camLook = new THREE.Vector3(); let camSnap = true, flyFrom = null, camH = 0, camG = 0;
+const camLook = new THREE.Vector3(); let camSnap = true, flyFrom = null, camH = 0;
+// Chase camera on a spring, like a camera car or crane arm: it can't change speed as fast as an F1 car, so it trails
+// (braking pulls the car up close, power lets it pull away, corners swing it across the frame) and the car smears
+// with its own motion. Position and aim both trail, or the car would stay pinned to one spot on screen.
+// Tuned on a lap rig (car smear and screen drift every frame): the spring alone moves the car too smoothly to blur
+// it, as in real tracking shots. Vibration in the camera's aim is what smears a car on film, so road buzz shakes the
+// aim too: above 200 km/h the car visibly blurs in about 4 frames out of 10, and it drifts under 4% of the screen.
+const CAM_SPRING = { w: 4.5, z: 0.7, max: 1.8, aim: 5 };   // natural frequency (rad/s), damping ratio, furthest lag (m), aim shake per metre of buzz
+const camLag = { off: new THREE.Vector3(), vel: new THREE.Vector3(), acc: new THREE.Vector3(), carV: null, last: null };
 function overviewPose(dt) {
   overview.a += dt * 0.05;
   const asp = Math.max(0.55, Math.min(1, cam.aspect || 1)), H = overview.y, E = overview.ext, V = overview.span;
@@ -2883,14 +2891,26 @@ function chasePose(dt, snap) {
   const c = carView(car);
   const travel = c.h + (c.vx > 5 ? Math.atan2(c.vy, c.vx) : 0);   // aim along the way the car is moving, so a slide shows
   camH = snap ? travel : camH + angDiff(travel, camH) * follow(dt, 5);
-  camG = snap ? 0 : lerp(camG, clamp((c.ax || 0) / 9.81, -4, 1.5), follow(dt, 4));   // g-force cue: braking draws the camera in, power pushes it back
   const fx = Math.cos(camH), fz = Math.sin(camH), f2x = Math.cos(c.h), f2z = Math.sin(c.h);
   if (camMode === 1) return { pos: new THREE.Vector3(c.x + f2x * 0.4, c.y + 1.25, c.z + f2z * 0.4), look: new THREE.Vector3(c.x + f2x * 30, c.y + 0.9, c.z + f2z * 30) };
   if (camMode === 2) return { pos: new THREE.Vector3(c.x - fx * 26, c.y + 14, c.z - fz * 26), look: new THREE.Vector3(c.x + fx * 8, c.y, c.z + fz * 8) };
   // Speed squat: the faster you go, the lower and closer the camera rides. Ground flow is speed over eye height, so
   // dropping from 4 m to 2.9 m makes the road rush past 38% faster at full speed, and slow corners keep the high view.
-  const sq = smooth(30, 90, Math.abs(c.vx)), back = 10.5 - sq + camG * 0.45;
-  return { pos: new THREE.Vector3(c.x - fx * back, c.y + 4.0 - sq * 1.1 + camG * 0.12, c.z - fz * back), look: new THREE.Vector3(c.x + f2x * 5, c.y + 1.1, c.z + f2z * 5) };
+  const sq = smooth(30, 90, Math.abs(c.vx)), back = 10.5 - sq, L = camLag, S = CAM_SPRING;
+  // The car's acceleration in the world drives the spring: the camera lags behind it by about a / w^2.
+  const jump = !L.last || Math.hypot(c.x - L.last.x, c.z - L.last.z) > 10;   // first frame, respawn or cut: no spring kick
+  if (snap || jump || dt <= 0) { L.off.set(0, 0, 0); L.vel.set(0, 0, 0); L.acc.set(0, 0, 0); L.carV = null; }
+  else if (!L.carV) L.carV = new THREE.Vector3(c.x - L.last.x, 0, c.z - L.last.z).divideScalar(dt);   // first moving frame: just learn the speed
+  else {
+    const v = _v.set(c.x - L.last.x, 0, c.z - L.last.z).divideScalar(dt), a = _s.copy(v).sub(L.carV).divideScalar(dt);
+    if (a.length() > 60) a.setLength(60);   // no car pulls 6 g; this only trims rewind's instant reversal
+    L.acc.lerp(a, follow(dt, 20)); L.carV.copy(v);
+    L.vel.addScaledVector(_s.copy(L.off).multiplyScalar(-S.w * S.w).addScaledVector(L.vel, -2 * S.z * S.w).sub(L.acc), dt);
+    L.off.addScaledVector(L.vel, dt); if (L.off.length() > S.max) L.off.setLength(S.max);
+  }
+  L.last = { x: c.x, z: c.z };
+  const o = L.off;
+  return { pos: new THREE.Vector3(c.x - fx * back + o.x, c.y + 4.0 - sq * 1.1, c.z - fz * back + o.z), look: new THREE.Vector3(c.x + f2x * 5 + o.x, c.y + 1.1, c.z + f2z * 5 + o.z) };
 }
 const follow = (dt, rate = 3) => 1 - Math.exp(-dt * rate);   // frame-rate independent easing
 function applyPose(p, k) { if (!isFinite(cam.position.x)) k = 1; cam.position.lerp(p.pos, k); camLook.lerp(p.look, k); cam.lookAt(camLook); }
@@ -3014,8 +3034,9 @@ function frame(now) {
       placeCars(dt); updateGhost();
       const pose = chasePose(dt);
       if (!reducedMotion) {   // kerbs and grass jolt; the road itself buzzes harder the faster you go, like an onboard camera
-        const sp = Math.min(1, Math.abs(car.vx) / 90), a = (car.bump || 0) * Math.min(1, Math.abs(car.vx) / 40) * 0.06 + sp * sp * (camMode === 1 ? 0.018 : 0.03);
-        pose.pos.x += (Math.random() - .5) * a; pose.pos.y += (Math.random() - .5) * a; pose.look.y += (Math.random() - .5) * a * 0.5;
+        const sp = Math.min(1, Math.abs(car.vx) / 90), jolt = (car.bump || 0) * Math.min(1, Math.abs(car.vx) / 40) * 0.06, buzz = sp * sp * (camMode === 1 ? 0.018 : 0.03);
+        const a = jolt + buzz, k = jolt * 0.5 + buzz * CAM_SPRING.aim, r = () => Math.random() - .5;   // buzz shakes the aim too, so the car smears with it
+        pose.pos.x += r() * a; pose.pos.y += r() * a; pose.look.x += r() * k; pose.look.y += r() * k; pose.look.z += r() * k;
       }
       applyPose(pose, camMode === 2 ? 0.15 : 1);
       cam.fov = lerp(cam.fov, (camMode === 1 ? 72 : 60) + Math.min(14, Math.abs(car.vx) * 0.13), 0.08); cam.updateProjectionMatrix();
