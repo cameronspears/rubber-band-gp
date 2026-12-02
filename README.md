@@ -143,9 +143,30 @@ Measured against those rule-book sizes (length, width, height, wheelbase, wheel 
 
 ### The look
 
-A sunlit model circuit. The sky is the physical Preetham sky model from the three.js examples, and the same sky lights everything. One sun casts real shadows that follow the camera, and cloud shadows drift over the land. A single finishing pass adds ink outlines, a tilt-shift blur on overview shots (the band really is a toy lying on the lawn) and an ACES film curve. Trees are low-poly and flat shaded.
+A sunlit model circuit. The sky is the physical Preetham sky model from the three.js examples, and the same sky lights everything. One sun casts real shadows that follow the camera, and cloud shadows drift over the land. A single finishing pass adds ambient occlusion, ink outlines, a tilt-shift blur on overview shots (the band really is a toy lying on the lawn) and a film curve. Trees are low-poly and flat shaded.
 
-Measured at 1280 × 720 on Apple M4, on a Retina screen: about 7 to 8 ms a frame, against 3 to 5 ms before. That is well inside the 16.7 ms a frame that 60 fps allows. Phones get a smaller shadow map and fewer pixels.
+### The light is measured
+
+The lighting is tuned against real daylight in a virtual photo studio, not by eye. A 24-patch camera colour chart lies on the grass in sun and in shade next to a 14 m wall, and the game's own renderer photographs it.
+
+| Check | Before | Now | Real clear afternoon |
+|---|---|---|---|
+| Colour chart error, white-balanced (CIEDE2000) | 7.4 | 1.9 | under 2 is invisible |
+| 18% grey card in sun (L\*) | 67 | 51 | 51 |
+| Sun to open shade | 1.4 stops | 2.0 stops | about 2 stops |
+| Colour of shade lit by blue sky | 13,500 K | 11,600 K | 10,000 to 15,000 K |
+| Ground at a wall's foot vs 9 m out | 2.7 (light leaked under it) | 0.86 | 0.67 by geometry |
+| Blue sky 30° up (L\*, b\*) | 88, −4 (white) | 69, −19 | clearly blue |
+
+What changed to get there:
+- **Shadows touch what casts them.** The shadow offset was set against a light 6 km away, so every shadow started 1.6 m from its object. The light now sits just above the tallest thing in view. That exposed an old bug too: the road surfaces faced downwards, which the big offset had been hiding.
+- **Exposed like a camera.** A sunlit grey card reads as mid grey, through the Khronos PBR Neutral curve, which keeps colours as they are below the highlights.
+- **Real sun and sky.** The sun is a 4500 K blackbody, about 3.5 times the sky's light, as on a clear afternoon. Sky fill comes from the sky itself, plus light bouncing up off sunlit grass.
+- **Ambient occlusion.** A horizon-based pass darkens only the sky-light part of each pixel, so contacts and corners sit in their own shade and sunlit walls stay sunlit.
+- **Aerial haze.** 35 km visibility at ground level, thinning with height, in the sky's own horizon colour.
+- **Real turf.** Grass reflects about 22% of light, as lawn does.
+
+In blind A/B tests, judges who didn't know which render was new picked it in 12 of 14 pairs, then 11 of 14 after more changes. The wide shots that lost were then fixed and won 5 of 6. Frame time is about 8 ms at 1280 × 720 on Apple M4 (about 0.6 ms more than before), well inside the 16.7 ms that 60 fps allows. Phones get a smaller shadow map and fewer pixels.
 
 ## Known limits
 
@@ -155,7 +176,7 @@ Measured at 1280 × 720 on Apple M4, on a Retina screen: about 7 to 8 ms a frame
 
 ## Credits
 
-- Sky: Preetham, Shirley & Smits, *A Practical Analytic Model for Daylight* (1999), via the three.js `Sky` example (MIT). Tone curve: Krzysztof Narkowicz's ACES fit.
+- Sky: Preetham, Shirley & Smits, *A Practical Analytic Model for Daylight* (1999), via the three.js `Sky` example (MIT). Tone curve: Khronos PBR Neutral (2024). Colour chart: X-Rite ColorChecker reference values.
 - Ribbon physics: Kugelstadt & Schömer, *Position and Orientation Based Cosserat Rods* (2016). XPBD: Macklin, Müller & Chentanez (2016).
 - Engine synthesis approach: Baldan, Lachambre, Delle Monache & Boussard, *Physically informed car engine sound synthesis* (2015).
 
