@@ -337,6 +337,11 @@ const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, logarithmic
 // in browsers can't be trusted (Chrome on Apple silicon reports 35 to 335 ms for a 23 ms frame).
 const gov = { pr: 0, max: Math.min(LOW ? 1.25 : 1.5, devicePixelRatio), min: LOW ? 0.6 : 0.8, dts: [], cpu: 0, calm: 0, mode: 'free', step: 'hold', from: 0, med: 0, ref: 0, hold: 0, wait: 15000 };
 gov.pr = gov.max;
+// A paused game is a still picture: draw it until the temporal pass has settled, then stop drawing (the screen keeps
+// the last frame). Anything that can change it (a phase change, a resize, a key, a click) asks for another round.
+let stillDraws = 0;
+const wake = () => { stillDraws = 24; };
+['keydown', 'pointerdown', 'wheel'].forEach(e => addEventListener(e, wake, { capture: true, passive: true }));
 renderer.setPixelRatio(gov.pr);
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 const scene = new THREE.Scene();
@@ -2699,7 +2704,7 @@ let lap = null;  // per-race timing state
 const cards = { pick: '#pickCard', featured: '#featCard', dropping: '#dropCard', track: '#trackCard', paused: '#pauseCard', setup: '#setupCard', results: '#resultsCard' };
 const FOCUS = { pick: '#dropBtn', featured: '#featList [aria-current="true"]', track: '#raceBtn', paused: '#resumeBtn', setup: '#setupSkip', results: '#raceAgainBtn' };
 function setPhase(p) {
-  phase = p; phaseT = 0;
+  phase = p; phaseT = 0; wake();
   for (const [k, sel] of Object.entries(cards)) $(sel).hidden = k !== p;
   $('#hud').hidden = !phaseIs('countdown', 'racing', 'paused');
   $('#lights').hidden = !phaseIs('countdown');
@@ -3016,13 +3021,13 @@ function frame(now) {
   updateAudio(phaseIs('countdown', 'racing', 'flyin', 'results'));
   if (car) car.hit = 0;
   if (device === 'pad' && phase === 'racing' && audio && audio.ac.state === 'suspended' && !muted && !soundHinted) { soundHinted = true; flash('Click or press any key once to turn on sound', false, 3500); }
-  if (!reducedMotion) worldTime.value = now / 1000;   // cloud shadows drift
+  if (!reducedMotion && phase !== 'paused') worldTime.value += dt;   // cloud shadows drift; a paused world holds still
   const close = car && (phaseIs('flyin', 'countdown', 'racing', 'paused', 'results') || (setup && setup.back === 'paused'));
   post.blur = phaseIs('racing', 'countdown', 'results');
   post.dof = lerp(post.dof, close ? 0 : 1, phase === 'flyin' ? Math.min(1, phaseT / 1.5) : follow(dt, 4));   // focus pulls out to full scale for the race
   if (close) aimSun(car.x + Math.cos(car.h) * 45, car.z + Math.sin(car.h) * 45, camMode === 2 ? 110 : 80);
   else { const lift = overview.y / SUN_DIR.y; aimSun(overview.x - SUN_DIR.x * lift, overview.z - SUN_DIR.z * lift, overview.ext * 1.25 + overview.span * 2 + 80, overview.y + overview.span); }   // centred on the band's shadow: watch them meet as it lands
-  drawFrame();
+  if (phase !== 'paused') drawFrame(); else if (stillDraws > 0) { stillDraws--; drawFrame(); }
   governRes(rawDt, performance.now() - t0, now);
 }
 function placeCars(dt) { for (const c of race.cars) placeCar(c === car ? carMesh : c.mesh, c, dt); }
@@ -3077,7 +3082,7 @@ function drawResults() {
 }
 
 // ---------- Wiring ----------
-function resize() { const w = innerWidth, h = innerHeight; if (!w || !h) return; renderer.setSize(w, h, false); sizePost(w, h); cam.aspect = w / h; cam.updateProjectionMatrix(); }
+function resize() { const w = innerWidth, h = innerHeight; if (!w || !h) return; wake(); renderer.setSize(w, h, false); sizePost(w, h); cam.aspect = w / h; cam.updateProjectionMatrix(); }
 addEventListener('resize', resize); resize();
 document.querySelectorAll('#sizeSeg button').forEach(b => b.addEventListener('click', () => {
   setSize(b.dataset.size); newBand();
@@ -3100,7 +3105,7 @@ $('#raceBtn').addEventListener('click', startRace);
 $('#resumeBtn').addEventListener('click', () => setPhase('racing'));
 $('#restartBtn').addEventListener('click', () => { flyFrom = null; startRace(); setPhase('countdown'); });
 $('#newBandBtn').addEventListener('click', () => newBand(Math.floor(Math.random() * 99999) + 1));
-function toggleLine() { showLine = !showLine; store.set('rbgp-line', showLine); syncLineBtn(); if (phase !== 'paused') flash(showLine ? 'Braking line on' : 'Braking line off', false, 900); }
+function toggleLine() { showLine = !showLine; wake(); store.set('rbgp-line', showLine); syncLineBtn(); if (phase !== 'paused') flash(showLine ? 'Braking line on' : 'Braking line off', false, 900); }
 function syncLineBtn() { const b = $('#lineBtn'); b.textContent = 'Braking line: ' + (showLine ? 'on' : 'off'); b.setAttribute('aria-pressed', String(showLine)); }
 syncLineBtn(); $('#lineBtn').addEventListener('click', toggleLine);
 $('#pauseBtn').addEventListener('click', () => { if (phase === 'racing') setPhase('paused'); });
