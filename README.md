@@ -26,7 +26,7 @@ git clone https://github.com/cameronspears/rubber-band-gp.git
 cd rubber-band-gp && python3 -m http.server 8000
 ```
 
-Then open <http://localhost:8000>. Opening `index.html` straight from disk also works.
+Then open <http://localhost:8000>. Opening `index.html` straight from disk also works, without the photo-scanned textures (browsers block them from disk).
 
 ### Controls
 
@@ -215,6 +215,7 @@ What you can see beside the track you can hit: barriers, tyre walls, bridge wall
 ```
 index.html                  The whole game: physics, track builder, car, CPU drivers, audio, UI
 docs/                       README images
+textures/                   Photo-scanned ground, road, gravel and bark (CC0), 4 MB
 ```
 
 Built with [three.js](https://threejs.org) r147 and the Web Audio API. No other dependencies.
@@ -235,16 +236,17 @@ Each change to the look is scored, not eyeballed. Nine fixed camera shots of tra
 
 | Shots | Model circuit look | Now |
 |---|---|---|
-| Chase, start and cockpit cameras (average) | 1.2% | 10.4% |
-| Close views of the trees (average) | 5.5% | 17.3% |
-| Trackside spectator view | 4.7% | 10.7% |
-| High TV camera | 1.9% | 2.0% |
-| Overview from the drop | 52.0% | 57.9% |
-| All nine shots | 8.8% | 17.1% |
+| Chase, start and cockpit cameras (average) | 1.2% | 15.8% |
+| Close views of the trees (average) | 5.5% | 27.3% |
+| Trackside spectator view | 4.7% | 17.1% |
+| High TV camera | 1.9% | 3.5% |
+| Overview from the drop | 52.0% | 58.5% |
+| All nine shots | 8.8% | 23.2% |
 
 What the scores taught:
 - **Soft focus on the overview helps.** Taking out the old tilt-shift dropped the overview from 56% to 44%. Real depth of field from the depth buffer brings it back to 51 to 64%. Strengths from light to heavy score alike, so it's set light enough to keep the whole circuit sharp.
 - **Real trees help most where you can see them.** On the tree close-ups, leaf-spray crowns beat the faceted low-poly ones 19% to 11% on the same build.
+- **Photographs beat painting.** Swapping code-drawn grain for photo-scanned grass, asphalt and gravel lifted every shot, 17.1% to 23.2% overall.
 - **Clouds are neutral to the model** (15.6% without, 15.8% with). They stay because cloud shadows now come from clouds you can see.
 - **The car is now the biggest tell.** Hide only the car and the ground shots jump 4 to 7 times (chase camera 5% to 37%). Hiding the trees lowers the score, so it's the car, not the scenery.
 - **Small grading tweaks barely register.** Contrast, warmth, grain and glare each move the average by less than one point.
@@ -314,6 +316,7 @@ Blur alone isn't enough. A study run with Disney on a commercial racing game ([S
 
 - Sky: Preetham, Shirley & Smits, *A Practical Analytic Model for Daylight* (1999), via the three.js `Sky` example (MIT). Tone curve: Khronos PBR Neutral (2024). Colour chart: X-Rite ColorChecker reference values.
 - Ribbon physics: Kugelstadt & Schömer, *Position and Orientation Based Cosserat Rods* (2016). XPBD: Macklin, Müller & Chentanez (2016).
+- Photo-scanned textures, CC0 from [Poly Haven](https://polyhaven.com): Asphalt Track (Dimitrios Savva), Grass Ground (Charlotte Baglioni), Gravel Floor (Jenelle van Heerden, Matterfield), Bark Brown 02 (Rob Tuytel). Kept as fine detail over the measured colours.
 - Engine synthesis approach: Baldan, Lachambre, Delle Monache & Boussard, *Physically informed car engine sound synthesis* (2015).
 
 ## Licence

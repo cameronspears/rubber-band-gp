@@ -403,35 +403,64 @@ function lit(mat, key, frag, moving, rough) {   // moving: 1 the car body, 2 its
   return mat;
 }
 const std = (o, key = 'std', frag, rough) => lit(new THREE.MeshStandardMaterial({ roughness: 0.85, ...o }), key, frag, false, rough);
+// Photo-scanned surfaces (CC0 scans from Poly Haven, see textures/). Each scan is kept as fine detail relative to its own
+// local average, so the measured colours above still set the tone and the photo adds the real grain, blades and stones.
+// Sampled in world space (tile = the scan's real size in metres), with its bump map tilting the light and its
+// roughness map for shine. Until the files load, or if they can't (opening index.html from disk), uScan is 0 and the
+// procedural detail stands in.
+const texLoader = new THREE.TextureLoader();
+function scanned(mat, name, tile, o = {}) {
+  const U = { tDet: { value: null }, tNrm: { value: null }, uScan: { value: 0 } }; let left = 2;
+  const load = (f, slot) => texLoader.load(`textures/${f}.webp`, t => { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = renderer.capabilities.getMaxAnisotropy(); t.needsUpdate = true; U[slot].value = t; if (--left === 0) U.uScan.value = 1; });
+  load(name, 'tDet'); load(name + '_n', 'tNrm');
+  const L = tile * 256, det = o.det ?? 1, bump = o.bump ?? 1, shine = o.shine ?? 0;
+  const before = mat.onBeforeCompile;
+  mat.onBeforeCompile = sh => {
+    before(sh); Object.assign(sh.uniforms, U);
+    sh.fragmentShader = 'uniform sampler2D tDet, tNrm; uniform float uScan;\n' + sh.fragmentShader
+      .replace('#include <map_fragment>', `#include <map_fragment>
+        vec2 sW = vWorld.xz / ${tile.toFixed(3)}, sUV = mod(vWorld.xz, ${L.toFixed(1)}) / ${tile.toFixed(3)}, sGx = dFdx(sW), sGy = dFdy(sW);   // gradients from unwrapped coords: no seams
+        float sFade = uScan * (1. - smoothstep(120., 500., distance(cameraPosition, vWorld)));
+        vec4 sN = uScan > 0. ? textureGrad(tNrm, sUV, sGx, sGy) : vec4(.5, .5, 1., .5);
+        diffuseColor.rgb *= mix(vec3(1.), uScan > 0. ? textureGrad(tDet, sUV, sGx, sGy).rgb * 2. : vec3(1.), sFade * ${det.toFixed(2)});`)
+      .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+        roughnessFactor = mix(roughnessFactor, sN.a, sFade * ${shine.toFixed(2)});`)
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+        if (dot(normal, (viewMatrix * vec4(0., 1., 0., 0.)).xyz) > .3)   // upward faces only (not bridge undersides)
+          normal = normalize(normal + (viewMatrix * vec4((sN.x * 2. - 1.) * ${bump.toFixed(2)}, 0., (sN.y * 2. - 1.) * ${bump.toFixed(2)}, 0.)).xyz * sFade);`);
+  };
+  mat.customProgramCacheKey = (k => () => k + '-scan')(mat.customProgramCacheKey());
+  return mat;
+}
 
 // Turf, built to look like a photo of a real infield. Real turf reflects ~22% of light and is olive rather than lime.
 // Big soft patches of lush and dry grass, weedy clumps, then blades down to pixel size. From eye height you see the
 // sides of the blades (lighter, yellower); from above you see down between them (darker). Mowing stripes 6 m wide:
 // blades laid towards you look dark, away from you light, so the stripes swap as the camera turns, as they really do.
 const grassTex = canvasTex(256, 256, (g, w, h) => { g.fillStyle = '#6c8548'; g.fillRect(0, 0, w, h); speckle(g, w, h, 3000, ['#647c42', '#788f52', '#5c723c'], 2); }, 1200, 1200);
-const ground = new THREE.Mesh(new THREE.PlaneGeometry(120000, 120000), lit(new THREE.MeshStandardMaterial({ map: grassTex, roughness: 1 }), 'grass',
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(120000, 120000), scanned(lit(new THREE.MeshStandardMaterial({ map: grassTex, roughness: 1 }), 'grass',
   `vec2 P = vWorld.xz; vec3 V = normalize(cameraPosition - vWorld); float fw = length(fwidth(P));
    float m = fbm(P / 300.), m2 = fbm(P / 41. + 11.), wd = fbm(P / 5.3 + 3.);
    diffuseColor.rgb *= mix(vec3(.86, .9, .82), vec3(1.12, 1.05, .9), smoothstep(.3, .75, m)) * (.88 + .24 * m2);
    diffuseColor.rgb *= mix(vec3(1.), vec3(.84, .9, .8), smoothstep(.6, .78, wd) * (1. - smoothstep(.4, 1.5, fw)));   // clover and weeds
-   diffuseColor.rgb *= 1. + grit(P, 1.6, .32);                                                                      // tufts, then blades
+   diffuseColor.rgb *= 1. + grit(P, 1.6, .32) * (1. - .7 * uScan);                                                 // tufts, then blades
    diffuseColor.rgb *= mix(vec3(1.06, 1.05, .98), vec3(.86, .92, .92), V.y);                                          // blade sides vs gaps
    // Mowing: groundskeepers cut circuit grass in 3.5 m passes both ways (blades lean toward or away from you), a
    // diamond crosshatch. Close up it gives the eye edges to track at speed; it fades out before it could shimmer.
    vec2 mw = vec2(vWorld.x + vWorld.z, vWorld.x - vWorld.z) * .1, mf = fwidth(mw) + 1e-4;
    vec2 st = clamp((abs(fract(mw) - .5) - .25) / mf + .5, 0., 1.);
-   diffuseColor.rgb *= 1. + .1 * (2. * (st.x + st.y - 2. * st.x * st.y) - 1.) * (1. - smoothstep(.15, .5, max(mf.x, mf.y)));`));
+   diffuseColor.rgb *= 1. + .1 * (2. * (st.x + st.y - 2. * st.x * st.y) - 1.) * (1. - smoothstep(.15, .5, max(mf.x, mf.y)));`), 'grass_ground', 2.51, { det: 0.9, bump: 0.6 }));
 ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; scene.add(ground);
 // Tarmac: aggregate down to the stone, darker sealed repair patches, and polished stones that catch the sun.
 const TARMAC_GLSL = `vec2 P = vWorld.xz;
-   diffuseColor.rgb *= (1. + grit(P, 48., .07)) * (.92 + .16 * fbm(P / 90.)) * mix(1., .8, smoothstep(.66, .69, fbm(P / 31. + 5.)));`;
-const TARMAC_ROUGH = `roughnessFactor = clamp(roughnessFactor + grit(vWorld.xz, 48., .5), .35, 1.);`;
+   diffuseColor.rgb *= (1. + grit(P, 48., .07) * (1. - uScan)) * (.92 + .16 * fbm(P / 90.)) * mix(1., .8, smoothstep(.66, .69, fbm(P / 31. + 5.)));`;
+const TARMAC_ROUGH = `roughnessFactor = clamp(roughnessFactor + grit(vWorld.xz, 48., .5) * (1. - uScan), .35, 1.);`;
 // Kerbs: painted concrete, scuffed and dusted, with tyre rubber smeared on in patches.
 const KERB_GLSL = `vec2 P = vWorld.xz; diffuseColor.rgb *= (1. + grit(P, 4.8, .07)) * mix(vec3(1.), vec3(.55, .55, .58), smoothstep(.55, .8, fbm(P / 2.6 + 1.)) * .7);`;
 // Hedges and distant woods stay cheap (20 faces, ~30k of them) but drop the facets: normals point out from the middle,
 // and a broken leafy pattern in world space breaks the surface up like foliage.
 const BUSH_GLSL = `vec2 Bq = vWorld.xz + vWorld.y * .7; diffuseColor.rgb *= .78 + .5 * fbm(Bq / 2.2) + grit(Bq, 1.6, .35);`;
-const GRAVEL_GLSL = `vec2 P = vWorld.xz; diffuseColor.rgb *= 1. + grit(P, 1.6, .3) + (vnoise(P * 9.) - .5) * .25 * (1. - smoothstep(.1, .3, length(fwidth(P))));`;
+const GRAVEL_GLSL = `vec2 P = vWorld.xz; diffuseColor.rgb *= 1. + (grit(P, 1.6, .3) + (vnoise(P * 9.) - .5) * .25 * (1. - smoothstep(.1, .3, length(fwidth(P))))) * (1. - uScan);`;
 const gravelTex = canvasTex(128, 128, (g, w, h) => { g.fillStyle = '#cdb88a'; g.fillRect(0, 0, w, h); speckle(g, w, h, 3000, ['#b9a273', '#dcc99d', '#a99061'], 2); });
 const kerbTex = canvasTex(4, 64, (g, w, h) => { g.fillStyle = '#c0332b'; g.fillRect(0, 0, w, h / 2); g.fillStyle = '#e6e4df'; g.fillRect(0, h / 2, w, h / 2); });
 const glowMat = new THREE.SpriteMaterial({ map: canvasTex(64, 64, (g, w, h) => { const gr = g.createRadialGradient(32, 32, 0, 32, 32, 32); gr.addColorStop(0, '#fff'); gr.addColorStop(0.25, 'rgba(255,255,255,.5)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.fillRect(0, 0, w, h); }), color: 0xff3a24, blending: THREE.AdditiveBlending, depthWrite: false, fog: false });   // start-light halo
@@ -946,16 +975,16 @@ function wallStrip(T, off, top, bot, inc) {
 }
 const mats = {
   // Flat strips face down, so only their underside casts: bridge decks still shade the road below, the road never shades itself.
-  tarmac: std({ color: 0x504f50, roughness: 0.78, side: THREE.DoubleSide, shadowSide: THREE.FrontSide }, 'tarmac', TARMAC_GLSL, TARMAC_ROUGH),
+  tarmac: scanned(std({ color: 0x504f50, roughness: 0.78, side: THREE.DoubleSide, shadowSide: THREE.FrontSide }, 'tarmac', TARMAC_GLSL, TARMAC_ROUGH), 'asphalt_track', 2, { bump: 0.8, shine: 0.7 }),
   line: std({ color: 0xf4f4f4, roughness: 0.6, side: THREE.DoubleSide, shadowSide: THREE.FrontSide }),
   kerb: std({ map: kerbTex, roughness: 0.55, side: THREE.DoubleSide, shadowSide: THREE.FrontSide }, 'kerb', KERB_GLSL),
-  gravel: std({ map: gravelTex, roughness: 1, side: THREE.DoubleSide, shadowSide: THREE.FrontSide }, 'gravel', GRAVEL_GLSL),
+  gravel: scanned(std({ map: gravelTex, roughness: 1, side: THREE.DoubleSide, shadowSide: THREE.FrontSide }, 'gravel', GRAVEL_GLSL), 'gravel_floor', 2.25, { bump: 1 }),
   concrete: std({ color: 0xb8b4ac, side: THREE.DoubleSide }),
   wall: std({ color: 0xe8e8e8, side: THREE.DoubleSide }),
   dark: std({ color: 0x2a2d31, roughness: 0.5 }),
   leaf: leafMaterial(),
   bush: std({ color: 0xffffff, roughness: 1 }, 'bush', BUSH_GLSL),
-  trunk: std({ color: 0x5e554b, roughness: 1 }, 'bark', `diffuseColor.rgb *= 1. + grit(vec2(atan(vWorld.x, vWorld.z) * 3., vWorld.y), 1.6, .25);`),
+  trunk: barkMaterial(),
   light: new THREE.MeshBasicMaterial({ color: 0x3a1214 }),
 };
 const merge = parts => { const pos = []; for (const p of parts) pos.push(...(p.index ? p.toNonIndexed() : p).attributes.position.array); const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.computeVertexNormals(); return g; };
@@ -1001,6 +1030,14 @@ const TREE_GEO = (() => {
   const trunk = new THREE.CylinderGeometry(0.2, 0.38, 8, 7).translate(0, 4, 0);   // a 75 cm bole at the root, running up into the crown
   return { pine, broad, trunk };
 })();
+// Bark: a photo-scanned trunk (CC0, Poly Haven "Bark Brown 02", 1 m tile) wrapped round the bole, its detail map
+// times the measured bark colour (stored at half value, hence x2) and its bump map in the light.
+function barkMaterial() {
+  const m = std({ color: 0x5e554b, roughness: 1 }, 'bark');
+  const set = (f, slot) => texLoader.load(`textures/${f}.webp`, t => { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(2, 8); m[slot] = t; if (slot === 'map') m.color.multiplyScalar(2); m.needsUpdate = true; });
+  set('bark_brown_02', 'map'); set('bark_brown_02_n', 'normalMap');
+  return m;
+}
 // A spray of overlapping leaves on a transparent card, in four variants (2x2 atlas). Values only, so instance colour
 // gives the species and season; a few darker twigs. Leaves bunch toward each card's middle so no square edges show.
 function leafMaterial() {
