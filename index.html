@@ -1433,7 +1433,7 @@ function locate(T, c) {
 // ---------- CPU drivers ----------
 // Rivals drive the same car through the same physics with the same three inputs you have: steer, throttle, brake.
 // No extra grip, no catch-up. Settings measured on a headless test bench across six drops (see README).
-const AI = { brake: 1.2, look0: 9, lookV: 0.4, lead: 0.1, lim: W / 2 - 1.2, gap: 3.4, slide: 3, stop: 0.8, head: 0.1, tow: 0.25, towR: 40, trail: 0.8 };   // brake share, steering look-ahead (m, s), speed look-ahead (s), widest line (m), side-by-side spacing (m), lane change (m/s), share of our own braking we count on behind a car, extra gap per m/s (s), tow: drag cut right behind a car and the distance it fades over (m), trail: share of braking we count on while turning hard (the tyres give a little more than a friction circle)
+const AI = { brake: 1.2, look0: 9, lookV: 0.4, lead: 0.1, lim: W / 2 - 1.2, gap: 3.4, slide: 3, stop: 1, head: 0.02, tow: 0.25, towR: 40, trail: 0.8, press: 0.15 };   // brake share, steering look-ahead (m, s), speed look-ahead (s), widest line (m), side-by-side spacing (m), lane change (m/s), share of our own braking we count on behind a car, extra gap per m/s (s), tow: drag cut right behind a car and the distance it fades over (m), trail: share of braking we count on while turning hard (the tyres give a little more than a friction circle), press: how often pressure makes a driver overcook a corner (times 1 - cool)
 // Measured: how much slower (%) a lap gets when a driver uses this share of the grip. Driver pace is set in % and turned into grip here.
 const PACE = [[0, 0.97], [1.48, 0.92], [3.39, 0.87], [5.63, 0.82], [8.16, 0.77], [11.03, 0.72]];   // 0.97: full lock asks for no more (STEER.lim)
 const gripFor = pct => { for (let i = 1; i < PACE.length; i++) if (pct <= PACE[i][0]) return lerp(PACE[i - 1][1], PACE[i][1], (pct - PACE[i - 1][0]) / (PACE[i][0] - PACE[i - 1][0])); return PACE[PACE.length - 1][1]; };
@@ -1441,9 +1441,9 @@ const gripFor = pct => { for (let i = 1; i < PACE.length; i++) if (pct <= PACE[i
 const FIELDS = { club: [4, 8.5], pro: [1.2, 4.5], elite: [0, 2] };
 // Talent orders them; cool is consistency (1 = never wobbles).
 const RIVALS = [
-  { name: 'Marta Snell', code: 'SNE', talent: 0, cool: 0.95 },
-  { name: 'Kofi Brandt', code: 'BRA', talent: 1, cool: 0.8 },
-  { name: 'Yuki Tanabe', code: 'TAN', talent: 2, cool: 0.9 },
+  { name: 'Marta Snell', code: 'SNE', talent: 0, cool: 0.88 },
+  { name: 'Kofi Brandt', code: 'BRA', talent: 1, cool: 0.9 },
+  { name: 'Yuki Tanabe', code: 'TAN', talent: 2, cool: 0.92 },
   { name: 'Rosa Elgin', code: 'ELG', talent: 3, cool: 0.85 },
   { name: 'Theo Varga', code: 'VAR', talent: 4, cool: 0.7 },
   { name: 'Priya Okafor', code: 'OKA', talent: 5, cool: 0.9 },
@@ -1454,7 +1454,7 @@ function makeRace(T, field, player, seed) {
   const r = rng(seed), cars = [player], laps = field === 'solo' ? 0 : Math.max(2, Math.round(210 / T.VT.reduce((t, v, i) => t + T.LS[i] / v, 0)));   // about 3.5 minutes at braking-line pace
   if (field !== 'solo') {
     const [lo, hi] = FIELDS[field], cols = TEAM_COLS.filter(c => c !== T.color);
-    const quali = RIVALS.map(p => { const pct = Math.max(0, lerp(lo, hi, p.talent / (RIVALS.length - 1)) + (r() - 0.5) * 0.6); return { p, pct, q: pct + r() * 0.8 }; });   // talent plus a little form on the day
+    const quali = RIVALS.map(p => { const pct = Math.max(0, lerp(lo, hi, p.talent / (RIVALS.length - 1)) + (r() - 0.5) * 2.4); return { p, pct, q: pct + r() * 0.8 }; });   // talent plus a little form on the day
     quali.sort((a, b) => a.q - b.q);   // qualifying: fastest at the front, give or take; you start at the back
     quali.reverse().forEach(({ p, pct }, k) => cars.unshift({ ...newCarState(T), drv: { ...p, color: cols[p.talent % cols.length], pct, grip: gripFor(pct), react: 0.18 + r() * 0.15, off: 0, side: 0, r: rng(seed * 31 + k) } }));
   }
@@ -1483,18 +1483,22 @@ function aiInput(R, c, dt) {
   const Ld = AI.look0 + AI.lookV * v;
   let j = c.idx, acc = -(c.along || 0); while (acc < Ld) { acc += T.ds; j = (j + 1) % M; }
   const at = o => clamp(T.LO[j] + o.lat - T.LO[o.idx], -lim, lim) - T.LO[j];
+  let bend = 0; for (let k = 0, i = c.idx; k < 40; k++, i = (i + 1) % M) bend += T.LK[i] * T.LS[i];   // how far the road turns in the next 160 m (rad)
   let lo = -lim - T.LO[j], hi = lim - T.LO[j], cap = 1e9, side = 1e9;   // side: speed of the slowest car alongside that's level or ahead
   const block = [];
+  let hunted = false, blue = false;
   for (const o of R.cars) {
     if (o === c) continue;
     let g = (o.dist - c.dist) % T.len; if (g > T.len / 2) g -= T.len; else if (g < -T.len / 2) g += T.len;
+    if (g < -5.8 && g > -16 && (!o.drv || o.drv.grip > d.grip)) hunted = true;   // a faster car right on our gearbox
+    if (g < -5.8 && g > -60 && o.dist - c.dist > T.len / 2 && !c.fin) blue = true;   // blue flag: a car a lap up is coming through
     if (g < -6.2 || g > 14 + v * 1.6) continue;
     const oo = at(o), ov = o.vx * Math.cos(angDiff(o.h, c.h));
     if (g < 6.2) { if (o.lat > c.lat) hi = Math.min(hi, oo - w); else lo = Math.max(lo, oo + w); if (g > -2.5) side = Math.min(side, ov); continue; }
     const close = c.vx - ov, ttc = (g - 6) / Math.max(close, 0.01);   // go for it when we'll be on them within 3 s, or we're on them and could go faster
     if ((close > 0.5 && ttc < 3) || (g < 8 + v * 0.25 && d.V[c.idx] > ov + 0.5)) block.push([oo - w, oo + w]);
-    if (Math.abs(o.lat - c.lat) < 2.4) {   // never into the back of anyone: slow enough to stop behind them, even as they brake
-      const room = g - 5.8 - c.vx * AI.head, vo = Math.max(0, ov + Math.min(0, o.ax || 0) * 0.1), aB = MU * AI.brake * d.grip * (9.81 + 0.5 * 1.225 * CP.ClA / CP.m * v * v) * AI.stop;
+    if (Math.abs(o.lat - c.lat) < 2.4) {   // never into the back of anyone: slow enough to stop behind them, even as they brake; extra room on the bunched first lap
+      const room = g - 5.8 - (c.lapN <= 1 ? 1.8 : 0) - c.vx * AI.head, vo = Math.max(0, ov + Math.min(0, o.ax || 0) * 0.1), aB = MU * AI.brake * d.grip * (9.81 + 0.5 * 1.225 * CP.ClA / CP.m * v * v) * AI.stop;
       cap = Math.min(cap, room > 0 ? Math.sqrt(vo * vo + 2 * aB * room) : vo + room * 3);
     }
   }
@@ -1505,14 +1509,19 @@ function aiInput(R, c, dt) {
   else {
     want = clamp(0, lo, hi);
     if (block.length) {   // a car ahead sits on our line: pass on the inside of the next corner, or anywhere on a straight; else wait in the tow
-      let bend = 0; for (let k = 0, i = c.idx; k < 40; k++, i = (i + 1) % M) bend += T.LK[i] * T.LS[i];   // how far the road turns in the next 160 m (rad)
       const inside = Math.abs(bend) > 0.25 ? Math.sign(bend) : 0;
       for (const [a, b] of block) if (want > a && want < b) {
         const ok = s => s < 0 ? a >= lo : b <= hi, s = d.side && ok(d.side) ? d.side : inside ? (ok(inside) ? inside : 0) : ok(-1) && ok(1) ? (Math.abs(a) < Math.abs(b) ? -1 : 1) : ok(-1) ? -1 : ok(1) ? 1 : 0;
         if (s) { want = s < 0 ? a : b; d.side = s; } else { want = clamp(0, lo, hi); d.side = 0; }
       }
-    } else d.side = 0;
+    } else { d.side = 0; if (blue) want = clamp(T.LO[j] > 0 ? -4 : 4, lo, hi); }   // let the leader through: off the line
   }
+  // Pressure: hunted by a faster car, a less cool driver may brake too late into a corner: they run wide, lose time and leave the inside open.
+  const vt = d.V[(c.idx + Math.round(v * AI.lead / T.ds) + 1) % M];
+  d.press = hunted ? (d.press || 0) + dt : Math.max(0, (d.press || 0) - dt);
+  if (vt < c.vx - 2) { if (!d.braking) { d.braking = true; if (d.press > 1 && Math.abs(bend) > 0.25 && d.r() < (1 - d.cool) * AI.press) d.err = c.idx; } } else d.braking = false;
+  if (d.err != null && (c.idx - d.err + M) % M > 40) d.err = null;
+  if (d.err != null) want = clamp(-Math.sign(bend) * lim * 2, lo, hi);
   d.off = clamp(d.off + clamp(want - d.off, -AI.slide * dt, AI.slide * dt), -2 * lim, 2 * lim);
   // Steering: aim at a point on our lane ahead and ask for the turn rate that reaches it (pure pursuit).
   const lat = clamp(T.LO[j] + d.off, -lim, lim);
@@ -1521,7 +1530,7 @@ function aiInput(R, c, dt) {
   const aLat = MU * (9.81 + 0.5 * 1.225 * CP.ClA * v * v / CP.m), rMax = Math.min(aLat * STEER.lim / v, v * Math.tan(0.38) / L);
   const steer = clamp(v * 2 * fy / (fx * fx + fy * fy) / rMax, -1, 1);
   // Speed: our own speed plan for the line; off the line, the tighter radius of our lane up to braking distance ahead.
-  let target = Math.min(d.V[(c.idx + Math.round(v * AI.lead / T.ds) + 1) % M], cap);
+  let target = Math.min(vt * (d.err != null ? 0.9 : blue ? 0.92 : 1), cap);
   if (Math.abs(d.off) > 0.4) {
     const mu = MU * d.grip, ca = 0.5 * 1.225 * CP.ClA / CP.m, aB = mu * AI.brake * 9.81;
     for (let k = 0, i = c.idx, s = 0; k < 70; k++, i = (i + 1) % M) {

@@ -132,9 +132,10 @@ They get no help. Each one drives the same car through the same physics with the
 How they drive:
 - **Line and speed.** They follow the racing line and work out the fastest speed for every metre of it. Tyres can't brake and turn flat out at once, so braking that runs into a corner gets only the grip the turn leaves (plus a little: these tyres give more than a textbook friction circle). The fastest driver uses 97% of the grip, all that full steering lock asks for. More than that drifts wide through long corners.
 - **Lanes.** Every car plans its lane at the point it's steering towards. A car alongside fences it in on that side, and a car pinned to the edge on a corner exit keeps a car's width.
-- **Following.** They never drive into the back of anyone. They leave enough room to stop behind you, using their own braking ability, so they can sit close and take the slipstream.
+- **Following.** They never drive into the back of anyone. They leave just enough room to stop behind you, using their own braking ability, so they sit right on your gearbox through the corners and take the slipstream. On the bunched first lap they leave an extra car's length.
 - **Passing.** They wait in the slipstream and go for the inside of the next corner, or either side on a straight. They never stay out on the outside of a corner, where the longer path means they gain nothing.
-- **Yielding.** With no room beside a car that's level or ahead, they back out and tuck in behind.
+- **Yielding.** With no room beside a car that's level or ahead, they back out and tuck in behind. About to be lapped, they take the blue flag: off the line and a lift, so the leader gets by within about 15 seconds.
+- **Pressure.** A driver with a faster car glued to their gearbox may brake too late into a corner, run wide and leave the inside open. Cool heads crack less often. On these twisty tracks the car in front usually holds the inside, so this is where most passes come from, as on tight street circuits.
 
 **The tow is new physics for everyone.** Right behind another car you get up to 25% less drag, fading out over 40 m. That works for you too.
 
@@ -144,16 +145,18 @@ Across 18 races (Club, Pro and Elite fields, 6 drops each):
 
 | Check | Result |
 |---|---|
+| Passes after the opening lap | about 8 per race (was 0.8 before pressure and close following) |
+| Different winners | 2 or 3 per field over 6 races |
+| Finishing order matches pace (rank correlation, 1 = perfect) | 0.94 to 0.96 |
 | Time off the road, all cars | 0 s per race |
 | Cars stuck or not finishing | 0 |
-| Time cars spend touching each other or a wall | under 0.01 s per race |
-| Finishing order matches pace (rank correlation, 1 = perfect) | 0.82 Elite, 0.84 Pro, 0.92 Club |
-| A car 4% faster gets past a slower one within 4 minutes | 4 of 6 drops |
-| A car 3% faster gets past | 2 of 6 drops |
+| Time cars spend touching each other or a wall | under 0.03 s per race |
 
-What testing caught on the way: cars squeezed into the barrier on corner exits, cars reversing off the grid, faster cars sitting on the outside of corners where they gain nothing, faster cars hanging back because they assumed they braked worse than they do, and (once the circuits got twistier) cars braking too late into long corners. The first version had the pole sitter winning most races (rank correlation 0.22).
+Two cars alone, neither making mistakes, over 4 minutes on 6 drops × 2 starts: a car 3% faster gets past in 8 of 12, 2% faster in 5 of 12, and an equal car never does. Every other pass has to be earned by pressure.
 
-Against a player who never gives room (drives their line and ignores cars beside them), there are about 7 touches per race. Passing on these twisty tracks is hard: a stronger slipstream and quicker lane changes didn't help, because there's little straight to use them on. That's close to real F1 without DRS.
+What testing caught on the way: cars squeezed into the barrier on corner exits, cars reversing off the grid, faster cars sitting on the outside of corners where they gain nothing, faster cars hanging back because they assumed they braked worse than they do, cars braking too late into long corners once the circuits got twistier, mistakes that made a slow driver faster instead of wide, and bumper-to-bumper nudging in the first-lap pack. The first version had the pole sitter winning most races (rank correlation 0.22).
+
+Against a player who never gives room (drives their line and ignores cars beside them), there are about 3 touches per race.
 
 ### Every track is raceable
 
