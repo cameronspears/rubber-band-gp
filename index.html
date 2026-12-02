@@ -2878,13 +2878,12 @@ const camLook = new THREE.Vector3(); let camSnap = true, flyFrom = null, camH = 
 // Tuned on a lap rig (car smear and screen drift every frame): the spring alone moves the car too smoothly to blur
 // it, as in real tracking shots. What smears a car on film is vibration between camera and car. Shaking the camera's
 // aim did it but rotated the whole view, costing far scenery detail; so the car's own chassis chatters instead (stiff
-// F1 suspension at speed), reprojected through its own motion. Measured above 200 km/h: the car blurs in 31% of frames
-// (aim shake: 44%) while the background moves 43% less per frame, so temporal AA keeps far detail.
-const CAM_SPRING = { w: 4.5, z: 0.7, max: 1.8, aim: 0.5 };   // natural frequency (rad/s), damping ratio, furthest lag (m), aim shake per metre of buzz
-const CAM_SHAKE = { on: true, chatter: 0.05 };   // master switch for camera buzz and chassis chatter (off for still captures); chatter heave at full speed (m)
-// Camera-mount vibration is band-limited (here 9-18 Hz, under the 30 fps limit), not fresh noise every frame: three
-// sines per axis at unrelated phases, scaled to the same frame-to-frame motion as before, so the car smears as much.
-// It looks the same at any refresh rate, and temporal AA can follow it (white noise cost TAA 39% of far detail).
+// F1 suspension at speed), reprojected through its own motion, and the camera holds steady at speed so temporal AA
+// keeps far detail. Measured above 200 km/h: the car visibly blurs in 37% of frames (aim shake gave 44%).
+const CAM_SPRING = { w: 4.5, z: 0.7, max: 1.8 };   // natural frequency (rad/s), damping ratio, furthest lag (m)
+const CAM_SHAKE = { on: true, chatter: 0.08 };   // master switch for kerb jolts and chassis chatter (off for still captures); chatter heave at full speed (m)
+// Vibration is band-limited (9-18 Hz, under the 30 fps limit), not fresh noise every frame: three sines per axis at
+// unrelated phases. It looks the same at any refresh rate, and temporal AA can follow it.
 const camShake = t => [0, 1, 2, 3, 4].map(i => (Math.sin(TAU * 8.7 * t + i * 1.7) + Math.sin(TAU * 13.1 * t + i * 4.1) + Math.sin(TAU * 18.3 * t + i * 2.3)) / 3.6);
 const camLag = { off: new THREE.Vector3(), vel: new THREE.Vector3(), acc: new THREE.Vector3(), carV: null, last: null };
 function overviewPose(dt) {
@@ -3044,10 +3043,9 @@ function frame(now) {
       if (fwd < -0.4 && car.vx > 5 && msgTimer <= 0) flash('Wrong way', true, 900);
       placeCars(dt); updateGhost();
       const pose = chasePose(dt);
-      if (!reducedMotion) {   // kerbs and grass jolt; the road itself buzzes harder the faster you go, like an onboard camera
-        const sp = Math.min(1, Math.abs(car.vx) / 90), jolt = (car.bump || 0) * Math.min(1, Math.abs(car.vx) / 40) * 0.06, buzz = sp * sp * (camMode === 1 ? 0.018 : 0.03);
-        const on = CAM_SHAKE.on ? 1 : 0, a = (jolt + buzz) * on, k = (jolt * 0.5 + buzz * CAM_SPRING.aim) * on, v = camShake(now / 1000);   // buzz shakes the aim too, so the car smears with it
-        pose.pos.x += v[0] * a; pose.pos.y += v[1] * a; pose.look.x += v[2] * k; pose.look.y += v[3] * k; pose.look.z += v[4] * k;
+      if (!reducedMotion && CAM_SHAKE.on && car.bump) {   // kerbs, grass and gravel jolt the camera; at speed it stays steady and the chassis chatters instead
+        const a = car.bump * Math.min(1, Math.abs(car.vx) / 40) * 0.06, v = camShake(now / 1000);
+        pose.pos.x += v[0] * a; pose.pos.y += v[1] * a; pose.look.y += v[3] * a * 0.5;
       }
       applyPose(pose, camMode === 2 ? 0.15 : 1);
       cam.fov = lerp(cam.fov, (camMode === 1 ? 72 : 60) + Math.min(14, Math.abs(car.vx) * 0.13), 0.08); cam.updateProjectionMatrix();

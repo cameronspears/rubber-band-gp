@@ -313,7 +313,7 @@ Before, 300 km/h changed the picture only about 1.5 times as much as 100 km/h. T
 What changed:
 - **Motion blur like a film camera.** A 180° shutter is open for half of each frame, so everything the camera passes smears along its own path. Each pixel works out where it was last frame. The car rides with the camera and stays sharp. Streak length keeps growing with speed where flicker can't. It costs no measurable frame time.
 - **Mown grass.** Groundskeepers mow circuit grass in passes both ways. A 3.5 m diamond pattern gives the eye edges to track beside the road. It fades out with distance before it could shimmer.
-- **Road buzz.** The camera vibrates a little more the faster you go, like an onboard camera. It's off if your system asks for reduced motion.
+- **Road buzz** moved from the camera to the car: the chassis chatters harder the faster you go (see below). It's off if your system asks for reduced motion.
 
 Blur alone isn't enough. A study run with Disney on a commercial racing game ([Sharan et al., 2013](https://people.csail.mit.edu/lavanya/motionblur.html)) found players could see motion blur, but it didn't change how fast they thought they were going. Research on drivers and pilots points to two other cues: how fast the ground flows relative to your eye height, and the *edge rate*, how often objects flash past at the edges of your view. A second rig renders at 240 frames a second and counts sharp brightness jumps at the left and right edges of the screen.
 
@@ -326,7 +326,7 @@ Blur alone isn't enough. A study run with Disney on a commercial racing game ([S
 - **Debris fencing on every barrier**, as at real Grade 1 circuits, with a post every 4 m. At 300 km/h about 20 posts a second flick past.
 - **The camera squats at speed**, from 4 m up to 2.9 m and a metre closer. Slow corners keep the high view for reading the track.
 - **The car blurs by its own motion.** The wheels blur round their axles, so the sidewall lettering smears into a ring instead of strobing.
-- **The camera rides on a spring**, like a camera car that can't change speed as fast as an F1 car. Braking pulls the car up close, power lets it pull away, and corners swing it across the frame (under 4% of the screen). A lap rig measured the car's own smear every frame and showed a smooth spring alone barely blurs a car, just as in real tracking shots. What smears a car on film is vibration between camera and car. Shaking the camera's aim worked but moved the whole background, which cost distant detail, so the car's own chassis now chatters at 9 to 18 Hz, like a stiffly sprung F1 car at speed. Above 200 km/h the car visibly blurs in 31% of frames (before: 0%), and the background moves 43% less per frame than with aim shake.
+- **The camera rides on a spring**, like a camera car that can't change speed as fast as an F1 car. Braking pulls the car up close, power lets it pull away, and corners swing it across the frame (under 4% of the screen). A lap rig measured the car's own smear every frame and showed a smooth spring alone barely blurs a car, just as in real tracking shots. What smears a car on film is vibration between camera and car. Shaking the camera's aim worked but moved the whole background, which cost distant detail, so the car's own chassis now chatters at 9 to 18 Hz, like a stiffly sprung F1 car at speed, and the camera holds steady (kerbs and grass still jolt it). Above 200 km/h the car visibly blurs in 37% of frames (before: 0%), and distant scenery keeps its detail.
 
 ## Known limits
 
