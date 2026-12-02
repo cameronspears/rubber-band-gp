@@ -542,11 +542,18 @@ const glowMat = new THREE.SpriteMaterial({ map: canvasTex(64, 64, (g, w, h) => {
 const shadowTex = canvasTex(64, 64, (g, w, h) => { const gr = g.createRadialGradient(32, 32, 4, 32, 32, 32); gr.addColorStop(0, 'rgba(0,0,0,.55)'); gr.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = gr; g.fillRect(0, 0, w, h); });
 
 // ---------- Finishing pass ----------
-// Scene renders into a multisampled HDR target with depth. A half-size pass works out ambient occlusion from depth;
-// then one shader does the rest: AO on the sky-fill share of each pixel, camera motion blur, depth of field, lens glare
+// Scene renders into a multisampled HDR target with depth, nudged a fraction of a pixel each frame. A temporal pass
+// folds each frame into the last (reprojected, clamped to what's really there now), so edges, leaves, fences and fine
+// texture settle instead of crawling: 8 frames of supersampling for one frame's cost. A half-size pass works out
+// ambient occlusion from depth; then one shader does the rest: AO on the sky-fill share of each pixel, camera motion blur, depth of field, lens glare
 // (from the colour target's mip chain), exposure, filmic tone curve, vignette and grain.
 const post = { dof: 1, dir: new THREE.Vector3(), blur: false, lastPos: new THREE.Vector3(), frame: 0, carPrev: new THREE.Matrix4(), inv: new THREE.Matrix4(), lastSpin: 0 };
-post.rt = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: LOW ? 2 : 4, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, depthTexture: new THREE.DepthTexture(1, 1, THREE.FloatType) });
+// 2x MSAA: with the temporal pass resolving edges, 4x measured the same shimmer for 1 ms more (1920x1080, M4).
+post.rt = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: LOW ? 0 : 2, depthTexture: new THREE.DepthTexture(1, 1, THREE.FloatType) });
+// Temporal anti-aliasing history: two targets swapped every frame. The result carries the mips the glare reads.
+post.taa = [0, 1].map(() => new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, depthBuffer: false, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter }));
+post.taaI = 0; post.taaReset = true;
+post.jit = Array.from({ length: 8 }, (_, i) => { const h = (n, b) => { let f = 1, r = 0; while (n > 0) { f /= b; r += f * (n % b); n = Math.floor(n / b); } return r; }; return [h(i + 1, 2) - 0.5, h(i + 1, 3) - 0.5]; });   // Halton(2,3)
 post.ao = new THREE.WebGLRenderTarget(1, 1, { depthBuffer: false });
 // Half-size view distance, decoded once from the log depth buffer: the AO pass reads it 44 times per pixel, and a small
 // float texture it can walk through in cache costs a fraction of scattered reads into the full-size depth buffer.
@@ -557,9 +564,9 @@ post.linQuad = new THREE.FullScreenQuad(new THREE.ShaderMaterial({
   fragmentShader: 'precision highp float; uniform sampler2D tDepth; uniform float logF; void main() { gl_FragColor = vec4(exp2(texelFetch(tDepth, min(ivec2(gl_FragCoord.xy) * 2, textureSize(tDepth, 0) - 1), 0).r * logF) - 1.); }',
   depthTest: false, depthWrite: false,
 }));
-const DEPTH_GLSL = `uniform sampler2D tDepth; uniform float logF; uniform vec2 pInv, dRes;
+const DEPTH_GLSL = `uniform sampler2D tDepth; uniform float logF; uniform vec2 pInv, dRes, jitN;   // jitN: this frame's sub-pixel nudge (NDC)
     float viewW(vec2 uv) { return exp2(texture2D(tDepth, uv).r * logF) - 1.; }   // log depth -> view distance
-    vec3 viewPos(vec2 uv) { uv = (floor(uv * dRes) + .5) / dRes; float w = viewW(uv); return vec3((uv * 2. - 1.) * pInv * w, -w); }   // texel centre, so flat ground stays flat`;
+    vec3 viewPos(vec2 uv) { uv = (floor(uv * dRes) + .5) / dRes; float w = viewW(uv); return vec3((uv * 2. - 1. - jitN) * pInv * w, -w); }   // texel centre, so flat ground stays flat; minus the nudge, so motion vectors carry none of it`;
 // Ambient occlusion: how much of the sky each point can't see, within a few metres (wider from far away so trees and
 // stands still sit in their own shade). Rotated per pixel and cleaned up when it's upsampled.
 post.aoMat = new THREE.ShaderMaterial({
@@ -595,8 +602,45 @@ post.aoMat = new THREE.ShaderMaterial({
   depthTest: false, depthWrite: false,
 });
 post.aoQuad = new THREE.FullScreenQuad(post.aoMat);
+// Temporal resolve. Each pixel finds where it was last frame (the world holds still; the player's car moved by
+// carDelta), reads the history there with a sharp Catmull-Rom filter, and clips it to the spread of colours around it
+// now, so a disoccluded wall or a passing car can't leave a ghost. Blending happens in a tone-mapped space so one hot
+// pixel can't smear. The alpha channel (sky-light share, car and wheel flags) passes through from this frame.
+post.taaMat = new THREE.ShaderMaterial({
+  uniforms: { tColor: { value: post.rt.texture }, tHist: { value: null }, tDepth: { value: post.rt.depthTexture }, logF: { value: Math.log2(cam.far + 1) }, pInv: { value: new THREE.Vector2(1, 1) }, dRes: { value: new THREE.Vector2(1, 1) },
+    res: { value: new THREE.Vector2(1, 1) }, camWorld: { value: new THREE.Matrix4() }, prevVP: { value: new THREE.Matrix4() }, carDelta: { value: new THREE.Matrix4() }, carPos: { value: new THREE.Vector3(1e9, 0, 0) }, reset: { value: 1 }, jitN: { value: new THREE.Vector2() } },
+  vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }',
+  fragmentShader: `precision highp float; varying vec2 vUv;
+    uniform sampler2D tColor, tHist; uniform vec2 res; uniform mat4 camWorld, prevVP, carDelta; uniform vec3 carPos; uniform float reset; ${DEPTH_GLSL}
+    vec3 tm(vec3 c) { return c / (1. + max(c.r, max(c.g, c.b))); }          // Karis: bounded, so bright specks weigh less
+    vec3 itm(vec3 c) { return c / max(1e-4, 1. - max(c.r, max(c.g, c.b))); }
+    vec3 yc(vec3 c) { return vec3(.25 * c.r + .5 * c.g + .25 * c.b, .5 * c.r - .5 * c.b, -.25 * c.r + .5 * c.g - .25 * c.b); }
+    vec3 rgb(vec3 y) { return vec3(y.x + y.y - y.z, y.x + y.z, y.x - y.y - y.z); }
+    vec3 hist(vec2 uv) {   // 5-tap Catmull-Rom: history stays sharp instead of softening a little more every frame
+      vec2 p = uv * res, t1 = floor(p - .5) + .5, f = p - t1, w0 = f * (-.5 + f * (1. - .5 * f)), w1 = 1. + f * f * (-2.5 + 1.5 * f), w2 = f * (.5 + f * (2. - 1.5 * f)), w3 = f * f * (-.5 + .5 * f);
+      vec2 w12 = w1 + w2, c0 = (t1 - 1.) / res, c3 = (t1 + 2.) / res, c12 = (t1 + w2 / w12) / res;
+      vec3 r = texture2D(tHist, vec2(c12.x, c0.y)).rgb * (w12.x * w0.y) + texture2D(tHist, vec2(c0.x, c12.y)).rgb * (w0.x * w12.y) + texture2D(tHist, c12).rgb * (w12.x * w12.y)
+             + texture2D(tHist, vec2(c3.x, c12.y)).rgb * (w3.x * w12.y) + texture2D(tHist, vec2(c12.x, c3.y)).rgb * (w12.x * w3.y);
+      return max(r / (w12.x * w0.y + w0.x * w12.y + w12.x * w12.y + w3.x * w12.y + w12.x * w3.y), 0.);
+    }
+    void main() {
+      vec4 src = texture2D(tColor, vUv); vec3 cur = yc(tm(src.rgb)), m1 = vec3(0.), m2 = vec3(0.);
+      for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) { vec3 s = yc(tm(texture2D(tColor, vUv + vec2(float(x), float(y)) / res).rgb)); m1 += s; m2 += s * s; }
+      vec3 mu = m1 / 9., sd = sqrt(abs(m2 / 9. - mu * mu));
+      float car = clamp(src.a - 1., 0., 1.);
+      vec3 P = (camWorld * vec4(viewPos(vUv), 1.)).xyz; bool mine = distance(P, carPos) < 4.;
+      vec4 q = prevVP * vec4(car > .5 && mine ? (carDelta * vec4(P, 1.)).xyz : P, 1.); vec2 puv = q.xy / q.w * .5 + .5;
+      vec3 h = yc(tm(hist(puv)));
+      vec3 d = h - mu, e = sd * 1.25 + 1e-4; float sc = max(abs(d.x) / e.x, max(abs(d.y) / e.y, abs(d.z) / e.z)); if (sc > 1.) h = mu + d / sc;   // variance clip
+      float moving = clamp(length((vUv - puv) * res) / 16., 0., 1.);
+      float a = reset > .5 || puv.x < 0. || puv.y < 0. || puv.x > 1. || puv.y > 1. ? 1. : car > .5 && !mine ? .5 : mix(.1, .3, moving);
+      gl_FragColor = vec4(itm(rgb(mix(h, cur, a))), src.a);
+    }`,
+  depthTest: false, depthWrite: false,
+});
+post.taaQuad = new THREE.FullScreenQuad(post.taaMat);
 post.mat = new THREE.ShaderMaterial({
-  uniforms: { tColor: { value: post.rt.texture }, tDepth: { value: post.rt.depthTexture }, tAO: { value: post.ao.texture }, res: { value: new THREE.Vector2(1, 1) }, dRes: { value: new THREE.Vector2(1, 1) }, focus: { value: 1000 }, aperture: { value: 0 }, seed: { value: 0 }, logF: { value: Math.log2(cam.far + 1) }, pInv: { value: new THREE.Vector2(1, 1) }, exposure: { value: LIGHT.exposure },
+  uniforms: { tColor: { value: post.rt.texture }, tDepth: { value: post.rt.depthTexture }, tAO: { value: post.ao.texture }, res: { value: new THREE.Vector2(1, 1) }, dRes: { value: new THREE.Vector2(1, 1) }, focus: { value: 1000 }, aperture: { value: 0 }, seed: { value: 0 }, jitN: { value: new THREE.Vector2() }, logF: { value: Math.log2(cam.far + 1) }, pInv: { value: new THREE.Vector2(1, 1) }, exposure: { value: LIGHT.exposure },
     camWorld: { value: new THREE.Matrix4() }, prevVP: { value: new THREE.Matrix4() }, shutter: { value: 0 },
     carDelta: { value: new THREE.Matrix4() }, curVP: { value: new THREE.Matrix4() }, carPos: { value: new THREE.Vector3(1e9, 0, 0) }, spin: { value: 0 },
     wc: { value: [0, 1, 2, 3].map(() => new THREE.Vector3()) }, wa: { value: [0, 1, 2, 3].map(() => new THREE.Vector3()) } },
@@ -682,9 +726,13 @@ post.mat = new THREE.ShaderMaterial({
 post.quad = new THREE.FullScreenQuad(post.mat);
 function drawFrame() {
   bakeClouds();
+  const W = post.rt.width, H = post.rt.height, P = cam.projectionMatrix.elements, [jx, jy] = post.jit[post.frame % 8];
+  P[8] += 2 * jx / W; P[9] += 2 * jy / H;   // sub-pixel nudge for the temporal pass (undone right after)
   renderer.setRenderTarget(post.rt); renderer.render(scene, cam);
+  P[8] -= 2 * jx / W; P[9] -= 2 * jy / H;
   const pInv = [1 / cam.projectionMatrix.elements[0], 1 / cam.projectionMatrix.elements[5]];
-  post.aoMat.uniforms.pInv.value.set(...pInv); post.mat.uniforms.pInv.value.set(...pInv);
+  post.aoMat.uniforms.pInv.value.set(...pInv); post.mat.uniforms.pInv.value.set(...pInv); post.taaMat.uniforms.pInv.value.set(...pInv);
+  post.mat.uniforms.jitN.value.set(2 * jx / W, 2 * jy / H); post.taaMat.uniforms.jitN.value.set(2 * jx / W, 2 * jy / H);
   renderer.setRenderTarget(post.lin); post.linQuad.render(renderer);
   renderer.setRenderTarget(post.ao); post.aoQuad.render(renderer);
   // Motion blur needs last frame's camera. A cut (new camera, respawn, rewind) is not motion: skip that frame.
@@ -700,10 +748,15 @@ function drawFrame() {
     ud.wheels.forEach((w, i) => { U.wc.value[i].setFromMatrixPosition(w.wm.matrixWorld); U.wa.value[i].set(0, 0, 1).transformDirection(w.wm.matrixWorld); });
     U.spin.value = clamp((w0.rotation.z - post.lastSpin) * U.shutter.value, -1.4, 1.4); post.lastSpin = w0.rotation.z;   // past ~1.4 rad the sidewall is one smear anyway
   } else U.carPos.value.set(1e9, 0, 0);
+  // Temporal resolve into the next history target; the finishing pass reads it (and its mips, for the glare).
+  const T = post.taaMat.uniforms, src = post.taa[post.taaI], dst = post.taa[1 - post.taaI];
+  T.camWorld.value.copy(U.camWorld.value); T.prevVP.value.copy(U.prevVP.value); T.carDelta.value.copy(U.carDelta.value); T.carPos.value.copy(U.carPos.value);
+  T.tHist.value = src.texture; T.reset.value = post.taaReset || moved > 8 ? 1 : 0; post.taaReset = false;
+  renderer.setRenderTarget(dst); post.taaQuad.render(renderer); post.taaI = 1 - post.taaI; U.tColor.value = dst.texture;
   U.aperture.value = 25 * post.dof;
   const dir = cam.getWorldDirection(post.dir);   // focus on the band while it hangs, on the ground it lies on once it's a circuit
   U.focus.value = phaseIs('reveal', 'track') && dir.y < -0.05 ? cam.position.y / -dir.y : cam.position.distanceTo(camLook);
-  if (!reducedMotion) U.seed.value = (post.frame++ % 64) * 7.31;
+  post.frame++; if (!reducedMotion) U.seed.value = (post.frame % 64) * 7.31;
   renderer.setRenderTarget(null); post.quad.render(renderer);
   U.prevVP.value.copy(U.curVP.value); post.lastPos.copy(cam.position);
 }
@@ -728,7 +781,7 @@ function governRes(dt, cpu, now) {   // dt: ms since the last frame, cpu: ms thi
   gov.step = step; gov.from = gov.pr; gov.med = med;
   if (pr !== gov.pr) { gov.pr = pr; renderer.setPixelRatio(pr); resize(); }
 }
-function sizePost(w, h) { const pr = renderer.getPixelRatio(); post.rt.setSize(w * pr, h * pr); const hw = Math.ceil(w * pr / 2), hh = Math.ceil(h * pr / 2); post.ao.setSize(hw, hh); post.lin.setSize(hw, hh); post.mat.uniforms.res.value.set(w * pr, h * pr); post.aoMat.uniforms.dRes.value.set(hw, hh); post.mat.uniforms.dRes.value.set(w * pr, h * pr); }
+function sizePost(w, h) { const pr = renderer.getPixelRatio(); post.rt.setSize(w * pr, h * pr); post.taa.forEach(t => t.setSize(w * pr, h * pr)); post.taaReset = true; post.taaMat.uniforms.res.value.set(w * pr, h * pr); post.taaMat.uniforms.dRes.value.set(w * pr, h * pr); const hw = Math.ceil(w * pr / 2), hh = Math.ceil(h * pr / 2); post.ao.setSize(hw, hh); post.lin.setSize(hw, hh); post.mat.uniforms.res.value.set(w * pr, h * pr); post.aoMat.uniforms.dRes.value.set(hw, hh); post.mat.uniforms.dRes.value.set(w * pr, h * pr); }
 
 // ---------- Rubber band physics: Cosserat rod ----------
 // Kugelstadt & Schoemer 2016, "Position and Orientation Based Cosserat Rods": every segment carries an orientation
