@@ -335,14 +335,15 @@ const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, logarithmic
 // is the ceiling; when the GPU can't hold 60 fps (a big circuit, a fanless laptop getting warm) it trades pixels for
 // frames, a few percent at a time, and creeps back up once there's room. Frame pacing is its clock: GPU timer queries
 // in browsers can't be trusted (Chrome on Apple silicon reports 35 to 335 ms for a 23 ms frame).
-const gov = { pr: 0, max: Math.min(LOW ? 1.25 : 1.5, devicePixelRatio), min: LOW ? 0.6 : 0.8, dts: [], cpu: 0, calm: 0, mode: 'free', step: 'hold', from: 0, med: 0, ref: 0, hold: 0, wait: 15000 };
+const OUT_PR = Math.min(LOW ? 1.25 : 1.5, devicePixelRatio);   // output pixels per CSS pixel: what the screen gets
+const gov = { pr: 0, max: OUT_PR, min: LOW ? 0.6 : 0.8, dts: [], cpu: 0, calm: 0, mode: 'free', step: 'hold', from: 0, med: 0, ref: 0, hold: 0, wait: 15000 };
 gov.pr = gov.max;
 // A paused game is a still picture: draw it until the temporal pass has settled, then stop drawing (the screen keeps
 // the last frame). Anything that can change it (a phase change, a resize, a key, a click) asks for another round.
 let stillDraws = 0;
 const wake = () => { stillDraws = 24; };
 ['keydown', 'pointerdown', 'wheel'].forEach(e => addEventListener(e, wake, { capture: true, passive: true }));
-renderer.setPixelRatio(gov.pr);
+renderer.setPixelRatio(OUT_PR);
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 const scene = new THREE.Scene();
 const cam = new THREE.PerspectiveCamera(55, 1, 0.5, 30000);
@@ -613,10 +614,10 @@ post.aoQuad = new THREE.FullScreenQuad(post.aoMat);
 // pixel can't smear. The alpha channel (sky-light share, car and wheel flags) passes through from this frame.
 post.taaMat = new THREE.ShaderMaterial({
   uniforms: { tColor: { value: post.rt.texture }, tHist: { value: null }, tDepth: { value: post.rt.depthTexture }, logF: { value: Math.log2(cam.far + 1) }, pInv: { value: new THREE.Vector2(1, 1) }, dRes: { value: new THREE.Vector2(1, 1) },
-    res: { value: new THREE.Vector2(1, 1) }, camWorld: { value: new THREE.Matrix4() }, prevVP: { value: new THREE.Matrix4() }, carDelta: { value: new THREE.Matrix4() }, carPos: { value: new THREE.Vector3(1e9, 0, 0) }, reset: { value: 1 }, jitN: { value: new THREE.Vector2() } },
+    res: { value: new THREE.Vector2(1, 1) }, camWorld: { value: new THREE.Matrix4() }, prevVP: { value: new THREE.Matrix4() }, carDelta: { value: new THREE.Matrix4() }, carPos: { value: new THREE.Vector3(1e9, 0, 0) }, reset: { value: 1 }, jitN: { value: new THREE.Vector2() }, scale: { value: 1 } },
   vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }',
   fragmentShader: `precision highp float; varying vec2 vUv;
-    uniform sampler2D tColor, tHist; uniform vec2 res; uniform mat4 camWorld, prevVP, carDelta; uniform vec3 carPos; uniform float reset; ${DEPTH_GLSL}
+    uniform sampler2D tColor, tHist; uniform vec2 res; uniform mat4 camWorld, prevVP, carDelta; uniform vec3 carPos; uniform float reset, scale; ${DEPTH_GLSL}
     vec3 tm(vec3 c) { return c / (1. + max(c.r, max(c.g, c.b))); }          // Karis: bounded, so bright specks weigh less
     vec3 itm(vec3 c) { return c / max(1e-4, 1. - max(c.r, max(c.g, c.b))); }
     vec3 yc(vec3 c) { return vec3(.25 * c.r + .5 * c.g + .25 * c.b, .5 * c.r - .5 * c.b, -.25 * c.r + .5 * c.g - .25 * c.b); }
@@ -629,16 +630,23 @@ post.taaMat = new THREE.ShaderMaterial({
       return max(r / (w12.x * w0.y + w0.x * w12.y + w12.x * w12.y + w3.x * w12.y + w12.x * w3.y), 0.);
     }
     void main() {
-      vec4 src = texture2D(tColor, vUv); vec3 cur = yc(tm(src.rgb)), m1 = vec3(0.), m2 = vec3(0.);
-      for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) { vec3 s = yc(tm(texture2D(tColor, vUv + vec2(float(x), float(y)) / res).rgb)); m1 += s; m2 += s * s; }
+      // Upscaling (scale < 1): the scene was drawn on a coarser, nudged grid. Take its sample nearest this output pixel,
+      // weighted by how near it fell (a Gaussian on the distance in output pixels), and let history fill in the rest:
+      // over 8 nudges every output pixel gets samples of its own. At scale 1 this is plain TAA.
+      bool up = scale < .999; vec2 qi = vUv * dRes, jp = jitN * dRes * .5, ti = floor(qi + jp) + .5, cuv = up ? ti / dRes : vUv;
+      vec4 src = texture2D(tColor, cuv); vec3 cur = yc(tm(src.rgb)), m1 = vec3(0.), m2 = vec3(0.);
+      for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) { vec3 s = yc(tm(texture2D(tColor, cuv + vec2(float(x), float(y)) / dRes).rgb)); m1 += s; m2 += s * s; }
       vec3 mu = m1 / 9., sd = sqrt(abs(m2 / 9. - mu * mu));
-      float car = clamp(src.a - 1., 0., 1.);
-      vec3 P = (camWorld * vec4(viewPos(vUv), 1.)).xyz; bool mine = distance(P, carPos) < 4.;
+      float car = clamp(src.a - 1., 0., 1.), w0 = viewW(cuv);
+      vec3 P = (camWorld * vec4(up ? vec3((vUv * 2. - 1.) * pInv * w0, -w0) : viewPos(vUv), 1.)).xyz; bool mine = distance(P, carPos) < 4.;
       vec4 q = prevVP * vec4(car > .5 && mine ? (carDelta * vec4(P, 1.)).xyz : P, 1.); vec2 puv = q.xy / q.w * .5 + .5;
       vec3 h = yc(tm(hist(puv)));
       vec3 d = h - mu, e = sd * 1.25 + 1e-4; float sc = max(abs(d.x) / e.x, max(abs(d.y) / e.y, abs(d.z) / e.z)); if (sc > 1.) h = mu + d / sc;   // variance clip
       float moving = clamp(length((vUv - puv) * res) / 16., 0., 1.);
       float a = reset > .5 || puv.x < 0. || puv.y < 0. || puv.x > 1. || puv.y > 1. ? 1. : car > .5 && !mine ? .5 : mix(.1, .3, moving);
+      if (up) { vec2 dd = (qi - ti + jp) / scale;   // where this frame's sample fell, in output pixels from this pixel's centre
+        if (a > .999) cur = yc(tm(texture2D(tColor, (qi + jp) / dRes).rgb));   // no history: a smooth upscale, not blocks
+        else a *= max(.15, exp(-2.29 * dot(dd, dd))); }
       gl_FragColor = vec4(itm(rgb(mix(h, cur, a))), src.a);
     }`,
   depthTest: false, depthWrite: false,
@@ -667,7 +675,7 @@ post.mat = new THREE.ShaderMaterial({
     float ao(vec2 uv, float w0) {
       float s = 0., n = 0.;
       for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
-        vec2 o = vec2(float(x), float(y)) * 2. / res; float k = 1. / (1. + 40. * abs(viewW(uv + o) - w0) / w0);
+        vec2 o = vec2(float(x), float(y)) * 2. / dRes; float k = 1. / (1. + 40. * abs(viewW(uv + o) - w0) / w0);
         s += texture2D(tAO, uv + o).r * k; n += k;
       }
       return s / n;
@@ -795,9 +803,14 @@ function governRes(dt, cpu, now) {   // dt: ms since the last frame, cpu: ms thi
   if (pr === gov.pr) step = 'hold';
   if (step !== 'hold' || slow) gov.calm = 0;
   gov.step = step; gov.from = gov.pr; gov.med = med;
-  if (pr !== gov.pr) { gov.pr = pr; renderer.setPixelRatio(pr); resize(); }
+  if (pr !== gov.pr) { gov.pr = pr; resize(); }
 }
-function sizePost(w, h) { const pr = renderer.getPixelRatio(); post.rt.setSize(w * pr, h * pr); post.taa.forEach(t => t.setSize(w * pr, h * pr)); post.taaReset = true; post.taaMat.uniforms.res.value.set(w * pr, h * pr); post.taaMat.uniforms.dRes.value.set(w * pr, h * pr); const hw = Math.ceil(w * pr / 2), hh = Math.ceil(h * pr / 2); post.ao.setSize(hw, hh); post.lin.setSize(hw, hh); post.mat.uniforms.res.value.set(w * pr, h * pr); post.aoMat.uniforms.dRes.value.set(hw, hh); post.mat.uniforms.dRes.value.set(w * pr, h * pr); }
+function sizePost(w, h) {   // the scene, depth and AO render at gov.pr; the temporal pass rebuilds the output (OUT_PR) from them
+  const OW = Math.floor(w * OUT_PR), OH = Math.floor(h * OUT_PR), IW = Math.min(OW, Math.floor(w * gov.pr)), IH = Math.min(OH, Math.floor(h * gov.pr)), hw = Math.ceil(IW / 2), hh = Math.ceil(IH / 2);
+  post.rt.setSize(IW, IH); post.lin.setSize(hw, hh); post.ao.setSize(hw, hh); if (post.taa[0].width !== OW || post.taa[0].height !== OH) { post.taa.forEach(t => t.setSize(OW, OH)); post.taaReset = true; }   // history lives at the output size: a new render scale keeps it
+  post.taaMat.uniforms.res.value.set(OW, OH); post.taaMat.uniforms.dRes.value.set(IW, IH); post.taaMat.uniforms.scale.value = IW / OW;
+  post.mat.uniforms.res.value.set(OW, OH); post.mat.uniforms.dRes.value.set(IW, IH); post.aoMat.uniforms.dRes.value.set(hw, hh);
+}
 
 // ---------- Rubber band physics: Cosserat rod ----------
 // Kugelstadt & Schoemer 2016, "Position and Orientation Based Cosserat Rods": every segment carries an orientation
@@ -3082,7 +3095,10 @@ function drawResults() {
 }
 
 // ---------- Wiring ----------
-function resize() { const w = innerWidth, h = innerHeight; if (!w || !h) return; wake(); renderer.setSize(w, h, false); sizePost(w, h); cam.aspect = w / h; cam.updateProjectionMatrix(); }
+function resize() {   // only touches the canvas when its size really changes: resizing a canvas blanks it, and a blank
+  // frame shows the pale page behind as a white flash (the resolution governor calls this every time it steps)
+  const w = innerWidth, h = innerHeight, c = renderer.domElement; if (!w || !h) return; wake();
+  if (c.width !== Math.floor(w * OUT_PR) || c.height !== Math.floor(h * OUT_PR)) renderer.setSize(w, h, false); sizePost(w, h); cam.aspect = w / h; cam.updateProjectionMatrix(); }
 addEventListener('resize', resize); resize();
 document.querySelectorAll('#sizeSeg button').forEach(b => b.addEventListener('click', () => {
   setSize(b.dataset.size); newBand();
