@@ -653,7 +653,7 @@ post.taaMat = new THREE.ShaderMaterial({
         else {   // still: trust near samples and let history do the rest. Moving: history is resampled every frame and
           // softens, so give this frame the same average weight it gets at full resolution (divide by the mean
           // Gaussian weight over a coarse texel), still favouring near samples. 300 km/h at 0.67: 8% softer than full, was 24-31%.
-          float rr = .5 / scale, Eg = sqrt(3.1416 / 2.29) * tanh(1.202 * sqrt(2.29) * rr) / (2. * rr), g = exp(-2.29 * dot(dd, dd)), m = clamp(length((vUv - puv) * res) / 2., 0., 1.);
+          float rr = .5 / scale, Eg = sqrt(3.1416 / 2.29) * tanh(1.202 * sqrt(2.29) * rr) / (2. * rr), g = exp(-2.29 * dot(dd, dd)), m = smoothstep(.5, 2.5, length((vUv - puv) * res));   // sub-pixel drift keeps full accumulation
           a = mix(a * max(.15, g), min(1., a * g / (Eg * Eg)), m); } }
       gl_FragColor = vec4(itm(rgb(mix(h, cur, a))), src.a);
     }`,
