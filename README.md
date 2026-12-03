@@ -646,6 +646,8 @@ What changed:
 - **Scenery is culled again.** Trees, people, hedges and buildings are drawn in 1.5 km tiles so off-screen tiles can be skipped, but three.js r147 turns that check off for instanced meshes. Every tile on the map was drawn every frame, twice (view and sun shadow).
 - **Lighter spectators.** Thousands of people a few pixels tall used 348 triangles each (164 for the head alone), 70% of the scene. They use 126 now.
 
+**Sharp on a Retina screen.** The finished image used to be 1.5x and the browser stretched it to the screen's 2x, which softened everything. Now the last pass draws every screen pixel itself and sharpens as it upscales, with the contrast-adaptive sharpening from AMD's FSR 1 (RCAS): fine detail gets crisper, strong edges are left alone so nothing rings. The temporal pass keeps its history at 1.5x, since at full size it cost 3.4 ms more. Measured detail at screen size (mean edge contrast): 2.1 to 2.5 times higher, for about 1 ms (city 9.1 ms, parkland 8.5, forest 9.1, with the scanned scenery).
+
 Triangles per frame fell from 4.4 to 5.2 million to 0.4 to 2.2 million. Still not tested: phones, and long sessions on a warm Air.
 
 ## Known limits

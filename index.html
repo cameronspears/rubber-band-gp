@@ -393,16 +393,18 @@ if (REVZ) {
   renderer.render = (sc, c) => { const was = on; set(c === cam); render.call(renderer, sc, c); set(was); };
   renderer.shadowMap.render = (...a) => { const was = on; set(false); shadows.apply(renderer.shadowMap, a); set(was); };
 }
-// Resolution governor: the one owner of the pixel ratio. 1.5x with 4x MSAA looks as crisp as 2x and costs half, so that
-// is the ceiling; when the GPU can't hold 60 fps (a big circuit, a fanless laptop getting warm) it trades pixels for
+// Resolution governor: the one owner of the scene's pixel ratio. When the GPU can't hold 60 fps (a big circuit, a fanless laptop getting warm) it trades pixels for
 // frames, a few percent at a time, and creeps back up once there's room. Frame pacing is its clock: GPU timer queries
 // in browsers can't be trusted (Chrome on Apple silicon reports 35 to 335 ms for a 23 ms frame).
-const OUT_PR = Math.min(LOW ? 1.25 : 1.5, devicePixelRatio);   // output pixels per CSS pixel: what the screen gets
+// Three sizes. The screen gets every pixel it has (OUT_PR, native on a Mac): the browser no longer stretches 1.5x up
+// to 2x, which blurred everything. The temporal pass keeps its history at 1.5x (TAA_PR): at native it cost 3.4 ms
+// more on M4. The last pass upscales it to the screen and sharpens (see post.mat), the way FSR 1 does.
+const OUT_PR = Math.min(LOW ? 1.25 : 2, devicePixelRatio), TAA_PR = Math.min(LOW ? 1.25 : 1.5, devicePixelRatio);
 // Render scale (scene pixels / output pixels), picked by photo score and shimmer tests on 4 scales: 0.67 scores as
 // well as 1.0 with leaves within 8% of full detail and less shimmer, for 0.72x the frame time; 0.5 softens leaves 25%,
 // so it's the floor, used only under load.
 const SCALE = { normal: 0.67, floor: 0.5 };
-const gov = { pr: 0, max: OUT_PR * SCALE.normal, min: OUT_PR * SCALE.floor, dts: [], cpu: 0, calm: 0, mode: 'free', step: 'hold', from: 0, med: 0, ref: 0, hold: 0, wait: 15000 };
+const gov = { pr: 0, max: TAA_PR * SCALE.normal, min: TAA_PR * SCALE.floor, dts: [], cpu: 0, calm: 0, mode: 'free', step: 'hold', from: 0, med: 0, ref: 0, hold: 0, wait: 15000 };
 gov.pr = gov.max;
 // A paused game is a still picture: draw it until the temporal pass has settled, then stop drawing (the screen keeps
 // the last frame). Anything that can change it (a phase change, a resize, a key, a click) asks for another round.
@@ -874,13 +876,13 @@ post.taaMat = new THREE.ShaderMaterial({
 });
 post.taaQuad = new THREE.FullScreenQuad(post.taaMat);
 post.mat = new THREE.ShaderMaterial({
-  uniforms: { tColor: { value: post.rt.texture }, tDepth: { value: post.rt.depthTexture }, tAO: { value: post.ao.texture }, res: { value: new THREE.Vector2(1, 1) }, dRes: { value: new THREE.Vector2(1, 1) }, focus: { value: 1000 }, aperture: { value: 0 }, seed: { value: 0 }, jitN: { value: new THREE.Vector2() }, logF: { value: DEPTH_K }, pInv: { value: new THREE.Vector2(1, 1) }, exposure: { value: LIGHT.exposure },
+  uniforms: { tColor: { value: post.rt.texture }, tDepth: { value: post.rt.depthTexture }, tAO: { value: post.ao.texture }, res: { value: new THREE.Vector2(1, 1) }, dRes: { value: new THREE.Vector2(1, 1) }, sharp: { value: 1 }, focus: { value: 1000 }, aperture: { value: 0 }, seed: { value: 0 }, jitN: { value: new THREE.Vector2() }, logF: { value: DEPTH_K }, pInv: { value: new THREE.Vector2(1, 1) }, exposure: { value: LIGHT.exposure },
     camWorld: { value: new THREE.Matrix4() }, prevVP: { value: new THREE.Matrix4() }, shutter: { value: 0 },
     carDelta: { value: new THREE.Matrix4() }, curVP: { value: new THREE.Matrix4() }, carPos: { value: new THREE.Vector3(1e9, 0, 0) }, spin: { value: 0 },
     wc: { value: [0, 1, 2, 3].map(() => new THREE.Vector3()) }, wa: { value: [0, 1, 2, 3].map(() => new THREE.Vector3()) } },
   vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }',
   fragmentShader: `precision highp float;
-    uniform sampler2D tColor, tAO; uniform vec2 res; uniform float exposure, shutter, spin, seed, focus, aperture; uniform mat4 camWorld, prevVP, carDelta, curVP; uniform vec3 carPos, wc[4], wa[4]; varying vec2 vUv; ${DEPTH_GLSL}
+    uniform sampler2D tColor, tAO; uniform vec2 res; uniform float sharp, exposure, shutter, spin, seed, focus, aperture; uniform mat4 camWorld, prevVP, carDelta, curVP; uniform vec3 carPos, wc[4], wa[4]; varying vec2 vUv; ${DEPTH_GLSL}
     // Full-size reads only: tColor carries mips for the glare, and where the blur direction jumps (a car's edge) the GPU
     // would otherwise pick a tiny washed-out mip and draw a light rim round every car.
     vec4 tex0(vec2 u) { return textureLod(tColor, u, 0.); }
@@ -904,6 +906,19 @@ post.mat = new THREE.ShaderMaterial({
     void main() {
       vec2 uv = vUv; float k = res.y / 720.;
       vec4 src = tex0(uv); vec3 c = src.rgb;
+      // Sharpen while upscaling to the screen: robust contrast-adaptive sharpening (AMD FSR 1's RCAS) on the four
+      // neighbours one history pixel away, in a bounded tone space. It sharpens flat detail the most and backs off at
+      // strong edges, so it can't ring; streaks below are drawn from unsharpened samples.
+      if (sharp > 0.) {
+        vec2 o = 1. / res; vec3 tc = c / (1. + max(c.r, max(c.g, c.b)));
+        vec3 n4[4]; n4[0] = tex0(uv - vec2(0., o.y)).rgb; n4[1] = tex0(uv - vec2(o.x, 0.)).rgb; n4[2] = tex0(uv + vec2(o.x, 0.)).rgb; n4[3] = tex0(uv + vec2(0., o.y)).rgb;
+        vec3 mn = vec3(1.), mx = vec3(0.), sum = vec3(0.);
+        for (int i = 0; i < 4; i++) { vec3 t = n4[i] / (1. + max(n4[i].r, max(n4[i].g, n4[i].b))); mn = min(mn, t); mx = max(mx, t); sum += t; }
+        vec3 hitMin = mn / (4. * mx + 1e-5), hitMax = (1. - mx) / (4. * mn - 4. - 1e-5);
+        vec3 l3 = max(-hitMin, hitMax); float lobe = max(-.1875, min(max(l3.r, max(l3.g, l3.b)), 0.)) * sharp;
+        vec3 sc = clamp((lobe * sum + tc) / (4. * lobe + 1.), 0., .999);
+        c = sc / (1. - max(sc.r, max(sc.g, sc.b)));
+      }
       // Car materials add 2 to alpha, wheels 4 (see lit).
       float car = clamp(src.a - 1., 0., 1.), wheel = clamp(src.a - 3., 0., 1.), share = clamp(src.a - 2. * car - 2. * wheel, 0., 1.);
       // Motion blur, as a film camera sees it: a 180-degree shutter is open for half of each frame, so everything
@@ -1026,8 +1041,8 @@ function governRes(dt, cpu, now) {   // dt: ms since the last frame, cpu: ms thi
   gov.step = step; gov.from = gov.pr; gov.med = med;
   if (pr !== gov.pr) { gov.pr = pr; resize(); }
 }
-function sizePost(w, h) {   // the scene, depth and AO render at gov.pr; the temporal pass rebuilds the output (OUT_PR) from them
-  const OW = Math.floor(w * OUT_PR), OH = Math.floor(h * OUT_PR), IW = Math.min(OW, Math.floor(w * gov.pr)), IH = Math.min(OH, Math.floor(h * gov.pr)), hw = Math.ceil(IW / 2), hh = Math.ceil(IH / 2);
+function sizePost(w, h) {   // the scene, depth and AO render at gov.pr; the temporal pass rebuilds a 1.5x image (TAA_PR) from them
+  const OW = Math.floor(w * TAA_PR), OH = Math.floor(h * TAA_PR), IW = Math.min(OW, Math.floor(w * gov.pr)), IH = Math.min(OH, Math.floor(h * gov.pr)), hw = Math.ceil(IW / 2), hh = Math.ceil(IH / 2);
   post.rt.setSize(IW, IH); post.lin.setSize(hw, hh); post.ao.setSize(hw, hh); if (post.taa[0].width !== OW || post.taa[0].height !== OH) { post.taa.forEach(t => t.setSize(OW, OH)); post.taaReset = true; }   // history lives at the output size: a new render scale keeps it
   post.taaMat.uniforms.res.value.set(OW, OH); post.taaMat.uniforms.dRes.value.set(IW, IH); post.taaMat.uniforms.scale.value = IW / OW;
   post.mat.uniforms.res.value.set(OW, OH); post.mat.uniforms.dRes.value.set(IW, IH); post.aoMat.uniforms.dRes.value.set(hw, hh);
