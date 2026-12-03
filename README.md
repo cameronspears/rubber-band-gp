@@ -88,7 +88,7 @@ The band is the lightest band in a typical 5-pack of mini exercise bands: about 
 | Young's modulus | 1.5 MPa (published range 1 to 5) | [NETZSCH](https://analyzing-testing.netzsch.com/en/polymers-netzsch-com/elastomers/nr-natural-rubber) |
 | Density | 920 kg/m³ | [NETZSCH](https://analyzing-testing.netzsch.com/en/polymers-netzsch-com/elastomers/nr-natural-rubber) |
 | Size | 600 × 50 mm around, 0.35 mm thick (packs run 0.35 to 1.1 mm) | [latex 5-pack](https://www.desertcart.co.th/products/190154573), [Bells of Steel](https://bellsofsteel.us/collections/summer-sale/products/mini-bands) |
-| Drop height | 0.8 m, held from one point | |
+| Drop height | 0.4 m (knee height), held from one point | |
 
 How floppy a strip is comes down to one length: how far it can stick out before its own weight bends it (the [elastogravity length](https://arxiv.org/pdf/1809.04620)). For this band that's 12 mm. The simulation is tuned so its band has the same ratio of length to floppiness as the real one.
 
@@ -444,7 +444,7 @@ So the drop uses only add, subtract, multiply, divide and square root, which eve
 
 The drop is deterministic, so each band is simulated once before you see it. If two parts of the circuit would share the same space, the game picks the next variation of that band instead. Where the band crossed itself, the upper road climbs onto a bridge (up to three levels, ramps no steeper than 12%), and crossings close together along the lap are set to agree about which road goes over.
 
-In testing, 29 of 32 drops were raceable on the first try, and the next variation fixed the other 3.
+In testing, 31 of 32 drops were raceable on the first try, and the next variation fixed the other one.
 
 ### Nothing stands on the road, and everything beside it is solid
 
@@ -452,14 +452,30 @@ Every grandstand, garage, tree, fan, lake and gravel trap is checked against eve
 
 What you can see beside the track you can hit: barriers, tyre walls, bridge walls and pillars, the start gantry, grandstands, garages, trees, hedges, parked cars, tents and fans. You pass under bridge decks and grandstand roofs. A head-on hit at 250 km/h bounces you back at about 36 km/h off a barrier and 15 km/h off a tyre wall. In 8 minutes of random flat-out driving the car never ended up inside anything.
 
+### Laid out like a real circuit
+
+A rubber band lands in smooth, lazy curves. Real F1 circuits are straights joined by distinct corners. To close that gap, every track is compared with 19 real F1 circuits from the [TUM racetrack database](https://github.com/TUMFTM/racetrack-database), all driven by this game's own car on the same racing line. Over 32 drops:
+
+| | Real F1 (average) | Band traced as it lies | Laid out like a circuit |
+|---|---|---|---|
+| Straight | 60% | 27% | 66% |
+| Fast sweepers (150 to 500 m radius) | 16% | 27% | 13% |
+| Corners (under 150 m radius) | 24% | 46% | 20% |
+| Slowest corner | 36 km/h | 81 km/h | 43 km/h |
+| Hairpins (120° inside 160 m) | 3.5 | 3.9 | 3.0 |
+| Inside the real F1 range on every measure | 19 of 19 | 0 of 32 | 17 of 32 |
+
+The drop height matters too. From 0.8 m the band crossed itself about 4 times once laid out. From knee height (0.4 m) it crosses about twice, which is closer to real circuits, where crossings are rare. The laid-out track stays within about 20 m of where the band lies.
+
 ## How a drop becomes a circuit
 
 1. **Hang and drop.** The band hangs pinched from one point, then falls under gravity with self-contact and ground friction until it settles.
-2. **Trace.** The band's centre line is smoothed and resampled every 4 m to become the track's centre line, 16 m wide.
-3. **Read the shape.** Curvature decides corners, kerbs and gravel traps. The calmest, flattest stretch becomes the start straight and grid.
-4. **Bridges.** Crossings become overpasses with decks, pillars and walls.
-5. **Racing line.** A least-curvature line is fitted inside the white lines, and the fastest safe speed is worked out for every point on it, including where you need to start braking. That drives the green, amber and red chevrons, which also allow for your reaction time and learn how hard you brake.
-6. **Dress it.** One of six settings (below), maybe a tunnel, grandstands, footbridges, a start gantry with five red lights, and a name.
+2. **Trace.** The band's centre line is smoothed and resampled every 4 m.
+3. **Lay it out like a circuit.** Straight lines run along the band's straight stretches and meet at corner points, and each corner is rounded with one arc, the way road engineers lay out a route. Every bend stays where the band put it, turning the same way by the same angle. Big turns get tight, kinks stay fast, and a curl of more than 150° becomes two corners. The result is the track's centre line, 16 m wide.
+4. **Read the shape.** Curvature decides corners, kerbs and gravel traps. The calmest, flattest stretch becomes the start straight and grid.
+5. **Bridges.** Crossings become overpasses with decks, pillars and walls.
+6. **Racing line.** A least-curvature line is fitted inside the white lines, and the fastest safe speed is worked out for every point on it, including where you need to start braking. That drives the green, amber and red chevrons, which also allow for your reaction time and learn how hard you brake.
+7. **Dress it.** One of six settings (below), maybe a tunnel, grandstands, footbridges, a start gantry with five red lights, and a name.
 
 ## Project layout
 
