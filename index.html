@@ -331,6 +331,7 @@ const store = { get(k) { try { return JSON.parse(localStorage.getItem(k)); } cat
 const S = 22;            // metres per band unit
 const W = 16;            // track width (m)
 const ROAD_Y = 0.06;     // tarmac sits this far above the ground; the car drives on it
+const VERGE = 0.02;      // the graded ground beside the road sits this far under the road line: the tarmac edge stands 8 cm proud, like a real verge
 const RB = 1.7;          // band width as a contact distance (units) -> min gap between track centrelines
 const BT = 5;            // band thickness (m): a real rubber band is a flat strap
 const BTU = BT / S;      // ... in band units
@@ -1711,17 +1712,23 @@ function groundOf(T) {
   for (const p of pads) { x0 = Math.min(x0, p[0] - p[2] - p[4]); x1 = Math.max(x1, p[0] + p[2] + p[4]); z0 = Math.min(z0, p[1] - p[2] - p[4]); z1 = Math.max(z1, p[1] + p[2] + p[4]); }
   x0 -= R1 + c; z0 -= R1 + c; const nx = Math.ceil((x1 + R1 + c - x0) / c) + 1, nz = Math.ceil((z1 + R1 + c - z0) / c) + 1, r = Math.ceil(R1 / c);
   const D = new Float64Array(nx * nz).fill(R1 * R1), CAP = new Float64Array(nx * nz).fill(Infinity), EMB = new Float64Array(nx * nz).fill(-Infinity), SW = new Float64Array(nx * nz), SG = new Float64Array(nx * nz), H = new Float32Array(nx * nz);
-  for (let i = 0; i < T.M; i++) { const ci = Math.round((T.X[i] - x0) / c), cj = Math.round((T.Z[i] - z0) / c);
+  for (let i = 0; i < T.M; i++) { const ci = Math.round((T.X[i] - x0) / c), cj = Math.round((T.Z[i] - z0) / c), j = (i + 1) % T.M;
+    const ux = T.X[j] - T.X[i], uz = T.Z[j] - T.Z[i], ul = Math.hypot(ux, uz) || 1, tx = ux / ul, tz = uz / ul;   // this sample's stretch of road, to the next
+    const sink = VERGE + (130 * Math.abs(T.GR[i]) + 2) * Math.abs(T.K[i]) + 16 * Math.abs(T.GR[j] - T.GR[i]) / ul;   // a bend on a hill twists, and a dip curves, faster than the ground's 8 m squares can follow: sink the verge just enough there (measured)
     for (let b = Math.max(0, cj - r); b <= Math.min(nz - 1, cj + r); b++) for (let a = Math.max(0, ci - r); a <= Math.min(nx - 1, ci + r); a++) {
       const dx = x0 + a * c - T.X[i], dz = z0 + b * c - T.Z[i], d2 = dx * dx + dz * dz; if (d2 >= R1 * R1) continue;
-      const k = b * nx + a, q = 1 / (d2 + 0.25), w = q * q * q * q; if (d2 < D[k]) D[k] = d2; const dd = Math.sqrt(d2), bank = Math.max(0, dd - hw - 10) * 0.5; if (d2 < R0 * R0) CAP[k] = Math.min(CAP[k], T.E[i] - 0.3 + bank);
-      if (T.L[i] > 0.25) EMB[k] = Math.max(EMB[k], T.E[i] - 0.3 - Math.max(0, dd - hw - 2.2) * 0.5);   // raised road stands on an earth bank, 1 in 2 down to the land
+      const k = b * nx + a, q = 1 / (d2 + 0.25), w = q * q * q * q; if (d2 < D[k]) D[k] = d2;
+      // Measured from this stretch: across it, and past its ends. The run-off is level across the road only, so further
+      // along a hill (lower road ahead) never drags the verge down: grass meets the tarmac edge on every grade.
+      const al = dx * tx + dz * tz, ov = Math.max(0, -al, al - ul), lat = Math.abs(dx * tz - dz * tx), road = lerp(T.E[i], T.E[j], clamp(al / ul, 0, 1)) - sink;
+      if (d2 < R0 * R0) CAP[k] = Math.min(CAP[k], road + (ov + Math.max(0, lat - hw - 10)) * 0.5);
+      EMB[k] = Math.max(EMB[k], road - Math.max(0, Math.hypot(ov, lat) - hw - 2.2) * 0.5);   // the road stands on earth graded up to it, 1 in 2 down to the land
       SW[k] += w; SG[k] += w * T.G[i]; } }
   for (let b = 0; b < nz; b++) for (let a = 0; a < nx; a++) {
     const k = b * nx + a, x = x0 + a * c, z = z0 + b * c, d = Math.sqrt(D[k]), n0 = nat(x, z);
     let h = SW[k] > 0 ? lerp(SG[k] / SW[k], n0, smooth(R0, R1, d)) : n0;
     if (sea) h *= 1 - smooth(-40, 0, sea(x, z));   // and the shore itself is at the water
-    h = Math.min(Math.max(h, EMB[k]), CAP[k]);   // never up through a road, under a bridge included: 30 cm below the lowest tarmac near, level 10 m past its edge for run-off, then banking up at most 1 in 2
+    h = Math.min(Math.max(h, EMB[k]), CAP[k]);   // never up through a road, under a bridge included: just under the lowest tarmac beside it, level 10 m past its edge for run-off, then banking up at most 1 in 2
     for (const [px, pz, pr, lv, bl] of pads) { const pd = Math.hypot(x - px, z - pz); if (pd < pr + bl) h = lerp(h, lv, (1 - smooth(pr, pr + bl, pd)) * smooth(hw + 4, hw + 30, d)); }
     H[k] = h;
   }
