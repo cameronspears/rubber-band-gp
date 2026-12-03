@@ -3100,7 +3100,6 @@ const LIVERY_GLSL = `
   if (topF > .5 && o.x > 2.05 && o.x < 2.45) { duv = vec2(.06 + (o.z + .2) / .4 * .38, .04 + (o.x - 2.05) / .4 * .28); dcol = acc; }   // number on the nose
   if (side > .5 && o.x < -2.06 && o.x > -2.5 && o.y > .45 && o.y < .82) duv = vec2(.45 + .52 * rd((o.x + 2.5) / .44), .04 + (o.y - .45) / .37 * .26);   // endplates
   if (duv.x >= 0.) { float a = texture2D(tLivery, duv).a; col = mix(col, m > .5 ? diffuseColor.rgb : dcol, a); }
-  if (STYLE == 0) { col = mix(col, diffuseColor.rgb * .6, glassAmt); facEm *= .35; }   // coated glass: a tinted mirror of the sky, the offices dim behind it
   diffuseColor.rgb = col;`;
 function livery(mat) {
   const b = mat.onBeforeCompile; mat.customProgramCacheKey = () => 'lit-paint-livery';
