@@ -2497,7 +2497,8 @@ function buildScenery(T, details) {
   const free = (x, z, rad) => !wet(x, z, rad + 20) && keep.every(k => (x - k[0]) ** 2 + (z - k[1]) ** 2 > (k[2] + rad) ** 2);
   const shirt = () => r() < 0.3 ? T.color : r() < 0.45 ? SHIRTS[Math.floor(r() * SHIRTS.length)] : hsl(r(), 0.2 + r() * 0.4, 0.25 + r() * 0.35);   // a third of the fans wear the band's colour; the rest mostly muted, as crowds are
   // A person stands (or sits, feet P.seat below the seat), h times their natural height, facing yaw.
-  const person = (x, y, z, yaw, h, sit) => { const col = shirt(); if (!clearOf(x, z, edge + 0.3 * Math.max(1, h))) return;
+  const person = (x, y, z, yaw, h, sit, own) => { const col = own ?? shirt(); if (own != null) shirt();   // a set colour (team kit) still spends shirt()'s draws, so the layout stays put
+    if (!clearOf(x, z, edge + 0.3 * Math.max(1, h))) return;
     const u = r(), k = sit ? SEATED[Math.floor(u * 3)] : STANDING[u < .32 ? 0 : u < .64 ? 1 : u < .82 ? 2 : 3], P = PEOPLE[k], f = h * (0.94 + (u * 7.31 % 1) * 0.12);
     r() < 0.5 || r() < 0.5 || r();   // the draws the old head colour took: everything placed after a person keeps its spot
     L[k].push(x, sit ? y - P.seat * P.s * f : y, z, yaw, 1, P.h * P.s * f, 1, col); T.solid.push(hitCircle(x, z, 0.3, y, y + 1.4 * f, 0.05)); };
@@ -2535,7 +2536,7 @@ function buildScenery(T, details) {
       box(i, 6.1, ps * (hw + 19.85), 0, 0.5, 8.2, 0.5, 0xd9d6cf);   // a pilaster between each pair of garages
       box(i, 0, ps * (hw + 25.6), 8.2, 12.4, 0.5, 17, 0xd9d6cf);
       if (n % 2) box(i, 0, ps * (hw + 40), 0, 15, 4, 2.6, team);
-      for (let m = 0; m < 3; m++) if (r() < 0.5) { const [x, z] = at(i, (r() - .5) * 9, ps * (hw + 17 + r() * 2)); person(x, 0, z, r() * TAU, 1); }   // mechanics in team colours
+      for (let m = 0; m < 3; m++) if (r() < 0.5) { const [x, z] = at(i, (r() - .5) * 9, ps * (hw + 17 + r() * 2)); person(x, 0, z, r() * TAU, 1, false, team); }   // mechanics in team colours
       keep.push([...at(i, 0, ps * (hw + 30)), 16]);
     }
   }
