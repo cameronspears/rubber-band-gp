@@ -463,7 +463,7 @@ So the drop uses only add, subtract, multiply, divide and square root, which eve
 
 The drop is deterministic, so each band is simulated once before you see it. If two parts of the circuit would share the same space, the game picks the next variation of that band instead. Where the band crossed itself, the upper road climbs onto a bridge (up to three levels, ramps no steeper than 12% and rounded at the top and bottom, and never steeper than 18% where a ramp meets a hill), and crossings close together along the lap are set to agree about which road goes over.
 
-In testing, 165 of 180 drops were raceable on the first try (172 on flat ground before the hills), and the next variation fixed all of the rest.
+In testing, 150 of 180 drops were raceable on the first try (163 on flat ground), and the next variation fixed all of the rest. Most of the extra misses are stacked decks on a slope: one part of a high deck gets lifted over its neighbour until both reach the 26 m limit side by side.
 
 ### Nothing stands on the road, and everything beside it is solid
 
@@ -510,25 +510,25 @@ Real Grand Prix circuits climb and fall. [Formula1.com](https://www.formula1.com
 
 Now the band falls onto hills. Each setting has its own: a few metres in town, the most in the Alps. They're smooth noise at three scales, from 380 m to 2 km across, fading to a plain 2.5 km out. Like the rest of the drop, they're built from add, subtract, multiply, divide and square root only, so every device still drops the same band. The band drapes over the hills as it settles, so the road climbs wherever the band lay over one. Then the road is graded the way engineers build one: long vertical curves (the ground averaged over about 130 m), and nothing steeper than Raidillon's 18%, bridge ramps included.
 
-The circuit sits on a level shelf 30 m either side of the road, which eases into the natural hillside by 118 m out. Everything beside the track stands on the ground where it's put: barriers, stands, trees, fans, towns, fields draped over the slopes in 14 m squares. A lake lies level in the lowest ground it covers, and at the coast the land comes down to the sea. As the circuit appears, the band's hill eases into the graded one.
+The circuit sits on a level shelf 30 m either side of the road, which eases into the natural hillside by 118 m out. The ground never rises through the road: it stays 30 cm under the lowest tarmac near it and banks up no steeper than 1 in 2 beyond the edge, so under a bridge it is cut down to the lower road (before, grass broke through somewhere on every one of 60 test circuits, up to 3.4 m). The start straight goes where the road is level, as real grids are: grids steeper than 3% fell from 93 to 17 of 180 drops. Everything beside the track stands on the ground where it's put: barriers, stands, trees, fans, towns, fields draped over the slopes in 14 m squares. A lake lies level in the lowest ground it covers, and at the coast the land comes down to the sea. As the circuit appears, the band's hill eases into the graded one.
 
 Measured over the same 180 drops (60 of each size), highest to lowest point of the road:
 
 | Setting | Before | After | Real circuit |
 |---|---|---|---|
-| City | 0 m | 10 m | Monza 12.8 m |
-| Desert | 0 m | 14 m | |
-| Parkland | 0 m | 41 m | Suzuka 40.4 m |
-| Coast | 0 m | 44 m | Interlagos 43 m |
-| Forest | 0 m | 78 m | Red Bull Ring, about 64 m |
-| Alpine | 0 m | 69 m | Spa-Francorchamps 102.2 m |
+| City | 0 m | 9 m | Monza 12.8 m |
+| Desert | 0 m | 10 m | |
+| Parkland | 0 m | 36 m | Suzuka 40.4 m |
+| Coast | 0 m | 36 m | Interlagos 43 m |
+| Forest | 0 m | 76 m | Red Bull Ring, about 64 m |
+| Alpine | 0 m | 81 m | Spa-Francorchamps 102.2 m |
 | Steepest road, any drop | 12% (bridge ramps) | 18.0% | Raidillon, about 18% |
 
-Alpine circuits fall short of Spa because the band packs a lap into about 1.2 km square, where Spa spreads 7 km over a whole valley: more climb would mean grades steeper than Raidillon all the way round. On alpine and forest circuits about 16% of the lap is steeper than 10%; on the rest none of it is. The track card shows each circuit's climb and steepest grade.
+Alpine circuits fall short of Spa because the band packs a lap into about 1.2 km square, where Spa spreads 7 km over a whole valley: more climb would mean grades steeper than Raidillon all the way round. On alpine and forest circuits about a sixth to a fifth of the lap is steeper than 10%; on the rest none of it is. The track card shows each circuit's climb and steepest grade.
 
-The car feels the hills. Gravity pulls along the slope, and the road's own curve adds or takes away load: over a 677 m crest (the median tightest on alpine circuits) at 250 km/h the car is 0.73 g lighter and has that much less grip, and a dip of the same radius presses it down as much. The racing line and the braking line know it too: corner speeds count the grip a crest takes away, braking starts later uphill and earlier downhill, and the practised line moves up to 9 m to suit a crest or a dip. On hilly settings, a lap takes a median 0.2 s longer than the same circuit would flat (from 0.6 s quicker to 0.8 s slower, over 24 circuits).
+The car feels the hills. Gravity pulls along the slope, and the road's own curve adds or takes away load: over a 685 m crest (the median tightest on alpine circuits) at 250 km/h the car is 0.72 g lighter and has that much less grip, and a dip of the same radius presses it down as much. The racing line and the braking line know it too: corner speeds count the grip a crest takes away, braking starts later uphill and earlier downhill, and the practised line moves up to 8 m to suit a crest or a dip. On hilly settings, a lap takes a median 0.2 s longer than the same circuit would flat (from 1.0 s quicker to 1.6 s slower, over 24 circuits).
 
-Bridges are rounded the same way. Each deck runs level for 80 m either side of the crossing and its ramps ease in and out over about 40 m, so the tightest crest on a bridge is 391 m (the median track's is 753 m) where straight ramps meeting at the top made it 86 m (median 184 m). Over those sharp tops a car at racing speed went light and ran wide: in 6 CPU races the field spent 41.3 s off the road, against 0 s before the hills. With rounded bridges it's 0 s again. Teaching the CPU drivers to expect the lightness instead was tested and made it worse (21.9 s), so the fix is in the road, not the drivers.
+Bridges are rounded the same way. Each deck runs level for 80 m either side of the crossing and its ramps ease in and out over about 40 m, so the tightest crest on a bridge is 369 m (the median track's is 778 m) where straight ramps meeting at the top made it 86 m (median 184 m). Over those sharp tops a car at racing speed went light and ran wide: in 6 CPU races the field spent 41.3 s off the road, against 0 s before the hills. With rounded bridges it fell to 5.5 s, all of it one car stuck beside a grid on a 9.4% slope; with level grids too it's 0 s again. Teaching the CPU drivers to expect the lightness instead was tested and made it worse (21.9 s), so the fix is in the road, not the drivers.
 
 ## How a drop becomes a circuit
 
