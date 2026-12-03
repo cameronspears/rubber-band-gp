@@ -1109,7 +1109,7 @@ post.mat = new THREE.ShaderMaterial({
 });
 post.quad = new THREE.FullScreenQuad(post.mat);
 function drawFrame() {
-  bakeClouds(); updateGrass();
+  bakeClouds(); updateGrass(); updateNear();
   const W = post.rt.width, H = post.rt.height, P = cam.projectionMatrix.elements, [jx, jy] = post.jit[post.frame % 8];
   P[8] += 2 * jx / W; P[9] += 2 * jy / H;   // sub-pixel nudge for the temporal pass (undone right after)
   renderer.setRenderTarget(post.rt); renderer.render(scene, cam);
@@ -1955,7 +1955,8 @@ const IMPOSTOR = {
   imp_broad2: { N: 6, R: 2.676, ctr: [0.000, 2.278, 0.000], h: 4.557, file: 'imp_broad2' },
   imp_broad1: { N: 6, R: 2.955, ctr: [0.000, 1.703, 0.000], h: 3.407, file: 'imp_broad1' },
 };
-const IMP_GLSL = `uniform sampler2D tImpA, tImpN; uniform float uImpN, uImpR, uImpK; uniform vec3 uImpCtr, uImpSun; uniform vec2 uImpAO;
+const IGN = 'fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715))))', NEARF = `\n#ifdef IMP_NEAR\nif (${IGN} > vNearF) discard;\n#endif\n`;   // interleaved gradient noise: the dither for handovers (NEARF: the impostor's side of it)
+const IMP_GLSL = `uniform sampler2D tImpA, tImpN; uniform float uImpN, uImpR, uImpK; uniform vec3 uImpCtr, uImpSun; uniform vec2 uImpAO; uniform vec4 uNear;
   vec3 impDecode(vec2 g) { vec2 t = g / (uImpN - 1.) * 2. - 1.; float px = (t.x + t.y) * .5, pz = (t.x - t.y) * .5; return normalize(vec3(px, 1. - abs(px) - abs(pz), pz)); }`;
 const IMP_VERT = `
   mat3 iRS = mat3(instanceMatrix); vec3 iX = normalize(iRS[0]), iY = normalize(iRS[1]), iZ = normalize(iRS[2]);
@@ -1986,6 +1987,10 @@ const IMP_VERT = `
     vec3 r = cross(vec3(0., 1., 0.), dw); r = length(r) > 1e-3 ? normalize(r) : iX; vec3 u = cross(dw, r);
     fu[k] = vec2(dot(iP - iC, r), dot(iP - iC, u)) / iS + .5; }
   vImpUV0 = vec4(fu[0], fu[1]); vImpUV1 = vec4(fu[2], fu[3]); vImpYaw = vec2(iX.x, iX.z);
+  #ifdef IMP_NEAR
+    vNearF = uNear.w > 0. ? smoothstep(uNear.w * .78, uNear.w, distance(uNear.xyz, iO)) : 1.;
+    if (vNearF <= 0.) iP = iC;   // wholly 3D here: the card shrinks to a point
+  #endif
   vImpLod = step(90., distance(cameraPosition, iC));   // far away (and in the shadow pass): the nearest view alone
   #ifdef IMP_SHADOW
     vImpLod = 1.;
@@ -2004,7 +2009,7 @@ const IMP_FRAG = `
   }`;
 const TREE_SHADE = sh => {
   sh.fragmentShader = sh.fragmentShader
-      .replace('#include <color_fragment>', `vec4 impN4; vec4 impC = impBlend(impN4); if (impC.a < .5) discard;
+      .replace('#include <color_fragment>', NEARF + `vec4 impN4; vec4 impC = impBlend(impN4); if (impC.a < .5) discard;
         diffuseColor.rgb = impC.rgb * (.88 + .24 * fract(vImpYaw.x * 43.7 + vImpYaw.y * 17.3)); float impAO = mix(.3, 1., smoothstep(uImpAO.x, uImpAO.y, impN4.a));   // the bake's sky light runs .7 to 1 (ao: per scan) (light through leaves fills the crown): stretched to read as shade`)   // a little tree-to-tree variety
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
         { vec3 nl = impN4.xyz * 2. - 1., nwld = vec3(vImpYaw.x * nl.x - vImpYaw.y * nl.z, nl.y, vImpYaw.y * nl.x + vImpYaw.x * nl.z); normal = normalize((viewMatrix * vec4(nwld, 0.)).xyz); }`)
@@ -2016,9 +2021,9 @@ const TREE_SHADE = sh => {
         #endif`);
 };
 function impostorMat(key, S = IMPOSTOR[key], shade = TREE_SHADE) {
-  const U = { tImpA: { value: null }, tImpN: { value: null }, uImpN: { value: S.N }, uImpR: { value: S.R }, uImpK: { value: 1 / S.h }, uImpCtr: { value: new THREE.Vector3(...S.ctr) }, uImpSun: { value: SUN_DIR }, uImpAO: { value: new THREE.Vector2(...(S.ao || [.7, 1])) }, uTime: worldTime };
+  const U = { tImpA: { value: null }, tImpN: { value: null }, uImpN: { value: S.N }, uImpR: { value: S.R }, uImpK: { value: 1 / S.h }, uImpCtr: { value: new THREE.Vector3(...S.ctr) }, uImpSun: { value: SUN_DIR }, uImpAO: { value: new THREE.Vector2(...(S.ao || [.7, 1])) }, uTime: worldTime, uNear: NEAR.u };
   for (const [f, slot, srgb] of [[S.file, 'tImpA', true], [S.file + '_n', 'tImpN', false]]) texLoader.load(`textures/${f}.webp`, t => { if (srgb) t.encoding = THREE.sRGBEncoding; t.anisotropy = 4; U[slot].value = t; });
-  const VARY = 'varying vec2 vImpG, vImpF, vImpYaw; varying vec4 vImpUV0, vImpUV1; varying float vImpLod;\n';
+  const VARY = (key === NEAR.key ? '#define IMP_NEAR\n' : '') + 'varying vec2 vImpG, vImpF, vImpYaw; varying vec4 vImpUV0, vImpUV1; varying float vImpLod, vNearF;\n';
   const DEF = S.person ? '#define IMP_PERSON\nuniform float uTime; varying vec3 vTint;\n' : '';
   // Shadows are looked up from the sun side of the crown: the tree's own sun-facing shadow card would slice its
   // camera-facing card in two. A person is thin: a short step does it, so they still step into a building's shadow.
@@ -2030,7 +2035,7 @@ function impostorMat(key, S = IMPOSTOR[key], shade = TREE_SHADE) {
   m.onBeforeCompile = sh => { before(sh); vert(sh); shade(sh); };
   m.customProgramCacheKey = () => 'imp-' + key;
   const d = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, side: THREE.DoubleSide });
-  d.onBeforeCompile = sh => { vert(sh); sh.vertexShader = '#define IMP_SHADOW\n' + sh.vertexShader; sh.fragmentShader = sh.fragmentShader.replace('#include <alphatest_fragment>', 'vec4 impN4; if (impBlend(impN4).a < .5) discard;'); };
+  d.onBeforeCompile = sh => { vert(sh); sh.vertexShader = '#define IMP_SHADOW\n' + sh.vertexShader; sh.fragmentShader = sh.fragmentShader.replace('#include <alphatest_fragment>', NEARF + 'vec4 impN4; if (impBlend(impN4).a < .5) discard;'); };
   d.customProgramCacheKey = () => 'impd-' + key;
   m.userData.depth = d;
   return m;
@@ -2087,6 +2092,51 @@ function impostorLists(L, plant) {   // plant(x, z): a new tree is clear of ever
     else if (IMPOSTOR.imp_broad1) for (let k = 0; k < 3; k++) { const a = h(o, k) * TAU, d = sx * .35 * Math.sqrt(h(o, k + 9)), xt = x + Math.cos(a) * d, zt = z + Math.sin(a) * d; if (y0 > 0 || plant(xt, zt)) add(IMPOSTOR.imp_jac && k === 0 ? 'imp_jac' : k % 2 ? 'imp_broad1' : 'imp_broad2', xt, y0, zt, a * 3, sy * (IMPOSTOR.imp_jac && k === 0 ? 1.5 : 1.1 + .5 * h(o, k + 4)), r[o + 7]); }
   }
   return Object.entries(out);
+}
+// Near trees: within 60 m of the camera the jacaranda is real 3D, from the same scan (textures/jac_*: its trunk and
+// main branches decimated to 41k triangles, the twigs and leaves rebuilt as 3,831 leaf-cluster cards, three crossed
+// per 1.1 m of foliage, as SpeedTree-style LODs do, each a frond rendered from the scan). Further out, the impostor.
+// They hand over by a dither between 47 and 60 m (complementary pixels, softened by the temporal pass), so neither pops.
+const NEAR = { key: 'imp_jac', R: 60, MAX: 48, u: { value: new THREE.Vector4() }, list: null, at: new THREE.Vector3(1e9, 0, 0), wood: null, leaf: null, H: 19.473 };
+(function nearTrees() {
+  const f16 = a => { const o = new Float32Array(a.length); for (let i = 0; i < a.length; i++) { const h = a[i], e = (h >> 10) & 31, m = h & 1023; o[i] = (h & 0x8000 ? -1 : 1) * (e ? 2 ** (e - 15) * (1 + m / 1024) : 2 ** -14 * m / 1024); } return o; };
+  const tex = (f, srgb = true) => { const t = texLoader.load(`textures/${f}.webp`); if (srgb) t.encoding = THREE.sRGBEncoding; t.anisotropy = 4; t.wrapS = t.wrapT = THREE.RepeatWrapping; return t; };
+  const fade = `vNearF = smoothstep(uNear.w * .78, uNear.w, distance(uNear.xyz, (modelMatrix * instanceMatrix * vec4(0., 0., 0., 1.)).xyz));`;
+  const hook = (sh, before) => { if (before) before(sh); sh.uniforms.uNear = NEAR.u;
+    sh.vertexShader = 'uniform vec4 uNear; varying float vNearF;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n' + fade);
+    sh.fragmentShader = 'varying float vNearF;\n' + sh.fragmentShader.replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>\nif (${IGN} <= vNearF) discard;`); };
+  const mat = (o, key) => { const m = lit(new THREE.MeshStandardMaterial({ roughness: .85, ...o }), key), b = m.onBeforeCompile; m.onBeforeCompile = sh => hook(sh, b);
+    const d = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: o.map, alphaTest: o.alphaTest || 0, side: o.side || THREE.FrontSide }); d.onBeforeCompile = sh => hook(sh); d.customProgramCacheKey = () => 'neard-' + key; m.userData.depth = d; return m; };
+  Promise.all(['jac_wood', 'jac_cards'].map(f => fetch(`textures/${f}.bin`).then(r => r.ok ? r.arrayBuffer() : Promise.reject(f)))).then(([wb, cb]) => {
+    const nV = 42242, trunkI = 11997, wg = new THREE.BufferGeometry();
+    wg.setAttribute('position', new THREE.BufferAttribute(f16(new Uint16Array(wb.slice(0, nV * 6))), 3));
+    wg.setAttribute('normal', new THREE.BufferAttribute(new Int8Array(wb.slice(nV * 6, nV * 9)), 3, true));
+    wg.setAttribute('uv', new THREE.BufferAttribute(f16(new Uint16Array(wb.slice(nV * 9, nV * 13))), 2));
+    const I = new Uint16Array(wb.slice(nV * 13)); wg.setIndex(new THREE.BufferAttribute(I, 1)); wg.addGroup(0, trunkI, 0); wg.addGroup(trunkI, I.length - trunkI, 1);
+    // The crown: per foliage voxel [centre xyz, mean leaf normal xyz, sky openness, leaf density, random], in metres
+    // from the trunk's foot. Each card's stem points in toward the crown's middle, the frond out and up, as fronds grow.
+    const cA = f16(new Uint16Array(cb)), C = new THREE.Vector3(1.22, 11.082, -.073), pos = [], nrm = [], uv = [], col = [], idx = [];
+    const c = new THREE.Vector3(), o = new THREE.Vector3(), d = new THREE.Vector3(), u = new THREE.Vector3(), r = new THREE.Vector3(), sn = new THREE.Vector3(), v = new THREE.Vector3();
+    for (let k = 0; k < cA.length; k += 9) {
+      c.fromArray(cA, k); o.subVectors(c, C).normalize(); d.fromArray(cA, k + 3).multiplyScalar(.4).addScaledVector(o, .6).normalize();
+      u.copy(o).add(v.set(0, .4, 0)); u.addScaledVector(d, -u.dot(d)).normalize(); r.crossVectors(u, d);
+      const S = 2.3 * (.85 + .3 * cA[k + 8]) * (.8 + .2 * cA[k + 7]), ao = .2 + .8 * cA[k + 6] ** 1.3; sn.copy(o).multiplyScalar(.7).addScaledVector(d, .3).normalize();
+      for (const a of [r, d, v.copy(r).add(d).normalize().clone()]) { const b = pos.length / 3;
+        for (const [x, y] of [[-.5, 0], [.5, 0], [.5, 1], [-.5, 1]]) { v.copy(c).addScaledVector(a, x * S).addScaledVector(u, (y - .2) * S); pos.push(v.x, v.y, v.z); nrm.push(sn.x, sn.y, sn.z); uv.push(x + .5, y); col.push(ao, ao, ao); }
+        idx.push(b, b + 1, b + 2, b, b + 2, b + 3); } }
+    const lg = new THREE.BufferGeometry(); lg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); lg.setAttribute('normal', new THREE.Float32BufferAttribute(nrm, 3)); lg.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); lg.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); lg.setIndex(idx);
+    const ws = [mat({ map: tex('jac_trunk') }, 'near-trunk'), mat({ map: tex('jac_branch') }, 'near-branch')], lm = mat({ map: tex('jac_card'), alphaTest: .5, side: THREE.DoubleSide, vertexColors: true, roughness: .8 }, 'near-leaf');
+    for (const [k, g, m] of [['wood', wg, ws], ['leaf', lg, lm]]) { const im = NEAR[k] = new THREE.InstancedMesh(g, m, NEAR.MAX); im.count = 0; im.frustumCulled = false; im.castShadow = im.receiveShadow = true; im.customDepthMaterial = (Array.isArray(m) ? m[0] : m).userData.depth; }
+    if (NEAR.g) NEAR.g.add(NEAR.wood, NEAR.leaf);
+  }).catch(() => {});   // opened from disk, or a file missing: the impostors stay all the way in
+})();
+function updateNear() {
+  const L = NEAR.list, p = cam.position; if (!L || !NEAR.wood || !NEAR.wood.parent) { NEAR.u.value.w = 0; return; }
+  NEAR.u.value.set(p.x, p.y, p.z, NEAR.R); if (NEAR.at.distanceToSquared(p) < 4) return; NEAR.at.copy(p);
+  const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), v = new THREE.Vector3(), s = new THREE.Vector3(); let n = 0;
+  for (let o = 0; o < L.length && n < NEAR.MAX; o += 8) if (Math.hypot(L[o] - p.x, L[o + 2] - p.z) < NEAR.R + 5) {
+    const k = L[o + 5] / NEAR.H; m4.compose(v.set(L[o], L[o + 1], L[o + 2]), q.setFromAxisAngle(UP, L[o + 3]), s.set(k, k, k)); NEAR.wood.setMatrixAt(n, m4); NEAR.leaf.setMatrixAt(n, m4); n++; }
+  NEAR.wood.count = NEAR.leaf.count = n; NEAR.wood.instanceMatrix.needsUpdate = NEAR.leaf.instanceMatrix.needsUpdate = true;
 }
 const impGeo = (key, S = IMPOSTOR[key]) => { const g = new THREE.PlaneGeometry(1, 1); g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), (S.R + Math.hypot(...S.ctr)) / S.h); return g; };
 const PROP = {
@@ -2905,9 +2955,10 @@ function buildScenery(T, details) {
     g.add(new THREE.Mesh(hg, M.hills)); }
 
   props(PROP.box, M.lamp, L.lamp, g, false);
+  NEAR.list = null; NEAR.at.x = 1e9; NEAR.g = g; if (NEAR.wood) g.add(NEAR.wood, NEAR.leaf);   // the near trees live with the rest of the scenery
   for (const [geo, mat, list] of [[PROP.box, M.built, L.paint], [PROP.box, M.door, L.door], [PROP.box, M.glaze, L.glaze], [PROP.box, M.steel, L.steel], ...Object.keys(PEOPLE).map(k => [M.pplGeo[k], M[k], L[k]]), [ROOF_GEO, M.roof, L.hip], [PROP.car, M.paint, L.car], [PROP.tent, M.paint, L.tent], ...(IMPOSTOR.imp_shrub1 ? [] : [[PROP.lump, mats.bush, L.lump]]),
     ...(IMPOSTOR.imp_quiver ? [] : [[PROP.palm, M.frond, L.palm], [TREE_GEO.trunk, mats.trunk, L.palm.map((v, k) => k % 8 === 7 ? 0xffffff : v)]]),
-    ...impostorLists(L, (x, z) => clearOf(x, z, edge + 4) ? (T.solid.push(hitCircle(x, z, 0.5, 0, 6)), true) : false).map(([key, list]) => [M.impGeo[key], M[key], list]), [PROP.yacht, M.paint, L.yacht], [PROP.box, M.tower, L.tower], [PROP.box, M.town, L.town], [PROP.box, M.block, L.block], ...[1, 2, 3].map(d => [PROP.board, M.digits[d - 1], L['d' + d]])]) props(geo, mat, list, g);
+    ...impostorLists(L, (x, z) => clearOf(x, z, edge + 4) ? (T.solid.push(hitCircle(x, z, 0.5, 0, 6)), true) : false).map(([key, list]) => (key === NEAR.key && (NEAR.list = list), [M.impGeo[key], M[key], list])), [PROP.yacht, M.paint, L.yacht], [PROP.box, M.tower, L.tower], [PROP.box, M.town, L.town], [PROP.box, M.block, L.block], ...[1, 2, 3].map(d => [PROP.board, M.digits[d - 1], L['d' + d]])]) props(geo, mat, list, g);
   return g;
 }
 

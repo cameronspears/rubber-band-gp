@@ -684,8 +684,14 @@ Every change was judged blind: a vision model saw old and new side by side in ra
 | Alpine mountains: forest belt, rock relief, clear mountain air | 11 | 2 | 0 | 0.02 |
 | A big dense broadleaf scan, and copses grown in clumps | 16 | 4 | 23 | 0.01 |
 | Both of the above together, against the live build | 12 | 1 | 15 | 0.003 |
+| Real 3D big trees near the camera | 11 | 0 | 26 | 0.001 |
+| Brown leaf litter under tree crowns (taken out) | 0 | 9 | 25 | 0.004 |
+| Young firs filling forest edges (taken out) | 3 | 6 | 9 | 0.5 |
 
 What changed in the latest round:
+- **Big trees near you are real 3D.** Within 60 m of the camera, the jacaranda is no longer a card. It is the scan itself: its trunk and main branches cut from 1.5 million triangles to 41,000, and its twigs and leaves rebuilt as about 3,800 leaf-cluster cards, three crossed cards for every 1.1 m of foliage, each a real frond rendered from the scan. That is how [SpeedTree](https://speedtree.com) and most open-world games build tree LODs. Each card's shading comes from the crown's overall shape, and it darkens the deeper it sits under the leaves above. Between 47 and 60 m the 3D tree and the card hand over through a dither, each drawing the pixels the other leaves out, so neither pops. A track has at most 6 to 10 such trees near the camera at once, 1 to 2 on average.
+
+The round before:
 - **Alpine mountains look like the Alps.** Dark conifer forest climbs to a ragged treeline (higher up the gullies, off the cliffs, broken by meadows). Above it, bare rock carries gullies and buttresses tens of metres deep that the mesh is too coarse to hold, lit by the sun through a bump worked out from screen derivatives ([Mikkelsen 2010](https://mmikk.github.io/papers3d/mm_sfgrad_bump.pdf)). Alpine air is clearer than lowland air: haze there thins over 10 km instead of 4.5 km (about 40 km visibility instead of 18), so the forest reads dark and the snow crisp instead of everything fading to grey.
 - **Big trees are big.** The two broadleaf scans were young, open trees, so parkland looked thin. Mature broadleaves are now Poly Haven's "Jacaranda Tree", a dense 19 m crown, with the young scans kept for saplings and copse edges.
 - **Copses grow like woods.** Instead of six trees scattered over a 90 m square, each copse is a clump with a ragged outline (a Thomas cluster process, the way ecologists model tree patterns): one species dominant, crowns packed edge to edge, the oldest and biggest in the middle, younger and smaller ones at the edge, and a few saplings seeded beyond it. Parkland also gets lone veteran trees out on the grass. The copses draw from their own random stream, so nothing else on the map moves.
@@ -695,9 +701,11 @@ What the tests taught:
 - **Rough grass past the verge lost twice.** Paler, seedier turf past where the mowers stop tied 3-4 and then 3-3. Judges liked the mowing stripes more. Long-grass cards closer to the track read as scattered twigs. Both were taken out.
 - **A ring of shrubs round each copse lost.** At that size the shrub scans read as stray yellow sprigs.
 - **Changing the random stream changes everything.** The first try at clumped copses drew extra random numbers, which moved every field and reshaped the mountains, and that version lost 2-11. With the copses on their own stream, the same trees won.
-- **Higher-resolution close-up trees weren't needed.** At the game's real render size (about 840 px tall), a 13 m tree 25 m away covers about 380 px, and trees stand at least 45 m from the tarmac. The 384 px baked views already match that.
+- **Sharper cards wouldn't have fixed close trees, but real 3D did.** At the game's real render size, the 384 px baked views already match a tree 25 m away. What gave close trees away was flatness: no branches crossing in depth, no light through gaps. Big trees stand as close as 15 to 20 m from the tarmac.
+- **A forest floor lost 0-9.** Dark leaf litter under each crown read as brown stains. At our tree spacing, grass running up to the trunks looks more real.
+- **Young firs between the old ones lost 3-6.** In close views they read as sticks.
 
-Frame cost is unchanged within noise: GPU time per frame at 1470 × 836 at 2x on Apple M4, best of three alternating runs, went 6.49 → 6.05 ms on parkland, 8.11 → 7.67 ms in forest and 6.88 → 7.05 ms on an alpine track. The new tree atlas adds 4.5 MB to the download.
+Frame cost is unchanged within noise: GPU time per frame at 1470 × 836 at 2x on Apple M4, best of three alternating runs, went 6.49 → 6.05 ms on parkland, 8.11 → 7.67 ms in forest and 6.88 → 7.05 ms on an alpine track. The new tree atlas adds 4.5 MB to the download. The 3D near trees add 1.1 MB. On chase views they cost nothing measurable. At the worst spot found, on an alpine track with 8 of them in view, the frame went 7.6 → 8.6 ms.
 
 ### Speed you can feel
 
