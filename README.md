@@ -698,6 +698,24 @@ What changed to get there:
 
 In blind A/B tests, judges who didn't know which render was new picked it in 12 of 14 pairs, then 11 of 14 after more changes. The wide shots that lost were then fixed and won 5 of 6. Frame time is about 8 ms at 1280 × 720 on Apple M4 (about 0.6 ms more than before), well inside the 16.7 ms that 60 fps allows. Phones get a smaller shadow map and fewer pixels.
 
+### The light bench: checked against exact light
+
+The colour chart checks open ground. `node tools/light-bench.mjs` checks everywhere else. It renders 5 fixed shots per circuit twice, once with the game's lighting and once with a path tracer ([three-gpu-pathtracer](https://github.com/gkjohnson/three-gpu-pathtracer)) given the same geometry, sun and sky. Both go through the game's own exposure and tone curve. Every surface is one plain colour in both, so the only difference left is how light travels: shadows, occlusion and bounce. Each shot is scored with NVIDIA's [FLIP](https://research.nvidia.com/publication/flip), and by the brightness error in stops for surfaces facing up, sideways and down.
+
+4 circuits, 20 shots at 256 samples per pixel. Bias: + means the game is too bright.
+
+| Surfaces | Bias before | Bias now | Typical error before → now |
+|---|---|---|---|
+| Facing up (road, grass) | +0.26 stops | −0.01 stops | 0.52 → 0.36 stops |
+| Walls | +0.26 stops | −0.19 stops | 0.60 → 0.62 stops |
+| Facing down (bridge decks, roofs) | **+2.25 stops** | +0.39 stops | 2.27 → 0.83 stops |
+
+Mean FLIP went from 0.289 to 0.213. Bridge views went from 0.35–0.59 to 0.23–0.29. Before, bridge undersides were about 3 stops (8 times) too bright: the bounce off the grass and the sky's lower half lit them with nothing in the way.
+
+The fix is a sky light volume baked for each circuit as it appears (`bakeSkyLight`), the way racing games bake light probes per track. The circuit is photographed in depth from 64 directions, and for every point of a 16-layer grid draped over the ground, each direction either sees the sky or hits something. What it hits sends back sunlight and sky light, for 2 bounces. Each point stores the light from 6 sides (Valve's ambient cube), so a deck's underside only gets light from below. The bake takes about 315 ms on an Apple M4 for the city circuit. Frame rate is unchanged.
+
+Still off: bridge undersides read about 1 stop too bright on 3 of the 4 circuits, and the city's open road reads about 0.8 stops too dark (it was already 0.5 stops too dark before the volume).
+
 ### Seen in visible light
 
 The environment was scored again on 12 circuits (two per setting) from 8 or 9 fixed views each, 102 frames, with the cars hidden. The same CLIP model judged each frame with two sets of five "photo or game" prompt pairs: one used while making changes, one held back and only read at the end. Every change was compared frame by frame against the old build, with a 95% interval.
