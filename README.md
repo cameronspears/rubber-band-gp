@@ -461,9 +461,9 @@ So the drop uses only add, subtract, multiply, divide and square root, which eve
 
 ### Every track is raceable
 
-The drop is deterministic, so each band is simulated once before you see it. If two parts of the circuit would share the same space, the game picks the next variation of that band instead. Where the band crossed itself, the upper road climbs onto a bridge (up to three levels, ramps no steeper than 12%), and crossings close together along the lap are set to agree about which road goes over.
+The drop is deterministic, so each band is simulated once before you see it. If two parts of the circuit would share the same space, the game picks the next variation of that band instead. Where the band crossed itself, the upper road climbs onto a bridge (up to three levels, ramps no steeper than 12%, and never steeper than 18% where a ramp meets a hill), and crossings close together along the lap are set to agree about which road goes over.
 
-In testing, 31 of 32 drops were raceable on the first try, and the next variation fixed the other one.
+In testing, 166 of 180 drops were raceable on the first try (172 on flat ground before the hills), and the next variation fixed all of the rest.
 
 ### Nothing stands on the road, and everything beside it is solid
 
@@ -504,13 +504,37 @@ Some ideas didn't survive the numbers:
 
 **You see the band become the track.** When the band settles, it snaps taut: every point slides from where it lay on the floor to its place on the circuit in half a second, overshooting slightly like latex let go, and the tarmac rolls out along it. With reduced motion on, the band fades straight into the track.
 
+### Hills, like real circuits
+
+Real Grand Prix circuits climb and fall. [Formula1.com](https://www.formula1.com/en/latest/article/highs-and-lows-which-f1-track-has-the-most-elevation-changes-.7I9JEcBw3R2AqXbnJ6hyvc) measures each from its highest point to its lowest: Monza 12.8 m, Suzuka 40.4 m, Interlagos 43 m, and Spa-Francorchamps 102.2 m, where Raidillon climbs at [about 18%](https://www.spa-francorchamps.be/en/circuit-history). The Red Bull Ring is about 64 m. Every circuit here used to be dead flat, apart from its bridges.
+
+Now the band falls onto hills. Each setting has its own: a few metres in town, the most in the Alps. They're smooth noise at three scales, from 380 m to 2 km across, fading to a plain 2.5 km out. Like the rest of the drop, they're built from add, subtract, multiply, divide and square root only, so every device still drops the same band. The band drapes over the hills as it settles, so the road climbs wherever the band lay over one. Then the road is graded the way engineers build one: long vertical curves (the ground averaged over about 130 m), and nothing steeper than Raidillon's 18%, bridge ramps included.
+
+The circuit sits on a level shelf 30 m either side of the road, which eases into the natural hillside by 118 m out. Everything beside the track stands on the ground where it's put: barriers, stands, trees, fans, towns, fields draped over the slopes in 14 m squares. A lake lies level in the lowest ground it covers, and at the coast the land comes down to the sea. As the circuit appears, the band's hill eases into the graded one.
+
+Measured over the same 180 drops (60 of each size), highest to lowest point of the road:
+
+| Setting | Before | After | Real circuit |
+|---|---|---|---|
+| City | 0 m | 10 m | Monza 12.8 m |
+| Desert | 0 m | 14 m | |
+| Parkland | 0 m | 41 m | Suzuka 40.4 m |
+| Coast | 0 m | 44 m | Interlagos 43 m |
+| Forest | 0 m | 78 m | Red Bull Ring, about 64 m |
+| Alpine | 0 m | 69 m | Spa-Francorchamps 102.2 m |
+| Steepest road, any drop | 12% (bridge ramps) | 18.0% | Raidillon, about 18% |
+
+Alpine circuits fall short of Spa because the band packs a lap into about 1.2 km square, where Spa spreads 7 km over a whole valley: more climb would mean grades steeper than Raidillon all the way round. On alpine and forest circuits about 16% of the lap is steeper than 10%; on the rest none of it is. The track card shows each circuit's climb and steepest grade.
+
+The car feels the hills. Gravity pulls along the slope, and the road's own curve adds or takes away load: over a 570 m crest (the median tightest on alpine circuits) at 250 km/h the car is 0.86 g lighter and has that much less grip, and a dip of the same radius presses it down as much. The racing line and the braking line know it too: corner speeds count the grip a crest takes away, braking starts later uphill and earlier downhill, and the practised line moves up to 12 m to suit a crest or a dip. On hilly settings, a lap takes a median 1.4 s longer than the same circuit would flat (from 0.6 s quicker to 4.4 s slower, over 21 circuits).
+
 ## How a drop becomes a circuit
 
-1. **Hang and drop.** The band hangs pinched from one point, then falls under gravity with self-contact and ground friction until it settles.
+1. **Hang and drop.** The band hangs pinched from one point, then falls under gravity onto the setting's hills, with self-contact and ground friction, until it settles.
 2. **Trace.** The band's centre line is smoothed and resampled every 4 m.
 3. **Lay it out like a circuit.** Straight lines run along the band's straight stretches and meet at corner points, and each corner is rounded with one arc, the way road engineers lay out a route. Every bend stays where the band put it, turning the same way by the same angle. Big turns get tight, kinks stay fast, and a curl of more than 150° becomes two corners. The result is the track's centre line, 16 m wide.
 4. **Read the shape.** Curvature decides corners, kerbs and gravel traps. The calmest, flattest stretch becomes the start straight and grid.
-5. **Bridges.** Crossings become overpasses with decks, pillars and walls.
+5. **Hills and bridges.** The road follows the ground the band lay on, graded to long curves and no more than 18%. Crossings become overpasses with decks, pillars and walls.
 6. **Racing line.** It starts as the smoothest line inside the white lines, then gets practised the way a driver learns a circuit: take a stretch a little wider or tighter, time the lap, keep the change if it was quicker (see below). Then the fastest safe speed is worked out for every point on it, including where you need to start braking. That drives the green, amber and red chevrons, which also allow for your reaction time and learn how hard you brake.
 7. **Dress it.** One of six settings (below), maybe a tunnel, grandstands, footbridges, a start gantry with five red lights, and a name.
 
@@ -781,6 +805,8 @@ Clothes colour is stored as how much of each pixel is shirt and how much is trou
 - Sideways bending in the ribbon is about 7× stiffer than flat bending. For this band's cross-section the real ratio is about 50×. Past 7× it makes little visible difference to how the band lands.
 - The band is drawn narrower than a real mini band (about 1% of its length, against 8%). At full width, track sections would sit about 300 m apart.
 - Ground bounce and rubber-on-grass friction are estimates. I couldn't find measured values.
+- Roads have no camber or banking, and the hills don't cast shadows yet (they're shaded by the sun's angle only). A building on a slope stands at the height of its centre.
+- As a circuit appears, its scenery grows out of the ground at the circuit's average height, so on a big hill some of it rises from inside the slope for a third of a second.
 - Echoes come from the nearest wall each side and a deck overhead, not from every surface. Rivals don't echo.
 - With some or no aids, even the careful test robot runs wide on a few corners (about 11 s off the road per lap with some aids), because it floors the throttle wherever the plan says and a grippier rear then pushes the front wide. A person lifts. The robots don't yet, so these off-road figures are a ceiling, not what you'll see.
 - Rivals don't defend. They hold their line and give room, so a brave dive up the inside works.

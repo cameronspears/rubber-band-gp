@@ -14,7 +14,7 @@ const code = [pick(/^const (TAU|clamp|lerp|smooth|angDiff) /), grab('function rn
   grab('function nearestTrack(', '// ---------- Scenery'), grab('const MU = 1.75', '// ---------- Input')].join('\n');
 const E = new Function('THREE', code + `\nreturn { newCarState, carStep, MU, CP, STEER, clamp, simulate, SIZES, speedProfile };`)(module.exports);
 const { MU, CP, clamp } = E, DT = 1 / 240, KMH = 3.6;
-const flat = { M: 1, X: [0], Z: [0], NX: [0], NZ: [1], TX: [1], TZ: [0], E: [0], kerb: [0], GW: [0], GS: [0], ds: 1e9 };
+const flat = { M: 1, X: [0], Z: [0], NX: [0], NZ: [1], TX: [1], TZ: [0], E: [0], GR: [0], KV: [0], kerb: [0], GW: [0], GS: [0], ds: 1e9 };
 const aLat = v => MU * (9.81 + 0.5 * 1.225 * CP.ClA * v * v / CP.m);
 function turnIn(aids, kmh, lock, keys) {
   const c = E.newCarState({ ...flat }); c.lat = 0; c.idx = 0; c.vx = kmh / KMH; c.gear = 8;

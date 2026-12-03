@@ -52,7 +52,7 @@ function setWeather(T, kind, I) {
 // 2. Braking on a 3 km straight.
 function straight() {
   const M = 800, ds = 4, f = n => new Float32Array(M).fill(n);
-  const T = { M, ds, len: M * ds, X: Float32Array.from({ length: M }, (_, i) => i * ds), Z: f(0), E: f(0), K: f(0), NX: f(0), NZ: f(1), TX: f(1), TZ: f(0), kerb: new Uint8Array(M), GW: f(0), GS: f(0), over: new Uint8Array(M), s: Float32Array.from({ length: M }, (_, i) => i * ds) };
+  const T = { M, ds, len: M * ds, X: Float32Array.from({ length: M }, (_, i) => i * ds), Z: f(0), E: f(0), GR: f(0), KV: f(0), K: f(0), NX: f(0), NZ: f(1), TX: f(1), TZ: f(0), kerb: new Uint8Array(M), GW: f(0), GS: f(0), over: new Uint8Array(M), s: Float32Array.from({ length: M }, (_, i) => i * ds) };
   Object.assign(T, { LO: f(0), LX: T.X, LZ: f(0), LS: f(ds), LK: f(0) });
   return T;
 }

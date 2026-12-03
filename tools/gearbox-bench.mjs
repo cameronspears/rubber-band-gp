@@ -17,7 +17,7 @@ const code = [pick(/^const (TAU|clamp|lerp|smooth|angDiff) /), grab('function rn
 const make = straight => new Function('THREE', code + (straight ? '\nfunction locate(T, c) { c.idx = 0; c.lat = 0; c.y = 0; c.pitch = 0; c.along = 0; }\nfunction hitScenery() { return 0; }' : '') +
   `\nreturn { simulate, SIZES, newCarState, carStep, speedProfile, gearRpm, pedalTo, MU, CP, STEER, BOX, SHIFT_AT, GEAR_TOP, RPM_LIMIT, clamp, shiftCue: typeof shiftCue !== "undefined" ? shiftCue : null, shiftLight: typeof shiftLight !== "undefined" ? shiftLight : null };`)(module.exports);
 const S = make(true), E = make(false), { clamp } = E, dt = 1 / 240;
-const FLAT = { kerb: [0], GW: [0], GS: [0], X: [0], Z: [0], TX: [1], TZ: [0], NX: [0], NZ: [1], E: [0], M: 1 };
+const FLAT = { kerb: [0], GW: [0], GS: [0], X: [0], Z: [0], TX: [1], TZ: [0], NX: [0], NZ: [1], E: [0], GR: [0], KV: [0], M: 1 };
 
 // A robot's hands and feet. shiftAt(g) is its upshift rpm; clutch cars press, shift, blip or lift, and let out the clutch.
 function hands(box, { lift = true, blip = true, pedal = 'digital' } = {}) {

@@ -38,7 +38,7 @@ function watch() {
 // ---------- 1. Moves on a flat circle ----------
 // A huge open track (no edges), the car held in a steady corner by a careful robot, then one change for 3 s.
 const LEVELS = ['full', 'some', 'off'];
-const flat = { M: 1, X: [0], Z: [0], NX: [0], NZ: [1], TX: [1], TZ: [0], E: [0], kerb: [0], GW: [0], GS: [0], ds: 1e9 };
+const flat = { M: 1, X: [0], Z: [0], NX: [0], NZ: [1], TX: [1], TZ: [0], E: [0], GR: [0], KV: [0], kerb: [0], GW: [0], GS: [0], ds: 1e9 };
 function move(aids, v0, use, then) {
   const T = { ...flat }, c = E.newCarState(T), aLat = v => MU * (9.81 + 0.5 * 1.225 * CP.ClA * v * v / CP.m);
   c.lat = 0; c.idx = 0; c.vx = v0 / KMH; c.gear = 8;

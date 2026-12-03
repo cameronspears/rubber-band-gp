@@ -38,9 +38,10 @@ function measure(E, size, seed) {
   let net = 0, tot = 0; for (let i = 0; i < M; i++) { net += T.K[i] * T.ds; tot += Math.abs(T.K[i]) * T.ds; }
   let hair = 0; { const win = Math.round(120 / T.ds); for (let i = 0, cool = 0; i < M; i++) { let a = 0; for (let k = 0; k < win; k++) a += T.K[w(i + k)] * T.ds; if (cool > 0) cool--; else if (Math.abs(a) > 130 * Math.PI / 180) { hair++; cool = win; } } }   // 130°+ inside 120 m
   let ess = 0; for (let i = 0, last = 0, lastI = -999; i < 2 * M; i++) { const k = T.K[w(i)]; if (Math.abs(k) > 1 / 150) { const s = Math.sign(k); if (last && s !== last && (i - lastI) * T.ds < 80 && i >= M) ess++; last = s; lastI = i; } }   // flicks: real bends changing direction within 80 m
-  const maxE = Math.max(...T.E), vm = T.VT.reduce((a, b) => a + b, 0) / M;
-  const path = []; for (let i = 0; i < M; i += 2) path.push([Math.round(T.X[i]), Math.round(T.Z[i]), Math.round(T.E[i])]);   // whole metres: maps ignore last-digit noise
-  return { code: size + '-' + seed, size, ok: E.trackOK(T), km: T.len / 1000, turns: T.turns, bridges: T.bridges, decks: maxE > 20 ? 3 : maxE > 12 ? 2 : maxE > 4 ? 1 : 0,
+  const maxE = Math.max(...T.L), vm = T.VT.reduce((a, b) => a + b, 0) / M;
+  const path = []; for (let i = 0; i < M; i += 2) path.push([Math.round(T.X[i]), Math.round(T.Z[i]), Math.round(T.L[i])]);   // L: bridge height above the ground   // whole metres: maps ignore last-digit noise
+  let lo = Infinity, hi = -Infinity; for (let i = 0; i < M; i++) { lo = Math.min(lo, T.G[i]); hi = Math.max(hi, T.G[i]); }   // climb: highest to lowest point of the ground the road runs on
+  return { code: size + '-' + seed, size, ok: E.trackOK(T), climb: Math.round(hi - lo), km: T.len / 1000, turns: T.turns, bridges: T.bridges, decks: maxE > 20 ? 3 : maxE > 12 ? 2 : maxE > 4 ? 1 : 0,
     longest: Math.round(T.longest), avg: Math.round(kmh(T.len / lap)), minV: Math.round(kmh(minV)), vsd: Math.round(kmh(Math.sqrt(T.VT.reduce((a, b) => a + (b - vm) ** 2, 0) / M))),
     brakes, heavy, hair, ess, net: Math.round(net / (2 * Math.PI)), tot: +(tot / (2 * Math.PI)).toFixed(2), path };
 }
@@ -56,10 +57,11 @@ const KINDS = [
   ['Drag strip', r => r.longest / r.km + r.busy * 5, r => `A ${r.longest} m straight`],
   ['The knot', r => r.tot / r.km * 100 + r.busy, () => 'The most turning per kilometre'],
   ['Coiled spring', r => Math.abs(r.net) * 100 + r.busy, r => `Wound round on itself ${Math.abs(r.net)} times`],
+  ['Rollercoaster', r => r.climb + r.busy * 3, r => `${r.climb} m from the top of the hill to the bottom`],
   ['Big contrast', r => r.vsd + (300 - r.minV) / 4 + r.busy, r => `Fast sweepers, then a ${r.minV} km/h corner`],
 ];
 function choose(all) {
-  const ok = all.filter(r => r.ok), per = r => [r.bridges, r.decks, r.turns / r.km, r.hair, r.ess, r.brakes / r.km, r.vsd];
+  const ok = all.filter(r => r.ok), per = r => [r.bridges, r.decks, r.turns / r.km, r.hair, r.ess, r.brakes / r.km, r.vsd, r.climb];
   for (const size of 'sml') {   // z-scores within each size, capped so one rare stat can't swamp the rest
     const g = ok.filter(r => r.size === size), cols = per(g[0]).map((_, k) => g.map(r => per(r)[k]));
     const st = cols.map(v => { const m = v.reduce((a, b) => a + b) / v.length; return [m, Math.sqrt(v.reduce((a, b) => a + (b - m) ** 2, 0) / v.length) || 1]; });
