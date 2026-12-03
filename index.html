@@ -5154,7 +5154,7 @@ function rewindStep() {
 let last = performance.now(), carAcc = 0, lightsPlan = null, soundHinted = false;
 function frame(now) {
   requestAnimationFrame(frame);
-  const t0 = performance.now(), rawDt = now - last, dt = clamp(rawDt / 1000, 0, 0.05); last = Math.max(last, now);   // time never runs backwards (a frame stamped before the last would undo the springs and blow them up) phaseT += dt;
+  const t0 = performance.now(), rawDt = now - last, dt = clamp(rawDt / 1000, 0, 0.05); last = Math.max(last, now); phaseT += dt;   // time never runs backwards (a frame stamped before the last would undo the springs and blow them up)
   if (msgTimer > 0) { msgTimer -= dt; if (msgTimer <= 0) $('#msg').className = ''; }
   pollPads(now); padActions();
   switch (phase) {
