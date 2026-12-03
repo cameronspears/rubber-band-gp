@@ -471,6 +471,7 @@ tools/line-bench.mjs        Measures the braking line: robot drivers that only r
 tools/brake-bench.mjs       Measures braking: how fast it shows on screen, and how forgiving the trigger is
 tools/handling-bench.mjs    Measures each driving aids level: set moves, robot drivers of different skill, CPU races
 tools/gearbox-bench.mjs     Measures the gearboxes: launches, shift points, downshifts, and robots that shift like people
+tools/frame-bench.mjs       Measures frame time: races in real Chrome at a MacBook Air's screen size and times every pass
 textures/                   Photo-scanned ground, road, gravel and bark (CC0), 4 MB
 ```
 
@@ -626,6 +627,26 @@ Blur alone isn't enough. A study run with Disney on a commercial racing game ([S
 - **The camera squats at speed**, from 4 m up to 2.9 m and a metre closer. Slow corners keep the high view for reading the track.
 - **The car blurs by its own motion.** The wheels blur round their axles, so the sidewall lettering smears into a ring instead of strobing.
 - **The camera rides on a spring**, like a camera car that can't change speed as fast as an F1 car. Braking pulls the car up close, power lets it pull away, and corners swing it across the frame (under 4% of the screen). A lap rig measured the car's own smear every frame and showed a smooth spring alone barely blurs a car, just as in real tracking shots. What smears a car on film is vibration between camera and car. Shaking the camera's aim worked but moved the whole background, which cost distant detail, so the car's own chassis now chatters at 9 to 18 Hz, like a stiffly sprung F1 car at speed, and the camera holds steady (kerbs and grass still jolt it). Above 200 km/h the car visibly blurs in 37% of frames (before: 0%), and distant scenery keeps its detail.
+
+## Frame rate
+
+60 fps on a fanless MacBook Air (M4) at its own screen size, with room to spare. `node tools/frame-bench.mjs` races in real Chrome in a 1470 × 836 window at 2x and times whole frames, forced to finish, fastest of eight interleaved runs (other programs on the GPU only ever add time).
+
+| GPU time per frame | Before | Now | Faster |
+|---|---|---|---|
+| City street circuit | 14.0 ms | 6.4 ms | 2.2x |
+| Ocean town street circuit | 12.3 ms | 5.0 ms | 2.4x |
+| Parkland | 9.2 ms | 5.6 ms | 1.6x |
+| Alpine | 7.1 ms | 5.3 ms | 1.35x |
+
+Before, the street circuits dropped to 29 to 46 fps in play; now every setting holds 60.
+
+What changed:
+- **Reversed depth.** The scene used logarithmic depth for its 30 km view, which makes every pixel shader write its own depth. On Apple GPUs that switches off hidden-surface removal, so grass under a building was fully shaded and then thrown away. Depth is now stored reversed in a float buffer (where the browser has `EXT_clip_control`), which is just as precise to the horizon and lets the GPU shade only what you see. That alone nearly halved city frames. Browsers without it keep logarithmic depth.
+- **Scenery is culled again.** Trees, people, hedges and buildings are drawn in 1.5 km tiles so off-screen tiles can be skipped, but three.js r147 turns that check off for instanced meshes. Every tile on the map was drawn every frame, twice (view and sun shadow).
+- **Lighter spectators.** Thousands of people a few pixels tall used 348 triangles each (164 for the head alone), 70% of the scene. They use 126 now.
+
+Triangles per frame fell from 4.4 to 5.2 million to 0.4 to 2.2 million. Still not tested: phones, and long sessions on a warm Air.
 
 ## Known limits
 
