@@ -609,9 +609,23 @@ What changed:
 What the scores taught:
 - **The old test rig had been half-drawing the road.** The game's reveal animation kept running between test shots, so most earlier frames showed grass where the tarmac should be. With the full road drawn, road-height views scored about half as "photo", so the road was a bigger giveaway than it looked.
 - **The fake-looking part is the middle distance.** Blurring one patch at a time showed the judge reacting to the band of bridges, stands, buildings and trees along the horizon. The road and sky were neutral.
-- **Procedural wear lost.** Joints where the asphalt was laid in lanes, extra mottling, dust off the racing line, and rain streaks and grime on concrete all looked right to the eye, but scored as less photographic, so they were left out.
+- **Procedural wear lost, on CLIP.** Joints where the asphalt was laid in lanes, extra mottling, dust off the racing line, and rain streaks and grime on concrete all looked right to the eye, but CLIP scored them as less photographic. A blind vision judge later disagreed (see below).
 - **Stronger haze, cloud cover, fill light and building colour were neutral.** Rendering at full resolution scored lower, at both full-frame and tile scale.
 - **The images are still too smooth.** Photos have a power-spectrum slope near −2.0 (fine detail falls off slowly). The game's ground is about −2.9 before and after this change. Closing that gap without the extra detail looking computer-made is the next problem.
+
+### Trackside that has been used
+
+Real circuits are worn. The pit building, stands, gantry, barriers, tarmac and gravel now show it:
+
+- **Buildings.** Pit garages have glazed upper floors in aluminium frames that mirror the sky, steel roller-shutter doors with 9.5 cm slats, and a pilaster between each pair. Every building is clad in 3 × 1.2 m panels, its paint faded towards grey, with rain streaks running down and soil splashed up the foot of each wall. Roofs gather dust. Grandstands get steel roof rafters and more columns.
+- **Steel.** The start gantry, TV camera towers, fence posts, board posts and the big screen's frame are mottled galvanised steel instead of flat black. The gantry carries a sponsor's panel under its lights.
+- **Barriers.** Sponsor boards and tyre walls take a film of dust, a band of mud thrown up from the ground, rain streaks, and black rubber where cars have brushed them. A soft shadow darkens the ground along the foot of every barrier and the pit wall.
+- **Tarmac.** Resurfaced patches cut square across a lane with a sealed joint round them, black crack sealant snaking over the old surface, tyre marks into the corners, grime beside the kerbs. Kerbs carry black streaks where tyres ride over them and gravel dust.
+- **Gravel traps.** River-pebble grey rather than sand. The scan is laid a second time at 2.7× and turned so its repeat never lines up, with raked bands, loose stones, pairs of ruts curving out from the kerb where cars ran wide, rubber dust at the kerb edge and stones banked against the barrier.
+
+All of it is worked out in the shaders in world space, so it fits any box at any size, with no new files. Measured with a blind A/B judge: 32 fixed shots (pit straight, grid, grandstands, the biggest gravel trap, a tyre wall, a bridge from its own road and from below) on m-204, m-1443, m-7 and m-1, old and new side by side in random order with the key hidden. The new version won 19, lost 0, tied 13 (sign test p < 0.0001); the ties are shots where the trackside is small or far away. Frame cost: none measurable. Over 6 alternating GPU-synced runs on the trackside views (m-204 and m-7, 1280 × 720, Apple M4, with another benchmark sharing the GPU), the median was 5.22 ms before and 5.19 ms after; the run-to-run spread is about ±0.3 ms.
+
+Earlier, CLIP scored procedural wear (lane joints, dust, concrete grime) as less photographic. A blind vision judge prefers it, and CLIP had proved a poor judge of this game, so the wear is in.
 
 ### Photo-scanned scenery
 
