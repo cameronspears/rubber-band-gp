@@ -1355,28 +1355,39 @@ function bandStep(B) {
 let bandMesh = null;
 // Latex: satin, with a thin glossy skin catching the sky. It casts a real shadow from the sun.
 const bandMat = lit(new THREE.MeshPhysicalMaterial({ color: 0xd8423a, roughness: 0.45, clearcoat: 0.2, clearcoatRoughness: 0.4, transparent: true, fog: false, side: THREE.DoubleSide }), 'latex');
+{ const hook = bandMat.onBeforeCompile; bandMat.onBeforeCompile = sh => { hook(sh); sh.fragmentShader = sh.fragmentShader.replace('float tunM = tunnelAt();', 'float tunM = 0.;'); }; }   // the band lies above the world: a tunnel not yet built mustn't shade it
+// The band's width direction d1 at every particle (sim coords), signs lined up with each particle's neighbour.
+function bandSides(B) {
+  const n = B.n, D = [];
+  for (let i = 0; i < n; i++) { const a = dir1(B.q, ((i - 1 + n) % n) * 4), b = dir1(B.q, i * 4), sgn = a[0] * b[0] + a[1] * b[1] + a[2] * b[2] < 0 ? -1 : 1; D.push(unit([a[0] * sgn + b[0], a[1] * sgn + b[1], a[2] * sgn + b[2]])); }
+  return D;
+}
+// The strap is a chain of box cross-sections: ring s is a w x th box around p, its width along side, at pos[s * 24].
+const STRAP_CORNERS = [[1, 1], [-1, 1], [-1, -1], [1, -1]], strapN = new THREE.Vector3();
+function strapRing(pos, o, p, side, t, w, th) {
+  strapN.crossVectors(side, t).normalize();
+  for (let c = 0; c < 4; c++) for (const k of [STRAP_CORNERS[c], STRAP_CORNERS[(c + 1) % 4]]) { pos[o++] = p.x + side.x * k[0] * w / 2 + strapN.x * k[1] * th / 2; pos[o++] = p.y + side.y * k[0] * w / 2 + strapN.y * k[1] * th / 2; pos[o++] = p.z + side.z * k[0] * w / 2 + strapN.z * k[1] * th / 2; }
+}
+function strapGeo(rings) {
+  const index = [], g = new THREE.BufferGeometry();
+  for (let s = 1; s < rings; s++) for (let c = 0; c < 4; c++) { const a = (s - 1) * 8 + c * 2, b = s * 8 + c * 2; index.push(a, b, a + 1, a + 1, b, b + 1); }
+  g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(rings * 24), 3)); g.setIndex(index); return g;
+}
 // Strap mesh straight from the simulated frames: centre line + width direction d1 at every particle.
 function strapFromBand(B, segs) {
-  const n = B.n; let P = [], D = [];
-  for (let i = 0; i < n; i++) {
-    const a = dir1(B.q, ((i - 1 + n) % n) * 4), b = dir1(B.q, i * 4), sgn = a[0] * b[0] + a[1] * b[1] + a[2] * b[2] < 0 ? -1 : 1;
-    P.push([B.x[i], B.y[i], B.z[i]]); D.push(unit([a[0] * sgn + b[0], a[1] * sgn + b[1], a[2] * sgn + b[2]]));
-  }
+  const n = B.n, D = bandSides(B); let P = [];
+  for (let i = 0; i < n; i++) P.push([B.x[i], B.y[i], B.z[i]]);
   for (let pass = 0; pass < 2; pass++) P = P.map((p, i) => { const a = P[(i - 1 + n) % n], b = P[(i + 1) % n]; return [p[0] * .5 + (a[0] + b[0]) * .25, p[1] * .5 + (a[1] + b[1]) * .25, p[2] * .5 + (a[2] + b[2]) * .25]; });
   const curve = new THREE.CatmullRomCurve3(P.map(p => new THREE.Vector3(p[0] * S, p[2] * S, p[1] * S)), true, 'centripetal');
-  const w = BAND_W * S, th = BAND_T * S, pos = [], index = [], side = new THREE.Vector3(), nrm = new THREE.Vector3(), prev = new THREE.Vector3();
-  const corner = [[1, 1], [-1, 1], [-1, -1], [1, -1]];
+  const g = strapGeo(segs + 1), pos = g.attributes.position.array, side = new THREE.Vector3(), prev = new THREE.Vector3();
   for (let s = 0; s <= segs; s++) {
     const u = (s % segs) / segs, p = curve.getPoint(u), t = curve.getTangent(u), f = u * n, i0 = Math.floor(f) % n, i1 = (i0 + 1) % n, fr = f - Math.floor(f);
     let d0 = D[i0], d1 = D[i1]; if (d0[0] * d1[0] + d0[1] * d1[1] + d0[2] * d1[2] < 0) d1 = d1.map(v => -v);
     side.set(lerp(d0[0], d1[0], fr), lerp(d0[2], d1[2], fr), lerp(d0[1], d1[1], fr));   // sim (x, y, z-up) -> three (x, y-up, z)
     side.addScaledVector(t, -side.dot(t)).normalize(); if (s && side.dot(prev) < 0) side.negate(); prev.copy(side);
-    const ww = w;
-    nrm.crossVectors(side, t).normalize();
-    for (let c = 0; c < 4; c++) for (const k of [corner[c], corner[(c + 1) % 4]]) pos.push(p.x + side.x * k[0] * ww / 2 + nrm.x * k[1] * th / 2, p.y + side.y * k[0] * ww / 2 + nrm.y * k[1] * th / 2, p.z + side.z * k[0] * ww / 2 + nrm.z * k[1] * th / 2);
-    if (s) for (let c = 0; c < 4; c++) { const a = (s - 1) * 8 + c * 2, b = s * 8 + c * 2; index.push(a, b, a + 1, a + 1, b, b + 1); }
+    strapRing(pos, s * 24, p, side, t, BAND_W * S, BAND_T * S);
   }
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(index); g.computeVertexNormals(); return g;
+  g.computeVertexNormals(); return g;
 }
 function drawBand(B) {
   const geo = strapFromBand(B, B.n * 3);
@@ -1384,18 +1395,46 @@ function drawBand(B) {
   else { bandMesh.geometry.dispose(); bandMesh.geometry = geo; }
   bandMat.color.setHex(B.color); bandMat.opacity = 1; bandMesh.visible = true;
 }
-// The band snapping taut into the circuit: every point slides from where it lay on the band (T.from) to its place on
-// the track, with a small overshoot like stretched latex let go. u: 0 = as dropped, 1 = the circuit.
-function snapBand(T, u) {
-  const M = T.M, P = [], pos = [], index = [], w = BAND_W * S / 2;
-  for (let i = 0; i < M; i++) P.push([lerp(T.from.X[i], T.X[i], u), lerp(T.from.Y[i], T.E[i], clamp(u, 0, 1)) + 0.2, lerp(T.from.Z[i], T.Z[i], u)]);
-  for (let i = 0; i <= M; i++) { const p = P[i % M], a = P[(i + M - 1) % M], b = P[(i + 1) % M], dx = b[0] - a[0], dz = b[2] - a[2], l = Math.hypot(dx, dz) || 1;
-    pos.push(p[0] - dz / l * w, p[1], p[2] + dx / l * w, p[0] + dz / l * w, p[1], p[2] - dx / l * w);
-    if (i) { const k = 2 * i; index.push(k - 2, k - 1, k, k - 1, k + 1, k); } }
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(index); g.computeVertexNormals();
-  bandMesh.geometry.dispose(); bandMesh.geometry = g;
+// The band becoming the road, in one move. Every circuit point starts exactly where and how the dropped strap lay
+// (T.from, so the first frame matches it), then slides to its place on the track with a little latex overshoot while
+// the strap untwists flat, narrows from band width to road width and settles onto the tarmac. u: 0 = dropped, 1 = road.
+function snapFrom(B, T) {   // how far the band is twisted from lying flat at each circuit point, one continuous angle round the lap
+  const n = B.n, D = bandSides(B), F = T.from, M = T.M, th = F.th = new Float32Array(M), t = new THREE.Vector3(), nr = new THREE.Vector3(), bn = new THREE.Vector3();
+  F.geo = strapGeo(M + 1); F.P = Array.from({ length: M }, (_, i) => new THREE.Vector3(F.X[i], F.Y[i], F.Z[i]));
+  const d2 = (q, i) => (B.x[q] * S - F.X[i]) ** 2 + (B.z[q] * S - F.Y[i]) ** 2 + (B.y[q] * S - F.Z[i]) ** 2;
+  let j = 0; for (let q = 1; q < n; q++) if (d2(q, 0) < d2(j, 0)) j = q;
+  for (let i = 0; i < M; i++) {
+    // walk along the band from the last match, never jumping to the strand it lies across
+    for (let q = j - 3; q <= j + 3; q++) { const r = (q + n) % n; if (d2(r, i) < d2(j, i)) j = r; }
+    const a = (j + n - 1) % n, b = (j + 1) % n, k = d2(a, i) < d2(b, i) ? a : b, sj = Math.sqrt(d2(j, i)), sk = Math.sqrt(d2(k, i)), f = sj / (sj + sk || 1);
+    const d0 = D[j], d1 = D[k], sg = d0[0] * d1[0] + d0[1] * d1[1] + d0[2] * d1[2] < 0 ? -1 : 1, v = [lerp(d0[0], d1[0] * sg, f), lerp(d0[2], d1[2] * sg, f), lerp(d0[1], d1[1] * sg, f)];
+    snapTan(F.P, i, t);
+    nr.set(t.z, 0, -t.x).normalize(); bn.crossVectors(t, nr);   // the strap's own flat: level, across it
+    const raw = Math.atan2(v[0] * bn.x + v[1] * bn.y + v[2] * bn.z, v[0] * nr.x + v[1] * nr.y + v[2] * nr.z);
+    th[i] = i ? raw + Math.PI * Math.round((th[i - 1] - raw) / Math.PI) : raw;   // a strap looks the same turned half over: keep the nearest
+  }
+  const net = Math.PI * Math.round((th[M - 1] - th[0]) / Math.PI);   // twist the loop holds overall: spread it round, no seam
+  let mean = 0; for (let i = 0; i < M; i++) { th[i] -= net * i / M; mean += th[i] / M; }
+  for (let i = 0; i < M; i++) th[i] -= Math.PI * Math.round(mean / Math.PI);
+}
+function snapTan(P, i, out) {   // direction along the strap; reaches further where neighbouring points share a spot on the band
+  const M = P.length; for (let k = 1; k < 8; k++) { out.subVectors(P[(i + k) % M], P[(i + M - k) % M]); if (out.lengthSq() > 1e-4) break; }
+  return out.normalize();
 }
 const backOut = t => 1 + 2.2 * (t - 1) ** 3 + 1.2 * (t - 1) ** 2;   // overshoots by about 5%, then settles
+const snapT = new THREE.Vector3(), snapS = new THREE.Vector3(), snapN = new THREE.Vector3(), snapB = new THREE.Vector3();
+function snapBand(T, u) {
+  const F = T.from, M = T.M, P = F.P, e = backOut(u), k = 1 - (1 - u) ** 3, pos = F.geo.attributes.position.array, th = lerp(BAND_T * S, 0.2, k);
+  for (let i = 0; i < M; i++) P[i].set(lerp(F.X[i], T.X[i], e), lerp(F.Y[i], T.E[i] + ROAD_Y + 0.15, Math.min(1, e)), lerp(F.Z[i], T.Z[i], e));
+  for (let s = 0; s <= M; s++) {
+    const i = s % M; snapTan(P, i, snapT);
+    snapN.set(snapT.z, 0, -snapT.x).normalize(); snapB.crossVectors(snapT, snapN);
+    const f = F.th[i] * (1 - k); snapS.copy(snapN).multiplyScalar(Math.cos(f)).addScaledVector(snapB, Math.sin(f));   // untwist to flat
+    strapRing(pos, s * 24, P[i], snapS, snapT, lerp(BAND_W * S, W, k), th);
+  }
+  F.geo.attributes.position.needsUpdate = true; F.geo.computeVertexNormals(); F.geo.computeBoundingSphere();
+  if (bandMesh.geometry !== F.geo) { bandMesh.geometry.dispose(); bandMesh.geometry = F.geo; }
+}
 function bandCenter(B, toGround) { let cx = 0, cy = 0, ext = 0, zt = 0, zb = Infinity; for (let i = 0; i < B.n; i++) { cx += B.x[i]; cy += B.y[i]; zt = Math.max(zt, B.z[i]); zb = Math.min(zb, B.z[i]); } cx /= B.n; cy /= B.n; for (let i = 0; i < B.n; i++) ext = Math.max(ext, Math.hypot(B.x[i] - cx, B.y[i] - cy)); const lo = toGround ? 0 : zb; return { x: cx * S, z: cy * S, ext: ext * S, y: (zt + lo) / 2 * S, span: (zt - lo) / 2 * S * (toGround ? 1 : 1.15) }; }   // held: frame the band; falling: band down to the ground
 
 // ---------- Track from band shape ----------
@@ -4594,7 +4633,8 @@ function finishDrop() {
   track = buildTrack(band);
   trackGroup = buildTrackMeshes(track); scene.add(trackGroup);
   trackGroup.userData.details.visible = trackGroup.userData.scenery.visible = false;
-  for (const m of revealMeshes) m.geometry.setDrawRange(0, 0);
+  for (const m of revealMeshes) m.visible = false;
+  snapFrom(band, track);
   wxInit(track, weather, seed); syncWeather();
   const saved = store.get(lapKey());
   $('#trackName').textContent = track.name; $('#hudName').textContent = track.name;
@@ -5002,15 +5042,15 @@ function frame(now) {
       break;
     }
     case 'reveal': {
-      // the band snaps taut into the circuit's shape (0.5 s), then the tarmac rolls out along it as the band fades
-      const snap = reducedMotion ? 0 : 0.5, dur = reducedMotion ? 0.3 : 2.8, t = Math.min(1, phaseT / dur), t0 = snap / dur;
-      if (snap) snapBand(track, backOut(Math.min(1, phaseT / snap)));
-      bandMat.opacity = 1 - smooth(t0, t0 + 0.35, t);
-      bandMesh.visible = bandMat.opacity > 0.01; bandMesh.castShadow = bandMat.opacity > 0.5;
-      const cnt = Math.floor(ease(clamp((t - t0) / (1 - t0), 0, 1)) * track.M) * 6; for (const m of revealMeshes) m.geometry.setDrawRange(0, m === revealMeshes[0] ? cnt : Math.floor(cnt));
-      if (t > 0.85) { trackGroup.userData.details.visible = trackGroup.userData.scenery.visible = true; trackGroup.userData.scenery.scale.y = Math.max(0.01, smooth(0.85, 1, t)); venueGround(track, smooth(0.85, 1, t)); }   // the venue pops up like a card model, and its sand or sea floods in
+      // One move, 1.4 s: the band pulls taut and lies down flat as the road (0.8 s); its latex fades into the tarmac now
+      // under it while the venue rises around it and its sand or sea floods in. Reduced motion: a 0.3 s crossfade.
+      const t = phaseT, [lay, f0, f1, r0, r1] = reducedMotion ? [0, 0, 0.3, 0, 0.3] : [0.8, 0.7, 1.1, 0.8, 1.4], fade = smooth(f0, f1, t), rise = smooth(r0, r1, t), ud = trackGroup.userData;
+      if (lay && t - dt < lay) snapBand(track, Math.min(1, t / lay));   // stops once it has drawn u = 1
+      bandMat.opacity = 1 - fade; bandMesh.visible = fade < 0.99; bandMesh.castShadow = fade < 0.5;
+      for (const m of revealMeshes) m.visible = t >= f0;
+      ud.details.visible = ud.scenery.visible = t >= r0; ud.scenery.scale.y = Math.max(0.01, rise); venueGround(track, rise);   // the venue pops up like a card model
       applyPose(overviewPose(dt), follow(dt));
-      if (t >= 1) setPhase('track');
+      if (t >= r1) setPhase('track');
       break;
     }
     case 'track': applyPose(overviewPose(dt), follow(dt)); break;
