@@ -597,8 +597,6 @@ tools/handling-bench.mjs    Measures each driving aids level: set moves, robot d
 tools/gearbox-bench.mjs     Measures the gearboxes: launches, shift points, downshifts, and robots that shift like people
 tools/frame-bench.mjs       Measures frame time: races in real Chrome at a MacBook Air's screen size and times every pass
 textures/                   Photo-scanned ground, road, gravel, bark and roller shutters (CC0), 4 MB
-textures/ppl_*              Seven people baked from CC0 MakeHuman figures (64 views each), 2.7 MB
-tools/people/               Build, pose, bake and pack those people (Blender, MPFB 2), and rank poses against COCO photos
 ```
 
 Built with [three.js](https://threejs.org) r147 and the Web Audio API. No other dependencies.
@@ -761,6 +759,7 @@ Every change was judged blind: a vision model saw old and new side by side in ra
 
 What changed in the latest round:
 - **Big trees near you are real 3D.** Within 60 m of the camera, the jacaranda is no longer a card. It is the scan itself: its trunk and main branches cut from 1.5 million triangles to 41,000, and its twigs and leaves rebuilt as about 3,800 leaf-cluster cards, three crossed cards for every 1.1 m of foliage, each a real frond rendered from the scan. That is how [SpeedTree](https://speedtree.com) and most open-world games build tree LODs. Each card's shading comes from the crown's overall shape, and it darkens the deeper it sits under the leaves above. Between 47 and 60 m the 3D tree and the card hand over through a dither, each drawing the pixels the other leaves out, so neither pops. A track has at most 6 to 10 such trees near the camera at once, 1 to 2 on average.
+- **One green for every tree.** The scans came in at different brightnesses: two young-tree scans planted side by side differed 2.4x, and the hedge scans were beige, redder than green. Each scan's average leaf colour is now brought to one green, a little darker than the lawn (conifers a touch darker again), keeping the scan's own detail. The 3D near trees also stopped flipping their leaves' facing when seen from behind, which had turned the shady half of each crown near black, and lost their glossy shine, as the far trees already had.
 
 The round before:
 - **Alpine mountains look like the Alps.** Dark conifer forest climbs to a ragged treeline (higher up the gullies, off the cliffs, broken by meadows). Above it, bare rock carries gullies and buttresses tens of metres deep that the mesh is too coarse to hold, lit by the sun through a bump worked out from screen derivatives ([Mikkelsen 2010](https://mmikk.github.io/papers3d/mm_sfgrad_bump.pdf)). Alpine air is clearer than lowland air: haze there thins over 10 km instead of 4.5 km (about 40 km visibility instead of 18), so the forest reads dark and the snow crisp instead of everything fading to grey.
@@ -831,21 +830,25 @@ What changed:
 
 Triangles per frame fell from 4.4 to 5.2 million to 0.4 to 2.2 million. Still not tested: phones, and long sessions on a warm Air.
 
-### Real people
+### Fans who watch the race
 
-The fans were mannequins: a tube, two legs and a ball for a head, in flat colours. A blind critic named them the fourth-biggest giveaway, and from a distance the grandstands read as confetti. Now they are seven real human figures from MakeHuman, a free public-domain body and clothing library: four standing and three seated, men and women of different ages and skin tones, in T-shirts, polos, a sweater, jeans shorts, cargo and wool trousers. Each was posed in Blender and photographed from 64 directions, the same way the trees are, so a fan is one flat card that turns to face you, lit live by the sun and sky. Shirts and trousers are baked as grey, so every fan gets their own shirt (a third in the band's colour, the rest mostly muted) and trousers (jeans, black, charcoal, brown, navy or chinos). They face the track, sit on the grandstand benches, and shift their weight a little.
+The fans used to be photo-real people: MakeHuman figures baked from 64 angles, in poses picked against real photos. Up close they stood stiff and stared straight ahead, and a play tester called them scary. Better poses didn't fix it, because at racing speed a fan is a few pixels tall and nobody reads a pose. What reads is whether the crowd reacts to you.
 
-**Poses come from real people, not guesses.** Hand-set joint angles looked wrong: arms twisted past what a wrist allows, and feet pivoted inward. So the standing poses are artist-made poses built for MakeHuman's own skeleton (every joint stays in range), and the four were picked from 42 by measuring them against how people really stand. `tools/people/rank.py` projects each pose's joints from up to 72 camera angles and compares them with the 15,000 standing people in the COCO 2017 photo set (shoulder, elbow, wrist, hip, knee and ankle points). It also checks the feet: both flat and turned 0 to 25 degrees outward, as people stand. Each pose is then drawn as often as people in those photos hold it: arms hanging 64%, hands on hips 18%, and hands behind the back for the rest.
+So the fans are now block people, borrowed from [art of rally](https://www.thedrive.com/accelerator/36953/art-of-rally-is-a-beautiful-racing-game-made-by-a-car-enthusiast)'s crowds: a few boxes each for legs, body, arms, head and hair, built in code like the car. Each fan has their own skin tone, hair, trousers, height and timing, and a shirt as before (a third of them in the band's colour).
 
-| Check | Mannequins | Now |
+- **They watch your car.** Within 160 m, every fan's head follows it and their body turns part of the way, up to about 80° from facing the track.
+- **They cheer as you go by.** Within 80 m, seven in ten throw their arms up in a V and bounce, each on their own beat. Grandstand fans do it sitting down.
+- **They never stand quite still.** Arms swing a little and weight shifts from foot to foot.
+- **Pit crews are their own people.** Mechanics outside the garages wear overalls and a cap in their team's colour, with black gloves. They turn to watch you but never cheer.
+
+All of it runs on the graphics card from your car's position, so it costs nothing per fan on the CPU.
+
+| Check | Photo-real people | Block fans |
 |---|---|---|
-| Blind A/B, pit straight, grandstands and pavements on `m-204`, `m-10`, `m-772` (18 shots, random order, hidden key) | | new picked 14, old 0, 4 ties (people too small or not in view); sign test p = 0.0001 |
-| How typical the standing pose is among real standing people (100 = as typical as anyone) | 58 | 95, 84 (arms hanging), 58 (hands on hips), 62 (hands behind back) |
-| Feet turned inward | | none (many of the 42 candidate poses turn a foot in 26 to 46 degrees) |
-| People's own frame cost (drawFrame with people on minus off, M4, 1470 × 836 @2x; two runs) | 0.47 to 0.97 ms | 0.01 to 0.33 ms |
-| Textures | | 2.7 MB (14 files) |
-
-Clothes colour is stored as how much of each pixel is shirt and how much is trousers, not as one label. A far-off fan is drawn from averaged pixels, and with one label an arm averaged with the shirt beside it read as "trousers" and came out speckled navy. Old and new scenes are identical apart from the people: each person takes the same random draws, so everything placed after them keeps its spot.
+| Fans' own frame cost (drawFrame with fans on minus off, M4, 1470 × 836 @2x; `m-204`, `m-7`) | 0.01 to 0.33 ms | 1.0 ms, 0.75 ms (noise about ±0.5 ms) |
+| Triangles per fan | 2 (a card) | 60 standing, 80 seated |
+| Textures | 2.7 MB (14 files) | none |
+| Tooling | Blender, MPFB 2, COCO ranking (`tools/people/`) | none |
 
 ## Known limits
 

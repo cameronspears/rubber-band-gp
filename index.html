@@ -447,6 +447,7 @@ const COVER = { value: 0 };   // cloud cover the weather sets: 0 fair cumulus, 1
 // Fair-weather cumulus on a deck 1.8 km up, drifting with the wind. The sky draws them and every lit surface below
 // takes its sun shadow from the same field, traced back along the sun ray, so each shadow belongs to a cloud you can see.
 const worldTime = { value: 0 };
+const FAN_LOOK = { value: new THREE.Vector4() };   // the car the crowd watches (xyz), w: 1 while there is one
 const CLOUD_H = 1800;
 const NOISE_GLSL = `uniform float uTime, uCover;
 float hash2(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
@@ -2170,31 +2171,27 @@ const UP = new THREE.Vector3(0, 1, 0);
 // one card turned to face the camera, showing the four baked views nearest the view direction, each reprojected
 // onto the card and blended, and lit live by the sun and sky with the baked normals. Its shadow is the same card
 // turned to the sun. N: grid, R: frame half-size and ctr: crown centre above the root (bake metres), h: scan height.
+// tint: brings each scan's average leaf colour to one green, a little darker than the lawn (linear .079 .113 .034,
+// conifers .059 .091 .032; the lawn is about 11%). As scanned, neighbouring kinds differed up to 2.4x in brightness and
+// the hedge scans were beige, more red than green. The desert's quiver tree and searsia keep their own grey-green.
 const IMPOSTOR = {
-  imp_jac: { N: 6, R: 13.808, ctr: [0.000, 9.737, 0.000], h: 19.473, file: 'imp_jac', ao: [.2, .7] },   // a dense crown: its baked sky light runs lower
+  imp_jac: { N: 6, R: 13.808, ctr: [0.000, 9.737, 0.000], h: 19.473, file: 'imp_jac', tint: [.78, .93, 1.2], ao: [.2, .7] },   // a dense crown: its baked sky light runs lower
   imp_searsia: { N: 8, R: 1.258, ctr: [0.000, 1.169, 0.000], h: 2.339, file: 'imp_searsia' },
   imp_quiver: { N: 8, R: 0.782, ctr: [0.000, 0.734, 0.000], h: 1.469, file: 'imp_quiver' },
-  imp_shrub2: { N: 8, R: 1.099, ctr: [0.000, 0.534, 0.000], h: 1.068, file: 'imp_shrub2' },
-  imp_shrub1: { N: 8, R: 0.824, ctr: [0.000, 0.686, 0.000], h: 1.372, file: 'imp_shrub1' },
-  imp_fir2: { N: 6, R: 7.234, ctr: [0.000, 7.028, 0.000], h: 14.055, file: 'imp_fir2' },
-  imp_fir1: { N: 6, R: 9.696, ctr: [0.000, 9.463, 0.000], h: 18.925, file: 'imp_fir1' },
-  imp_broad2: { N: 6, R: 2.676, ctr: [0.000, 2.278, 0.000], h: 4.557, file: 'imp_broad2' },
-  imp_broad1: { N: 6, R: 2.955, ctr: [0.000, 1.703, 0.000], h: 3.407, file: 'imp_broad1' },
+  imp_shrub2: { N: 8, R: 1.099, ctr: [0.000, 0.534, 0.000], h: 1.068, file: 'imp_shrub2', tint: [.2, .3, .17] },
+  imp_shrub1: { N: 8, R: 0.824, ctr: [0.000, 0.686, 0.000], h: 1.372, file: 'imp_shrub1', tint: [.23, .35, .2] },
+  imp_fir2: { N: 6, R: 7.234, ctr: [0.000, 7.028, 0.000], h: 14.055, file: 'imp_fir2', tint: [.45, .53, .65] },
+  imp_fir1: { N: 6, R: 9.696, ctr: [0.000, 9.463, 0.000], h: 18.925, file: 'imp_fir1', tint: [.47, .54, .68] },
+  imp_broad2: { N: 6, R: 2.676, ctr: [0.000, 2.278, 0.000], h: 4.557, file: 'imp_broad2', tint: [.3, .36, .36] },
+  imp_broad1: { N: 6, R: 2.955, ctr: [0.000, 1.703, 0.000], h: 3.407, file: 'imp_broad1', tint: [.71, .85, .85] },
 };
 const IGN = 'fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715))))', NEARF = `\n#ifdef IMP_NEAR\nif (${IGN} > vNearF) discard;\n#endif\n`;   // interleaved gradient noise: the dither for handovers (NEARF: the impostor's side of it)
-const IMP_GLSL = `uniform sampler2D tImpA, tImpN; uniform float uImpN, uImpR, uImpK; uniform vec3 uImpCtr, uImpSun; uniform vec2 uImpAO; uniform vec4 uNear;
+const IMP_GLSL = `uniform sampler2D tImpA, tImpN; uniform float uImpN, uImpR, uImpK; uniform vec3 uImpCtr, uImpSun, uImpTint; uniform vec2 uImpAO; uniform vec4 uNear;
   vec3 impDecode(vec2 g) { vec2 t = g / (uImpN - 1.) * 2. - 1.; float px = (t.x + t.y) * .5, pz = (t.x - t.y) * .5; return normalize(vec3(px, 1. - abs(px) - abs(pz), pz)); }`;
 const IMP_VERT = `
   mat3 iRS = mat3(instanceMatrix); vec3 iX = normalize(iRS[0]), iY = normalize(iRS[1]), iZ = normalize(iRS[2]);
   float iK = uImpK * length(iRS[1]);
   vec3 iO = (modelMatrix * instanceMatrix * vec4(0., 0., 0., 1.)).xyz, iC = iO + (iX * uImpCtr.x + iY * uImpCtr.y + iZ * uImpCtr.z) * iK;
-  #ifdef IMP_PERSON   // nobody stands quite still: a slow shift of weight and a breath, each on their own clock
-    float iH = fract(sin(dot(iO.xz, vec2(12.9898, 78.233))) * 43758.55), iT = uTime * (3.5 + 2. * iH) + iH * 40.;
-    iC += (iX * sin(iT * .31) * .018 + iY * (sin(iT) * .5 + .5) * .012) * uImpK * length(iRS[1]) * 1.7;
-    #ifdef USE_INSTANCING_COLOR
-      vTint = instanceColor;   // the shirt (three r147 hands the fragment shader no vColor without vertex colours)
-    #endif
-  #endif
   #ifdef IMP_SHADOW
     vec3 vw = uImpSun;   // the shadow pass only ever looks from the sun (and three.js gives depth materials no camera uniforms)
   #else
@@ -2236,7 +2233,7 @@ const IMP_FRAG = `
 const TREE_SHADE = sh => {
   sh.fragmentShader = sh.fragmentShader
       .replace('#include <color_fragment>', NEARF + `vec4 impN4; vec4 impC = impBlend(impN4); if (impC.a < .5) discard;
-        diffuseColor.rgb = impC.rgb * (.88 + .24 * fract(vImpYaw.x * 43.7 + vImpYaw.y * 17.3)); float impAO = mix(.3, 1., smoothstep(uImpAO.x, uImpAO.y, impN4.a));   // the bake's sky light runs .7 to 1 (ao: per scan) (light through leaves fills the crown): stretched to read as shade`)   // a little tree-to-tree variety
+        diffuseColor.rgb = impC.rgb * uImpTint * (.88 + .24 * fract(vImpYaw.x * 43.7 + vImpYaw.y * 17.3)); float impAO = mix(.3, 1., smoothstep(uImpAO.x, uImpAO.y, impN4.a));   // the bake's sky light runs .7 to 1 (ao: per scan) (light through leaves fills the crown): stretched to read as shade`)   // a little tree-to-tree variety
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
         { vec3 nl = impN4.xyz * 2. - 1., nwld = vec3(vImpYaw.x * nl.x - vImpYaw.y * nl.z, nl.y, vImpYaw.y * nl.x + vImpYaw.x * nl.z); normal = normalize((viewMatrix * vec4(nwld, 0.)).xyz); }`)
       .replace('#include <aomap_fragment>', `#include <aomap_fragment>
@@ -2247,15 +2244,14 @@ const TREE_SHADE = sh => {
         #endif`);
 };
 function impostorMat(key, S = IMPOSTOR[key], shade = TREE_SHADE) {
-  const U = { tImpA: { value: null }, tImpN: { value: null }, uImpN: { value: S.N }, uImpR: { value: S.R }, uImpK: { value: 1 / S.h }, uImpCtr: { value: new THREE.Vector3(...S.ctr) }, uImpSun: { value: SUN_DIR }, uImpAO: { value: new THREE.Vector2(...(S.ao || [.7, 1])) }, uTime: worldTime, uNear: NEAR.u };
+  const U = { tImpA: { value: null }, tImpN: { value: null }, uImpN: { value: S.N }, uImpR: { value: S.R }, uImpK: { value: 1 / S.h }, uImpCtr: { value: new THREE.Vector3(...S.ctr) }, uImpSun: { value: SUN_DIR }, uImpAO: { value: new THREE.Vector2(...(S.ao || [.7, 1])) }, uImpTint: { value: new THREE.Vector3(...(S.tint || [1, 1, 1])) }, uTime: worldTime, uNear: NEAR.u };
   for (const [f, slot, srgb] of [[S.file, 'tImpA', true], [S.file + '_n', 'tImpN', false]]) texLoader.load(`textures/${f}.webp`, t => { if (srgb) t.encoding = THREE.sRGBEncoding; t.anisotropy = 4; U[slot].value = t; });
   const VARY = (key === NEAR.key ? '#define IMP_NEAR\n' : '') + 'varying vec2 vImpG, vImpF, vImpYaw; varying vec4 vImpUV0, vImpUV1; varying float vImpLod, vNearF;\n';
-  const DEF = S.person ? '#define IMP_PERSON\nuniform float uTime; varying vec3 vTint;\n' : '';
   // Shadows are looked up from the sun side of the crown: the tree's own sun-facing shadow card would slice its
-  // camera-facing card in two. A person is thin: a short step does it, so they still step into a building's shadow.
-  const SH = S.person ? '.15' : '.6';
-  const vert = sh => { Object.assign(sh.uniforms, U); sh.vertexShader = DEF + VARY + IMP_GLSL + '\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n#ifdef USE_INSTANCING\n' + IMP_VERT + '\n#endif')
-    .replace('#include <shadowmap_vertex>', '#ifdef USE_INSTANCING\nworldPosition.xyz += uImpSun * uImpR * iK * ' + SH + ';\n#endif\n#include <shadowmap_vertex>\n#ifdef USE_INSTANCING\nworldPosition.xyz -= uImpSun * uImpR * iK * ' + SH + ';\n#endif'); sh.fragmentShader = (S.person ? 'varying vec3 vTint;\n' : '') + VARY + IMP_GLSL + IMP_FRAG + '\n' + sh.fragmentShader; };
+  // camera-facing card in two.
+  const SH = '.6';
+  const vert = sh => { Object.assign(sh.uniforms, U); sh.vertexShader = VARY + IMP_GLSL + '\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n#ifdef USE_INSTANCING\n' + IMP_VERT + '\n#endif')
+    .replace('#include <shadowmap_vertex>', '#ifdef USE_INSTANCING\nworldPosition.xyz += uImpSun * uImpR * iK * ' + SH + ';\n#endif\n#include <shadowmap_vertex>\n#ifdef USE_INSTANCING\nworldPosition.xyz -= uImpSun * uImpR * iK * ' + SH + ';\n#endif'); sh.fragmentShader = VARY + IMP_GLSL + IMP_FRAG + '\n' + sh.fragmentShader; };
   const m = lit(new THREE.MeshStandardMaterial({ roughness: 0.8, side: THREE.DoubleSide }), 'imp-' + key);
   const before = m.onBeforeCompile;
   m.onBeforeCompile = sh => { before(sh); vert(sh); shade(sh); };
@@ -2266,37 +2262,76 @@ function impostorMat(key, S = IMPOSTOR[key], shade = TREE_SHADE) {
   m.userData.depth = d;
   return m;
 }
-// People: seven CC0 MakeHuman figures (MPFB2 and its CC0 asset packs) in artist-made poses for that skeleton, baked like
-// the trees. The standing poses were picked from 42 by tools/people/rank.py: how typical they are among 15k standing
-// people in COCO photos, with both feet flat and turned out; they are drawn as often as people in those photos hold them
-// (arms hanging 64%, hands on hips 18%, otherwise behind the back).
-// 64 views of 128 px each (tools/people/pack_people.py). The colour map has the sky light baked in; the data map holds
-// the normal (octahedral, in RG) and how much of each pixel is trousers (B) and shirt (A); clothes were baked as grey,
-// so each fan wears a shirt (instance colour) and trousers of their own.
-// N, R, ctr, h as for trees (h: bake height, feet to the top of the head); s scales each figure to
-// its intended height (women 1.64-1.66 m, men 1.72-1.80 m); seat: feet to the underside of a seated figure.
-const PEOPLE = {
-  stand1: { N: 8, R: 0.924, ctr: [0.000, 0.888, 0.000], h: 1.776, s: 1.002, file: 'ppl_stand1', person: 1 },
-  stand2: { N: 8, R: 0.840, ctr: [0.000, 0.795, 0.000], h: 1.589, s: 1.044, file: 'ppl_stand2', person: 1 },
-  stand3: { N: 8, R: 0.923, ctr: [0.000, 0.889, 0.000], h: 1.778, s: 1.001, file: 'ppl_stand3', person: 1 },
-  stand4: { N: 8, R: 0.858, ctr: [0.000, 0.806, 0.000], h: 1.613, s: 1.023, file: 'ppl_stand4', person: 1 },
-  sit1: { N: 8, R: 0.790, ctr: [0.000, 0.688, 0.000], h: 1.375, s: 1.013, seat: 0.447, file: 'ppl_sit1', person: 1 },
-  sit2: { N: 8, R: 0.793, ctr: [0.000, 0.661, 0.000], h: 1.323, s: 1.018, seat: 0.442, file: 'ppl_sit2', person: 1 },
-  sit3: { N: 8, R: 0.729, ctr: [0.000, 0.619, 0.000], h: 1.239, s: 1.100, seat: 0.401, file: 'ppl_sit3', person: 1 },
-};
-const STANDING = ['stand1', 'stand3', 'stand2', 'stand4'], SEATED = ['sit1', 'sit2', 'sit3'];
-const PEOPLE_SHADE = sh => {
-  sh.fragmentShader = sh.fragmentShader
-    .replace('#include <color_fragment>', `vec4 impN4; vec4 impC = impBlend(impN4); if (impC.a < .5) discard;
-      float pShirt = impN4.a, pLegs = impN4.b, pH = fract(vImpYaw.x * 43.7 + vImpYaw.y * 17.3);   // clothes coverage: mip averages stay true
-      vec3 pTrou = pH < .3 ? vec3(.025, .045, .1) : pH < .5 ? vec3(.011, .012, .014) : pH < .65 ? vec3(.05, .055, .065) : pH < .8 ? vec3(.15, .11, .07) : pH < .9 ? vec3(.02, .03, .07) : vec3(.55, .5, .4);   // jeans, black, charcoal, brown, navy, chinos
-      diffuseColor.rgb = impC.rgb * (1. + pShirt * (2. * vTint - 1.) + pLegs * (2. * pTrou - 1.));`)   // sky light is baked into the colour
-    .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
-      { vec2 e = impN4.xy * 2. - 1.; vec3 nl = vec3(e.x, 1. - abs(e.x) - abs(e.y), e.y); if (nl.y < 0.) nl.xz = (1. - abs(nl.zx)) * sign(nl.xz); nl = normalize(nl);
-        vec3 nwld = vec3(vImpYaw.x * nl.x - vImpYaw.y * nl.z, nl.y, vImpYaw.y * nl.x + vImpYaw.x * nl.z); normal = normalize((viewMatrix * vec4(nwld, 0.)).xyz); }`)
-    .replace('#include <aomap_fragment>', `#include <aomap_fragment>
-      reflectedLight.directSpecular *= .35; reflectedLight.indirectSpecular *= .4;   // cotton and skin: little sheen`);
-};
+// Fans: block people, after art of rally's crowds. A few boxes each (legs, body, arms, head, hair), built here like the
+// car, so a crowd of thousands is one draw per tile. What sells people watching a race is that they watch it: heads
+// follow your car and bodies turn part of the way, and within 80 m of it most of them throw their arms up and bounce. Each
+// fan has their own skin, hair, trousers, build and timing; the shirt is the instance colour.
+// Built facing +z, feet at y = 0, 1.75 m tall standing; a seated fan's seat is FAN.seat above their feet. Six boxes
+// standing (eight seated) with no undersides, 60 triangles: shoes, hands and hair are colour bands on the boxes, by height.
+const FAN = { seat: 0.45, sh: [1.37, 1.0], cuff: [1.12, 0.75], hair: [1.68, 1.31] };   // shoulder, sleeve end, hairline: standing, seated
+function fanGeo(sit) {
+  const pos = [], nrm = [], part = [], mat = [], box = (w, h, d, x, y, z, pt, mt) => {
+    const g = new THREE.BoxGeometry(w, h, d).translate(x, y + h / 2, z).toNonIndexed(), P = g.attributes.position.array, N = g.attributes.normal.array;
+    for (let k = 0; k < P.length / 3; k++) { if (k >= 18 && k < 24) continue;   // the underside (three's face order: +x -x +y -y +z -z)
+      for (let c = 0; c < 3; c++) { pos.push(P[3 * k + c]); nrm.push(N[3 * k + c]); } part.push(pt); mat.push(mt); } };
+  const y0 = sit ? FAN.seat - 0.82 : 0;   // seated: the hips drop to the seat
+  // materials: 0 shirt (hands below the cuff), 1 trousers (shoes at the bottom), 2 head (hair on top and at the back).
+  // parts: 0 body, 1 head, 2 left arm (+x), 3 right arm
+  for (const sd of [-1, 1]) {
+    if (sit) { box(0.15, 0.15, 0.46, sd * 0.09, FAN.seat - 0.02, 0.02, 0, 1); box(0.15, FAN.seat - 0.02, 0.2, sd * 0.09, 0, 0.4, 0, 1); }
+    else box(0.15, 0.83, 0.2, sd * 0.09, 0, 0.015, 0, 1);
+    box(0.1, 0.59, 0.11, sd * 0.255, y0 + 0.8, 0, sd > 0 ? 2 : 3, 0);   // arm: sleeve, then forearm and hand
+  }
+  box(0.4, 0.6, 0.23, 0, y0 + 0.82, 0, 0, 0);       // body
+  box(0.23, 0.33, 0.24, 0, y0 + 1.42, 0, 1, 2);      // head and neck
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nrm, 3));
+  g.setAttribute('aPart', new THREE.Float32BufferAttribute(part, 1)); g.setAttribute('aMat', new THREE.Float32BufferAttribute(mat, 1));
+  g.computeBoundingSphere(); g.boundingSphere.radius += 0.3; return g;   // room for raised arms and a hop
+}
+const FAN_VERT = `uniform vec4 uFanLook; uniform float uTime, uShY, uHop, uCrew; attribute float aPart, aMat; varying float vMat, vH; varying vec3 vTint, vRest;
+  vec2 fanRot(vec2 v, float a) { float c = cos(a), s = sin(a); return vec2(c * v.x + s * v.y, -s * v.x + c * v.y); }
+  void fan(vec3 p, vec3 n, out vec3 fp, out vec3 fn) {
+    fp = p; fn = n;
+    #ifdef USE_INSTANCING
+      vec3 io = instanceMatrix[3].xyz; mat3 im = mat3(instanceMatrix); float sc2 = dot(im[0], im[0]);
+      float h = fract(sin(dot(io.xz, vec2(12.9898, 78.233))) * 43758.55); vH = h; vMat = aMat; vRest = p;
+      #ifdef USE_INSTANCING_COLOR
+        vTint = instanceColor;
+      #endif
+      vec3 lc = transpose(im) * (uFanLook.xyz - io) / sc2;   // the car in the fan's own frame
+      float d = length(uFanLook.xz - io.xz), w = uFanLook.w * smoothstep(160., 50., d);
+      float a = clamp(atan(lc.x, lc.z), -1.4, 1.4) * w, body = a * (.3 + .3 * h), head = clamp(a - body, -1., 1.);
+      float cheer = uFanLook.w * smoothstep(80., 40., d) * step(.3, h) * (1. - uCrew),   // pit crews watch, they don't cheer
+        t = uTime * (8. + 3. * h) + h * 40.;
+      if (aPart > 1.5) {   // arms: hang with a little swing; up in a V when cheering, each waving on its own beat
+        float sd = aPart < 2.5 ? 1. : -1., ang = sd * (.06 + .04 * sin(uTime * .8 + h * 9.) + cheer * (2.55 + .35 * sin(t * .5 + sd * 1.7)));
+        vec2 q = vec2(fp.x - sd * .255, fp.y - uShY); float c = cos(ang), s = sin(ang);
+        fp.xy = vec2(c * q.x - s * q.y + sd * .255, s * q.x + c * q.y + uShY); fn.xy = vec2(c * fn.x - s * fn.y, s * fn.x + c * fn.y);
+      }
+      if (aPart > .5 && aPart < 1.5) { fp.xz = fanRot(fp.xz, head); fn.xz = fanRot(fn.xz, head); }   // the head follows the car
+      fp.xz = fanRot(fp.xz, body); fn.xz = fanRot(fn.xz, body);
+      fp.y += cheer * abs(sin(t)) * uHop;
+      fp.x += sin(uTime * .5 + h * 20.) * .012 * fp.y;   // weight shifting, foot to foot
+    #endif
+  }`;
+const FAN_FRAG = `uniform float uCuff, uHair, uCrew; varying float vMat, vH; varying vec3 vTint, vRest;`;
+const FAN_COLOR = `{ float h = vH, k = fract(h * 7.13), j = fract(h * 13.7);
+  vec3 skin = j < .25 ? vec3(.62, .42, .32) : j < .5 ? vec3(.47, .29, .19) : j < .7 ? vec3(.3, .17, .1) : j < .85 ? vec3(.14, .075, .045) : vec3(.55, .38, .26);
+  vec3 hair = k < .35 ? vec3(.018, .014, .01) : k < .65 ? vec3(.07, .035, .018) : k < .8 ? vec3(.32, .22, .1) : k < .9 ? vec3(.28, .27, .26) : vec3(.14, .05, .02);
+  vec3 trou = k < .3 ? vec3(.025, .045, .1) : k < .5 ? vec3(.011, .012, .014) : k < .65 ? vec3(.05, .055, .065) : k < .8 ? vec3(.15, .11, .07) : k < .9 ? vec3(.02, .03, .07) : vec3(.55, .5, .4);   // jeans, black, charcoal, brown, navy, chinos
+  diffuseColor.rgb = vMat < .5 ? (abs(vRest.x) > .2 && vRest.y < uCuff - .24 * uCrew ? mix(skin, vec3(.04), uCrew) : vTint) :   // bare forearms only on the arms; crews wear sleeves and gloves
+     vMat < 1.5 ? (vRest.y < .07 ? vec3(.03) : mix(trou, vTint * .8, uCrew)) : vRest.y > uHair ? mix(hair, vTint, uCrew) : vRest.z < -.09 && vRest.y > uHair - .15 ? hair : skin; }`;   // crews: overalls and cap in team colour
+function fanMat(sit, crew = 0) {
+  const U = { uFanLook: FAN_LOOK, uCrew: { value: crew }, uShY: { value: FAN.sh[sit] }, uCuff: { value: FAN.cuff[sit] }, uHair: { value: FAN.hair[sit] }, uHop: { value: reducedMotion ? 0 : sit ? .05 : .12 } };   // with reduced motion the clock stops: no hop, or fans would hang in mid-air
+  const vert = (sh, normals) => { Object.assign(sh.uniforms, U, { uTime: worldTime }); sh.vertexShader = FAN_VERT + '\n' + (normals
+      ? sh.vertexShader.replace('#include <beginnormal_vertex>', 'vec3 fanP, objectNormal; fan(position, normal, fanP, objectNormal);').replace('#include <begin_vertex>', 'vec3 transformed = fanP;')
+      : sh.vertexShader.replace('#include <begin_vertex>', 'vec3 transformed, fanN; fan(position, vec3(0., 1., 0.), transformed, fanN);')); };
+  const m = lit(new THREE.MeshStandardMaterial({ roughness: 0.85 }), 'fan' + sit + crew), b = m.onBeforeCompile;
+  m.onBeforeCompile = sh => { b(sh); vert(sh, true); sh.fragmentShader = FAN_FRAG + '\n' + sh.fragmentShader.replace('#include <color_fragment>', FAN_COLOR); };
+  const d = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }); d.onBeforeCompile = sh => vert(sh, false); d.customProgramCacheKey = () => 'fand' + sit + crew;
+  m.userData.depth = d; return m;
+}
 // A card for props(): the bounding sphere covers the whole tree at scale 1 (game metres = 1 per scan height).
 // Which scan stands in for each kind of tree, at its own natural height in metres for scale 1 (records keep their own
 // scale y): the island tree is a 9 m Mediterranean tree, the small tree 11 m, the firs 17 m; cones carry metres already.
@@ -2327,11 +2362,16 @@ const NEAR = { key: 'imp_jac', R: 60, MAX: 64, u: { value: new THREE.Vector4() }
 (function nearTrees() {
   const f16 = a => { const o = new Float32Array(a.length); for (let i = 0; i < a.length; i++) { const h = a[i], e = (h >> 10) & 31, m = h & 1023; o[i] = (h & 0x8000 ? -1 : 1) * (e ? 2 ** (e - 15) * (1 + m / 1024) : 2 ** -14 * m / 1024); } return o; };
   const tex = (f, srgb = true) => { const t = texLoader.load(`textures/${f}.webp`); if (srgb) t.encoding = THREE.sRGBEncoding; t.anisotropy = 4; t.wrapS = t.wrapT = THREE.RepeatWrapping; return t; };
+  // Leaf cards keep the crown's outward normal on both faces: three flips it for a card seen from behind, so half the
+  // leaves faced away from the sun and the shady side of every crown went near black. And no shine: as on the impostors,
+  // a canopy is thousands of tiny leaves, not one glossy card.
+  const LEAF = sh => { sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_begin>', THREE.ShaderChunk.normal_fragment_begin.replace(/normal = normal \* faceDirection;/g, ''))
+    .replace('#include <aomap_fragment>', '#include <aomap_fragment>\nreflectedLight.directSpecular *= .12; reflectedLight.indirectSpecular *= .3;'); };
   const fade = `vNearF = smoothstep(uNear.w * .78, uNear.w, distance(uNear.xyz, (modelMatrix * instanceMatrix * vec4(0., 0., 0., 1.)).xyz));`;
   const hook = (sh, before) => { if (before) before(sh); sh.uniforms.uNear = NEAR.u;
     sh.vertexShader = 'uniform vec4 uNear; varying float vNearF;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n' + fade);
     sh.fragmentShader = 'varying float vNearF;\n' + sh.fragmentShader.replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>\nif (${IGN} <= vNearF) discard;`); };
-  const mat = (o, key) => { const m = lit(new THREE.MeshStandardMaterial({ roughness: .85, ...o }), key), b = m.onBeforeCompile; m.onBeforeCompile = sh => hook(sh, b);
+  const mat = (o, key, leaf) => { const m = lit(new THREE.MeshStandardMaterial({ roughness: .85, ...o }), key), b = m.onBeforeCompile; m.onBeforeCompile = sh => { hook(sh, b); if (leaf) LEAF(sh); };
     const d = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: o.map, alphaTest: o.alphaTest || 0, side: o.side || THREE.FrontSide }); d.onBeforeCompile = sh => hook(sh); d.customProgramCacheKey = () => 'neard-' + key; m.userData.depth = d; return m; };
   Promise.all(['jac_wood', 'jac_cards'].map(f => fetch(`textures/${f}.bin`).then(r => r.ok ? r.arrayBuffer() : Promise.reject(f)))).then(([wb, cb]) => {
     const nV = 42242, trunkI = 11997, wg = new THREE.BufferGeometry();
@@ -2351,7 +2391,7 @@ const NEAR = { key: 'imp_jac', R: 60, MAX: 64, u: { value: new THREE.Vector4() }
         for (const [x, y] of [[-.5, 0], [.5, 0], [.5, 1], [-.5, 1]]) { v.copy(c).addScaledVector(a, x * S).addScaledVector(u, (y - .2) * S); pos.push(v.x, v.y, v.z); nrm.push(sn.x, sn.y, sn.z); uv.push(x + .5, y); col.push(ao, ao, ao); }
         idx.push(b, b + 1, b + 2, b, b + 2, b + 3); } }
     const lg = new THREE.BufferGeometry(); lg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); lg.setAttribute('normal', new THREE.Float32BufferAttribute(nrm, 3)); lg.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); lg.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); lg.setIndex(idx);
-    const ws = [mat({ map: tex('jac_trunk') }, 'near-trunk'), mat({ map: tex('jac_branch') }, 'near-branch')], lm = mat({ map: tex('jac_card'), alphaTest: .5, side: THREE.DoubleSide, vertexColors: true, roughness: .8 }, 'near-leaf');
+    const ws = [mat({ map: tex('jac_trunk') }, 'near-trunk'), mat({ map: tex('jac_branch') }, 'near-branch')], lm = mat({ map: tex('jac_card'), color: new THREE.Color(.49, .59, .92), alphaTest: .5, side: THREE.DoubleSide, vertexColors: true, roughness: .8 }, 'near-leaf', true);   // tinted as the impostors are
     for (const [k, g, m] of [['wood', wg, ws], ['leaf', lg, lm]]) { const im = NEAR[k] = new THREE.InstancedMesh(g, m, NEAR.MAX); im.count = 0; im.frustumCulled = false; im.castShadow = im.receiveShadow = true; im.customDepthMaterial = (Array.isArray(m) ? m[0] : m).userData.depth; }
     if (NEAR.g) NEAR.g.add(NEAR.wood, NEAR.leaf);
   }).catch(() => {});   // opened from disk, or a file missing: the impostors stay all the way in
@@ -2664,7 +2704,7 @@ function sceneryMats() {
     water: std({ color: 0x15303a, roughness: 0.04, envMapIntensity: 0.9 }),
     digits: ['1', '2', '3'].map(digit),
     ...Object.fromEntries(Object.keys(IMPOSTOR).map(k => [k, impostorMat(k)])), impGeo: Object.fromEntries(Object.keys(IMPOSTOR).map(k => [k, impGeo(k)])),
-    ...Object.fromEntries(Object.keys(PEOPLE).map(k => [k, impostorMat(k, PEOPLE[k], PEOPLE_SHADE)])), pplGeo: Object.fromEntries(Object.keys(PEOPLE).map(k => [k, impGeo(k, PEOPLE[k])])),
+    fan: fanMat(0), fanSit: fanMat(1), crew: fanMat(0, 1), fanGeo: fanGeo(false), fanSitGeo: fanGeo(true),
     // Office towers: storeys every 3.6 m and 3.1 m bays of glass, which mirrors the sky; plain stone at a distance.
     tower: facadeMat(0), town: facadeMat(1), block: facadeMat(2), roof: roofMat(),
     // Tunnel wall, 2.4 m wide by 7.2 m tall, bottom up: concrete behind the barrier, cream tiles on a 20 cm grid to
@@ -2740,7 +2780,7 @@ function trackFace(T, off, y0, y1, inc, uLen, flip) {
 }
 function buildScenery(T, details) {
   const M = sceneryMats(), V = venueMap(T), VN = VENUES[T.venue], hw = W / 2, r = rng(T.M * 131 + 17), g = new THREE.Group(), s0 = T.solid.length;   // solids from here on stand on the ground: lifted onto it at the end
-  const L = { ...Object.fromEntries(Object.keys(PEOPLE).map(k => [k, []])), paint: [], door: [], glaze: [], steel: [], hip: [], car: [], tent: [], lump: [], pine: [], broad: [], palm: [], cone: [], yacht: [], tower: [], town: [], block: [], lamp: [], d1: [], d2: [], d3: [] };
+  const L = { fan: [], fanSit: [], crew: [], paint: [], door: [], glaze: [], steel: [], hip: [], car: [], tent: [], lump: [], pine: [], broad: [], palm: [], cone: [], yacht: [], tower: [], town: [], block: [], lamp: [], d1: [], d2: [], d3: [] };
   const wi = i => (i % T.M + T.M) % T.M, yawAt = i => -Math.atan2(T.TZ[i], T.TX[i]);
   const at = (i, along, off) => [T.X[i] + T.TX[i] * along + T.NX[i] * off, T.Z[i] + T.TZ[i] * along + T.NZ[i] * off];
   const clearOf = (x, z, d) => T.gap(x, z, d) >= d;
@@ -2775,12 +2815,12 @@ function buildScenery(T, details) {
   if (VN.sea) { T.sea = (x, z) => V.inside(x, z) ? -1e3 : Math.min(shoreAt(x, z), V.dist(x, z) - 70); groundOf(T); }   // the land comes down to the water: no hills out at sea
   const free = (x, z, rad) => !wet(x, z, rad + 20) && keep.every(k => (x - k[0]) ** 2 + (z - k[1]) ** 2 > (k[2] + rad) ** 2);
   const shirt = () => r() < 0.3 ? T.color : r() < 0.45 ? SHIRTS[Math.floor(r() * SHIRTS.length)] : hsl(r(), 0.2 + r() * 0.4, 0.25 + r() * 0.35);   // a third of the fans wear the band's colour; the rest mostly muted, as crowds are
-  // A person stands (or sits, feet P.seat below the seat), h times their natural height, facing yaw.
+  // A fan stands (or sits, feet FAN.seat below the seat), h times a 1.75 m height give or take 6%, facing yaw.
   const person = (x, y, z, yaw, h, sit, own) => { const col = own ?? shirt(); if (own != null) shirt();   // a set colour (team kit) still spends shirt()'s draws, so the layout stays put
     if (!clearOf(x, z, edge + 0.3 * Math.max(1, h))) return;
-    const u = r(), k = sit ? SEATED[Math.floor(u * 3)] : STANDING[u < .32 ? 0 : u < .64 ? 1 : u < .82 ? 2 : 3], P = PEOPLE[k], f = h * (0.94 + (u * 7.31 % 1) * 0.12);
+    const u = r(), f = h * (0.94 + (u * 7.31 % 1) * 0.12);
     r() < 0.5 || r() < 0.5 || r();   // the draws the old head colour took: everything placed after a person keeps its spot
-    L[k].push(x, sit ? y - P.seat * P.s * f : y, z, yaw, 1, P.h * P.s * f, 1, col); T.solid.push(hitCircle(x, z, 0.3, y, y + 1.4 * f, 0.05)); };
+    L[own != null ? 'crew' : sit ? 'fanSit' : 'fan'].push(x, sit ? y - FAN.seat * f : y, z, yaw, f, f, f, col); T.solid.push(hitCircle(x, z, 0.3, y, y + 1.4 * f, 0.05)); };
   const face = (i, sg) => yawAt(i) + (sg > 0 ? Math.PI : 0);   // looking at the track from the sg side
   const box = (i, along, off, y, len, ht, dep, col, list = 'paint') => { const [x, z] = at(i, along, off); put(list, x, y, z, yawAt(i), len, ht, dep, col); };
 
@@ -3212,7 +3252,7 @@ function buildScenery(T, details) {
   const onGround = list => { for (let o = 0; o < list.length; o += 8) list[o + 1] += T.groundAt(list[o], list[o + 2]); return list; };   // at the last moment: impostorLists reads heights above the ground
   props(PROP.box, M.lamp, onGround(L.lamp), g, false);
   NEAR.list = null; NEAR.at.x = 1e9; NEAR.g = g; if (NEAR.wood) g.add(NEAR.wood, NEAR.leaf);   // the near trees live with the rest of the scenery
-  for (const [geo, mat, list] of [[PROP.box, M.built, L.paint], [PROP.box, M.door, L.door], [PROP.box, M.glaze, L.glaze], [PROP.box, M.steel, L.steel], ...Object.keys(PEOPLE).map(k => [M.pplGeo[k], M[k], L[k]]), [ROOF_GEO, M.roof, L.hip], [PROP.car, M.paint, L.car], [PROP.tent, M.paint, L.tent], ...(IMPOSTOR.imp_shrub1 ? [] : [[PROP.lump, mats.bush, L.lump]]),
+  for (const [geo, mat, list] of [[PROP.box, M.built, L.paint], [PROP.box, M.door, L.door], [PROP.box, M.glaze, L.glaze], [PROP.box, M.steel, L.steel], [M.fanGeo, M.fan, L.fan], [M.fanGeo, M.crew, L.crew], [M.fanSitGeo, M.fanSit, L.fanSit], [ROOF_GEO, M.roof, L.hip], [PROP.car, M.paint, L.car], [PROP.tent, M.paint, L.tent], ...(IMPOSTOR.imp_shrub1 ? [] : [[PROP.lump, mats.bush, L.lump]]),
     ...(IMPOSTOR.imp_quiver ? [] : [[PROP.palm, M.frond, L.palm], [TREE_GEO.trunk, mats.trunk, L.palm.map((v, k) => k % 8 === 7 ? 0xffffff : v)]]),
     ...impostorLists(L, (x, z) => clearOf(x, z, edge + 4) ? (T.solid.push(hitCircle(x, z, 0.5, 0, 6)), true) : false).map(([key, list]) => (key === NEAR.key && (NEAR.list = list), [M.impGeo[key], M[key], list])), [PROP.yacht, M.paint, L.yacht], [PROP.box, M.tower, L.tower], [PROP.box, M.town, L.town], [PROP.box, M.block, L.block], ...[1, 2, 3].map(d => [PROP.board, M.digits[d - 1], L['d' + d]])]) props(geo, mat, onGround(list), g);
   for (let k = s0; k < T.solid.length; k++) { const so = T.solid[k], gy = T.groundAt(so.x, so.z); so.y0 += gy; so.y1 += gy; }
@@ -5360,6 +5400,7 @@ function frame(now) {
   if (car) car.hit = 0;
   if (device === 'pad' && phase === 'racing' && audio && audio.ac.state === 'suspended' && !muted && !soundHinted) { soundHinted = true; flash('Click or press any key once to turn on sound', false, 3500); }
   if (!reducedMotion && phase !== 'paused') worldTime.value += dt;   // cloud shadows drift; a paused world holds still
+  if (car) FAN_LOOK.value.set(car.x, car.y || 0, car.z, 1); else FAN_LOOK.value.w = 0;   // the crowd watches your car
   const close = car && (phaseIs('flyin', 'countdown', 'racing', 'paused', 'results') || (setup && setup.back === 'paused'));
   post.blur = phaseIs('racing', 'countdown', 'results');
   post.dof = lerp(post.dof, close ? 0 : 1, phase === 'flyin' ? Math.min(1, phaseT / 1.5) : follow(dt, 4));   // focus pulls out to full scale for the race
