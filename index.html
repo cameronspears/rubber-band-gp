@@ -2097,7 +2097,7 @@ function impostorLists(L, plant) {   // plant(x, z): a new tree is clear of ever
 // main branches decimated to 41k triangles, the twigs and leaves rebuilt as 3,831 leaf-cluster cards, three crossed
 // per 1.1 m of foliage, as SpeedTree-style LODs do, each a frond rendered from the scan). Further out, the impostor.
 // They hand over by a dither between 47 and 60 m (complementary pixels, softened by the temporal pass), so neither pops.
-const NEAR = { key: 'imp_jac', R: 60, MAX: 48, u: { value: new THREE.Vector4() }, list: null, at: new THREE.Vector3(1e9, 0, 0), wood: null, leaf: null, H: 19.473 };
+const NEAR = { key: 'imp_jac', R: 60, MAX: 64, u: { value: new THREE.Vector4() }, list: null, at: new THREE.Vector3(1e9, 0, 0), wood: null, leaf: null, H: 19.473 };
 (function nearTrees() {
   const f16 = a => { const o = new Float32Array(a.length); for (let i = 0; i < a.length; i++) { const h = a[i], e = (h >> 10) & 31, m = h & 1023; o[i] = (h & 0x8000 ? -1 : 1) * (e ? 2 ** (e - 15) * (1 + m / 1024) : 2 ** -14 * m / 1024); } return o; };
   const tex = (f, srgb = true) => { const t = texLoader.load(`textures/${f}.webp`); if (srgb) t.encoding = THREE.sRGBEncoding; t.anisotropy = 4; t.wrapS = t.wrapT = THREE.RepeatWrapping; return t; };
@@ -2133,8 +2133,10 @@ const NEAR = { key: 'imp_jac', R: 60, MAX: 48, u: { value: new THREE.Vector4() }
 function updateNear() {
   const L = NEAR.list, p = cam.position; if (!L || !NEAR.wood || !NEAR.wood.parent) { NEAR.u.value.w = 0; return; }
   NEAR.u.value.set(p.x, p.y, p.z, NEAR.R); if (NEAR.at.distanceToSquared(p) < 4) return; NEAR.at.copy(p);
-  const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), v = new THREE.Vector3(), s = new THREE.Vector3(); let n = 0;
-  for (let o = 0; o < L.length && n < NEAR.MAX; o += 8) if (Math.hypot(L[o] - p.x, L[o + 2] - p.z) < NEAR.R + 5) {
+  const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), v = new THREE.Vector3(), s = new THREE.Vector3(), near = []; let n = 0;
+  for (let o = 0; o < L.length; o += 8) { const d = Math.hypot(L[o] - p.x, L[o + 2] - p.z); if (d < NEAR.R + 5) near.push([d, o]); }
+  near.sort((a, b) => a[0] - b[0]);   // nearest first: if ever more than MAX are in reach, the far ones (still impostors there) go without
+  for (const [, o] of near.slice(0, NEAR.MAX)) {
     const k = L[o + 5] / NEAR.H; m4.compose(v.set(L[o], L[o + 1], L[o + 2]), q.setFromAxisAngle(UP, L[o + 3]), s.set(k, k, k)); NEAR.wood.setMatrixAt(n, m4); NEAR.leaf.setMatrixAt(n, m4); n++; }
   NEAR.wood.count = NEAR.leaf.count = n; NEAR.wood.instanceMatrix.needsUpdate = NEAR.leaf.instanceMatrix.needsUpdate = true;
 }
