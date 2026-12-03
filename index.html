@@ -41,6 +41,10 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .seg button[aria-pressed="true"] { background: #2a2f36; box-shadow: inset 0 0 0 1px var(--border-strong); }
 .seg button[aria-pressed="true"] span { color: var(--ink); }
 .actions { display: flex; gap: 12px; flex-wrap: wrap; }
+.vol { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.vol label { font-weight: 600; }
+.vol input { flex: 1 1 120px; min-height: 48px; margin: 0; accent-color: var(--ink); }
+.vol output { font-family: var(--mono); font-variant-numeric: tabular-nums; color: var(--ink-muted); min-width: 4ch; text-align: right; }
 .btn { min-height: 48px; padding: 0 20px; border-radius: var(--r-md); font-weight: 600; border: 1px solid var(--border-strong); background: transparent; flex: 1 1 auto; display: inline-flex; align-items: center; justify-content: center; gap: 8px; transition: background-color 100ms, transform 100ms; }
 .btn:hover { background: #22272d; }
 .btn:active { transform: scale(.98); }
@@ -239,7 +243,13 @@ body.touch #speedo { bottom: max(100px, calc(env(safe-area-inset-bottom, 0px) + 
 
 <section class="card panel" id="pauseCard" aria-labelledby="pauseTitle" hidden>
   <h2 id="pauseTitle">Paused</h2>
+  <div class="vol">
+    <label for="volRange">Volume</label>
+    <input type="range" id="volRange" min="0" max="100" step="5" value="100">
+    <output id="volOut" for="volRange">100%</output>
+  </div>
   <div class="actions">
+    <button class="btn" id="soundBtn" aria-pressed="true">Sound: on</button>
     <button class="btn" id="lineBtn" aria-pressed="true">Braking line: on</button>
     <button class="btn" id="boxBtn">Gearbox: automatic</button>
     <button class="btn" id="aidsBtn">Driving aids: full</button>
@@ -1742,6 +1752,9 @@ function groundOf(T) {
   for (let i = 0; i < T.M; i++) { x0 = Math.min(x0, T.X[i]); x1 = Math.max(x1, T.X[i]); z0 = Math.min(z0, T.Z[i]); z1 = Math.max(z1, T.Z[i]); }
   for (const p of pads) { x0 = Math.min(x0, p[0] - p[2] - p[4]); x1 = Math.max(x1, p[0] + p[2] + p[4]); z0 = Math.min(z0, p[1] - p[2] - p[4]); z1 = Math.max(z1, p[1] + p[2] + p[4]); }
   x0 -= R1 + c; z0 -= R1 + c; const nx = Math.ceil((x1 + R1 + c - x0) / c) + 1, nz = Math.ceil((z1 + R1 + c - z0) / c) + 1, r = Math.ceil(R1 / c);
+  // A gravel trap and the tyre wall 4 m behind it (buildScenery's barriers, smoothed over 13 samples) stand on the level
+  // shelf, so a car that runs out of gravel meets the wall at its own height: the widest trap within 6 samples, each side.
+  const trap = Float32Array.from({ length: T.M }, (_, i) => { let w = 0; for (let k = -6; k <= 6; k++) { const j = ((i + k) % T.M + T.M) % T.M; if (T.GS[j] === T.GS[i]) w = Math.max(w, T.GW[j]); } return w; });
   spansOf(T); const SPN = T.span, deckW = hw + 10;   // the deck is hw + 2.2 across: level 8 m past it, one square of the drawn ground, so its slope stays out from under
   const D = new Float64Array(nx * nz).fill(R1 * R1), CAP = new Float64Array(nx * nz).fill(Infinity), EMB = new Float64Array(nx * nz).fill(-Infinity), SW = new Float64Array(nx * nz), SG = new Float64Array(nx * nz), H = new Float32Array(nx * nz);
   for (let i = 0; i < T.M; i++) { const ci = Math.round((T.X[i] - x0) / c), cj = Math.round((T.Z[i] - z0) / c), j = (i + 1) % T.M;
@@ -1753,16 +1766,17 @@ function groundOf(T) {
       // Measured from this stretch: across it, and past its ends. The run-off is level across the road only, so further
       // along a hill (lower road ahead) never drags the verge down: grass meets the tarmac edge on every grade.
       const al = dx * tx + dz * tz, ov = Math.max(0, -al, al - ul), lat = Math.abs(dx * tz - dz * tx), road = lerp(T.E[i], T.E[j], clamp(al / ul, 0, 1)) - sink;
-      if (d2 < R0 * R0) CAP[k] = Math.min(CAP[k], road + (ov + Math.max(0, lat - hw - 10)) * 0.5);
+      const run = trap[i] > 0 && (dx * T.NX[i] + dz * T.NZ[i]) * T.GS[i] > 0 ? 8 + trap[i] : 2.2;   // a gravel trap and its tyre wall stand on the shelf too
+      if (d2 < R0 * R0 || lat < hw + run + 6) CAP[k] = Math.min(CAP[k], road + (ov + Math.max(0, lat - hw - Math.max(10, run))) * 0.5);   // a wide trap's shelf reaches past R0
       if (SPN[i]) { if (ov < 0.5 && lat < deckW) CAP[k] = Math.min(CAP[k], T.spanLow[i] - VERGE); }   // a span stands on pillars over open ground, level with the road below
-      else EMB[k] = Math.max(EMB[k], road - Math.max(0, Math.hypot(ov, lat) - hw - 2.2) * 0.5);   // elsewhere the road stands on earth graded up to it, 1 in 2 down to the land
+      else EMB[k] = Math.max(EMB[k], road - Math.max(0, Math.hypot(ov, lat) - hw - run) * 0.5);   // elsewhere the road stands on earth graded up to it, 1 in 2 down to the land
       SW[k] += w; SG[k] += w * T.G[i]; } }
   for (let b = 0; b < nz; b++) for (let a = 0; a < nx; a++) {
     const k = b * nx + a, x = x0 + a * c, z = z0 + b * c, d = Math.sqrt(D[k]), n0 = nat(x, z);
     let h = SW[k] > 0 ? lerp(SG[k] / SW[k], n0, smooth(R0, R1, d)) : n0;
     if (sea) h *= 1 - smooth(-40, 0, sea(x, z));   // and the shore itself is at the water
-    h = Math.min(Math.max(h, EMB[k]), CAP[k]);   // never up through a road, under a bridge included: just under the lowest tarmac beside it, level 10 m past its edge for run-off, then banking up at most 1 in 2
     for (const [px, pz, pr, lv, bl] of pads) { const pd = Math.hypot(x - px, z - pz); if (pd < pr + bl) h = lerp(h, lv, (1 - smooth(pr, pr + bl, pd)) * smooth(hw + 4, hw + 30, d)); }
+    h = Math.min(Math.max(h, EMB[k]), CAP[k]);   // never up through a road, under a bridge included: just under the lowest tarmac beside it, level 10 m past its edge for run-off, then banking up at most 1 in 2. After the pads, so a lake's bank never digs under a gravel trap
     H[k] = h;
   }
   T.gg = { H, x0, z0, c, nx, nz }; T.natAt = nat;
@@ -2088,10 +2102,12 @@ function buildTrackMeshes(T) {
   const details = new THREE.Group();
   details.add(new THREE.Mesh(strip(T, () => [hw, hw + 1.5], 0.09, 2, i => T.kerb[i]), mats.kerb));
   details.add(new THREE.Mesh(strip(T, () => [-hw - 1.5, -hw], 0.09, 2, i => T.kerb[i]), mats.kerb));
-  { const go = i => T.GW[i] > 0 ? (T.GS[i] > 0 ? [hw + 1.5, hw + 1.5 + T.GW[i]] : [-hw - 1.5 - T.GW[i], -hw - 1.5]) : null, gm = new THREE.Mesh(strip(T, go, 0.03, 8), mats.gravel), r = [];
+  // Gravel traps, in 7 bands across so each lies on the ground where a bank or a bend lifts it above the road's level.
+  for (let q = 0; q < 7; q++) { const go = i => { if (!(T.GW[i] > 0)) return null; const a = hw + 1.5 + T.GW[i] * q / 7, b = hw + 1.5 + T.GW[i] * (q + 1) / 7; return T.GS[i] > 0 ? [a, b] : [-b, -a]; }, gm = new THREE.Mesh(strip(T, go, 0.03, 8), mats.gravel), r = [];
     for (let i = 0; i < T.M; i++) { const j = (i + 1) % T.M, a = go(i), b = go(j); if (!a || !b) continue;   // metres out from the kerb, along the lap, trap width: same vertex order as strip()
       const v = (k, o, s) => [Math.abs(o) - hw - 1.5, s, T.GW[k]], s0 = T.s[i], s1 = s0 + T.ds; r.push(...v(i, a[0], s0), ...v(i, a[1], s0), ...v(j, b[0], s1), ...v(i, a[1], s0), ...v(j, b[1], s1), ...v(j, b[0], s1)); }
-    gm.geometry.setAttribute('aGrav', new THREE.Float32BufferAttribute(r, 3)); details.add(gm); }
+    const P = gm.geometry.attributes.position; for (let k = 0; k < P.count; k++) P.setY(k, Math.max(P.getY(k), T.groundAt(P.getX(k), P.getZ(k)) + 0.03));
+    gm.geometry.computeVertexNormals(); gm.geometry.setAttribute('aGrav', new THREE.Float32BufferAttribute(r, 3)); details.add(gm); }
   // Start line + grid slots
   const sl = []; const lineAt = (i, o0, o1, l0, l1, y) => { const p = (k, o, l) => [T.X[k] + T.NX[k] * o + T.TX[k] * l, T.E[k] + y, T.Z[k] + T.NZ[k] * o + T.TZ[k] * l]; const A = p(i, o0, l0), Bq = p(i, o1, l0), C = p(i, o0, l1), D = p(i, o1, l1); sl.push(...A, ...Bq, ...C, ...Bq, ...D, ...C); };
   lineAt(0, -hw, hw, -0.6, 0.6, 0.08);
@@ -2829,9 +2845,15 @@ function buildScenery(T, details) {
   const edge = hw + 1.5, FOOT = { car: 2.3, tent: 1, lump: 1, pine: 5.6, broad: 6.5, palm: 4.5, cone: 1, yacht: 7, tower: 0.7, d1: 0.8, d2: 0.8, d3: 0.8 };
   const rectClear = (x, z, yaw, sx, sz) => { const c = Math.cos(yaw), s = Math.sin(yaw), na = Math.ceil(sx / 3), nb = Math.ceil(sz / 3), pad = edge + Math.hypot(sx / na, sz / nb) / 2;
     for (let a = 0; a <= na; a++) for (let b = 0; b <= nb; b++) { const u = (a / na - 0.5) * sx, v = (b / nb - 0.5) * sz; if (!clearOf(x + c * u + s * v, z - s * u + c * v, pad)) return false; } return true; };
-  const BOXY = new Set(['paint', 'door', 'glaze', 'steel']);   // boxes, told apart only by what they're made of
+  const BOXY = new Set(['paint', 'door', 'glaze', 'steel']), GREEN = new Set(['pine', 'broad', 'palm', 'cone', 'lump']);   // boxes, told apart only by what they're made of; trees and hedges
+  let builtReach = null;   // set once the gravel, pits and tunnel are known (below)
+  const offBuilt = (x, z, rad) => { const R = 40 + rad;
+    return T.gap(x, z, R, j => { const dx = x - T.X[j], dz = z - T.Z[j], l = dx * T.NX[j] + dz * T.NZ[j];
+      return Math.abs(dx * T.TX[j] + dz * T.TZ[j]) < T.ds && Math.abs(l) < builtReach[l > 0 ? 0 : 1][j] + rad; }) >= R; };
   const put = (list, x, y, z, yaw, sx, sy, sz, col) => {
-    if (BOXY.has(list) ? !rectClear(x, z, yaw, sx, sz) : !clearOf(x, z, edge + FOOT[list] * Math.max(sx, sz))) return false;
+    const foot = list === 'broad' && sy >= .95 ? 9.3 * sy : FOOT[list] * Math.max(sx, sz);   // a mature broadleaf is drawn as the jacaranda scan (IMP_USE): its crown spreads 9.3 m per unit of height scale
+    if (BOXY.has(list) ? !rectClear(x, z, yaw, sx, sz) : !clearOf(x, z, edge + foot)) return false;
+    if (builtReach && GREEN.has(list) && !offBuilt(x, z, foot)) return false;
     L[list].push(x, y, z, yaw, sx, sy, sz, col);
     const S = T.solid;   // and whatever the car could reach is solid
     if (BOXY.has(list) && sy > 0.25) S.push(hitBox(x, z, yaw, sx / 2, sz / 2, y, y + sy));
@@ -2902,13 +2924,22 @@ function buildScenery(T, details) {
 
   // Barriers: tyre walls behind the gravel, sponsor boards everywhere else, never cutting across another part of the lap.
   // Tunnel: the longest flat run (150 to 500 m, Monaco's is about 500) clear of bridges, gravel, the pits and every other part of the lap.
+  // Flat means 5% at most, the EU's limit for new road tunnels (Directive 2004/54/EC): one up an 18% hillside read as a box left in a field.
   const lapGap = (a, b) => { const d = Math.abs(a - b); return Math.min(d, T.M - d); }, inTun = new Uint8Array(T.M);
   if (VN.tunnel) { let best = null;
     for (let i = 60; i < T.M - 90; i++) { let n = 0;
-      while (n < 128 && i + n < T.M - 60) { const j = i + n; if (T.L[j] > 0.15 || T.GW[j] > 0 || T.over[j] || Math.abs(T.K[j]) > 1 / 90 || T.gap(T.X[j], T.Z[j], hw + 18, k => lapGap(j, k) > 14) < hw + 18) break; n++; }
+      while (n < 128 && i + n < T.M - 60) { const j = i + n; if (T.L[j] > 0.15 || T.GW[j] > 0 || T.over[j] || Math.abs(T.K[j]) > 1 / 90 || Math.abs(T.GR[j]) > 0.05 || T.gap(T.X[j], T.Z[j], hw + 18, k => lapGap(j, k) > 14) < hw + 18) break; n++; }
       if (n >= 38 && (!best || n > best[1])) best = [i, n]; i += n; }
     if (best) for (let k = 2; k < best[1] - 2; k++) inTun[best[0] + k] = 1;
   }
+  // How far the built track reaches each side of every sample (+ along the normal, then -): kerbs, a gravel trap, the
+  // tunnel's box, the pit lane. Trees and hedges keep their crowns off all of it, as they keep off the kerbs.
+  builtReach = [new Float32Array(T.M), new Float32Array(T.M)];
+  for (let i = 0; i < T.M; i++) for (const s of [0, 1]) { const sg = s ? -1 : 1; let o = edge;
+    if (T.GW[i] > 0 && T.GS[i] * sg > 0) o += T.GW[i];
+    if (inTun[i]) o = Math.max(o, hw + 6);
+    if (sg === ps && pitWin(i)) o = Math.max(o, hw + 20.5);
+    builtReach[s][i] = o; }
   const corner = Array.from({ length: T.M }, (_, i) => Math.abs(T.K[i]));
   const bars = [-1, 1].map(sg => {
     const want = Array.from({ length: T.M }, (_, i) => { let o = T.GW[i] > 0 && T.GS[i] === sg ? hw + 1.5 + T.GW[i] + 4 : T.street ? hw + 3.5 : hw + 9; if (T.GS[i] !== sg) o = Math.min(o, Math.max(hw + 3, 0.6 / Math.max(1e-4, corner[i])));
@@ -3577,7 +3608,7 @@ function buildScenery(T, details) {
   NEAR.list = null; NEAR.at.x = 1e9; NEAR.g = g; if (NEAR.wood) g.add(NEAR.wood, NEAR.leaf);   // the near trees live with the rest of the scenery
   for (const [geo, mat, list] of [[PROP.box, M.built, L.paint], [PROP.box, M.door, L.door], [PROP.box, M.glaze, L.glaze], [PROP.box, M.steel, L.steel], [M.fanGeo, M.fan, L.fan], [M.fanGeo, M.crew, L.crew], [M.fanSitGeo, M.fanSit, L.fanSit], [M.fanGeo, M.walk, L.walk], [ROOF_GEO, M.roof, L.hip], [PROP.car, M.paint, L.car], [PROP.tent, M.paint, L.tent], ...(IMPOSTOR.imp_shrub1 ? [] : [[PROP.lump, mats.bush, L.lump]]),
     ...(IMPOSTOR.imp_quiver ? [] : [[PROP.palm, M.frond, L.palm], [TREE_GEO.trunk, mats.trunk, L.palm.map((v, k) => k % 8 === 7 ? 0xffffff : v)]]),
-    ...impostorLists(L, (x, z) => clearOf(x, z, edge + 4) ? (T.solid.push(hitCircle(x, z, 0.5, 0, 6)), true) : false).map(([key, list]) => (key === NEAR.key && (NEAR.list = list), [M.impGeo[key], M[key], list])), [PROP.yacht, M.paint, L.yacht], [PROP.box, M.tower, L.tower], [PROP.box, M.town, L.town], [PROP.box, M.block, L.block], [PROP.box, M.modern, L.modern], [PROP.disc, M.built, L.disc], [PROP.dome, M.built, L.dome], ...[1, 2, 3].map(d => [PROP.board, M.digits[d - 1], L['d' + d]])]) props(geo, mat, onGround(list), g);
+    ...impostorLists(L, (x, z) => clearOf(x, z, edge + 4) && (!builtReach || offBuilt(x, z, 4)) ? (T.solid.push(hitCircle(x, z, 0.5, 0, 6)), true) : false).map(([key, list]) => (key === NEAR.key && (NEAR.list = list), [M.impGeo[key], M[key], list])), [PROP.yacht, M.paint, L.yacht], [PROP.box, M.tower, L.tower], [PROP.box, M.town, L.town], [PROP.box, M.block, L.block], [PROP.box, M.modern, L.modern], [PROP.disc, M.built, L.disc], [PROP.dome, M.built, L.dome], ...[1, 2, 3].map(d => [PROP.board, M.digits[d - 1], L['d' + d]])]) props(geo, mat, onGround(list), g);
   for (let k = s0; k < T.solid.length; k++) { const so = T.solid[k], gy = T.groundAt(so.x, so.z); so.y0 += gy; so.y1 += gy; }
   return g;
 }
@@ -4131,11 +4162,12 @@ function locate(T, c) {
   const f = Math.abs(along / T.ds), q = along >= 0 ? j : k, e0 = T.E[i], e1 = T.E[q];
   let ey = e0 + (e1 - e0) * f + ROAD_Y, gr = T.GR[i] + (T.GR[q] - T.GR[i]) * f, gx = gr * T.TX[i], gz = gr * T.TZ[i];   // the road: no camber, so all its slope runs along the lap
   c.kv = T.KV[i] + (T.KV[q] - T.KV[i]) * f;
-  const off = Math.abs(c.lat) - (W / 2 + 1.6);
+  const off = Math.abs(c.lat) - (W / 2 + 1.6) - (T.GW[i] > 0 && c.lat * T.GS[i] > 0 ? T.GW[i] : 0);   // a gravel trap is laid level with the road: the car rides on it, and only meets the ground past it
   if (off > 0 && T.groundAt) {   // off the edge: down onto the ground beside it, its slope and none of the road's curve
     const k6 = Math.min(1, off / 6), h = T.groundAt, gy = h(c.x, c.z);
     ey = lerp(ey, gy, k6); gx = lerp(gx, (h(c.x + 2, c.z) - h(c.x - 2, c.z)) / 4, k6); gz = lerp(gz, (h(c.x, c.z + 2) - h(c.x, c.z - 2)) / 4, k6); c.kv *= 1 - k6;
   }
+  if (Math.abs(c.lat) > W / 2 + 1.6 && T.groundAt) ey = Math.max(ey, T.groundAt(c.x, c.z));   // past the kerb, never under the ground: a bank that rises, or another road's earth over a trap, carries the car
   c.y = ey; c.gx = gx; c.gz = gz; c.pitch = Math.atan(gx * Math.cos(c.h) + gz * Math.sin(c.h)); c.along = along;
 }
 
@@ -4447,7 +4479,7 @@ addEventListener('keydown', e => {
   if (e.code === 'Backspace' && phaseIs('racing')) e.preventDefault();
   if (e.code === 'KeyL' && phaseIs('racing', 'countdown', 'paused')) toggleLine();
   if (e.code === 'KeyC' && phaseIs('racing', 'countdown')) camMode = (camMode + 1) % 3;
-  if (e.code === 'KeyM') { muted = !muted; if (audio) audio.master.gain.value = muted ? 0 : 0.5; flash(muted ? 'Sound off' : 'Sound on', false, 900); }
+  if (e.code === 'KeyM') { setSound(volume, !muted); flash(muted ? 'Sound off' : 'Sound on', false, 900); }
 });
 addEventListener('keyup', e => { keys[e.code] = false; });
 addEventListener('blur', () => { for (const k in keys) keys[k] = false; if (phase === 'racing') setPhase('paused'); });
@@ -4586,10 +4618,11 @@ function padActions() {
     else if (cards[phase] && ['up', 'down', 'left', 'right', 'prev', 'next'].includes(a)) moveFocus(a);
   }
 }
-const menuButtons = () => cards[phase] ? [...$(cards[phase]).querySelectorAll('button')].filter(b => !b.hidden && b.offsetParent) : [];
+const menuButtons = () => cards[phase] ? [...$(cards[phase]).querySelectorAll('button, input[type=range]')].filter(b => !b.hidden && b.offsetParent) : [];
 function moveFocus(dir) {
   const bs = menuButtons(), cur = document.activeElement, i = bs.indexOf(cur);
   if (!bs.length) return;
+  if (cur && cur.type === 'range' && (dir === 'left' || dir === 'right')) { cur.stepUp(dir === 'right' ? 1 : -1); cur.dispatchEvent(new Event('input')); return; }   // left and right turn a slider
   let to = null;
   if (i < 0) to = $(FOCUS[phase] || '') || bs[0];
   else if (dir === 'prev' || dir === 'next') to = bs[(i + (dir === 'next' ? 1 : -1) + bs.length) % bs.length];
@@ -5103,12 +5136,21 @@ class Car extends AudioWorkletProcessor {
   }
 }
 registerProcessor('car-audio', Car);`;
-let audio = null, muted = false;
+let audio = null, muted = false, volume = clamp(store.get('rbgp-volume') ?? 100, 0, 100);   // volume: 0 to 100, kept between visits
+// Volume follows the ear, not the meter: the gain is its square, so 50% sounds about half as loud (-12 dB). 100% is the
+// level the game always had.
+const soundGain = () => muted ? 0 : 0.5 * (volume / 100) ** 2;
+function setSound(v, m) {
+  volume = clamp(Math.round(v), 0, 100); muted = m; store.set('rbgp-volume', volume);
+  if (audio) audio.master.gain.setTargetAtTime(soundGain(), audio.ac.currentTime, 0.02);   // eased, so dragging never clicks
+  $('#volRange').value = volume; $('#volOut').textContent = volume + '%'; $('#volRange').setAttribute('aria-valuetext', muted ? volume + '%, sound off' : volume + '%');
+  $('#soundBtn').textContent = 'Sound: ' + (muted ? 'off' : 'on'); $('#soundBtn').setAttribute('aria-pressed', String(!muted));
+}
 function initAudio() {
   if (audio) { if (audio.ac.state === 'suspended') audio.ac.resume(); return; }
   try {
     const ac = new (window.AudioContext || window.webkitAudioContext)();
-    const master = ac.createGain(); master.gain.value = muted ? 0 : 0.5; master.connect(ac.destination);
+    const master = ac.createGain(); master.gain.value = soundGain(); master.connect(ac.destination);
     audio = { ac, master, engine: null, basic: null, cars: new Float32Array(80), last: null, cheer: 0.15 };
     // Backup engine (plain oscillator) in case the host blocks the audio-thread synth.
     const basic = () => { const o = ac.createOscillator(), f = ac.createBiquadFilter(), g = ac.createGain(); o.type = 'sawtooth'; f.type = 'lowpass'; g.gain.value = 0; o.connect(f); f.connect(g); g.connect(master); o.start(); audio.basic = { o, f, g }; };
@@ -5881,6 +5923,7 @@ const BOX_NEXT = { auto: 'paddles', paddles: 'clutch', clutch: 'auto' };
 shiftCue.lead = clamp(store.get('rbgp-shiftlead') || 0.25, 0.05, 0.6);   // your reaction time, as the shift lights learned it
 document.querySelectorAll('#boxSeg button').forEach(b => b.addEventListener('click', () => setGearbox(b.dataset.box)));
 syncBox(); $('#boxBtn').addEventListener('click', () => setGearbox(BOX_NEXT[gearbox]));
+setSound(volume, muted); $('#volRange').addEventListener('input', e => setSound(+e.target.value, false)); $('#soundBtn').addEventListener('click', () => setSound(volume, !muted));
 $('#pauseBtn').addEventListener('click', () => { if (phase === 'racing') setPhase('paused'); });
 $('#setupBtn').addEventListener('click', openSetup);
 syncRumbleBtn(); $('#rumbleBtn').addEventListener('click', cycleRumble); syncTrigBtn(); $('#trigBtn').addEventListener('click', toggleTriggers);
