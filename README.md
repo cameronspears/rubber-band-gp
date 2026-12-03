@@ -40,7 +40,7 @@ Then open <http://localhost:8000>. Opening `index.html` straight from disk also 
 | Rewind (hold) | Backspace | Y | Rewind button |
 | Back on track | R | X | |
 | Braking line on or off | L | Left bumper | Pause menu |
-| Camera (chase, cockpit, TV) | C | Right bumper or View | |
+| Camera (chase, T-cam, far chase) | C | Right bumper or View | |
 | Sound | M | | |
 | Pause | Esc or P | Menu | Pause button |
 
@@ -54,6 +54,7 @@ Then open <http://localhost:8000>. Opening `index.html` straight from disk also 
 - **Fighting the car:** a low, grainy weight in your left hand that grows with cornering load and speed, and a judder when stability control has to catch a slide.
 - **Track:** kerbs one stripe at a time, strongest on the side you hit them. Grass and gravel each have their own feel.
 - **Car:** a thump on every upshift, a blip on downshifts, the rev limiter bouncing, ABS pumping when you brake hard mid-corner, and impacts.
+- **The grid:** still while you rev, then one thump at lights out. A pulse that grew as you revved felt to a play tester like a warning, as if she was doing something wrong.
 
 **PS5 triggers.** Browsers can't reach the DualSense's adaptive triggers on their own. In Chrome or Edge, pause and press **PS5 triggers** once to connect the controller directly. The brake then firms up as you squeeze it and judders under ABS. The throttle gets a light spring and shakes with wheelspin, the rev limiter and each upshift. On Xbox controllers under Windows, the triggers buzz for ABS, wheelspin and upshifts instead.
 
@@ -301,7 +302,7 @@ Tried and dropped: brake discs that glow when hot. The heat model worked (discs 
 
 Pick **Full**, **Some** or **Off** on the track screen, or change it from the pause menu mid-race.
 
-- **Full** (the default) can't spin. The steering holds the turn you ask for, ABS stops the wheels locking, traction control stops wheelspin, and stability control catches any slide. It also cuts power in a corner so the car never pushes wide on the throttle, and if you're at full lock and still running wide, it lifts and dabs the brake until the car makes the turn.
+- **Full** (the default) can't spin. The steering holds the turn you ask for, ABS stops the wheels locking, traction control stops wheelspin, and stability control catches any slide. It also cuts power in a corner so the car never pushes wide on the throttle, and if you're at full lock and still running wide, it lifts and dabs the brake until the car makes the turn. And the brakes ease off by themselves as you reach the speed the corner ahead allows, so holding the trigger down from the red line gets you to the corner at the right speed. A play tester squeezed at the red line and held on, and stopped in the middle of the road almost every time: F1 brakes shed 150 km/h a second. A robot driving that way stopped at 12 of 16 corners; now it stops at none and reaches the apex at 85% of the ideal speed. Below 54 km/h the brakes are all yours again.
 - **Some** keeps ABS and traction control, and lets the car slide. Brake or lift too sharply into a corner and the rear steps out. You can catch it with opposite lock, and if you don't, the car holds the slide at about 11° and eases it back instead of spinning. Understeer control lifts the throttle when you're at full lock and running wide.
 - **Off** is how an F1 car really drives: no aids at all. On pedals, hold full brake as the car slows and the wheels lock. Get greedy with the throttle out of a slow corner and the rears spin and swing round. Squeeze the gas on, bleed the brake off, and catch the slides. On a keyboard or touch screen the gas key gets a foot (below).
 
@@ -478,6 +479,30 @@ Every grandstand, garage, tree, fan, lake and gravel trap is checked against eve
 
 What you can see beside the track you can hit: barriers, tyre walls, bridge walls and pillars, the start gantry, grandstands, garages, trees, hedges, parked cars, tents and fans. You pass under bridge decks and grandstand roofs. A head-on hit at 250 km/h bounces you back at about 36 km/h off a barrier and 15 km/h off a tyre wall. In 8 minutes of random flat-out driving the car never ended up inside anything.
 
+### Kept on the circuit, without invisible walls
+
+A play tester flew off a bridge ramp into the city and couldn't find her way back. The barriers stopped wherever the road left the ground, and bridge walls only began once it was 1.2 m up, so every ramp had an open gap. Now:
+
+- **Bridges are solid.** Every raised stretch has a cast concrete parapet like a highway bridge rail: 1.07 m tall and 0.6 m thick with a sloped foot (the height of the FHWA-tested F-shape), where it was a paper-thin sheet. It meets the trackside barriers, which close in to join it.
+- **Raised road stands on earth.** Ramps sit on grass banks at 1 in 2, like a road embankment, instead of hollow concrete boxes. Near a crossing the bank slopes down to the road below, and a deck on pillars spans the rest.
+- **Barriers move in instead of stopping.** Where another part of the lap runs close, the barrier sits between the two roads; before, it was left out, which was both a way off and a shortcut.
+- **Barriers reach the ground.** On hills a car could climb a bank and slip over a 1.1 m barrier whose height was taken a few metres away. Now they reach below the ground.
+- **Gravel bites.** It drags about 0.7 g, up from 0.25 g, where cars skated across.
+
+Measured by firing the car off the road at 216 km/h, 25° out, from every other sample on both sides, with no aids, and counting how often it escapes the circuit:
+
+| Track | Before | Now |
+|---|---|---|
+| l-110 (alpine) | 5.2% | 1.8% |
+| s-572 (alpine) | 3.1% | 0.7% |
+| m-55 (city) | 0.3% | 0.2% |
+
+The escapes left are mostly where two parts of the lap sit close on a steep hillside.
+
+**Three cameras people can drive with** (C, or the View button). The chase camera stays. The cockpit view sat 1.25 m up, too low to judge a corner, and is now the T-cam: the F1 onboard on top of the airbox, the favourite view in the F1 games, high enough to see the apex over the nose. The TV camera trailed 26 m back on a slow lag and is now a far chase, after Gran Turismo's: higher and further back on the chase camera's tight spring.
+
+**Every car shows its colours from the grid.** The gold pinstripe on each sidepod widened with distance to stay smooth, until from the back of the grid it covered every car in gold. Thin stripes now fade to the share of a pixel they really cover.
+
 ### Laid out like a real circuit
 
 A rubber band lands in smooth, lazy curves. Real F1 circuits are straights joined by distinct corners. To close that gap, every track is compared with 19 real F1 circuits from the [TUM racetrack database](https://github.com/TUMFTM/racetrack-database), all driven by this game's own car on the same racing line. Over 32 drops:
@@ -490,6 +515,18 @@ A rubber band lands in smooth, lazy curves. Real F1 circuits are straights joine
 | Slowest corner | 36 km/h | 81 km/h | 43 km/h |
 | Hairpins (120° inside 160 m) | 3.5 | 3.9 | 3.0 |
 | Inside the real F1 range on every measure | 19 of 19 | 0 of 32 | 17 of 32 |
+
+**Then a play tester drove them.** Her first words were "those look scary", and she had a better time on the tracks with fewer corners, fast straights and long sweeps. The table above had squeezed every big turn into a 13 m hairpin to match real circuits. Now corners keep the band's own radius (never under 40 m) and small wiggles merge or stay straight. Measured with `node tools/corner-bench.mjs` over 45 drops:
+
+| | Before | Now |
+|---|---|---|
+| Corners under 120 km/h, per km | 1.80 | 0.69 |
+| Corners under 90 km/h, per km | 1.32 | 0.12 |
+| Slowest corner, median track | 41 km/h | 100 km/h |
+| Tightest radius, median track | 13 m | 51 m |
+| Braking corners per km | 2.70 | 2.65 |
+
+The band's loops are all still there; they're sweepers now, not hairpins. Where the band curled into a loop under 200 m round, the road used to cross itself at ground level (no bridge has room to climb in that space) and cut itself off. Those little loops are now cut out, and the road runs straight through where they crossed: across 180 drops, spots where one road ran into another went from 8 tracks to none.
 
 The drop height matters too. From 0.8 m the band crossed itself about 4 times once laid out. From knee height (0.4 m) it crosses about twice, which is closer to real circuits, where crossings are rare. The laid-out track stays within about 20 m of where the band lies.
 
@@ -553,6 +590,7 @@ Bridges are rounded the same way. Each deck runs level for 80 m either side of t
 index.html                  The whole game: physics, track builder, car, CPU drivers, audio, UI
 docs/                       README images
 tools/seed-hunt.mjs         Finds the featured tracks: drops thousands of bands and measures each circuit
+tools/corner-bench.mjs      Measures how harsh the circuits are: slow corners per km and the tightest radius, over 45 drops
 tools/line-bench.mjs        Measures the braking line: robot drivers that only read its colours drive 30 tracks
 tools/brake-bench.mjs       Measures braking: how fast it shows on screen, and how forgiving the trigger is
 tools/handling-bench.mjs    Measures each driving aids level: set moves, robot drivers of different skill, CPU races
@@ -584,7 +622,7 @@ Every circuit is built in one of six settings, each made from what famous circui
 - **City (street circuit):** stone and brick blocks with shop fronts and awnings, plane trees and lamp posts along the pavement, side streets, and a downtown of glass towers.
 - **Alpine:** pasture and conifer woods in a valley ringed by ridged, snow-capped mountains.
 
-Street circuits run between 1 m walls with the FIA's 6 m debris fence on top (homologated for 2025), fans along the pavement behind them, and no gravel. Every setting gets sponsor footbridges over the fastest straights, grandstands round the outside of the biggest braking zones, TV camera towers and a big screen showing the circuit map.
+Street circuits run between 1 m walls with the FIA's 6 m debris fence on top (homologated for 2025), fans along the pavement behind them, and no gravel. They're the city's own roads closed for the weekend, as at Monaco, Baku or Singapore: side streets with pavements, lane lines and traffic lights run off the circuit and stop at its barrier, and the circuit keeps the public road's worn centre line and zebra crossings. Every setting gets sponsor footbridges over the fastest straights, grandstands round the outside of the biggest braking zones, TV camera towers and a big screen showing the circuit map.
 
 **The tunnel.** Ocean town, City and Alpine circuits get a tunnel of up to 500 m on their longest flat, gentle bend, after Monaco's: cream tiled walls with a dark band, a two-rail steel barrier with sponsor banners, two rows of cool-white LED lamps where the walls meet the roof, and in the ocean town the outside of the bend opens to daylight through a row of piers. Buildings sit on top in town, rock in the mountains. Inside, a lighting mask shuts out sun and sky, so everything (the car included) is lit by the lamps alone. The camera's exposure opens up 1.6 stops over about a second in the tunnel and closes down faster at the exit, so the way out blazes white for a moment, as on a Monaco onboard. The engine sound booms: the roof answers like a deck overhead, and the reverb tail runs about 3 s instead of 1 (measured offline: 17 dB more ring half a second after lifting off).
 

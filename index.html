@@ -340,17 +340,17 @@ const SIZES = { s: 120, m: 170, l: 230 }, SIZE_NAMES = { s: 'Small', m: 'Medium'
 // Featured tracks: the standout band of each kind from 4,000 simulated drops (bridges, decks, hairpins, quick flicks,
 // braking zones, speed, straights). Codes, notes and maps belong to this drop physics: change the drop and they change too.
 const FEATURED = [
-  { code: 'l-152', title: 'Spaghetti junction', note: '10 bridges, the most of 4,000 drops', map: 'M16.5 14.6L29.6 21.3L47.7 23.6L32.2 42.3L30.4 43.7L32 23.6L32.9 24L43.6 44.4L51.3 25.7L51.8 23.1L46.8 23L51.9 39L51.6 40.5L50 42.3L46.5 43L36.6 43.9L28.1 46.2L24.9 46.4L21.4 45.6L4.6 38.4L4 36.5L4.7 34.7L21.7 9.6L22.3 10.5L23.4 40.4L21.4 42.1L17.8 42.6L15.6 41.8L14 39.6L9.3 12.1L10.4 11.2L16.5 14.6Z', up: 'M36.3 22.2L47.7 23.6L40.4 32.6M31.1 30.7L31.7 24.3L32 23.6L32.7 23.7L42.8 43.6L44 44.3L52 23.8L51.8 23.1L50.3 22.8M8.3 29.4L21.7 9.6L22.3 10.5L23 25.3M23.2 40.7L21.4 42.1L16.6 42.4L14.5 40.7L13.6 37.6' },
-  { code: 'l-871', title: 'Triple decker', note: 'Roads stacked three high', map: 'M46.2 18.6L42.6 12.5L41 12.3L38.1 14.1L37.4 16.7L42.8 26L33.6 28.2L32.1 30.6L32.4 32.7L34 34L45.6 34.6L46 37.3L45.1 40.9L44.1 41.6L36.7 38.9L35.2 39.6L33.8 41.6L35 43.7L36.8 42.9L37.4 41.8L35.5 36.3L33.9 36.2L29.9 38.5L27.9 38.1L27 36.8L26.9 35.1L32.8 25.5L32.8 24.3L31.8 23.5L22 21.2L20.6 18.8L21.5 15.2L24 13.9L42.2 18.6L42.4 19.7L30.1 26.9L27.3 30L25 34.4L23.5 35L21.9 34.5L21.3 33.5L20.8 20.9L20.1 20.1L4 34.6L11.5 38L12.3 37.8L12.1 26.1L13 25.5L22 32.3L25.9 38.2L28.1 40.1L40.8 42.6L43.7 42.4L46.6 40.8L50.1 36.6L52 31.6L51.4 27.9L46.2 18.6Z', up: 'M41.8 26.7L33.6 28.2L32.4 29.4L32.2 31.5L32.9 33.4L34.3 34.1L36.8 34.2M43.5 34.2L45.2 34.4L46.2 35.6L44.8 41.3L43.7 41.6L36.7 38.9L35.2 39.6L33.8 41.6L35 43.7L36.8 42.9L37.4 41.8L35.5 36.3L33.9 36.2L29.5 38.5L27.9 38.1L27 36.8L26.9 35.1L30.6 29M31.3 15.7L42.2 18.6L42.6 19.3L29.8 27.1L27.3 30L24.7 34.7L22.7 34.9L21.3 33.5L20.8 20.9L20.1 20.1L5.9 32.5' },
-  { code: 'l-110', title: 'Hairpin heaven', note: '11 hairpins in 6.6 km', map: 'M47.1 30.6L42.8 17.8L38.6 28.7L37.4 29.9L34 29.8L33.5 23.4L32.6 22.8L30.7 23.3L34.3 33.5L36.4 33.2L35.9 29.7L37.4 25L35 24.3L33.6 29L32.1 29.8L30.8 29.2L28.8 21.2L28.6 17.1L29.9 9L35.6 15.5L35.3 17.1L31.3 18.7L30.4 17.9L28 11.3L26.4 10.6L24.5 11.8L25.5 17L25.1 17.7L21.4 17.4L23.4 10.3L22.5 9.2L20.2 8.7L19.3 9.5L18.7 12.7L19.1 13.7L20.2 13.8L20.4 13L19.3 12L17.9 11.7L4.4 19.6L4.4 21.2L27.8 30.1L51.1 47.3L52 46.4L47.1 30.6Z', up: 'M39 27.6L37.4 29.9L34.4 30.1L33.6 29L33.5 23.4L32.6 22.8L30.7 23.3L33.9 33.1L35.2 33.8M34.3 17.7L32.2 18.7L30.8 18.4L28.2 11.5L27.3 10.7L24.7 11.6L24.8 13.8M19 10.9L18.7 13.3L20.2 13.8L20.4 13L19.3 12L17.9 11.7L4.4 19.6M26.5 29.5L30.3 31.7L39.1 38.3' },
-  { code: 'l-836', title: 'The esses', note: '4 quick left-right flicks', map: 'M30 48.2L26.4 48.7L22.9 47.9L15.6 40.5L8.2 35.8L18.9 28.8L19.4 26.4L17.5 21.3L18.5 20.3L18.3 21.4L16.9 21.7L8.8 18.5L8.2 18.8L14.9 34L14.5 34.6L4 29.2L16.6 25.5L17.8 26.2L19.5 29.4L21.6 29.3L22.2 27.7L22.9 17.2L23.6 16.5L32.7 21.6L38.7 24.9L36.5 15.6L41.2 16.8L45.5 16L45.2 17.5L44.2 18.5L43.5 18.3L42 10.8L42.3 9.9L50.3 15.5L51.1 15L52 12.2L51.5 10.9L49.5 10.3L32.7 7.3L30.8 8.2L30.4 11.8L31.2 13L40.6 12.8L42.1 14.3L40.3 27.2L42 42.3L41.3 44.7L39.4 46.4L30 48.2Z', up: 'M12.2 19.9L8.8 18.5L8.2 19.1L14.8 34.3L4.1 29.5L4.4 28.7L16.6 25.5L17.8 26.2L19.5 29.4L21.9 29M37.4 19.1L36.4 16L36.7 15.4L41.2 16.8L45.1 16L45.8 16.6L44.4 18.3L43.5 18.3L42 10.8L42.3 9.9L48.8 14.5' },
-  { code: 'm-1745', title: 'Stop and go', note: '14 heavy braking zones', map: 'M13.6 31.9L12.7 42.3L12.9 43.2L14.1 43.9L29.4 38.7L31.3 36.5L30.4 31.7L28.6 30.1L19.2 32.5L17.9 32L18.5 22.1L19.5 21.1L21.4 21.3L46.1 32.5L48.5 32.4L49.7 30.9L51.6 20.2L51.6 17.8L50.6 16.7L49.2 16.3L34.4 17.8L32.8 19.4L33.5 22.7L34.6 23.3L50.5 12.4L51.8 12.3L51.9 13.2L44.6 36.6L43.5 36L34.8 17.2L33.9 17.6L29 23.7L26.1 25.6L4.2 28.6L4.6 30.4L17.1 43.4L19.8 31.6L25.3 24L25.6 22.1L17.2 18L15.4 18.2L14.7 19.4L13.6 31.9Z', up: 'M17.9 30.5L18.5 22.1L20 20.9L37.6 28.6M33.3 21.8L33.8 23.2L34.6 23.3L50.9 12.1L51.8 12.3L44.6 36.6L43.5 36L34.8 17.2L33.9 17.6L29 23.7L26.1 25.6L4.2 28.6L4.6 30.4L17.1 43.4L19.8 31.6L25.3 24L25.6 22.1' },
-  { code: 'm-1545', title: 'Flat out', note: '285 km/h average, the fastest found', map: 'M31.7 10L32.1 4.7L31.2 4.1L18.6 13.1L16.4 17.5L17.3 29.5L18.3 33.8L20.4 37.6L27.6 45.7L32.7 51.4L34.2 52L35.7 51.6L38.3 49L39.6 46.4L38.8 44.3L32.1 38.3L30.9 36.1L31.1 34.1L33.3 30.3L33.9 27.8L31.2 18.4L31.7 10Z', up: '' },
-  { code: 's-201', title: 'Drag strip', note: 'A 1432 m straight', map: 'M37.6 41.1L28.1 40.9L22.6 39.3L4 24.5L4.4 23.8L19.9 24.9L22 24.2L23.5 22.5L26 14.9L27 14.6L51.8 40.2L51.2 41.5L37.6 41.1Z', up: '' },
-  { code: 's-274', title: 'The knot', note: 'The most turning per kilometre', map: 'M34.2 30.7L36.4 34.5L38.9 35.5L42 35.3L44.4 33.1L48.7 22L50.3 22L52 27.6L50.7 28.7L31.3 14.1L29 13.1L25.7 13.4L22.8 15.8L14.9 27.9L14.5 29.8L16.3 31.6L32.8 35.5L33.7 37.1L31 42.3L29.3 43L20.7 34.9L18 33.2L15.4 33.3L7.3 39.6L6.4 38L5.6 33.6L12.6 34.4L13.6 36.1L13.4 38L5.4 40.7L4 39.8L14.3 23.9L16.5 22.8L18.4 23.3L26.7 31.7L29.1 31.5L31.1 29L30.8 27.1L22.4 21.1L23.8 19.7L32.8 14.4L34 15.7L34.2 30.7Z', up: 'M48.4 22.6L49.1 21.6L50.3 22L52 27.6L50.7 28.7L30.2 13.5L27 13.1L23.6 14.9L14.9 27.9L14.5 29.8L16.3 31.6L32.8 35.5L33.7 37.1L32.6 39.4M6.8 39.3L5.3 34.2L6.1 33.3L12.6 34.4L13.6 36.1L13.4 38L5.4 40.7L4 39.8L15.3 23.1L18.4 23.3L23.9 28.9' },
-  { code: 'm-1641', title: 'Coiled spring', note: 'Wound round on itself 4 times', map: 'M20.4 43.2L28.7 46L30.1 45.9L30.8 45L31.4 37.9L30.3 36.3L18.5 37.6L8 33.8L5.4 35.4L4.1 37L4 38.5L5.9 41.6L9.1 42.9L14.4 40.9L16.5 38.1L16.9 35.5L14.8 12.5L16.2 12.5L42.2 34.3L43.1 33.2L40.8 14.8L39.6 14.4L36.4 17L31.6 20.9L31.5 22.2L46 25.9L48.5 25.8L50.6 24.3L51.8 22L51.9 19.5L49.7 16.7L40.7 10.8L34.7 9.9L16.9 12.9L15.1 13.7L14.9 15.7L21.1 25.8L32.2 35.6L33.4 35L33.9 28.4L33 28L26.1 32.3L7.7 37.4L7.8 38.7L20.4 43.2Z', up: 'M25.7 36.8L18 37.5L8 33.8L6.5 34.3L4.1 37L4.1 39L5.2 40.8L7.1 42.5L9.1 42.9L13.5 41.4L16.1 39L16.9 35.5L15.5 22.2M25.2 20.2L41.8 34.1L42.7 34.2L40.8 14.8M27.5 11L15.9 13.2L14.8 14.2L14.9 15.7L21.4 26.2L32.2 35.6L33.4 35L33.9 29.8' },
-  { code: 'm-237', title: 'Rollercoaster', note: '227 m from the top of the hill to the bottom', map: 'M44.6 33.8L46.2 50.9L45.9 51.8L44.8 51.9L24.2 28.5L9.9 17.4L10.3 16.5L33.6 16L33.9 15L28.8 10.8L20.3 4L18 10.1L18.8 10.8L27.7 10.2L26.2 14.7L20.7 10.6L19.6 11L18.8 12.5L19.4 13.6L26.8 18.3L28.1 20L28.4 22.3L26.9 27.2L27.4 29.2L29.4 30.6L31.7 30.4L42.8 18.5L44.6 33.8Z', up: 'M28.8 10.8L20.6 4L19.6 4.5L18.2 9.4M24.7 13.9L20.7 10.6L19.5 11.2L19 13.1L26.8 18.3L28.1 20' },
-  { code: 's-66', title: 'Big contrast', note: 'Fast sweepers, then a 36 km/h corner', map: 'M35.1 43.8L48.4 51.9L50.1 51.5L50.2 30L49.6 29.1L41.5 33.9L39.8 35.6L39.6 37.3L40.8 40.1L42.7 41.4L46.1 40.3L47.2 38.3L46.6 34.1L45.7 32.6L43.6 31.4L8.8 29.6L7.7 28.5L38 8.2L44 4.2L45.4 4.9L34 31.9L32.9 31.7L32.2 29.3L26.8 6L26.7 4.8L27.5 4L34.7 7L34.6 8.5L6.6 23.6L5.7 25.1L7.1 26.8L35.1 43.8Z', up: 'M44.5 41L46.6 39.9L47.2 37.7L46 33.1L43.6 31.4L8.8 29.6L7.7 28.5L44 4.2L45.4 4.9L43.4 9.9M29.5 17L26.8 6L26.7 4.8L27.5 4L34.7 7L34.6 8.5L10.3 21.6' },
+  { code: 'l-909', title: 'Spaghetti junction', note: '8 bridges, the most of 4,000 drops', map: 'M31.1 42.6L24.8 43.6L23.8 43.4L22.8 42L26.6 34.3L26.7 31L25.8 25.5L27 23L29.1 22.2L30.9 22.7L43.4 33L46.1 32.9L48 30.9L48.4 28.1L47.2 26.2L45 25.6L40.9 26.3L39.4 25.4L38.8 23.6L40.1 21.2L47.7 16.7L48.5 15.1L47.7 13.5L45.1 13.3L39.8 20.9L37.5 21.2L35.5 19.3L35.1 6.8L36.7 4.6L38.9 4L41.6 5.6L43.2 8.5L43.3 11.2L42.5 13.4L38.6 18.5L37.2 22.5L36.6 27.6L35.2 30L31.5 32.6L25.5 32.9L21.6 31.4L17.3 27.2L14.6 26.4L11.5 28.1L10.7 31.2L11.6 33.4L13.4 34.7L24.5 35.7L28 37L32.6 40.2L35.8 40.5L38.4 38.7L39.1 35.2L37 31L33.4 29.2L26.5 30.1L18.2 30.1L14.5 32.7L10.3 40L8.1 39.7L7.6 37.6L8.7 36.1L10 35.6L15.4 36.8L18.3 38.4L21.7 42.2L24.8 49.9L27.3 51.8L31.3 51.2L33.7 47.8L33.6 44.6L31.1 42.6Z', up: 'M26.1 27.3L25.9 25.1L26.6 23.4L28.2 22.4L30 22.3L42.6 32.6L44.3 33.2L46.5 32.6L48.1 30.4L47.9 26.9L45.9 25.6L40.9 26.3L39.4 25.4L38.8 23.6L40.1 21.2L47.7 16.7L48.5 15.1L48 13.8M41 15.1L37.7 20.7L36.2 28.4L33.6 31.6L31 32.7L26.9 33.1L23.7 32.4L20.5 30.6M19.9 35L24.9 35.8L32.6 40.2L35.8 40.5L38.1 39.1L39.1 37L39.1 35.2L37.9 32.2L35.7 29.8L33.4 29.2L26.5 30.1L19.5 29.7L17.3 30.4L14.8 32.4L10.3 40L8.1 39.7L7.8 37.1L10 35.6L15.4 36.8L18.3 38.4L21.7 42.2L24.8 49.9L26.5 51.5L28.3 52' },
+  { code: 'l-993', title: 'Triple decker', note: 'Roads stacked three high', map: 'M12.4 45L7.7 42.6L5.3 38.5L5.5 32.7L7.7 29.2L10.4 27.6L13.1 27.2L28 31.1L29.9 30.4L30.8 28.5L30 26.6L26 23.9L23.4 19.9L22.9 16.3L23.6 9.9L22.9 7.9L21.9 6.7L19.4 5.7L16 6.9L14.7 9.2L9.2 25.2L9.6 28.8L12.3 31.4L14.9 31.8L16.9 31.2L28.6 22.1L30 18.6L29.8 16.5L27.8 12.2L28.1 10.6L29.2 9.6L30.8 9.4L32 10.2L33.9 18.5L35.2 20.2L38.7 20.6L42 17.2L42.1 15.7L41.1 14.5L38 14.2L36.1 13L33.7 7.9L32 6.7L29.4 6.5L27.4 7.4L26 9.6L25.5 18L26.3 19.9L28.3 21.7L30.4 22.1L32.9 21.5L39 17.1L40.6 14.5L41.1 11.8L39.8 7.3L37.5 5.1L35.1 4.1L14.9 4.9L11.8 5.7L9.4 7.7L8.2 10.1L7.9 12.7L8.6 15.3L11.4 18.4L48.5 40.1L50.9 44.2L50.3 48.3L47.3 51.3L43.7 52L40.2 50.8L35.1 46.2L29.8 44L26 43.7L12.4 45Z', up: 'M27.8 25L25.3 23.1L23.4 19.9L22.9 16.3L23.6 9.9L22.9 7.9L20.5 6L17.9 5.9L16 6.9L14.9 8.6L9.3 24.7L9.2 27.8L10.6 30.2L12.3 31.4L16 31.6L28.3 22.5L29.7 20.2L30 17.5L27.8 11.7L28.4 10.2L29.7 9.4L32 10.2L33.9 18.5L34.8 19.8L37.2 20.9L39.2 20.3L42 17.2L41.9 15.2L36.5 13.4L35.2 11.8L34 8.2L31 6.4L28.4 6.9L26.4 8.6L25.4 16.9M11 6.3L8.6 9.1L7.9 11.6L8.2 14.3L10.1 17.4L37.5 33.7' },
+  { code: 'l-838', title: 'Hairpin heaven', note: '8 hairpins in 4.9 km', map: 'M25.3 11L24.3 6.4L22 4.3L18.2 4.5L15.7 7.4L15.7 10L19 17.6L19.9 22.1L19.2 28.3L16.9 33.7L17.3 36.3L19.7 38.3L25.8 39.1L31 40.7L33.2 39.9L35 37.8L36.5 37.6L37.8 38.4L38.5 41L37.8 42.3L36 43.1L28.7 42.5L20.3 44.6L18.2 43.1L18.3 41.5L19.8 40.3L23.9 41.1L26.5 40.3L30.2 35L31.7 35.2L32.5 36L31.8 40.6L30.3 43.7L27.8 45.5L24.7 45.9L15.9 44.3L14.5 44.9L14 46.8L14.7 48.1L16.5 48.8L25.7 47.5L28.2 50.4L27.3 52L25.6 51.2L25.3 49.8L26.8 46.5L28.4 44.9L31 44.4L39.1 45.5L40.5 44.9L41.8 43L41.6 39.9L36.3 32.2L35 28.1L35.1 23.8L37 17.9L36.9 16.4L35.9 15.2L33.6 15L32.4 16.1L30.7 20.8L29.4 21.5L27.9 21.3L26.5 19.5L25.3 11Z', up: 'M32.9 42.7L26.7 42.8L20.3 44.6L18.2 43.1L18.3 41.5L19.8 40.3L23.9 41.1L26.5 40.3L30.2 35L31.7 35.2L32.6 36.8L30.3 43.7L26.3 45.9L20.9 45.2M15.8 48.7L25.7 47.5L28.2 50.4L27.3 52L26.2 51.8L25.3 50.5L26.8 46.5' },
+  { code: 'm-165', title: 'The esses', note: '8 quick left-right flicks', map: 'M21.2 29.7L23.6 19.3L23 17L21.2 14.7L18.6 13.4L15.7 13.4L6.1 17.2L4.1 19.8L4.8 23L8.2 24.7L13.9 22.1L17.2 22.6L19 24.9L18.9 31.3L20.7 34.7L22.8 35.9L29.4 37.1L31.8 38.8L34.5 42.2L37.3 42.4L38.8 40.6L38.7 38.6L30.3 25.5L30.2 21.2L33 18.6L35.9 18.4L43.9 20.5L48.3 23.5L51.6 28.3L51.7 31.6L50.1 33.3L48.2 33.6L46.6 32.5L46.8 25.3L44.3 23.2L42.9 23.5L41.5 24.8L40.9 30.6L39.6 31.9L37.6 32L36.1 30.8L35.3 26.1L33.5 23.2L29.4 21.8L26.5 21.9L25.2 23.8L25.4 25.3L29.1 29.8L29 31.7L28 33.3L25.9 34.4L23.4 34L21.5 31.9L21.2 29.7Z', up: 'M18.9 29.8L19.5 33.1L21.4 35.3L28.5 36.7L31.5 38.5M34.9 18.3L45.2 21.1L48.3 23.5L50.8 27M41.1 29.6L39.6 31.9L36.8 31.6L35.7 29.9L34.5 24.3L32.7 22.7L30.4 21.9L27 21.7L25.5 22.9L25.4 25.3L27.5 27.4' },
+  { code: 'l-812', title: 'Stop and go', note: '10 heavy braking zones', map: 'M25 15.1L23.4 12L20.1 11.6L18.3 12.9L17.6 14.5L18.4 17.4L20.6 18.8L26.8 19.2L29.7 20.3L32.2 22.7L34.1 27.6L35.8 29L38.4 28.8L42.9 23.5L45.3 22.3L49.1 22.8L51.7 25.7L52 27.9L51 30.8L43.7 37L44.2 39L46.6 39.9L47.9 38.3L45.9 33.5L44.4 25.6L42.4 24.1L40.1 24.9L39.6 27L41.7 33.2L41.5 42.5L39.8 44.4L37.3 44.2L36.3 42.7L36.8 40.6L41.6 36.8L44.5 32.4L44.9 26.8L42.1 18.1L43.5 16.5L46.6 16.6L48.4 18.5L48.1 20.7L38.1 35.8L35.1 37.3L33.4 37.1L31.6 35.7L28.7 28.4L24.4 24L20.5 22L9.9 18.9L7.4 19.7L5.6 21L4.4 22.9L4 25.5L4.9 28.4L10 36.2L12.6 37.8L16 38.4L19.4 37.5L22.1 35.2L23.6 32L25 15.1Z', up: 'M17.6 15.4L18.4 17.4L19.8 18.6L26.8 19.2L29.7 20.3L32.2 22.7L33.7 25.9M40.7 26.2L43.7 22.9L46.6 22.1L50.5 23.8L52 27.4L50.7 31.1L43.8 36.6L44.2 39L46.2 39.8L47.4 39.5L47.9 38.3L45.9 33.5L44.4 25.6L42 24L39.8 25.3L39.6 27L41.7 33.2L41.3 42.9M43.5 34.4L44.8 31.6L45.2 28.6L44.1 23.4L42.1 18.1L43.1 16.7L45.7 16.5L47.4 17.1L48.4 18.5M30.6 32.9L28.7 28.4L25.5 24.7L22.1 22.6L16.3 20.6' },
+  { code: 'm-1976', title: 'Flat out', note: '304 km/h average, the fastest found', map: 'M50.9 27.6L52 33.2L50 38.5L44.5 43.6L38.6 44.8L33.5 43.1L26.2 36.2L21.5 33.4L16.7 31.9L10 31.7L7.4 30.8L5.6 29.3L4.2 26.3L4.1 23.9L7.1 14.4L10.1 11.8L13.3 11.2L15.9 11.9L22.9 17.1L26.6 18.5L31.1 18L37.1 14.6L41.3 15.3L43.6 17.1L50.9 27.6Z', up: '' },
+  { code: 'm-1755', title: 'Drag strip', note: 'A 1412 m straight', map: 'M24.1 9.5L29.4 12.9L31 15L31.5 19L29 24.1L28.8 26.2L29.8 28.4L33.9 30.7L35 32.5L34.1 37L34.7 41.3L33.6 42.5L30.8 43.3L30.3 45.1L31.5 46.4L36.5 47.7L37.5 50L36.9 51.2L35.2 52L33.6 51.6L32.5 50.4L20.6 31.9L18.8 27.3L18.5 22.7L19.5 18.2L26.5 7.1L26.2 5.3L24.5 4.1L22.6 4.3L21.5 5.8L21.8 7.9L24.1 9.5Z', up: 'M30.8 43.3L30.2 44.5L30.8 46L35.3 47.2M21 32.5L18.7 26.8L18.7 20.8L20.2 16.7L26.5 6.9' },
+  { code: 's-274', title: 'The knot', note: 'The most turning per kilometre', map: 'M35.4 12.9L30.1 12L25 13.7L21.2 17.3L18.7 23L19.1 27.7L21.5 31.5L24.7 33.6L32.9 35.9L34.8 37.2L35.6 40.8L34.5 42.8L33.1 43.7L29.4 43.3L21.6 35.9L18.8 34.5L13.6 35.1L7.7 39.9L4.8 39L4 37.7L4.3 36.2L7.4 33.9L10.7 24.5L14 21.6L15.6 21.3L18.6 22.1L28 31.1L30.9 31.6L33.1 29.6L33.2 27.3L32.5 25.9L27.6 22.3L26.7 18.6L27.7 16.6L29.6 15.3L34.2 15.2L36.5 17.3L37.3 19.4L37.5 30.2L38.4 33.2L39.9 34.9L42.7 36.3L46.4 36L48.9 34.3L50.1 32.3L51.9 27.2L51.4 24.2L35.4 12.9Z', up: 'M9.3 28.9L11 23.8L13.3 21.9L15.6 21.3L18.6 22.1L28 31.1L30.1 31.8L31.7 31.3L33.1 29.6L32.9 26.6L28.1 22.8L26.7 20.1L27.7 16.6L31.2 14.8L34.2 15.2L36.9 17.9L37.5 28.6' },
+  { code: 'm-1641', title: 'Coiled spring', note: 'Wound round on itself 4 times', map: 'M39.5 11.1L31.7 10.5L21.5 12.4L18.9 14L16.7 17.5L16.7 21.6L19.3 25.5L30.1 34.4L32.6 34.5L33.5 33.2L33.4 31.7L31.9 30.4L29.9 30.6L21.9 34.3L19.3 37.5L19.3 42.1L21.5 44.9L24.5 45.6L29.1 44.5L30.5 43L31 40.5L29.9 38.2L28.1 37.2L17.8 37.8L8.1 34.3L6.1 34.9L4.6 36.3L4.2 39.9L6.9 42.8L10 43L14.6 40.8L16.6 36.7L16 23.2L17.7 20.7L20.5 19.4L24.5 20L33.4 27.3L35.2 28.2L37.8 28.2L39.7 27.3L42.5 23.1L42.4 21L41 18.9L38.7 17.6L36.7 17.4L34.9 18.6L34.3 20L34.7 22.1L36 23.6L46.1 26.2L49.6 25.5L51.9 22.2L51.1 18.2L44.5 13.2L39.5 11.1Z', up: 'M20.6 12.8L18.2 14.8L16.7 17.5L16.5 20.6L17.6 23.6L30.1 34.4L31.6 34.8L33.3 33.7L33.4 31.7L32.4 30.6M29.9 38.2L27.1 37.1L17.8 37.8L9.7 34.5L7.1 34.5M31 25.3L35.2 28.2L37.8 28.2L40.5 26.7L42.5 23.6L42.4 21L41 18.9L37.7 17.4' },
+  { code: 's-572', title: 'Rollercoaster', note: '189 m from the top of the hill to the bottom', map: 'M37.2 11.9L41.7 17.3L41.9 21.3L40 24L34.9 25.5L32.2 28L31.5 32L33.5 37.4L31.9 40.6L29.2 41.6L20.1 40.2L17.8 41.1L16.4 42.5L15.6 45.7L17.1 50.9L18.4 51.8L20 51.8L21.2 50.7L21.4 49.1L20.4 47.7L16 45.7L13.9 41.7L16.2 10.3L18 7.5L20.1 5.6L22.7 4.4L26 4L31.1 5.7L37.2 11.9Z', up: 'M16 47.3L16.9 50.5L18.4 51.8L20.7 51.4L21.4 49.1L20.4 47.7L17 46.4L14.9 44.4L13.9 41.7L14 37.6' },
+  { code: 's-194', title: 'Big contrast', note: 'Fast sweepers, then a 68 km/h corner', map: 'M19.2 29.2L27.2 19.2L31.7 14.9L36 12.2L44.6 8.3L45 6.2L43.8 4.4L41.1 4.3L39.9 5.5L39.6 7.1L45.7 40.2L44.3 48.4L45.2 49.8L46.8 50.2L48.3 49.6L49.1 48.2L48.3 46.3L27.9 31.3L25.5 29.8L22.8 29.2L19.6 30.1L17.6 32L16.8 34.1L16.7 36.3L18.8 45.1L17.9 48.8L14.5 51.6L12.3 52L9.6 51.3L7.2 48.4L6.9 46.1L7.5 44L19.2 29.2Z', up: 'M30.5 16.1L36 12.2L44.6 8.3L45 6.2L43.8 4.4L41.7 4.1L40.3 5M44 30.2L45.7 40.2L44.3 48.4L46.2 50.2L47.8 50L49 48.7M30.1 33L23.9 29.3L20.6 29.6L18.3 31.1L16.9 33.6L16.6 35.7L18.5 43.9' },
 ];
 // Real exercise mini band (latex): sets how floppy the simulated band is. Sources: README.md, "The band is real latex".
 // The thinnest band in a standard 5-pack (0.35 / 0.5 / 0.7 / 0.9 / 1.1 mm). Measured over 32 drops each, thinner bands
@@ -803,6 +803,12 @@ const TARMAC_GLSL = `vec2 P = vWorld.xz;
        diffuseColor.rgb *= 1. - .32 * (1. - smoothstep(.1, .2 + tFw, tyre)) * smoothstep(.05, .2, ls) * (1. - smoothstep(.45 + .4 * sk, .9, ls)) * (.5 + .5 * fbm(vec2(vRoad.x * 3., tS)));
      }
      diffuseColor.rgb *= 1. - .18 * smoothstep(7.1, 7.9, abs(vRoad.x)) * fbm(P / 1.3 + 2.);   // grime and rubber beside the kerbs
+     if (uStreet > .5) {   // a street circuit keeps the public road's paint, worn through where the cars run
+       float wear = (.4 + .45 * fbm(P / 3.1 + 11.)) * (1. - .75 * rubberM);
+       float paint = (1. - smoothstep(.075, .075 + tFw, abs(vRoad.x))) * step(fract(tS / 9.), .34);   // dashed centre line, 3 m in every 9
+       for (int k = 0; k < 12; k++) paint = max(paint, step(abs(tS - uZebra[k]), 1.5) * step(abs(vRoad.x), 7.) * step(.5, fract(vRoad.x / 1.1)));   // zebra crossings
+       diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.86, .85, .8), paint * wear);
+     }
    }
    float crk = abs(fbm(P / 2.3 + 17.) - .5), crkM = crk / max(1e-5, length(vec2(dFdx(crk), dFdy(crk))) / max(tFw, 1e-5));   // metres to the crack line
    sealM = max(sealM, (1. - smoothstep(.012, .012 + 1.5 * tFw, crkM)) * smoothstep(.6, .7, fbm(P / 19. + 2.)) * tNear);
@@ -1569,12 +1575,15 @@ function alignTrack(X, Z, ds, P = ALIGN) {
     OX.push(PX[j] + (PX[b] - PX[j]) * t); OZ.push(PZ[j] + (PZ[b] - PZ[j]) * t); OI.push(w(Math.round(PI[j] + (PI[b] - PI[j] + (PI[b] < PI[j] - M / 2 ? M : 0)) * t))); }
   return { X: OX, Z: OZ, idx: OI, len };
 }
-// Tuned against 19 real F1 circuits (TUM racetrack database) over 64 drops; README "Laid out like a real circuit".
+// First tuned against 19 real F1 circuits (TUM racetrack database), which tightened big turns into 13 m hairpins. Play
+// testers found those scary and slow, and loved the sweepers, so corners now keep the band's own radius (opened up a
+// half for kinks) and never go under 40 m; small wiggles merge or stay straight. Over 45 drops (tools/corner-bench.mjs):
+// slow corners (under 120 km/h) 1.8 -> 0.67 per km, under 90 km/h 1.32 -> 0.13, the slowest corner 41 -> 100 km/h.
 // Bends: curvature above k0 (1/m), joined across gaps of `gap` samples, split at dips below `split` of the peaks
 // (each part turning > minA rad) or when one turns more than maxTurn rad; bends under minTurn rad stay straight.
 // Radius: the band's own radius times cHi for turns under a0 degrees, easing to c above a1 degrees, within rmin..rmax.
 // A corner may use at most `share` of each neighbouring straight.
-const ALIGN = { sm: 3, k0: 1 / 1000, gap: 6, split: 0.7, minA: 0.35, maxTurn: 2.6, minTurn: 0.14, c: 0.1, cHi: 1.0, a0: 55, a1: 120, rmin: 12, rmax: 800, share: 0.45 };
+const ALIGN = { sm: 6, k0: 1 / 1000, gap: 12, split: 0.4, minA: 0.35, maxTurn: 2.6, minTurn: 0.3, c: 1.0, cHi: 1.5, a0: 55, a1: 120, rmin: 40, rmax: 1500, share: 0.5 };
 function buildTrack(B, line = true) {   // line: false skips the racing line, for tracks only built to be checked
   const n = B.n; let P = []; for (let i = 0; i < n; i++) P.push([B.x[i], B.y[i], B.z[i]]);
   for (let pass = 0; pass < 2; pass++) P = P.map((p, i) => { const a = P[(i - 1 + n) % n], b = P[(i + 1) % n]; return [p[0] * .5 + (a[0] + b[0]) * .25, p[1] * .5 + (a[1] + b[1]) * .25, p[2] * .5 + (a[2] + b[2]) * .25]; });
@@ -1583,6 +1592,14 @@ function buildTrack(B, line = true) {   // line: false skips the racing line, fo
   const sp = curve.getSpacedPoints(M); sp.pop();
   const land = B.land, ground = (x, z) => land ? land.h(x, z) : 0;
   let X = sp.map(p => p.x), Z = sp.map(p => p.z), Y = sp.map(p => p.y), H = sp.map(p => p.y - ground(p.x, p.z) / S);   // H: the band's height above the ground (units)
+  // Small loops: where the band curled round and crossed itself within 200 m, no bridge has room to climb (they need
+  // ~50 samples each way), so the road met itself at ground level and cut itself off. Cut the loop out instead: the
+  // road runs straight through the crossing, and the corner there gets rounded like any other.
+  for (let again = true; again;) { again = false; const n = X.length, cross = (a, b, c, d) => { const o = (p, q, r) => (X[q] - X[p]) * (Z[r] - Z[p]) - (Z[q] - Z[p]) * (X[r] - X[p]); return o(a, b, c) * o(a, b, d) < 0 && o(c, d, a) * o(c, d, b) < 0; };
+    for (let i = 0; i < n && !again; i++) for (let k = 8; k <= 50 && !again; k++) { const j = (i + k) % n; if (!cross(i, (i + 1) % n, j, (j + 1) % n)) continue;
+      const drop = new Set(); for (let q = 1; q <= k; q++) drop.add((i + q) % n); const keep = (_, idx) => !drop.has(idx);
+      X = X.filter(keep); Z = Z.filter(keep); Y = Y.filter(keep); H = H.filter(keep); again = true; } }
+  if (X.length < M) { M = X.length; len = 0; for (let i = 0; i < M; i++) len += Math.hypot(X[(i + 1) % M] - X[i], Z[(i + 1) % M] - Z[i]); ds = len / M; }
   let FX = X, FZ = Z, FY = Y;   // where each point of the circuit lay on the dropped band, for the snap-taut reveal
   { const F = alignTrack(X, Z, ds); if (F) { FX = F.idx.map(i => X[i]); FZ = F.idx.map(i => Z[i]); FY = F.idx.map(i => Y[i]); X = F.X; Z = F.Z; H = F.idx.map(i => H[i]); len = F.len; M = X.length; ds = len / M; } }
   const FH = FY.map(h => h * S);
@@ -1693,16 +1710,18 @@ function groundOf(T) {
   for (let i = 0; i < T.M; i++) { x0 = Math.min(x0, T.X[i]); x1 = Math.max(x1, T.X[i]); z0 = Math.min(z0, T.Z[i]); z1 = Math.max(z1, T.Z[i]); }
   for (const p of pads) { x0 = Math.min(x0, p[0] - p[2] - p[4]); x1 = Math.max(x1, p[0] + p[2] + p[4]); z0 = Math.min(z0, p[1] - p[2] - p[4]); z1 = Math.max(z1, p[1] + p[2] + p[4]); }
   x0 -= R1 + c; z0 -= R1 + c; const nx = Math.ceil((x1 + R1 + c - x0) / c) + 1, nz = Math.ceil((z1 + R1 + c - z0) / c) + 1, r = Math.ceil(R1 / c);
-  const D = new Float64Array(nx * nz).fill(R1 * R1), CAP = new Float64Array(nx * nz).fill(Infinity), SW = new Float64Array(nx * nz), SG = new Float64Array(nx * nz), H = new Float32Array(nx * nz);
+  const D = new Float64Array(nx * nz).fill(R1 * R1), CAP = new Float64Array(nx * nz).fill(Infinity), EMB = new Float64Array(nx * nz).fill(-Infinity), SW = new Float64Array(nx * nz), SG = new Float64Array(nx * nz), H = new Float32Array(nx * nz);
   for (let i = 0; i < T.M; i++) { const ci = Math.round((T.X[i] - x0) / c), cj = Math.round((T.Z[i] - z0) / c);
     for (let b = Math.max(0, cj - r); b <= Math.min(nz - 1, cj + r); b++) for (let a = Math.max(0, ci - r); a <= Math.min(nx - 1, ci + r); a++) {
       const dx = x0 + a * c - T.X[i], dz = z0 + b * c - T.Z[i], d2 = dx * dx + dz * dz; if (d2 >= R1 * R1) continue;
-      const k = b * nx + a, q = 1 / (d2 + 0.25), w = q * q * q * q; if (d2 < D[k]) D[k] = d2; if (d2 < R0 * R0) CAP[k] = Math.min(CAP[k], T.E[i] - 0.3 + Math.max(0, Math.sqrt(d2) - hw - 2) * 0.5); SW[k] += w; SG[k] += w * T.G[i]; } }
+      const k = b * nx + a, q = 1 / (d2 + 0.25), w = q * q * q * q; if (d2 < D[k]) D[k] = d2; const dd = Math.sqrt(d2), bank = Math.max(0, dd - hw - 10) * 0.5; if (d2 < R0 * R0) CAP[k] = Math.min(CAP[k], T.E[i] - 0.3 + bank);
+      if (T.L[i] > 0.25) EMB[k] = Math.max(EMB[k], T.E[i] - 0.3 - Math.max(0, dd - hw - 2.2) * 0.5);   // raised road stands on an earth bank, 1 in 2 down to the land
+      SW[k] += w; SG[k] += w * T.G[i]; } }
   for (let b = 0; b < nz; b++) for (let a = 0; a < nx; a++) {
     const k = b * nx + a, x = x0 + a * c, z = z0 + b * c, d = Math.sqrt(D[k]), n0 = nat(x, z);
     let h = SW[k] > 0 ? lerp(SG[k] / SW[k], n0, smooth(R0, R1, d)) : n0;
     if (sea) h *= 1 - smooth(-40, 0, sea(x, z));   // and the shore itself is at the water
-    h = Math.min(h, CAP[k]);   // never up through a road, under a bridge included: 30 cm below the lowest tarmac near, banking up at most 1 in 2 beyond its edge
+    h = Math.min(Math.max(h, EMB[k]), CAP[k]);   // never up through a road, under a bridge included: 30 cm below the lowest tarmac near, level 10 m past its edge for run-off, then banking up at most 1 in 2
     for (const [px, pz, pr, lv, bl] of pads) { const pd = Math.hypot(x - px, z - pz); if (pd < pr + bl) h = lerp(h, lv, (1 - smooth(pr, pr + bl, pd)) * smooth(hw + 4, hw + 30, d)); }
     H[k] = h;
   }
@@ -1860,13 +1879,29 @@ function wallStrip(T, off, top, bot, inc) {
   }
   return geoFrom(pos);
 }
+// A cross-section swept along the track: prof(i) -> [[lateral, height], ...]; quads join neighbouring points, and
+// each run is closed at both ends so a wall is a solid, not a sheet.
+function sweep(T, prof, inc) {
+  const pos = [], P = (k, q) => [T.X[k] + T.NX[k] * q[0], q[1], T.Z[k] + T.NZ[k] * q[0]];
+  for (let i = 0; i < T.M; i++) {
+    const j = (i + 1) % T.M, h = (i - 1 + T.M) % T.M; if (!inc(i)) continue;
+    const a = prof(i);
+    if (!inc(h) || !inc(j)) for (let k = 1; k < a.length - 1; k++) pos.push(...P(i, a[0]), ...P(i, a[k]), ...P(i, a[k + 1]));   // end cap
+    if (!inc(j)) continue;
+    const b = prof(j);
+    for (let k = 0; k < a.length - 1; k++) { const A = P(i, a[k]), B = P(i, a[k + 1]), C = P(j, b[k]), D = P(j, b[k + 1]); pos.push(...A, ...B, ...C, ...C, ...B, ...D); }
+  }
+  return geoFrom(pos);
+}
 // The racing surface's own coordinates for the tarmac shader (aRoad, see TARMAC_GLSL). Strips without it (bridge
 // shoulders) read 0 and get plain tarmac.
+const STREET_U = { on: { value: 0 }, z: { value: new Float32Array(12).fill(-1e5) } };   // street circuits: the public road's markings (TARMAC_GLSL)
 function roadVarying(mat) {
   const before = mat.onBeforeCompile;
   mat.onBeforeCompile = sh => { before(sh);
     sh.vertexShader = 'attribute vec3 aRoad; varying vec3 vRoad; varying vec2 vSt;\n' + sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\n vRoad = aRoad; vSt = vec2(uv.x, uv.y * 14.);');   // every tarmac strip runs 14 m per v
-    sh.fragmentShader = 'varying vec3 vRoad; varying vec2 vSt; float rubberM, sealM;\n' + sh.fragmentShader; };
+    sh.uniforms.uStreet = STREET_U.on; sh.uniforms.uZebra = STREET_U.z;
+    sh.fragmentShader = 'varying vec3 vRoad; varying vec2 vSt; float rubberM, sealM; uniform float uStreet; uniform float uZebra[12];\n' + sh.fragmentShader; };
   return mat;
 }
 const mats = {
@@ -2022,21 +2057,25 @@ function buildTrackMeshes(T) {
   lineAt(0, -hw, hw, -0.6, 0.6, 0.08);
   for (let k = 0; k < 10; k++) { const side = k % 2 ? 1 : -1, back = 10 + k * 8; const i = (T.M - Math.round(back / T.ds)) % T.M; lineAt(i, side * 4.5 - 1.6, side * 4.5 + 1.6, -0.2, 0.2, 0.08); }
   details.add(new THREE.Mesh(geoFrom(sl), mats.line));
-  // Bridges: deck where crossing, embankment elsewhere when raised; walls on top
-  const raised = i => T.L[i] > 0.4, deckBot = i => T.over[i] ? T.G[i] + Math.max(0, T.L[i] - 1.4) : T.G[i], wallTop = i => T.E[i] + (T.L[i] > 1.2 ? 1.1 : 0.06);   // L: height above the ground beneath
-  for (const sgn of [-1, 1]) {
-    details.add(new THREE.Mesh(wallStrip(T, sgn * (hw + 1.6), i => T.E[i] + 0.06, deckBot, raised), mats.concrete));
-    details.add(new THREE.Mesh(wallStrip(T, sgn * (hw + 1.6), i => T.E[i] + 1.1, i => T.E[i] + 0.06, i => T.L[i] > 1.2), mats.wall));
-    wallAlong(T, () => sgn * (hw + 1.75), 0.15, deckBot, wallTop, raised);   // parapet from the deck, embankment from the grass, nothing from the road below
+  // Bridges and embankments. Raised road stands on earth (groundOf banks it up at 1 in 2); where it crosses another
+  // road it spans it on a deck. Wherever it leaves the ground there is a parapet: solid cast concrete like a highway
+  // bridge rail (about 1.07 m tall; FHWA tests of the F-shape), 0.6 m thick with a sloped foot and a flat top, from
+  // where the barriers end to where they start again, so a car can't leave a ramp or a bridge.
+  const para = i => T.L[i] > 0.25, o1 = hw + 1.6;
+  for (const sg of [-1, 1]) {
+    const prof = i => { const e = T.E[i], bot = e - 1.45;
+      return [[o1, e + 0.04], [o1 + 0.18, e + 0.33], [o1 + 0.26, e + 1.07], [o1 + 0.56, e + 1.07], [o1 + 0.6, e + 1.0], [o1 + 0.6, bot]].map(([o, y]) => [sg * o, y]); };
+    details.add(new THREE.Mesh(sweep(T, prof, para), mats.wall));
+    wallAlong(T, () => sg * (o1 + 0.3), 0.3, i => T.E[i] - 1.45, i => T.E[i] + 1.07, para);
   }
-  details.add(new THREE.Mesh(strip(T, () => [-hw - 1.6, -hw], 0.06, 14, raised), mats.tarmac));
-  details.add(new THREE.Mesh(strip(T, () => [hw, hw + 1.6], 0.06, 14, raised), mats.tarmac));
-  details.add(new THREE.Mesh(strip(T, () => [-hw - 1.6, hw + 1.6], -1.4, 14, i => T.over[i]), mats.concrete));
+  details.add(new THREE.Mesh(strip(T, () => [-o1, -hw], 0.06, 14, para), mats.tarmac));
+  details.add(new THREE.Mesh(strip(T, () => [hw, o1], 0.06, 14, para), mats.tarmac));
+  details.add(new THREE.Mesh(strip(T, () => [-o1 - 0.6, o1 + 0.6], -1.45, 14, para), mats.concrete));   // a deck under all of it: where the bank can't reach (it slopes down to a road below), it spans on pillars
   const pillarGeo = new THREE.BoxGeometry(1.6, 1, 1.6);
-  for (let i = 0; i < T.M; i += 6) if (T.over[i] && T.L[i] > 3) for (const sgn of [-1, 1]) {
+  for (let i = 0; i < T.M; i += 6) if (T.L[i] > 3) for (const sgn of [-1, 1]) {
     const x = T.X[i] + T.NX[i] * sgn * (hw - 1), z = T.Z[i] + T.NZ[i] * sgn * (hw - 1);
     if (T.gap(x, z, hw + 2.5, j => Math.min(Math.abs(i - j), T.M - Math.abs(i - j)) > 12) < hw + 2.5) continue;   // never on the road it spans
-    const gy = T.groundAt(x, z) - 0.3, top = T.E[i] - 1.4; if (top - gy < 1) continue;   // from just below the ground up to the deck
+    const gy = T.groundAt(x, z) - 0.3, top = T.E[i] - 1.45; if (top - gy < 1) continue;   // from just below the ground up to the deck
     const m = new THREE.Mesh(pillarGeo, mats.concrete); m.scale.y = top - gy; m.position.set(x, (top + gy) / 2, z); details.add(m);
     T.solid.push(hitBox(x, z, 0, 0.8, 0.8, gy, top));
   }
@@ -2750,8 +2789,13 @@ function buildScenery(T, details) {
   }
   const corner = Array.from({ length: T.M }, (_, i) => Math.abs(T.K[i]));
   const bars = [-1, 1].map(sg => {
-    const want = Array.from({ length: T.M }, (_, i) => { let o = T.GW[i] > 0 && T.GS[i] === sg ? hw + 1.5 + T.GW[i] + 4 : T.street ? hw + 3.5 : hw + 9; if (T.GS[i] !== sg) o = Math.min(o, Math.max(hw + 3, 0.6 / Math.max(1e-4, corner[i]))); return o; });
-    const o = want.map((_, i) => { let s = 0; for (let k = -6; k <= 6; k++) s += want[wi(i + k)]; return s / 13; });
+    const want = Array.from({ length: T.M }, (_, i) => { let o = T.GW[i] > 0 && T.GS[i] === sg ? hw + 1.5 + T.GW[i] + 4 : T.street ? hw + 3.5 : hw + 9; if (T.GS[i] !== sg) o = Math.min(o, Math.max(hw + 3, 0.6 / Math.max(1e-4, corner[i])));
+      for (let k = -12; k <= 12; k++) if (T.L[wi(i + k)] > 0.25) o = Math.min(o, hw + 2.2 + 1.5 * Math.abs(k));   // closing in to meet a bridge's parapet, no gap between them
+      return o; });
+    // Where another part of the lap runs close, the barrier moves in towards the middle between them instead of stopping:
+    // a gap there was a way off the circuit (and a shortcut).
+    const fit = want.map((w0, i) => { for (let d = w0; d >= hw + 2.2; d -= 1) { const [x, z] = at(i, 0, sg * d), [bx, bz] = at(i, 0, sg * (d + 1.5)); if (clearOf(x, z, d - 0.5) && clearOf(bx, bz, d + 1)) return d; } return hw + 2.2; });
+    const o = want.map((_, i) => { let s = 0, m = Infinity; for (let k = -6; k <= 6; k++) s += want[wi(i + k)]; for (let k = -3; k <= 3; k++) m = Math.min(m, fit[wi(i + k)]); return Math.min(s / 13, m); });
     const ok = o.map((d, i) => { const [x, z] = at(i, 0, sg * d), [bx, bz] = at(i, 0, sg * (d + 1.5)); return T.L[i] < 0.3 && !inTun[i] && !(sg === ps && pitWin(i)) && clearOf(x, z, d - 0.5) && clearOf(bx, bz, d + 1); });   // front and back both closer to this road than any other
     return { o, ok, tyre: i => ok[i] && T.GW[i] > 0 && T.GS[i] === sg };
   });
@@ -2759,7 +2803,7 @@ function buildScenery(T, details) {
     g.add(new THREE.Mesh(trackFace(T, off, 0, 1, ads, 32, sg > 0), M.ads), new THREE.Mesh(trackFace(T, back, 0, 1, ads, 32, sg < 0), M.back));
     g.add(new THREE.Mesh(trackFace(T, off, 0, 1.1, b.tyre, 4, sg > 0), M.tyres), new THREE.Mesh(strip(T, i => b.tyre(i) ? [sg * b.o[i], sg * (b.o[i] + 1.2)].sort((p, q) => p - q) : null, 1.1, 4), M.tyres));
     g.add(new THREE.Mesh(trackFace(T, i => sg * (b.o[i] + 1.2), 1.1, 4.4, b.tyre, 0.66, sg < 0), M.fence));
-    wallAlong(T, i => sg * (b.o[i] + 0.075), 0.1, () => 0, () => 1, ads); wallAlong(T, i => sg * (b.o[i] + 0.6), 0.6, () => 0, () => 1.1, b.tyre, 0.05);   // boards bounce a little, tyres soak it up
+    wallAlong(T, i => sg * (b.o[i] + 0.075), 0.1, () => -3, () => 1, ads); wallAlong(T, i => sg * (b.o[i] + 0.6), 0.6, () => -3, () => 1.1, b.tyre, 0.05);   // boards bounce a little, tyres soak it up; reaching below the ground, so a car climbing a bank can't slip over
     for (let i = 0; i < T.M; i += 3) if (b.tyre(i)) box(i, 0, sg * (b.o[i] + 1.25), 0, 0.14, 4.5, 0.14, 0x9aa0a6, 'steel');   // fence posts
     // Debris fence behind the boards too, as at every Grade 1 circuit. Its posts every 4 m are what the eye counts at
     // speed: about 20 a second flicker past at 300 km/h, the strongest single cue to how fast you're going.
@@ -2893,6 +2937,19 @@ function buildScenery(T, details) {
       L.paint.push(ux, y + h, uz, yaw, big ? 4 : 1.6, big ? 3.2 : 1.1, big ? 4 : 1.1, big ? 0x9a958c : 0xb9bbbd); }
     return true; };
   const style = VN.town ? 'town' : 'block', fh = VN.town ? 3.1 : 3.6, cols = VN.town ? TOWN_COLS : BLOCK_COLS;
+  const zebras = [];
+  // A street circuit is the city's own roads closed for the weekend: side streets run off it, shut where they meet the
+  // circuit by its barrier and fence, as at Monaco, Baku or Singapore. Each has pavements, a dashed centre line, a zebra
+  // crossing and traffic lights at its mouth, and the zebra carries on across the circuit.
+  const sideStreet = (i, sg) => { const b = bars[sg > 0 ? 1 : 0]; if (!b.ok[i] || T.L[i] > 0.1 || zebras.length >= 12) return;
+    const o0 = b.o[i] + 1.4, o1 = hw + 100, yaw = yawAt(i), lay = (o, len, along, wd, ht, col, y = 0) => { const [x, z] = at(i, along, sg * (o + len / 2)); L.paint.push(x, y, z, yaw, wd, ht, len, col); };
+    for (let o = o0; o < o1; o += 8) { const [x, z] = at(i, 0, sg * (o + 4)); if (T.gap(x, z, hw + 4) < hw + 4) return;
+      cellsOf(x, z, yaw, 16, 8, k => occ.add(k)); lay(o, 8.05, 0, 10, 0.06, 0x3d3f42);   // asphalt
+      for (const e of [-1, 1]) lay(o, 8.05, e * 6, 2, 0.16, 0xaaa69d);   // pavements, a kerb high
+      if (o > o0 + 6) lay(o + 2.5, 3, 0, 0.15, 0.075, 0xe6e4dc); }   // centre line: 3 m dashes
+    for (let k = -2; k <= 2; k++) lay(o0 + 1.5, 3, k * 1.8, 0.6, 0.075, 0xe6e4dc);   // zebra at the mouth
+    for (const e of [-1, 1]) { lay(o0 + 0.6, 0.15, e * 5.8, 0.15, 4.2, 0x2b2f33); lay(o0 + 0.45, 0.4, e * 5.8, 0.35, 1, 0x1c1f22, 3.2); }   // traffic lights
+    zebras.push(T.s[i]); };
   if (T.street) {
     const front = hw + 12.5;
     for (const sg of [-1, 1]) {
@@ -2904,7 +2961,7 @@ function buildScenery(T, details) {
       for (const [row, f0, f1] of [[0, VN.town ? 3 : 5, VN.town ? 7 : 11], [1, VN.town ? 4 : 7, VN.town ? 8 : 16]]) {   // the frontage, then the row behind
         for (let i = 0, run = 0; i < T.M;) {
           const len = 14 + r() * 20, dep = 14 + r() * 10, mid = wi(i + Math.round(len / 2 / T.ds)), o = front + row * 30 + dep / 2;
-          if (run >= 3 + r() * 3) { run = 0; i += 4; continue; }   // a side street every few buildings
+          if (run >= 3 + r() * 3) { run = 0; if (row === 0) sideStreet(wi(i + 2), sg); i += 4; continue; }   // a side street every few buildings
           const [x, z] = at(mid, 0, sg * o), fl = f0 + Math.floor(r() * (f1 - f0 + 1)), col = cols[Math.floor(r() * cols.length)];
           if (building(style, x, z, yawAt(mid), len, fl * fh + 1.2, dep, col) || building(style, x, z, yawAt(mid), len * 0.55, fl * fh + 1.2, dep * 0.7, col)) run++;
           i += Math.max(1, Math.round(len / T.ds));
@@ -2917,6 +2974,7 @@ function buildScenery(T, details) {
       const tall = VN.city && r() < d / 900; building(tall ? 'tower' : style, x + (r() - .5) * 6, z + (r() - .5) * 6, ga, w, tall ? 40 + r() * 120 : fl * fh + 1.2, dz, tall ? [0x9fb4c4, 0xc4ccd2, 0x7f8f9c, 0xb7c3c9][Math.floor(r() * 4)] : cols[Math.floor(r() * cols.length)]); });
   }
 
+  STREET_U.on.value = T.street ? 1 : 0; STREET_U.z.value.fill(-1e5); zebras.forEach((v, k) => { STREET_U.z.value[k] = v; });
   // Lots: a car park and a campsite on clear ground near the start.
   const lot = (w, l, fill) => { if (!VN.lots) return;
     for (let step = 0; step < T.M; step += 15) for (const sg of [1, -1]) {
@@ -3296,12 +3354,15 @@ const LIVERY_GLSL = `
   vec3 o = vObj, on = normalize(vObjN); float side = step(.55, abs(on.z)), topF = step(.6, on.y);
   #define rd(t) (o.z > 0. ? (t) : 1. - (t))   // text reads front to back on the right side, back to front on the left, so it's never mirrored
   vec3 acc = dot(diffuseColor.rgb, vec3(.2126, .7152, .0722)) > .25 ? vec3(.02) : vec3(.86, .86, .84);
-  float ln = .004 / max(.002, length(fwidth(o)));   // keeps thin stripes antialiased
+  // Antialiased by coverage: px is the car-space size of one pixel. A stripe narrower than a pixel fades to the share of
+  // it the stripe covers. (Widening it instead, as before, flooded the whole car with the gold pinstripe from a distance.)
+  float px = max(1e-4, length(fwidth(o)));
+  #define band(d, hw) clamp(min(((hw) - abs(d)) / px + .5, 2. * (hw) / px), 0., 1.)
   float sweep = o.y - (.3 + .12 * clamp(-(o.x - .6) / 2.2, 0., 1.));            // rises front to back along the pods
-  float m = smoothstep(2.48, 2.52, o.x);                                       // nose
-  m = max(m, smoothstep(.5, -.5, sweep * ln * 20.) * step(-1.6, o.x) * step(o.x, 1.));   // lower pods in the accent
-  float pin = (1. - smoothstep(.0, .9, abs(sweep - .035) * ln * 40.)) * step(-1.8, o.x) * step(o.x, 1.2);   // pinstripe
-  m = max(m, (1. - smoothstep(.0, 1., (abs(o.z) - .03) * ln * 40.)) * step(.6, o.y) * step(-2., o.x) * step(o.x, .1) * topF);   // spine stripe
+  float m = clamp((o.x - 2.5) / px + .5, 0., 1.);                              // nose
+  m = max(m, clamp(-sweep / px + .5, 0., 1.) * step(-1.6, o.x) * step(o.x, 1.));   // lower pods in the accent
+  float pin = band(sweep - .035, .012) * step(-1.8, o.x) * step(o.x, 1.2);      // pinstripe, 24 mm
+  m = max(m, band(o.z, .03) * step(.6, o.y) * step(-2., o.x) * step(o.x, .1) * topF);   // spine stripe, 6 cm
   vec3 col = mix(diffuseColor.rgb, acc, m); col = mix(col, vec3(.85, .62, .1), pin * .9);
   vec2 duv = vec2(-1.); vec3 dcol = acc;
   if (side > .5 && o.x > -.45 && o.x < .75 && o.y > .3 && o.y < .5) duv = vec2(rd((o.x + .45) / 1.2), .66 + (o.y - .3) / .2 * .32);   // pods
@@ -3414,7 +3475,7 @@ const STEER = { lim: 1, key: 7, kp: 2, kpB: 4, act: 30, align: 0.5, calm: 0.06, 
 // Some: ABS, traction control and understeer control (us); the rear can step out when you lift or brake into a corner.
 // Off: as in F1, nothing, except that a throttle key or button gets a foot (keyFoot, below).
 // The CPU drivers always drive with full aids.
-const AIDS = { full: { hold: 1, abs: 1, tc: 0.875, esc: 1, us: 1 }, some: { abs: 1, tc: 1, us: 1, cat: 0.2 }, off: {} }, AIDS_NEXT = { full: 'some', some: 'off', off: 'full' };
+const AIDS = { full: { hold: 1, abs: 1, tc: 0.875, esc: 1, us: 1, brakeTo: 0.05 }, some: { abs: 1, tc: 1, us: 1, cat: 0.2 }, off: {} }, AIDS_NEXT = { full: 'some', some: 'off', off: 'full' };
 // A throttle key is all or nothing, and with no aids a held key spun the car out of every slow corner: on the handling
 // bench a robot holding the keys couldn't finish a lap on any of 12 tracks. So with no traction control a key gets a
 // foot: it squeezes the throttle in over `on` s, the way the learned robot does, and eases it as the rear tyres pass
@@ -3508,7 +3569,7 @@ function surfaceOf(T, c) {
   }
   const damp = wx ? wx.soak : 0;
   if (a <= hw + 1.5 && T.kerb[c.idx]) return { name: 'kerb', mu: MU * 0.95 * (wx ? wx.tyre.dry : 1) * lerp(1, 0.55, damp), roll: 0.015, bump: 0.6 };   // wet paint is slippery
-  if (T.GW[c.idx] > 0 && c.lat * T.GS[c.idx] > 0 && a < hw + 1.5 + T.GW[c.idx]) return { name: 'gravel', mu: 0.8, roll: 0.2 + 0.1 * damp, bump: 1 };
+  if (T.GW[c.idx] > 0 && c.lat * T.GS[c.idx] > 0 && a < hw + 1.5 + T.GW[c.idx]) return { name: 'gravel', mu: 0.8, roll: 0.6 + 0.1 * damp, bump: 1 };   // a gravel bed drags about 0.7 g (it was 0.25 g, and cars skated across): it bites, though a fast car still reaches the tyres
   if (T.street) return { name: 'runoff', mu: MU * 0.9 * lerp(1, 0.6, damp), roll: 0.015, bump: 0.15 };   // a street's own tarmac and pavement
   return { name: 'grass', mu: 0.9 * lerp(1, 0.5, damp), roll: 0.06, bump: 0.5 };
 }
@@ -3563,8 +3624,15 @@ function carStep(T, c, inp, dt) {
   else if (inp.thr <= 0 && c.vx > 5 && inp.brk <= 0 && (c.box !== 'clutch' || c.drive === 'locked')) dR = -BRAKE.eb * c.rpm / RPM_SHIFT;   // lifting: engine braking on the rears
   // Brakes: the pedal sets line pressure, which builds and bleeds through the hydraulics in a few hundredths of a second.
   const out = -Math.sign(inp.steer) * angDiff(c.h + Math.atan2(c.vy, c.vx), Math.atan2(T.TZ[c.idx], T.TX[c.idx]));   // heading for the outside of the turn (rad)
-  const us = A.us && c.vx > 8 ? smooth(STEER.us, 1, Math.abs(inp.steer)) * smooth(0, STEER.usOut, out) * (out < 1 ? 1 : 0) : 0, brk = Math.max(inp.brk, A.esc ? us * STEER.usB : 0);   // understeer control: lifts, and with stability control to catch the rear, dabs the brake
+  const us = A.us && c.vx > 8 ? smooth(STEER.us, 1, Math.abs(inp.steer)) * smooth(0, STEER.usOut, out) * (out < 1 ? 1 : 0) : 0; let brk = Math.max(inp.brk, A.esc ? us * STEER.usB : 0);   // understeer control: lifts, and with stability control to catch the rear, dabs the brake
   if (us && dR > 0) dR *= 1 - us;
+  // Brake assist (full aids, your car only): F1 brakes shed 150 km/h a second, so a new driver who squeezes at the red
+  // line and holds on stops in the middle of the road. The brakes ease off by themselves as you reach the speed the
+  // corner ahead allows (the racing line's), like a driver trail-braking, down to `brakeTo` of the squeeze: hold the
+  // trigger to the corner and you arrive at the right speed. Below 54 km/h they're all yours again, to stop or reverse.
+  // A robot that squeezes fully at the red line and holds on to the apex, 16 corners: it stopped (under 30 km/h) at 12
+  // and reached the apex at a median 11% of the corner's speed; with this, at none, and 85% (the worst 70%).
+  if (A.brakeTo && inp.aids && T.VT && c.vx > 15) { const vt = T.VT[(c.idx + Math.round(c.vx * 0.3 / T.ds)) % T.M]; brk *= lerp(A.brakeTo, 1, smooth(vt - 5, vt + 1, c.vx)); }
   c.bp += (brk - c.bp) * Math.min(1, dt / (brk > c.bp ? BRAKE.rise : BRAKE.fall));
   if (c.bp > 0.002 && c.vx > 1) {
     if (inp.brkGrip) { const s = padBrake(c.bp); dF -= s * muF * Fzf * kb; dR -= s * muR * Fzr * 0.7; }   // a trigger: a share of each axle's grip; braking's extra grip goes to the fronts only, or the light rear locks mid-corner (measured: locked at 48% of the trigger, against 91%)
@@ -4267,7 +4335,7 @@ function padFeel(dt, now) {
     if (abs) S = Math.max(S, 0.35 * pulse(12));
     limiter = c.rpm >= RPM_LIMIT - 50 && input.thr > 0.5 ? 1 : 0;
     if (limiter) W += 0.45 * pulse(16);
-  } else tW += 0.12 + input.thr * 0.3 * (0.7 + 0.3 * pulse(20));   // the engine on the grid
+  }   // on the grid the pad stays still: a pulse that grew as you revved felt like the rev-limiter warning, as if you were doing something wrong. Lights out lands one thump instead.
   if (feel.up > 0) S = Math.max(S, 0.45);   // upshift: the gear landing, a thump
   if (feel.down > 0) W += 0.35;             // downshift blip
   if (c.deny > 0) W += 0.5;                 // the gearbox refused a shift
@@ -4914,11 +4982,14 @@ function chasePose(dt, snap) {
   const travel = c.h + (c.vx > 5 ? Math.atan2(c.vy, c.vx) : 0);   // aim along the way the car is moving, so a slide shows
   camH = snap ? travel : camH + angDiff(travel, camH) * follow(dt, 5);
   const fx = Math.cos(camH), fz = Math.sin(camH), f2x = Math.cos(c.h), f2z = Math.sin(c.h);
-  if (camMode === 1) return { pos: new THREE.Vector3(c.x + f2x * 0.4, c.y + 1.25, c.z + f2z * 0.4), look: new THREE.Vector3(c.x + f2x * 30, c.y + 0.9, c.z + f2z * 30) };
-  if (camMode === 2) return { pos: new THREE.Vector3(c.x - fx * 26, c.y + 14, c.z - fz * 26), look: new THREE.Vector3(c.x + fx * 8, c.y, c.z + fz * 8) };
+  // Three views, after the ones racing games keep because people can drive with them. T-cam (camMode 1): the F1 TV
+  // onboard on top of the airbox, the F1 games' favourite, high enough to see the apex over the nose and halo (the old
+  // cockpit view sat at 1.25 m, too low to judge a corner). Far chase (camMode 2): Gran Turismo's far view, higher and
+  // further back than the chase but on the same tight spring (the old TV camera trailed 26 m back on a slow lag).
+  if (camMode === 1) return { pos: new THREE.Vector3(c.x - f2x * 0.2, c.y + 1.55, c.z - f2z * 0.2), look: new THREE.Vector3(c.x + f2x * 35, c.y + 0.4, c.z + f2z * 35) };
   // Speed squat: the faster you go, the lower and closer the camera rides. Ground flow is speed over eye height, so
   // dropping from 4 m to 2.9 m makes the road rush past 38% faster at full speed, and slow corners keep the high view.
-  const sq = smooth(30, 90, Math.abs(c.vx)), back = 10.5 - sq, L = camLag, S = CAM_SPRING;
+  const far = camMode === 2, sq = smooth(30, 90, Math.abs(c.vx)), back = far ? 16 - 1.5 * sq : 10.5 - sq, L = camLag, S = CAM_SPRING;
   // The car's acceleration in the world drives the spring: the camera lags behind it by about a / w^2.
   const jump = !L.last || Math.hypot(c.x - L.last.x, c.z - L.last.z) > 10;   // first frame, respawn or cut: no spring kick
   if (snap || jump || dt <= 0) { L.off.set(0, 0, 0); L.vel.set(0, 0, 0); L.acc.set(0, 0, 0); L.carV = null; }
@@ -4932,7 +5003,7 @@ function chasePose(dt, snap) {
   }
   L.last = { x: c.x, z: c.z };
   const o = L.off;
-  return { pos: new THREE.Vector3(c.x - fx * back + o.x, c.y + 4.0 - sq * 1.1, c.z - fz * back + o.z), look: new THREE.Vector3(c.x + f2x * 5 + o.x, c.y + 1.1, c.z + f2z * 5 + o.z) };
+  return { pos: new THREE.Vector3(c.x - fx * back + o.x, c.y + (far ? 6.2 - sq * 1.2 : 4.0 - sq * 1.1), c.z - fz * back + o.z), look: new THREE.Vector3(c.x + f2x * (far ? 9 : 5) + o.x, c.y + (far ? 1.6 : 1.1), c.z + f2z * (far ? 9 : 5) + o.z) };
 }
 const follow = (dt, rate = 3) => 1 - Math.exp(-dt * rate);   // frame-rate independent easing
 function applyPose(p, k) { if (!isFinite(cam.position.x)) k = 1; cam.position.lerp(p.pos, k); camLook.lerp(p.look, k); cam.lookAt(camLook); }
@@ -5203,7 +5274,7 @@ function frame(now) {
       else car.rpm = 4000 + input.thr * 6000 + Math.sin(now / 60) * 150;
       input.shift = 0; sayNote();
       applyPose(chasePose(dt), 1); placeCars(dt); updateHud();
-      if (out) { setPhase('racing'); flash('Lights out!', false, 1200); if (audio) audio.cheer = 1; }
+      if (out) { setPhase('racing'); flash('Lights out!', false, 1200); if (audio) audio.cheer = 1; feel.up = 0.12; }
       break;
     }
     case 'racing': {
@@ -5225,8 +5296,8 @@ function frame(now) {
         const a = car.bump * Math.min(1, Math.abs(car.vx) / 40) * 0.06, v = camShake(now / 1000);
         pose.pos.x += v[0] * a; pose.pos.y += v[1] * a; pose.look.y += v[3] * a * 0.5;
       }
-      applyPose(pose, camMode === 2 ? 0.15 : 1);
-      cam.fov = lerp(cam.fov, (camMode === 1 ? 72 : 60) + Math.min(14, Math.abs(car.vx) * 0.13), 0.08); cam.updateProjectionMatrix();
+      applyPose(pose, 1);
+      cam.fov = lerp(cam.fov, (camMode === 1 ? 70 : 60) + Math.min(14, Math.abs(car.vx) * 0.13), 0.08); cam.updateProjectionMatrix();
       updateHud();
       break;
     }
@@ -5250,7 +5321,7 @@ function frame(now) {
   const close = car && (phaseIs('flyin', 'countdown', 'racing', 'paused', 'results') || (setup && setup.back === 'paused'));
   post.blur = phaseIs('racing', 'countdown', 'results');
   post.dof = lerp(post.dof, close ? 0 : 1, phase === 'flyin' ? Math.min(1, phaseT / 1.5) : follow(dt, 4));   // focus pulls out to full scale for the race
-  if (close) aimSun(car.x + Math.cos(car.h) * 45, car.z + Math.sin(car.h) * 45, camMode === 2 ? 110 : 80, 60, car.y);
+  if (close) aimSun(car.x + Math.cos(car.h) * 45, car.z + Math.sin(car.h) * 45, camMode === 2 ? 95 : 80, 60, car.y);
   else { const lift = overview.y / SUN_DIR.y; aimSun(overview.x - SUN_DIR.x * lift, overview.z - SUN_DIR.z * lift, overview.ext * 1.25 + overview.span * 2 + 80, overview.y + overview.span, track ? track.gMid : 0); }   // centred on the band's shadow: watch them meet as it lands
   weatherLook(phase === 'paused' ? 0 : dt);
   // Eye adaptation, like a TV camera's auto exposure: opening up about 1.6 stops over a second in a tunnel, then
