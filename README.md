@@ -215,20 +215,39 @@ Measured with `node tools/weather-bench.mjs`, which drives the game's own car th
 
 A full race simulated with 8 CPU drivers ran with no extra trips off the road in Showers or Storm. Dry physics is unchanged: the braking-line bench gives identical results before and after.
 
+### A racing line found by lap time
+
+The old line was the least bendy path inside the white lines. That's a good start, but it isn't how F1 drivers drive. They give up a little speed into a slow corner, turn in late and straighten the exit, so they reach full power sooner and carry it down the next straight. Through quick bends they stay smooth.
+
+So the line now learns by trial and error, like a driver in practice. It nudges one stretch of the line wider or tighter, times the lap on the car's own limits (grip, braking, power, drag, and tyres shared between turning and driving), and keeps the nudge only if the lap got faster. It tries long sweeping changes first, then shorter ones, thousands of nudges per track. Late apexes, wide entries and early power come out of the lap times on their own. Nothing tells it to drive that way.
+
+This follows research showing a line built for lap time beats a least-curvature one by up to 4% ([van den Eshof et al., 2025](https://arxiv.org/abs/2511.13522v1)), and the lap-time method of [TUM's lap-time simulation](https://github.com/TUMFTM/laptime-simulation).
+
+Measured with the game's own car and physics:
+
+| | Old line | New line |
+|---|---|---|
+| A robot driving the CPU drivers' full-pace plan, one lap of each of 30 tracks | 2,806.6 s | 2,643.3 s (5.8% faster) |
+| The same robot's time off the track | 24.6 s | 3.5 s |
+| CPU races, 10 tracks, 8 cars: winner's average lap | 86.6 s | 81.1 s |
+| Same races: wall hits, and car-seconds off the track | 1,546, 71 s | 584, 18 s |
+
+Every one of the 30 tracks got quicker. Letting the line use more of the track's width, or practising longer, gained under 0.1% and made the line harder to follow, so it doesn't. Building the line takes about 0.1 to 0.2 s per track, once, when the band lands (it used to take 20 ms). Tracks that are only built to check they can be raced skip the line.
+
 ### A braking line that's hard to get wrong
 
 The chevrons tell you what your pedals should be doing: red brake, amber lift, green gas. A test bench put six robot drivers on 30 tracks. Each one steers perfectly but only sees the colours, and each reacts at human speed, from a quick 0.2 s to a slow 0.5 s. One only ever squeezes the brake halfway.
 
-- **Red arrives in time to react.** It used to appear exactly where you should already be braking, so everyone was late by their reaction time. Now it comes half a second early.
+- **Red arrives in time to react.** It used to appear exactly where you should already be braking, so everyone was late by their reaction time. Now it comes 0.6 s early (half a second until the racing line above brought later braking points: the slow driver overshot 27.5 corners a lap at 0.5 s and 8 at 0.6 s).
 - **One press per corner.** Once red, it stays red until you're slow enough for the next second of road. Before, it flickered red-off-red into hairpins, and each extra press cost another reaction time.
 - **It learns how you brake.** Squeeze the brake partway on a pad or pedals and the red starts earlier for you. Stamp on it and it keeps the plan.
 
 | Corners reached too fast for the tyres, all 30 tracks, per lap | Before | Now |
 |---|---|---|
 | Quick (0.2 s) | 114 | 0 |
-| Average (0.35 s) | 178 | 0.5 |
-| Slow (0.5 s) | 173 | 2.5 |
-| Half brake | 152 | 1 |
+| Average (0.35 s) | 178 | 0 |
+| Slow (0.5 s) | 173 | 8 |
+| Half brake | 152 | 0 |
 
 The price: a quick driver following it exactly is about 7% slower than on the old line, which leaves more time to win by braking later than it says. Re-run it with `node tools/line-bench.mjs`.
 
@@ -474,7 +493,7 @@ The drop height matters too. From 0.8 m the band crossed itself about 4 times on
 3. **Lay it out like a circuit.** Straight lines run along the band's straight stretches and meet at corner points, and each corner is rounded with one arc, the way road engineers lay out a route. Every bend stays where the band put it, turning the same way by the same angle. Big turns get tight, kinks stay fast, and a curl of more than 150° becomes two corners. The result is the track's centre line, 16 m wide.
 4. **Read the shape.** Curvature decides corners, kerbs and gravel traps. The calmest, flattest stretch becomes the start straight and grid.
 5. **Bridges.** Crossings become overpasses with decks, pillars and walls.
-6. **Racing line.** A least-curvature line is fitted inside the white lines, and the fastest safe speed is worked out for every point on it, including where you need to start braking. That drives the green, amber and red chevrons, which also allow for your reaction time and learn how hard you brake.
+6. **Racing line.** It starts as the smoothest line inside the white lines, then gets practised the way a driver learns a circuit: take a stretch a little wider or tighter, time the lap, keep the change if it was quicker (see below). Then the fastest safe speed is worked out for every point on it, including where you need to start braking. That drives the green, amber and red chevrons, which also allow for your reaction time and learn how hard you brake.
 7. **Dress it.** One of six settings (below), maybe a tunnel, grandstands, footbridges, a start gantry with five red lights, and a name.
 
 ## Project layout

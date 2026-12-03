@@ -1430,7 +1430,7 @@ function alignTrack(X, Z, ds, P = ALIGN) {
 // Radius: the band's own radius times cHi for turns under a0 degrees, easing to c above a1 degrees, within rmin..rmax.
 // A corner may use at most `share` of each neighbouring straight.
 const ALIGN = { sm: 3, k0: 1 / 1000, gap: 6, split: 0.7, minA: 0.35, maxTurn: 2.6, minTurn: 0.14, c: 0.1, cHi: 1.0, a0: 55, a1: 120, rmin: 12, rmax: 800, share: 0.45 };
-function buildTrack(B) {
+function buildTrack(B, line = true) {   // line: false skips the racing line, for tracks only built to be checked
   const n = B.n; let P = []; for (let i = 0; i < n; i++) P.push([B.x[i], B.y[i], B.z[i]]);
   for (let pass = 0; pass < 2; pass++) P = P.map((p, i) => { const a = P[(i - 1 + n) % n], b = P[(i + 1) % n]; return [p[0] * .5 + (a[0] + b[0]) * .25, p[1] * .5 + (a[1] + b[1]) * .25, p[2] * .5 + (a[2] + b[2]) * .25]; });
   const curve = new THREE.CatmullRomCurve3(P.map(p => new THREE.Vector3(p[0] * S, p[2], p[1] * S)), true, 'centripetal');
@@ -1505,7 +1505,7 @@ function buildTrack(B) {
   // Gravel stops 3 m short of any other part of the lap at a similar height, instead of spilling across its tarmac.
   const cap = Float32Array.from(GW, (g, i) => { for (let d = 0; d < g; d += 1) { const o = GS[i] * (W / 2 + 1.5 + d); if (T.gap(X[i] + NX[i] * o, Z[i] + NZ[i] * o, W / 2 + 3, j => idxGap(i, j) > 4 && Math.abs(E[j] - E[i]) < 5) < W / 2 + 3) return Math.max(0, d - 1); } return g; });
   for (let i = 0; i < M; i++) { let m = Infinity; for (let k = -4; k <= 4; k++) m = Math.min(m, cap[w(i + k)] + Math.abs(k) * 2); GW[i] = m < 4 || GS[w(i + 1)] !== GS[i] ? 0 : m; }   // eased in and out, no slivers, and never bridged across the road where it changes sides
-  racingLine(T);
+  if (line) racingLine(T);
   return T;
 }
 // Spatial index of the centreline, every part of the lap at every height. T.gap(x, z, r, keep) is the distance to the
@@ -1521,7 +1521,7 @@ function indexTrack(T) {
     return Math.sqrt(best);
   };
 }
-// Ideal line (least curvature inside the white lines) and the fastest safe speed at every point on it.
+// Racing line (least curvature inside the white lines, then practised for lap time: fastLine) and the fastest safe speed at every point on it.
 function racingLine(T) {
   const M = T.M, lim = W / 2 - 1.8, o = new Float32Array(M), w = i => (i % M + M) % M;
   for (const k of [24, 12, 6, 3, 1]) for (let it = 0; it < 40; it++) for (let i = 0; i < M; i++) {
@@ -1529,6 +1529,7 @@ function racingLine(T) {
     const mx = (T.X[a] + T.NX[a] * o[a] + T.X[b] + T.NX[b] * o[b]) / 2, mz = (T.Z[a] + T.NZ[a] * o[a] + T.Z[b] + T.NZ[b] * o[b]) / 2;
     o[i] = clamp(o[i] + (((mx - T.X[i]) * T.NX[i] + (mz - T.Z[i]) * T.NZ[i]) - o[i]) * 0.5, -lim, lim);
   }
+  fastLine(T, o, lim);
   const LX = Float32Array.from({ length: M }, (_, i) => T.X[i] + T.NX[i] * o[i]), LZ = Float32Array.from({ length: M }, (_, i) => T.Z[i] + T.NZ[i] * o[i]);
   const LS = Float32Array.from({ length: M }, (_, i) => Math.hypot(LX[w(i + 1)] - LX[i], LZ[w(i + 1)] - LZ[i]) || T.ds), LK = new Float32Array(M);   // segment lengths, signed curvature (+ = bends towards +lat)
   for (let i = 0; i < M; i++) {
@@ -1538,6 +1539,68 @@ function racingLine(T) {
   }
   Object.assign(T, { LO: o, LX, LZ, LS, LK });
   T.VC = cornerSpeeds(T, 0.97); T.VT = speedProfile(T, 0.97, 0.85);   // the braking line: a safe margin inside the limit
+}
+// The fastest line, found the way a driver finds one in practice: take a stretch of the line a little wider or tighter,
+// time the lap, keep it if it was quicker. Laps are timed on the car's own limits (grip, braking, power, drag, tyres
+// shared between turning and driving), so a slow corner onto a long straight gets a late apex and early power, and a
+// quick bend stays smooth. Starts from the least-curvature line `o` and moves it in place, inside `lim` of the centre.
+const FAST = { grip: 0.97, brake: 1.12, pow: 0.97, trac: 0.55, roll: 0.012, widths: [16, 8, 4], step: [1.6, 0.8, 0.4], sweeps: 4 };   // the CPU drivers' full-pace plan; share of peak power the gearbox holds; rear-tyre drive grip per g of load; rolling drag; nudge half-widths (samples) and sizes (m)
+function fastLine(T, o, lim) {
+  const M = T.M, w = i => (i % M + M) % M, g = 9.81, ca = 0.5 * 1.225 * CP.ClA / CP.m, cd = 0.5 * 1.225 * CP.CdA / CP.m, mu = MU * FAST.grip;
+  const LS = new Float64Array(M), LK = new Float64Array(M), VC = new Float64Array(M), F = new Float64Array(M), B = new Float64Array(M), DT = new Float64Array(M), O = Float64Array.from(o);
+  const keep = { LK: T.LK, LS: T.LS }; T.LK = LK; T.LS = LS;   // brakeBack reads the line under trial
+  const px = i => T.X[i] + T.NX[i] * O[i], pz = i => T.Z[i] + T.NZ[i] * O[i];
+  const seg = i => { const j = w(i + 1); LS[i] = Math.hypot(px(j) - px(i), pz(j) - pz(i)) || T.ds; };
+  const bend = i => {   // same curvature and corner speed as racingLine() and cornerSpeeds()
+    const a = w(i - 2), b = w(i + 2), h1 = Math.atan2(pz(i) - pz(a), px(i) - px(a)), h2 = Math.atan2(pz(b) - pz(i), px(b) - px(i));
+    LK[i] = angDiff(h2, h1) / (LS[a] + LS[w(a + 1)] + LS[i] + LS[w(i + 1)]) * 2;
+    const den = Math.abs(LK[i]) - mu * ca; VC[i] = den <= 1e-5 ? 100 : Math.min(100, Math.sqrt(mu * g / den));
+  };
+  const fwd = i => {   // speed at i + 1 flat out from i: power or rear grip, whichever runs out first, less what turning uses
+    const v = F[i], fz = g + ca * v * v, u = v * v * Math.abs(LK[i]) / (mu * fz), a = Math.min(FAST.pow * CP.P / (CP.m * Math.max(v, 5)), FAST.trac * MU * CP.rear * fz) * Math.sqrt(Math.max(0, 1 - u * u)) - cd * v * v - FAST.roll * fz;
+    return Math.min(VC[w(i + 1)], Math.sqrt(Math.max(1, v * v + 2 * a * LS[i])));
+  };
+  const bwd = j => Math.min(VC[j], brakeBack(T, j, B[w(j + 1)], FAST.grip, FAST.brake));
+  const dt = i => 2 * LS[i] / (Math.min(F[i], B[i]) + Math.min(F[w(i + 1)], B[w(i + 1)]));
+  for (let i = 0; i < M; i++) seg(i);
+  for (let i = 0; i < M; i++) bend(i);
+  let s0 = 0; for (let i = 0; i < M; i++) if (VC[i] < VC[s0]) s0 = i;
+  F[s0] = B[s0] = VC[s0];
+  for (let k = 0; k < 2 * M; k++) { const i = w(s0 + k); F[w(i + 1)] = fwd(i); }
+  for (let k = 0; k < 2 * M; k++) { const j = w(s0 - k); B[j] = bwd(j); }
+  for (let i = 0; i < M; i++) DT[i] = dt(i);
+  // One trial: a smooth nudge of `d` m over `r` samples either side of c. Only the stretch whose speeds change is re-timed.
+  const jO = [];   // undo journal: [array, index, old value]
+  const changed = new Int32Array(M), tried = new Int32Array(M).fill(-1); let won = 0;   // nudges kept so far; when each sample last changed, and each nudge last failed
+  const set = (A, i, v) => { jO.push(A, i, A[i]); A[i] = v; };
+  const trial = (c, r, d) => {
+    jO.length = 0; let moved = false;
+    for (let k = -r; k <= r; k++) { const i = w(c + k), v = clamp(O[i] + d * 0.5 * (1 + Math.cos(Math.PI * k / (r + 1))), -lim, lim); if (v !== O[i]) { set(O, i, v); moved = true; } }
+    if (!moved) return false;
+    for (let k = -r - 1; k <= r; k++) { const i = w(c + k); jO.push(LS, i, LS[i]); seg(i); }
+    for (let k = -r - 2; k <= r + 2; k++) { const i = w(c + k); jO.push(LK, i, LK[i], VC, i, VC[i]); bend(i); }
+    let lo = c - r - 3, hi = c + r + 2;   // the re-timed stretch, unwrapped
+    for (let k = c - r - 3; k < c - r - 3 + M; k++) { const i = w(k), n = fwd(i); if (n === F[w(k + 1)] && k > c + r + 2) break; set(F, w(k + 1), n); hi = Math.max(hi, k + 1); }
+    for (let k = c + r + 3; k > c + r + 3 - M; k--) { const j = w(k - 1), n = bwd(j); if (n === B[j] && k - 1 < c - r - 2) break; set(B, j, n); lo = Math.min(lo, k - 2); }
+    hi = Math.min(hi, lo + M - 1);
+    let gain = 0; for (let k = lo; k <= hi; k++) { const i = w(k), n = dt(i); gain += DT[i] - n; set(DT, i, n); }
+    if (gain > 1e-5) { won++; for (let k = lo; k <= hi; k++) changed[w(k)] = won; return true; }   // what this changed: nudges there are worth trying again
+    for (let q = jO.length - 3; q >= 0; q -= 3) jO[q][jO[q + 1]] = jO[q + 2];   // slower: put it all back
+    return false;
+  };
+  FAST.widths.forEach((r, s) => {
+    tried.fill(-1);
+    for (let sweep = 0; sweep < FAST.sweeps; sweep++) {
+      let better = 0;
+      for (let c = 0; c < M; c += Math.max(1, r >> 1)) {
+        if (sweep) { let fresh = false; for (let k = -r - 2; k <= r + 2 && !fresh; k++) fresh = changed[w(c + k)] > tried[c]; if (!fresh) continue; }   // nothing near it changed since it last failed: it would fail again
+        if (trial(c, r, FAST.step[s]) || trial(c, r, -FAST.step[s])) better++; else tried[c] = won;
+      }
+      if (!better) break;
+    }
+  });
+  T.LK = keep.LK; T.LS = keep.LS;
+  for (let i = 0; i < M; i++) o[i] = O[i];
 }
 // Fastest speed through every point of the racing line on its own, using `grip` of the tyres (`mult` scales it point by point).
 function cornerSpeeds(T, grip, mult) {
@@ -1570,9 +1633,9 @@ function trackOK(T) {
   }
   return true;
 }
-function simulate(seed, n) { const B = makeBand(seed, n); while (!B.settled) bandStep(B); return buildTrack(B); }
+function simulate(seed, n, line) { const B = makeBand(seed, n); while (!B.settled) bandStep(B); return buildTrack(B, line); }
 // The drop is deterministic, so test it first; if this band would land unbuildable, use the next variation of it.
-function raceableSeed(seed, n) { for (let k = 0; k < 6; k++) { const s2 = seed + k * 100000; if (s2 > 999999) break; if (trackOK(simulate(s2, n))) return s2; } return seed; }
+function raceableSeed(seed, n) { for (let k = 0; k < 6; k++) { const s2 = seed + k * 100000; if (s2 > 999999) break; if (trackOK(simulate(s2, n, false))) return s2; } return seed; }
 
 // ---------- Track meshes ----------
 function geoFrom(pos, uv, col) {
@@ -4451,7 +4514,7 @@ function applyPose(p, k) { if (!isFinite(cam.position.x)) k = 1; cam.position.le
 // - It learns how hard you brake. Squeeze the brake halfway and the red comes earlier; stamp on it and it holds the plan.
 // Tuned with tools/line-bench.mjs, where robot drivers that only read the colours drive 30 tracks.
 // @line-start
-const LINE = { n: 90, react: 0.5, hold: 1, ease: 7, plan: 0.85 };   // chevrons shown, reaction lead (s), how far ahead a release must be safe (s), amber band (m/s), braking the plan counts on (share of grip)
+const LINE = { n: 90, react: 0.6, hold: 1, ease: 7, plan: 0.85 };   // chevrons shown, reaction lead (s), how far ahead a release must be safe (s), amber band (m/s), braking the plan counts on (share of grip)
 const line = { stage: 'free', press: 1, peak: 0, cue: new Uint8Array(LINE.n), V: new Float32Array(LINE.n + 120) };   // stage: 'free' or 'brake'; press: how far you push the brake; cue: 0 gas, 1 lift, 2 brake per chevron ahead
 function lineCues(T, c) {
   const v = Math.max(0, c.vx), V = line.V, N = V.length, lead = Math.round(v * LINE.react / T.ds);
