@@ -1700,6 +1700,26 @@ function indexTrack(T) {
     return Math.sqrt(best);
   };
 }
+// Where a raised road spans another, the way a highway overpass does: open underneath, the lower road's ground carried
+// level under the deck to an abutment wall at each end, and only then the earth bank. T.span[i] (1 on the span, 2 on the
+// 16 m behind each abutment, where the bank's edge hides) and T.spanLow[i] (the road below's level); T.abut lists the
+// walls: [i, outward step (+1 or -1)]. Built once, the first time the ground is.
+const SPAN_REACH = 22;   // m from the road below's centre to an abutment: its 8 m half-width plus room for kerbs, walls and fans
+function spansOf(T) {
+  if (T.span) return;
+  const M = T.M, w = i => (i % M + M) % M, sp = new Uint8Array(M), low = new Float32Array(M).fill(Infinity), lapGap = (i, k) => Math.min(Math.abs(i - k), M - Math.abs(i - k));
+  for (let i = 0; i < M; i++) if (T.L[i] > 0.25) {
+    const d = T.gap(T.X[i], T.Z[i], SPAN_REACH, k => lapGap(i, k) > 12 && T.E[i] - T.E[k] > 3);
+    if (d < SPAN_REACH) { sp[i] = 1; T.gap(T.X[i], T.Z[i], SPAN_REACH, k => { if (lapGap(i, k) > 12 && T.E[i] - T.E[k] > 3) low[i] = Math.min(low[i], T.E[k]); return false; }); }
+  }
+  const abut = [];
+  for (let i = 0; i < M; i++) if (sp[i] === 1) for (const st of [-1, 1]) if (!sp[w(i + st)]) {
+    abut.push([i, st]);
+    for (let k = 1; k <= 4 && !sp[w(i + st * k)]; k++) { sp[w(i + st * k)] = 2; low[w(i + st * k)] = low[i]; }
+  }
+  for (let i = 0; i < M; i++) if (sp[i] === 2 && !isFinite(low[i])) sp[i] = 0;
+  T.span = sp; T.spanLow = low; T.abut = abut;
+}
 // The ground round the circuit, as T.groundAt(x, z). The road sits on a graded shelf, level with it across out to
 // hw + 30 m (kerbs, gravel, barriers, pits and stands all stand on it) and easing into the natural hills by hw + 110 m.
 // Each spot takes the road's height weighted by distance^-8: exact at the road, a smooth bank between two parts of the
@@ -1711,6 +1731,7 @@ function groundOf(T) {
   for (let i = 0; i < T.M; i++) { x0 = Math.min(x0, T.X[i]); x1 = Math.max(x1, T.X[i]); z0 = Math.min(z0, T.Z[i]); z1 = Math.max(z1, T.Z[i]); }
   for (const p of pads) { x0 = Math.min(x0, p[0] - p[2] - p[4]); x1 = Math.max(x1, p[0] + p[2] + p[4]); z0 = Math.min(z0, p[1] - p[2] - p[4]); z1 = Math.max(z1, p[1] + p[2] + p[4]); }
   x0 -= R1 + c; z0 -= R1 + c; const nx = Math.ceil((x1 + R1 + c - x0) / c) + 1, nz = Math.ceil((z1 + R1 + c - z0) / c) + 1, r = Math.ceil(R1 / c);
+  spansOf(T); const SPN = T.span, deckW = hw + 10;   // the deck is hw + 2.2 across: level 8 m past it, one square of the drawn ground, so its slope stays out from under
   const D = new Float64Array(nx * nz).fill(R1 * R1), CAP = new Float64Array(nx * nz).fill(Infinity), EMB = new Float64Array(nx * nz).fill(-Infinity), SW = new Float64Array(nx * nz), SG = new Float64Array(nx * nz), H = new Float32Array(nx * nz);
   for (let i = 0; i < T.M; i++) { const ci = Math.round((T.X[i] - x0) / c), cj = Math.round((T.Z[i] - z0) / c), j = (i + 1) % T.M;
     const ux = T.X[j] - T.X[i], uz = T.Z[j] - T.Z[i], ul = Math.hypot(ux, uz) || 1, tx = ux / ul, tz = uz / ul;   // this sample's stretch of road, to the next
@@ -1722,7 +1743,8 @@ function groundOf(T) {
       // along a hill (lower road ahead) never drags the verge down: grass meets the tarmac edge on every grade.
       const al = dx * tx + dz * tz, ov = Math.max(0, -al, al - ul), lat = Math.abs(dx * tz - dz * tx), road = lerp(T.E[i], T.E[j], clamp(al / ul, 0, 1)) - sink;
       if (d2 < R0 * R0) CAP[k] = Math.min(CAP[k], road + (ov + Math.max(0, lat - hw - 10)) * 0.5);
-      EMB[k] = Math.max(EMB[k], road - Math.max(0, Math.hypot(ov, lat) - hw - 2.2) * 0.5);   // the road stands on earth graded up to it, 1 in 2 down to the land
+      if (SPN[i]) { if (ov < 0.5 && lat < deckW) CAP[k] = Math.min(CAP[k], T.spanLow[i] - VERGE); }   // a span stands on pillars over open ground, level with the road below
+      else EMB[k] = Math.max(EMB[k], road - Math.max(0, Math.hypot(ov, lat) - hw - 2.2) * 0.5);   // elsewhere the road stands on earth graded up to it, 1 in 2 down to the land
       SW[k] += w; SG[k] += w * T.G[i]; } }
   for (let b = 0; b < nz; b++) for (let a = 0; a < nx; a++) {
     const k = b * nx + a, x = x0 + a * c, z = z0 + b * c, d = Math.sqrt(D[k]), n0 = nat(x, z);
@@ -2085,6 +2107,19 @@ function buildTrackMeshes(T) {
     const gy = T.groundAt(x, z) - 0.3, top = T.E[i] - 1.45; if (top - gy < 1) continue;   // from just below the ground up to the deck
     const m = new THREE.Mesh(pillarGeo, mats.concrete); m.scale.y = top - gy; m.position.set(x, (top + gy) / 2, z); details.add(m);
     T.solid.push(hitBox(x, z, 0, 0.8, 0.8, gy, top));
+  }
+  // Abutments (spansOf): where a span ends, a cast concrete wall from the ground up to the deck holds back the bank,
+  // its wings falling 1 in 2 with the bank's sides, cut short of any road beside it. Solid: the bank behind is out of reach.
+  const dh = o1 + 0.6, lapGap = (i, k) => Math.min(Math.abs(i - k), T.M - Math.abs(i - k));
+  for (const [i, st] of T.abut) {
+    const x = T.X[i] + T.TX[i] * st * (T.ds / 2 + 0.6), z = T.Z[i] + T.TZ[i] * st * (T.ds / 2 + 0.6), gy = T.groundAt(x, z) - 0.3, h = T.E[i] - 1.45 - gy; if (h < 0.5) continue;
+    const wing = sg => { let a = 0; while (a < 2 * h && T.gap(x + T.NX[i] * sg * (dh + a + 1), z + T.NZ[i] * sg * (dh + a + 1), hw + 1, k => lapGap(i, k) > 12) >= hw + 1) a += 1; return a; };
+    const aL = wing(-1), aR = wing(1), sh = new THREE.Shape();
+    sh.moveTo(-dh - aL, 0); sh.lineTo(dh + aR, 0); if (aR < 2 * h) sh.lineTo(dh + aR, h - aR / 2); sh.lineTo(dh, h); sh.lineTo(-dh, h); if (aL < 2 * h) sh.lineTo(-dh - aL, h - aL / 2); sh.closePath();
+    const geo = new THREE.ExtrudeGeometry(sh, { depth: 1, bevelEnabled: false }).translate(0, 0, -0.5), yaw = Math.atan2(-T.NZ[i], T.NX[i]);
+    const m = new THREE.Mesh(geo, mats.concrete); m.position.set(x, gy, z); m.rotation.y = yaw; details.add(m);
+    T.solid.push(hitBox(x, z, yaw, dh, 0.5, gy - 1, gy + h));
+    for (const [sg, a] of [[-1, aL], [1, aR]]) if (a > 0) T.solid.push(hitBox(x + T.NX[i] * sg * (dh + a / 2), z + T.NZ[i] * sg * (dh + a / 2), yaw, a / 2, 0.5, gy - 1, gy + h - a / 4));
   }
   // Start gantry with five lights
   gantryLights = [];
