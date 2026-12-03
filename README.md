@@ -63,7 +63,7 @@ Big moments briefly quiet the background textures. Rumble motors don't turn at a
 
 Every track has a code like `m-204` (size and seed) in the page address. Send someone the link and they get the exact same drop, the same circuit and the same physics. Your best lap and a ghost of it are saved in your browser per track.
 
-**Featured tracks.** Not sure which band to drop? The start screen has 10 featured tracks, each the standout of its kind from 4,000 simulated drops: the most bridges, roads stacked three high, the most hairpins, the fastest lap, the longest straight and more. Each shows a map of its circuit before you pick it.
+**Featured tracks.** Not sure which band to drop? The start screen has 11 featured tracks, each the standout of its kind from 4,000 simulated drops: the most bridges, roads stacked three high, the most hairpins, the biggest climb, the fastest lap, the longest straight and more. Each shows a map of its circuit before you pick it.
 
 The featured list belongs to the current drop physics: change the band and every track changes. After any change to the drop, run the check (about 5 seconds). If it reports changed tracks, run the hunt, which takes about half an hour on 10 cores and rewrites the list in `index.html`. Neither needs anything installed beyond Node.
 
@@ -461,9 +461,9 @@ So the drop uses only add, subtract, multiply, divide and square root, which eve
 
 ### Every track is raceable
 
-The drop is deterministic, so each band is simulated once before you see it. If two parts of the circuit would share the same space, the game picks the next variation of that band instead. Where the band crossed itself, the upper road climbs onto a bridge (up to three levels, ramps no steeper than 12%, and never steeper than 18% where a ramp meets a hill), and crossings close together along the lap are set to agree about which road goes over.
+The drop is deterministic, so each band is simulated once before you see it. If two parts of the circuit would share the same space, the game picks the next variation of that band instead. Where the band crossed itself, the upper road climbs onto a bridge (up to three levels, ramps no steeper than 12% and rounded at the top and bottom, and never steeper than 18% where a ramp meets a hill), and crossings close together along the lap are set to agree about which road goes over.
 
-In testing, 166 of 180 drops were raceable on the first try (172 on flat ground before the hills), and the next variation fixed all of the rest.
+In testing, 165 of 180 drops were raceable on the first try (172 on flat ground before the hills), and the next variation fixed all of the rest.
 
 ### Nothing stands on the road, and everything beside it is solid
 
@@ -526,7 +526,9 @@ Measured over the same 180 drops (60 of each size), highest to lowest point of t
 
 Alpine circuits fall short of Spa because the band packs a lap into about 1.2 km square, where Spa spreads 7 km over a whole valley: more climb would mean grades steeper than Raidillon all the way round. On alpine and forest circuits about 16% of the lap is steeper than 10%; on the rest none of it is. The track card shows each circuit's climb and steepest grade.
 
-The car feels the hills. Gravity pulls along the slope, and the road's own curve adds or takes away load: over a 570 m crest (the median tightest on alpine circuits) at 250 km/h the car is 0.86 g lighter and has that much less grip, and a dip of the same radius presses it down as much. The racing line and the braking line know it too: corner speeds count the grip a crest takes away, braking starts later uphill and earlier downhill, and the practised line moves up to 12 m to suit a crest or a dip. On hilly settings, a lap takes a median 1.4 s longer than the same circuit would flat (from 0.6 s quicker to 4.4 s slower, over 21 circuits).
+The car feels the hills. Gravity pulls along the slope, and the road's own curve adds or takes away load: over a 677 m crest (the median tightest on alpine circuits) at 250 km/h the car is 0.73 g lighter and has that much less grip, and a dip of the same radius presses it down as much. The racing line and the braking line know it too: corner speeds count the grip a crest takes away, braking starts later uphill and earlier downhill, and the practised line moves up to 9 m to suit a crest or a dip. On hilly settings, a lap takes a median 0.2 s longer than the same circuit would flat (from 0.6 s quicker to 0.8 s slower, over 24 circuits).
+
+Bridges are rounded the same way. Each deck runs level for 80 m either side of the crossing and its ramps ease in and out over about 40 m, so the tightest crest on a bridge is 391 m (the median track's is 753 m) where straight ramps meeting at the top made it 86 m (median 184 m). Over those sharp tops a car at racing speed went light and ran wide: in 6 CPU races the field spent 41.3 s off the road, against 0 s before the hills. With rounded bridges it's 0 s again. Teaching the CPU drivers to expect the lightness instead was tested and made it worse (21.9 s), so the fix is in the road, not the drivers.
 
 ## How a drop becomes a circuit
 

@@ -707,9 +707,10 @@ const hillMesh = new THREE.Mesh(new THREE.BufferGeometry(), groundMat); hillMesh
 function setLand(land, T) {   // the band's hills, or (with T) the circuit's graded ground
   const fine = 8, axis = (lo, hi, R) => { const a = []; for (let v = lo, s = fine; v > -R; v -= s, s *= 1.12) a.unshift(v); for (let v = lo + fine, s = fine; v < R; v += s) { a.push(v); if (v > hi) s *= 1.12; } a.unshift(-R); a.push(R); return a; };
   let x0 = -land.r1 * 0.4, x1 = -x0, z0 = x0, z1 = x1;
-  if (T) { x0 = z0 = Infinity; x1 = z1 = -Infinity; for (let i = 0; i < T.M; i++) { x0 = Math.min(x0, T.X[i]); x1 = Math.max(x1, T.X[i]); z0 = Math.min(z0, T.Z[i]); z1 = Math.max(z1, T.Z[i]); } x0 -= 300; z0 -= 300; x1 += 300; z1 += 300; }
+  if (T) { T.groundAt(0, 0);   // builds the ground grid (and T.natAt) if nothing has asked yet
+    x0 = z0 = Infinity; x1 = z1 = -Infinity; for (let i = 0; i < T.M; i++) { x0 = Math.min(x0, T.X[i]); x1 = Math.max(x1, T.X[i]); z0 = Math.min(z0, T.Z[i]); z1 = Math.max(z1, T.Z[i]); } x0 -= 300; z0 -= 300; x1 += 300; z1 += 300; }
   const R = land.r1 + 50, ax = axis(x0, x1, R), az = axis(z0, z1, R), nx = ax.length, pos = new Float32Array(nx * az.length * 3), nat = new Float32Array(nx * az.length), idx = [];
-  for (let b = 0; b < az.length; b++) for (let a = 0; a < nx; a++) { const k = b * nx + a, x = ax[a], z = az[b], h = land.h(x, z);
+  for (let b = 0; b < az.length; b++) for (let a = 0; a < nx; a++) { const k = b * nx + a, x = ax[a], z = az[b], h = T ? T.natAt(x, z) : land.h(x, z);
     pos[3 * k] = x; pos[3 * k + 1] = T ? T.groundAt(x, z) : h; pos[3 * k + 2] = z; nat[k] = h;
     if (a < nx - 1 && b < az.length - 1) idx.push(k, k + nx, k + 1, k + 1, k + nx, k + nx + 1); }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('aNat', new THREE.BufferAttribute(nat, 1)); g.setIndex(idx); g.computeVertexNormals();
@@ -1596,7 +1597,7 @@ function buildTrack(B, line = true) {   // line: false skips the racing line, fo
   // the road also climbs onto a bridge: L is that lift above the ground, E = G + L the road itself.
   let G = gauss(X.map((x, i) => ground(x, Z[i])), 16);
   for (let pass = 0; pass < 3; pass++) { const c = ds * LAND.grade; for (let i = 1; i < 2 * M; i++) G[w(i)] = clamp(G[w(i)], G[w(i - 1)] - c, G[w(i - 1)] + c); for (let i = 2 * M; i > 0; i--) G[w(i - 1)] = clamp(G[w(i - 1)], G[w(i)] - c, G[w(i)] + c); }
-  G = gauss(G, 8);
+  G = gauss(G, 12);
   const Hs = gauss(H, 10);
   let E = new Array(M).fill(0);   // the lift: none, except where the band lies across itself
   // Find crossings in plan view and guarantee clearance
@@ -1629,9 +1630,11 @@ function buildTrack(B, line = true) {   // line: false skips the racing line, fo
     for (let i = 0; i < M; i++) near(X[i], Z[i], W + 8, j => { if (j > i && idxGap(i, j) > 70 && Math.hypot(X[i] - X[j], Z[i] - Z[j]) < W + 8 && Math.abs(G[i] + E[i] - G[j] - E[j]) < 8) { pairs.push(G[i] + E[i] >= G[j] + E[j] ? [i, j] : [j, i]); added++; } });
     if (!added) break;
   }
-  E = gauss(E, 3);
-  for (const [u, l] of pairs) lift(u, l, 8);
-  ramp();   // and ramps up to wherever that last lift stepped
+  // Round every bridge into a long vertical curve, as road engineers do so a car at speed stays planted over the top:
+  // a level deck 80 m either side of the crossing, ramps up to it, then the corners eased over ~40 m (crests ~400 m radius).
+  for (let rep = 0; rep < 3; rep++) { for (const [u, l] of pairs) for (let k = -20; k <= 20; k++) lift(w(u + k), l, 8); ramp(); E = gauss(E, 20); }
+  for (const [u, l] of pairs) { const d = Math.min(26, G[l] + E[l] + 7.5 - G[u]) - E[u]; if (d > 0) for (let k = -20; k <= 20; k++) E[w(u + k)] += d * (1 + Math.cos(Math.PI * k / 20)) / 2; }   // any clearance still short of 7.5 m: a smooth hump, never a spike
+  for (let pass = 0; pass < 2; pass++) { const c = ds * LAND.grade; for (let i = 1; i < 2 * M; i++) E[w(i)] = Math.max(E[w(i)], E[w(i - 1)] + G[w(i - 1)] - G[w(i)] - c); for (let i = 2 * M; i > 0; i--) E[w(i - 1)] = Math.max(E[w(i - 1)], E[w(i)] + G[w(i)] - G[w(i - 1)] - c); }   // easing a ramp onto a falling hill must not make the road steeper than LAND.grade
   let bridges = 0, gapRun = 99; for (let i = 0; i < M; i++) { if (over[i]) { if (gapRun > 25) bridges++; gapRun = 0; } else gapRun++; }
   // Start line: the calmest, flattest stretch
   let bestI = 0, bestScore = Infinity;
@@ -1683,6 +1686,7 @@ function indexTrack(T) {
 // lap at different heights. Pads ([x, z, r, level, blend]) level a patch for a lake or a car park; adding one rebuilds.
 function groundOf(T) {
   const hw = W / 2, R0 = hw + 30, R1 = hw + 110, c = 5, land = T.land, pads = T.pads || [];
+  const sea = T.sea, nat = (x, z) => land ? land.h(x, z) * (sea ? 1 - smooth(-250, 0, sea(x, z)) : 1) : 0;   // hills sink to sea level along the shore
   let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
   for (let i = 0; i < T.M; i++) { x0 = Math.min(x0, T.X[i]); x1 = Math.max(x1, T.X[i]); z0 = Math.min(z0, T.Z[i]); z1 = Math.max(z1, T.Z[i]); }
   for (const p of pads) { x0 = Math.min(x0, p[0] - p[2] - p[4]); x1 = Math.max(x1, p[0] + p[2] + p[4]); z0 = Math.min(z0, p[1] - p[2] - p[4]); z1 = Math.max(z1, p[1] + p[2] + p[4]); }
@@ -1693,15 +1697,16 @@ function groundOf(T) {
       const dx = x0 + a * c - T.X[i], dz = z0 + b * c - T.Z[i], d2 = dx * dx + dz * dz; if (d2 >= R1 * R1) continue;
       const k = b * nx + a, q = 1 / (d2 + 0.25), w = q * q * q * q; if (d2 < D[k]) D[k] = d2; SW[k] += w; SG[k] += w * T.G[i]; } }
   for (let b = 0; b < nz; b++) for (let a = 0; a < nx; a++) {
-    const k = b * nx + a, x = x0 + a * c, z = z0 + b * c, d = Math.sqrt(D[k]), nat = land ? land.h(x, z) : 0;
-    let h = SW[k] > 0 ? lerp(SG[k] / SW[k], nat, smooth(R0, R1, d)) : nat;
+    const k = b * nx + a, x = x0 + a * c, z = z0 + b * c, d = Math.sqrt(D[k]), n0 = nat(x, z);
+    let h = SW[k] > 0 ? lerp(SG[k] / SW[k], n0, smooth(R0, R1, d)) : n0;
+    if (sea) h *= 1 - smooth(-40, 0, sea(x, z));   // and the shore itself is at the water
     for (const [px, pz, pr, lv, bl] of pads) { const pd = Math.hypot(x - px, z - pz); if (pd < pr + bl) h = lerp(h, lv, (1 - smooth(pr, pr + bl, pd)) * smooth(hw + 4, hw + 30, d)); }
     H[k] = h;
   }
-  T.gg = { H, x0, z0, c, nx, nz };
+  T.gg = { H, x0, z0, c, nx, nz }; T.natAt = nat;
   T.groundAt = (x, z) => {
     const u = (x - x0) / c, v = (z - z0) / c, a = Math.floor(u), b = Math.floor(v);
-    if (a < 0 || b < 0 || a >= nx - 1 || b >= nz - 1) return land ? land.h(x, z) : 0;
+    if (a < 0 || b < 0 || a >= nx - 1 || b >= nz - 1) return nat(x, z);
     const fu = u - a, fv = v - b, k = b * nx + a;
     return lerp(lerp(H[k], H[k + 1], fu), lerp(H[k + nx], H[k + nx + 1], fu), fv);
   };
