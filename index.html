@@ -2021,9 +2021,10 @@ function impostorMat(key, S = IMPOSTOR[key], shade = TREE_SHADE) {
   const VARY = 'varying vec2 vImpG, vImpF, vImpYaw; varying vec4 vImpUV0, vImpUV1; varying float vImpLod;\n';
   const DEF = S.person ? '#define IMP_PERSON\nuniform float uTime; varying vec3 vTint;\n' : '';
   // Shadows are looked up from the sun side of the crown: the tree's own sun-facing shadow card would slice its
-  // camera-facing card in two.
+  // camera-facing card in two. A person is thin: a short step does it, so they still step into a building's shadow.
+  const SH = S.person ? '.15' : '.6';
   const vert = sh => { Object.assign(sh.uniforms, U); sh.vertexShader = DEF + VARY + IMP_GLSL + '\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n#ifdef USE_INSTANCING\n' + IMP_VERT + '\n#endif')
-    .replace('#include <shadowmap_vertex>', '#ifdef USE_INSTANCING\nworldPosition.xyz += uImpSun * uImpR * iK * .6;\n#endif\n#include <shadowmap_vertex>\n#ifdef USE_INSTANCING\nworldPosition.xyz -= uImpSun * uImpR * iK * .6;\n#endif'); sh.fragmentShader = (S.person ? 'varying vec3 vTint;\n' : '') + VARY + IMP_GLSL + IMP_FRAG + '\n' + sh.fragmentShader; };
+    .replace('#include <shadowmap_vertex>', '#ifdef USE_INSTANCING\nworldPosition.xyz += uImpSun * uImpR * iK * ' + SH + ';\n#endif\n#include <shadowmap_vertex>\n#ifdef USE_INSTANCING\nworldPosition.xyz -= uImpSun * uImpR * iK * ' + SH + ';\n#endif'); sh.fragmentShader = (S.person ? 'varying vec3 vTint;\n' : '') + VARY + IMP_GLSL + IMP_FRAG + '\n' + sh.fragmentShader; };
   const m = lit(new THREE.MeshStandardMaterial({ roughness: 0.8, side: THREE.DoubleSide }), 'imp-' + key);
   const before = m.onBeforeCompile;
   m.onBeforeCompile = sh => { before(sh); vert(sh); shade(sh); };
@@ -2496,7 +2497,7 @@ function buildScenery(T, details) {
   const free = (x, z, rad) => !wet(x, z, rad + 20) && keep.every(k => (x - k[0]) ** 2 + (z - k[1]) ** 2 > (k[2] + rad) ** 2);
   const shirt = () => r() < 0.3 ? T.color : r() < 0.45 ? SHIRTS[Math.floor(r() * SHIRTS.length)] : hsl(r(), 0.2 + r() * 0.4, 0.25 + r() * 0.35);   // a third of the fans wear the band's colour; the rest mostly muted, as crowds are
   // A person stands (or sits, feet P.seat below the seat), h times their natural height, facing yaw.
-  const person = (x, y, z, yaw, h, sit) => { const col = shirt(); if (!clearOf(x, z, edge + 0.3)) return;
+  const person = (x, y, z, yaw, h, sit) => { const col = shirt(); if (!clearOf(x, z, edge + 0.3 * Math.max(1, h))) return;
     const u = r(), k = sit ? SEATED[Math.floor(u * 3)] : STANDING[u < .32 ? 0 : u < .64 ? 1 : u < .82 ? 2 : 3], P = PEOPLE[k], f = h * (0.94 + (u * 7.31 % 1) * 0.12);
     r() < 0.5 || r() < 0.5 || r();   // the draws the old head colour took: everything placed after a person keeps its spot
     L[k].push(x, sit ? y - P.seat * P.s * f : y, z, yaw, 1, P.h * P.s * f, 1, col); T.solid.push(hitCircle(x, z, 0.3, y, y + 1.4 * f, 0.05)); };
