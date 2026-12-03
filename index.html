@@ -171,9 +171,9 @@ body.touch #speedo { bottom: max(100px, calc(env(safe-area-inset-bottom, 0px) + 
   <h1 id="pickTitle">Rubber Band GP</h1>
   <p>Hold up a rubber band and let go. However it lands, that shape becomes your circuit.</p>
   <div class="seg" role="group" aria-label="Band size" id="sizeSeg">
-    <button id="sz-s" data-size="s" aria-pressed="false"><b>Small</b><span>~3.0 km</span></button>
-    <button id="sz-m" data-size="m" aria-pressed="true"><b>Medium</b><span>~4.4 km</span></button>
-    <button id="sz-l" data-size="l" aria-pressed="false"><b>Large</b><span>~6.2 km</span></button>
+    <button id="sz-s" data-size="s" aria-pressed="false"><b>Small</b><span>~3.1 km</span></button>
+    <button id="sz-m" data-size="m" aria-pressed="true"><b>Medium</b><span>~4.3 km</span></button>
+    <button id="sz-l" data-size="l" aria-pressed="false"><b>Large</b><span>~6.0 km</span></button>
   </div>
   <div class="code">Band <b id="pickCode"></b></div>
   <div class="actions">
@@ -338,16 +338,16 @@ const SIZES = { s: 120, m: 170, l: 230 }, SIZE_NAMES = { s: 'Small', m: 'Medium'
 // Featured tracks: the standout band of each kind from 4,000 simulated drops (bridges, decks, hairpins, quick flicks,
 // braking zones, speed, straights). Codes, notes and maps belong to this drop physics: change the drop and they change too.
 const FEATURED = [
-  { code: 'l-464', title: 'Spaghetti junction', note: '10 bridges, the most of 4,000 drops', map: 'M31.3 22.7L42.5 31.9L42.8 32.8L27.2 33.5L22.1 35.1L18.9 37.1L9.3 46.8L10.1 48.5L16.8 52L18.2 50.9L22.1 31.4L23.1 31.6L32.1 41.9L31.6 42.8L11.5 45.5L9.6 45.3L7.4 43.8L6.3 41L5.6 20.8L7.5 19.9L15.9 23.4L19.9 25.4L13.8 31.2L13.2 30.8L10.1 21L10.7 19.7L21 20.6L26.3 19.9L31.2 17.1L43.3 4.4L46.7 4.3L50.1 7.1L50.1 10.4L30.3 46.6L29.4 47.2L28.7 46.4L22.7 16.8L23.1 16.2L23.8 16.5L31.3 22.7Z', up: 'M36.6 27.1L42.5 31.9M41.7 33.1L33.7 33.3M29.1 33.3L25.3 33.9L21.5 35.5M13.4 42.4L9.6 46.1L9.4 47.6L10.4 48.7M18.8 48.3L20.2 40.8M20.3 40.4L22.1 31.4L23.9 32.5M6.4 20L14.2 22.7M19.9 20.5L25.5 20.1L30.6 17.6M34.5 38.9L30.5 46.2M28.8 46.7L24.7 26.5' },
-  { code: 'l-292', title: 'Triple decker', note: 'Roads stacked three high', map: 'M27.2 38.3L51.3 46.7L51.9 47.7L43.7 51.6L42.9 51.2L51 16.5L50.6 15.6L49.5 15.5L32.8 23.8L30.3 24L27.7 22.3L20.1 10.6L13.7 30.3L12.8 30.5L9 26.6L6.1 23.5L6.4 22.9L16.9 20.4L18.6 20.6L20 21.8L21.1 25.8L18.9 26.6L17.2 24.7L17 23L26.9 10.3L27.2 8.9L26.3 7.4L18.6 4.4L17.3 4.9L16.5 18.1L14.6 20.6L5.7 19.7L4.5 18.9L4 17.6L5.8 11.8L9.8 12.8L10.6 13.9L4.8 25.8L5 28.7L6.2 30.5L27.2 38.3Z', up: 'M43.7 47.7L45.2 41M25.1 18L21.3 11.8M17.3 18.6L14.9 26.5M6.1 23.2L17.9 20.5L20.2 22.1L21.3 25.1L20.6 26.2M16.7 13.8L16.5 18.1L15.5 20L13.5 20.8L10.3 20.4M9.4 16.9L5.3 24.5L4.7 27.6' },
-  { code: 'm-669', title: 'Hairpin heaven', note: '9 hairpins in 5.0 km', map: 'M29.4 39.9L33 44.6L33.9 44.7L35.7 28.9L36.8 26L38.5 23.9L52 14.3L51.6 13.7L33.8 11.1L33.8 12.3L39 18.3L40.6 18.3L42.4 16.3L40 14L36.3 17L36.6 18.7L39.5 22.5L40.1 25.6L35.6 36.4L34.3 36.4L28.5 30.3L26.4 29.3L16.3 29.5L15 30.9L14.7 32.6L15.3 33.4L17 33.7L17.7 33L18.2 31L17.4 29.5L4.3 25.2L4.8 27.7L9.5 37.2L18.2 18L18.8 17.8L22.4 30.4L29.4 39.9Z', up: 'M34.5 40L35.3 32.7M34.7 13.3L39.3 18.5M37.9 20.3L39.8 23.2L40.1 26.3M17.8 32.6L18.2 31L17.4 29.5L10.5 27.1M21.2 26.4L23.9 32.8' },
+  { code: 'm-1138', title: 'Spaghetti junction', note: '9 bridges, the most of 4,000 drops', map: 'M16.2 42.4L18.1 51.5L19.1 51.9L36 35.9L36.2 34.8L9.2 27L10.6 29.9L23.7 46.8L24.2 45.4L23.6 29.4L24.7 29.2L35.6 32.9L36.5 32.4L30.3 16.2L30.9 15.2L32.6 15L36.9 14.6L38.3 16L35.3 34.7L36.4 34.7L46.8 26.7L46.2 25.7L30.9 25.1L28.6 23.5L28.2 20.7L32.6 4L39.2 12.5L38.6 13L25.5 12.6L21.3 14.4L19.1 16.4L15 22.3L13.6 27.6L16.2 42.4Z', up: 'M21.3 50L27.8 43.9M17.6 29.1L9.5 26.8M10.6 29.9L18.7 40.7M23.6 35.2L23.3 30.2L24.4 29.1L36.3 32.8L32.3 21.3M31.6 19.8L30.4 15.8L33.9 14.9M37.4 21.4L36 29.3M35.9 30.2L35.3 34.7L36.1 34.9L39.4 32.3M39.2 12.1L38.6 13L26 12.6' },
+  { code: 'l-175', title: 'Triple decker', note: 'Roads stacked three high', map: 'M32.1 37.3L32.6 49.4L31.4 49.6L4 7.2L4.1 6.5L5.1 6.3L28.5 18.3L28.8 20.3L25.2 24.7L25.4 25.7L26.5 26.6L27.4 26.1L32.7 14.5L31.8 11.9L27.7 9.8L25.6 10.8L23.1 17L13.4 33.9L15 33.8L29.1 27.2L31.9 26.8L34.9 27.8L44.9 35.8L47.3 35.9L51.7 29.1L51.7 27.1L40.6 22L46 18.9L44.5 26.4L43.8 37.7L44.3 38.3L48.9 35.5L49.1 34.7L42.6 31.7L34.3 25.7L30.8 24.8L22.4 24.4L22 23.4L23.8 18.8L24.7 18.3L25.8 19.1L29.3 22.2L30.8 24.6L31.6 28.1L32.1 37.3Z', up: 'M28.6 23.6L31.3 18.1M25 12.4L22 18.9M18.9 24.1L15.1 30.5M16.6 33.1L23 30M25.3 29L29.5 27L31.9 26.8L34.3 27.4L36.9 29.4M45.9 20.5L44.5 27.4M44.5 28.9L43.8 38L44.7 38.2L49.2 35L45.5 33.1M37.9 27.9L33 25.2L22.7 24.6L22 23.8M24.1 18.5L25 18.4L29.7 22.8L31.6 28.1' },
+  { code: 'm-669', title: 'Hairpin heaven', note: '9 hairpins in 5.0 km', map: 'M35 35.5L35.8 28.2L37.3 25.1L51.7 14.8L51.6 13.7L33.5 11.3L39 18.3L40.6 18.3L42.4 16.3L40 14L36.3 17L36.6 18.7L39.5 22.5L40.1 25.6L35.6 36.4L34.1 36.1L27.7 29.8L25.7 29.2L22.2 29.6L15.7 29.8L14.7 32.6L16.3 33.6L17.3 33.5L18.2 31.7L17.4 29.5L4.3 25.2L4 25.8L9.1 37.2L9.9 36.7L18.5 17.8L19.2 18.3L22.7 31L33 44.6L34 44.5L35 35.5Z', up: 'M34.7 13.3L39.3 18.5M37.9 20.3L39.8 23.2L40.1 26.3M37.4 33L35.3 36.5L34.3 36.4L32.1 34.1M17.8 32.6L18.2 31L17.4 29.5L10.5 27.1M21.2 26.4L23.9 32.8' },
   { code: 'm-1988', title: 'The esses', note: '6 quick left-right flicks', map: 'M8.9 27.7L4.8 33.2L4 36.1L5.1 39.6L8.7 42.4L12.3 42.3L34.8 32.6L38.5 32.8L44.8 37.4L46.8 37.4L52 29.1L51.2 25.6L47.4 22.9L44.4 23.2L25 34.6L23.6 34.4L26.1 14.1L27.3 12.5L29.2 12.2L34.3 13.7L35 15L28.1 27.8L28.3 30.9L29.6 33.1L37.5 39.2L39.4 39.8L42.2 38.4L46.1 31.4L42 35L41.2 41.1L39.7 43.2L37.3 43.9L24.9 42.3L22.9 41.5L21 39.7L20 36.3L23.2 19.4L22.4 16.9L20.8 15.7L17.7 15.3L15.4 16.4L8.9 27.7Z', up: 'M15.7 40.8L34.8 32.6L39.9 33.4L45.7 37.6L47.2 37L49.3 34M33.5 29.5L24.5 34.8M24.7 24.5L25.8 16.2M43.8 33.2L41.6 35.9L40.8 42.1L38.8 43.8' },
-  { code: 'l-778', title: 'Stop and go', note: '15 heavy braking zones', map: 'M28.3 27.1L27.2 17.1L27.8 16.6L37.5 28.2L39.7 27.8L45 22.9L46.9 23.2L48.7 25.1L48.6 27.5L41.1 34.5L41.1 36.8L43.1 39.5L45.3 39.8L51.7 34.9L51.7 33.7L46.1 30.4L44.3 40.3L43.5 40.9L30.1 31.1L26.5 30.7L23.4 32.1L20.7 33.1L18.7 32.1L10.1 17.5L7.9 17.1L4.3 19.4L4.3 21.3L12.4 30.1L13.1 29.7L18.2 15.4L19.8 15.4L25 19.4L24.8 21.3L12 31.1L12.1 32L28.2 36.2L29.2 35L28.3 27.1Z', up: 'M48.4 31.5L46.1 30.4L45.5 33.2M44.8 37.1L43.8 40.9L40.1 38.4M31.4 31.8L28.8 30.6L25.9 30.9M10.8 28.6L12.1 30.1L12.9 30L15.7 22.1M18.4 26.2L14 29.5M17.9 33.6L21.8 34.7' },
-  { code: 'l-233', title: 'Flat out', note: '283 km/h average, the fastest found', map: 'M34 27.2L35.1 19.1L23.3 26.6L21 29.1L19.7 31.8L19.2 36.4L19.8 38.5L22.4 41.1L45 51.8L45.9 51.9L46.1 51.3L39.8 29.8L35.2 14.6L33.1 11.5L29.8 9L15 4L11.6 5.7L10.1 8.8L9.9 11L11.2 13.4L25.3 23.9L32.4 33.7L34 27.2Z', up: 'M28 23.5L24.1 26.1' },
-  { code: 's-941', title: 'Drag strip', note: 'A 1328 m straight', map: 'M40.6 15.2L22.6 17.5L21.1 16.6L20.6 14.9L21 13.8L22.6 13.6L22.8 15.2L4.1 41.5L4.1 42.3L4.9 42.6L7.9 41.2L51 19.5L52 17.1L51.2 15.2L50 14.3L40.6 15.2Z', up: 'M23.1 14.6L19.8 19.4' },
-  { code: 's-582', title: 'The knot', note: 'The most turning per kilometre', map: 'M11.2 21.5L15.3 14.2L17.8 12.9L20.3 13.6L28.3 21.4L29.9 21.9L31.4 21.5L33 19.9L33.4 18.3L30.2 11.9L30.4 9.2L32.3 7.2L33.9 6.7L37.3 9.5L38.4 11.8L35.4 14.2L32.8 10.9L32.7 9.3L38.2 6.7L39.8 6.7L41.4 8.1L44.2 17.6L51.9 32.4L51.7 33.4L31.9 31.3L30.3 31.8L29.2 34.3L30.6 47.5L29.1 49L25.9 49.4L24.7 47.7L24.1 32.8L9.8 41L7.1 40.5L4.5 37.7L4.3 33.8L11.2 21.5Z', up: 'M33.9 12.8L32.5 10.4L33.1 9L38.7 6.6L40.8 7.2' },
-  { code: 's-531', title: 'Coiled spring', note: 'Wound round on itself 3 times', map: 'M12.2 35.3L6.8 12.6L6.9 10.1L8.3 7.3L10.8 5.3L20.7 4L22.6 4.5L23.9 6.5L23.3 23.6L24.4 27.8L27.4 31.9L35.9 37.5L36.5 38.5L36.2 40.4L35.3 41.3L22.9 40.5L23.5 38.9L41.8 28.9L45.3 29.9L47.4 33.8L49.2 37.8L48.5 40.2L37.8 43.9L34.1 44.6L31.2 43.5L25.9 38.1L12.3 31.4L12.1 29.8L36.5 21.3L37.6 21.8L36 25.1L17.3 52L15.9 51.1L12.2 35.3Z', up: 'M25.7 37.7L37.3 31.3M35.3 44.6L31.2 43.5L25.9 38.1L18 34.2M17.4 33.8L12.3 31.4L11.7 30.4L16.8 28.1M18 27.7L29.3 23.8M37 23.5L17.3 52' },
-  { code: 's-822', title: 'Big contrast', note: 'Fast sweepers, then a 35 km/h corner', map: 'M39.7 16L18.1 14.5L15.7 16.2L14 20.7L14.5 22.3L16.4 23.4L18.2 22.6L19.1 20.7L14.1 12.1L14.3 11.3L16.8 11.3L17.3 12.3L4 34.1L4.6 34.6L11.5 34.8L25.4 35.3L25.6 36.5L21.8 44.7L21 44.7L17.3 41.1L17.3 39.6L51.9 18.1L51.1 16.9L39.7 16Z', up: 'M18.8 21.9L18.9 19.8L14.1 12.1L14.6 11.1L16.8 11.3L17.3 12.3L10.9 22.6M18.9 34.9L25.4 35.3L25.7 36L24.6 38.8' },
+  { code: 'l-14', title: 'Stop and go', note: '18 heavy braking zones', map: 'M19.3 24.3L23.7 13.9L24.1 13.4L25.1 13.7L29.3 34.1L29.1 36.6L27.7 39.1L20.2 44.7L21.2 33.7L22.1 33.8L32.1 45L31.8 46L24.2 45.3L23.8 44.5L34.2 35.9L35.7 33L34.8 28.8L25.7 17.9L25.8 15.8L34.4 11.9L36.4 12.5L38.1 29.8L38.7 37.1L39.9 37.7L52 29.6L41.4 22.8L40.5 22.8L43.2 34.7L50.3 24.6L38.9 24.9L36.1 24.1L34.1 21.9L29.5 10.2L27.7 10.4L4.3 31.1L4 32.5L4.9 34L11.1 38L13.2 37.8L19.3 24.3Z', up: 'M21.6 18.9L23.9 13.6L24.8 13.5L27.1 23.4M29.1 36.6L27.7 39.1L24.6 41.6M25.5 43.1L31.2 38.4M37.4 21.1L38 28.4M40.8 37.1L47.6 32.8M51.7 29L41.1 22.6L40.4 23.2L41.4 28.2M32.3 16.8L29.5 10.2' },
+  { code: 'm-1603', title: 'Flat out', note: '291 km/h average, the fastest found', map: 'M34.1 36.2L34 30.1L31.9 28.3L5.1 30.4L4 29.6L25.7 10L29.5 8.3L33.3 8.6L42.8 13L45 15.5L47.2 20.6L52 27L51.2 30L34.8 47.7L33.9 47.3L34.1 36.2Z', up: '' },
+  { code: 's-201', title: 'Drag strip', note: 'A 1432 m straight', map: 'M34.2 41.1L26.7 40.7L22.1 39.1L4 24.5L4.4 23.8L20.7 24.8L23.2 23L24.6 19.2L26 14.9L27 14.6L52 40.5L51.2 41.5L34.2 41.1Z', up: '' },
+  { code: 's-888', title: 'The knot', note: 'The most turning per kilometre', map: 'M19.6 22.2L13.6 12.7L13.7 10.6L15.3 9.3L26.1 6.2L27.4 6.4L28.2 7.5L26.6 39L25.4 42.3L23.5 43.3L20.8 43L5.4 38L4 36.6L4.4 35.2L10.2 27.3L12.1 26.5L13.4 27.1L29.8 48.2L29.8 49.5L29.1 49.8L20.7 49.2L8.1 48.3L5.6 47.5L5.9 46.2L17.5 37L22.5 34.5L28.8 33.7L47.9 38.1L50.6 36L52 28.4L51.4 26.5L49.7 25.1L35 23.8L33.2 22.8L31.8 20.4L31.2 17L32.2 15.2L34.9 14.5L37.5 17.7L37.1 21L27.8 30.6L26.4 30.8L24.6 29.9L19.6 22.2Z', up: 'M27.4 23.6L26.6 37.6M21.1 37L29.3 47.6M7 45.4L17.5 37L23.2 34.4L30.1 33.8L39.7 36.2M42.1 24.4L34.4 23.6L32.3 21.7L31.4 18.4' },
+  { code: 'l-843', title: 'Coiled spring', note: 'Wound round on itself 4 times', map: 'M13.8 19.3L26.9 9.6L27.7 9.6L21.8 32.7L23.9 35L31.2 36.3L33 35.8L34.6 33.6L36.4 10.1L37.4 8.8L51.9 32.5L51.1 35.4L46.1 37.7L44.1 35.9L36.7 18L37.6 17.4L51.1 22.4L50.8 23.3L24.8 41.1L22.2 41.8L20.2 40.7L16.7 33.7L16.7 32.3L18 31.1L24.3 29.4L29.4 25.7L42.9 36.8L44 38.8L43.8 41.6L41.1 45.9L36.8 47.2L9.7 39.2L8.4 38L9.1 36.4L33.4 14.9L34.6 14.3L35.7 15.2L39.3 25.7L38.9 27L37.8 27.8L4.4 27.7L4.2 26.6L13.8 19.3Z', up: 'M23.4 25.5L21.7 31.8L23 34.5M33 35.8L34.6 33.6L35.7 19.3M42.1 31.2L36.8 17.6L49.5 21.6M51.1 22.4L50.8 23.3L27.2 39.6M26.4 40.1L23.6 41.7L21.8 41.7L20.2 40.7L18.7 37.8M40 34.5L43.7 38L43.8 41.6M10.8 34.9L29.2 18.6M32 16.2L34.2 14.4L35.4 14.8L39.3 25.7M37.3 27.8L14.1 27.8' },
+  { code: 's-136', title: 'Big contrast', note: 'Fast sweepers, then a 20 km/h corner', map: 'M29.9 23.7L15.7 34.3L14.8 33.6L13.7 28.1L13.8 26.9L14.5 26.7L15.1 27.4L4.1 33.3L4.5 34.2L19.3 36.2L19.4 37.2L14 42.7L13.3 42.5L13 40.5L12 25.8L18.9 32.4L21.5 35L24.6 35.6L33.1 32L51.6 30.2L51.5 28.9L29.4 15.5L29.8 14.6L42.3 13.3L42.5 14.3L29.9 23.7Z', up: 'M21.8 29.8L15.7 34.3L14.8 33.6L13.6 27.2L15 26.8L15.1 27.4L8.3 31M12.9 39.3L12.2 31.3M39.1 21.4L32.2 17.2' },
 ];
 // Real exercise mini band (latex): sets how floppy the simulated band is. Sources: README.md, "The band is real latex".
 // The thinnest band in a standard 5-pack (0.35 / 0.5 / 0.7 / 0.9 / 1.1 mm). Measured over 32 drops each, thinner bands
@@ -358,7 +358,11 @@ const G_SIM = 110;                                         // sim gravity (units
 const LG_REAL = cbrt(LATEX.E * LATEX.t * LATEX.t / (12 * LATEX.rho * 9.81));
 // SOLVER_FIX: measured with a cantilever rig against the exact heavy elastica (12 solver iterations soften the strip).
 const SOLVER_FIX = 1.5;   // with WQ 0.25: droop within 10% of the exact elastica over 8-11 segments
-function bandCompliance(n) { const lg = LG_REAL * n / LATEX.C; return 1 / (4 * lg * lg * lg * G_SIM * SOLVER_FIX); }   // Darboux form: alpha = ds / (4 EI)
+// Every size is cut from the same latex: one band unit is the same length of real band (the medium loop is LATEX.C), so a
+// large band is a longer band with more curls, not a magnified one. Measured: large tracks went from 3 to 16 of 24 inside
+// the real F1 range (README, "Laid out like a real circuit").
+const SEG = LATEX.C / SIZES.m;
+function bandCompliance() { const lg = LG_REAL / SEG; return 1 / (4 * lg * lg * lg * G_SIM * SOLVER_FIX); }   // Darboux form: alpha = ds / (4 EI)
 const BAND_COLORS = [0xd8423a, 0x2f6fd6, 0xe0a63a, 0x2fa36b, 0x9b59d0, 0xe0703a];
 
 // ---------- Renderer ----------
@@ -1212,7 +1216,7 @@ function bandAlloc(n, open) {
   const ne = open ? n - 1 : n;
   return { n, open, ne, t: 0, landT: null, calm: 0, settled: false,
     x: new Float64Array(n), y: new Float64Array(n), z: new Float64Array(n), px: new Float64Array(n), py: new Float64Array(n), pz: new Float64Array(n),
-    q: new Float64Array(ne * 4), qp: new Float64Array(ne * 4), lam: new Float64Array(ne * 3), rest: ringDarboux(n), alpha: bandCompliance(open ? 170 : n) };
+    q: new Float64Array(ne * 4), qp: new Float64Array(ne * 4), lam: new Float64Array(ne * 3), rest: ringDarboux(n), alpha: bandCompliance() };
 }
 // Frames from positions: d3 along each segment, d1 (width) as close as possible to `wide`.
 function setFrames(B, wide) {
@@ -1230,7 +1234,7 @@ function makeBand(seed, n) {
   const Q = []; for (let i = 0; i < n; i++) { const [sn, cs] = sinCos(i / n * TAU); Q.push([Math.sign(sn) * Math.sqrt(Math.sqrt(Math.abs(sn))), (1 - cs) / 2]); }
   let Ld = n / 2;
   for (let k = 0; k < 6; k++) { let per = 0; for (let i = 0; i < n; i++) { const a = Q[i], b = Q[(i + 1) % n]; const dx = (b[0] - a[0]) * w0, dy = (b[1] - a[1]) * Ld; per += Math.sqrt(dx * dx + dy * dy); } Ld *= n * 0.985 / per; }
-  const top = n * LATEX.pinch / LATEX.C;   // pinch height in real proportion to the band
+  const top = LATEX.pinch / SEG;   // pinch height in band units
   const B = Object.assign(bandAlloc(n, false), { seed, yaw, color: BAND_COLORS[Math.floor(r() * BAND_COLORS.length)] });
   const dt = 1 / 120, [swS, swC] = sinCos(r() * TAU), sway = 0.6 + r() * 1.8;
   Q.forEach(([sd, dp], i) => {
@@ -1380,6 +1384,18 @@ function drawBand(B) {
   else { bandMesh.geometry.dispose(); bandMesh.geometry = geo; }
   bandMat.color.setHex(B.color); bandMat.opacity = 1; bandMesh.visible = true;
 }
+// The band snapping taut into the circuit: every point slides from where it lay on the band (T.from) to its place on
+// the track, with a small overshoot like stretched latex let go. u: 0 = as dropped, 1 = the circuit.
+function snapBand(T, u) {
+  const M = T.M, P = [], pos = [], index = [], w = BAND_W * S / 2;
+  for (let i = 0; i < M; i++) P.push([lerp(T.from.X[i], T.X[i], u), lerp(T.from.Y[i], T.E[i], clamp(u, 0, 1)) + 0.2, lerp(T.from.Z[i], T.Z[i], u)]);
+  for (let i = 0; i <= M; i++) { const p = P[i % M], a = P[(i + M - 1) % M], b = P[(i + 1) % M], dx = b[0] - a[0], dz = b[2] - a[2], l = Math.hypot(dx, dz) || 1;
+    pos.push(p[0] - dz / l * w, p[1], p[2] + dx / l * w, p[0] + dz / l * w, p[1], p[2] - dx / l * w);
+    if (i) { const k = 2 * i; index.push(k - 2, k - 1, k, k - 1, k + 1, k); } }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(index); g.computeVertexNormals();
+  bandMesh.geometry.dispose(); bandMesh.geometry = g;
+}
+const backOut = t => 1 + 2.2 * (t - 1) ** 3 + 1.2 * (t - 1) ** 2;   // overshoots by about 5%, then settles
 function bandCenter(B, toGround) { let cx = 0, cy = 0, ext = 0, zt = 0, zb = Infinity; for (let i = 0; i < B.n; i++) { cx += B.x[i]; cy += B.y[i]; zt = Math.max(zt, B.z[i]); zb = Math.min(zb, B.z[i]); } cx /= B.n; cy /= B.n; for (let i = 0; i < B.n; i++) ext = Math.max(ext, Math.hypot(B.x[i] - cx, B.y[i] - cy)); const lo = toGround ? 0 : zb; return { x: cx * S, z: cy * S, ext: ext * S, y: (zt + lo) / 2 * S, span: (zt - lo) / 2 * S * (toGround ? 1 : 1.15) }; }   // held: frame the band; falling: band down to the ground
 
 // ---------- Track from band shape ----------
@@ -1437,17 +1453,23 @@ function alignTrack(X, Z, ds, P = ALIGN) {
   const edge = j => Math.hypot(V[(j + 1) % nb].x - V[j].x, V[(j + 1) % nb].z - V[j].z);
   for (let j = 0; j < nb; j++) { const t = Math.tan(Math.abs(V[j].th) / 2), room = Math.min(edge((j - 1 + nb) % nb), edge(j)) * P.share; if (V[j].r * t > room) V[j].r = Math.max(4, room / t); }
   // trace it: straight to the arc start, around the arc, on to the next
-  const PX = [], PZ = [], PI = [];
+  const PX = [], PZ = [], PI = [], mid = [];
   for (let j = 0; j < nb; j++) {
     const A = V[j], L1 = lines[(j - 1 + nb) % nb], L2 = lines[j], T = A.r * Math.tan(Math.abs(A.th) / 2);
     const sx = A.x - L1.dx * T, sz = A.z - L1.dz * T, s = Math.sign(A.th), cx = sx - L1.dz * A.r * s, cz = sz + L1.dx * A.r * s;
     const a0 = Math.atan2(sz - cz, sx - cx), n = Math.max(2, Math.ceil(A.r * Math.abs(A.th) / (ds / 2)));
-    for (let q = 0; q <= n; q++) { const a = a0 + A.th * q / n; PX.push(cx + Math.cos(a) * A.r); PZ.push(cz + Math.sin(a) * A.r); PI.push(A.i); }
+    mid.push(PX.length + (n >> 1));
+    for (let q = 0; q <= n; q++) { const a = a0 + A.th * q / n; PX.push(cx + Math.cos(a) * A.r); PZ.push(cz + Math.sin(a) * A.r); }
   }
   const cum = [0]; for (let i = 1; i <= PX.length; i++) { const a = i - 1, b = i % PX.length; cum.push(cum[a] + Math.hypot(PX[b] - PX[a], PZ[b] - PZ[a])); }
+  // which band sample each point came from: corner middles stay on their bends, everything between is spread evenly
+  const L = PX.length, len0 = cum[L];
+  for (let j = 0; j < nb; j++) { const a = mid[j], b = mid[(j + 1) % nb] + (j === nb - 1 ? L : 0), ia = V[j].i, ib = V[(j + 1) % nb].i + (V[(j + 1) % nb].i <= ia ? M : 0);
+    const c = p => cum[p % L] + (p >= L ? len0 : 0), ca = c(a), cb = c(b);
+    for (let p = a; p < b; p++) PI[p % L] = ia + (ib - ia) * (c(p) - ca) / (cb - ca || 1); }
   const len = cum[PX.length], Mn = Math.round(len / ds), d = len / Mn, OX = [], OZ = [], OI = []; let j = 0;
   for (let i = 0; i < Mn; i++) { const s = i * d; while (cum[j + 1] < s) j++; const t = (s - cum[j]) / (cum[j + 1] - cum[j] || 1), b = (j + 1) % PX.length;
-    OX.push(PX[j] + (PX[b] - PX[j]) * t); OZ.push(PZ[j] + (PZ[b] - PZ[j]) * t); OI.push(PI[j]); }
+    OX.push(PX[j] + (PX[b] - PX[j]) * t); OZ.push(PZ[j] + (PZ[b] - PZ[j]) * t); OI.push(w(Math.round(PI[j] + (PI[b] - PI[j] + (PI[b] < PI[j] - M / 2 ? M : 0)) * t))); }
   return { X: OX, Z: OZ, idx: OI, len };
 }
 // Tuned against 19 real F1 circuits (TUM racetrack database) over 64 drops; README "Laid out like a real circuit".
@@ -1463,7 +1485,9 @@ function buildTrack(B, line = true) {   // line: false skips the racing line, fo
   let len = curve.getLength(), M = Math.round(len / DS), ds = len / M;
   const sp = curve.getSpacedPoints(M); sp.pop();
   let X = sp.map(p => p.x), Z = sp.map(p => p.z), H = sp.map(p => p.y);
-  { const F = alignTrack(X, Z, ds); if (F) { X = F.X; Z = F.Z; H = F.idx.map(i => H[i]); len = F.len; M = X.length; ds = len / M; } }
+  let FX = X, FZ = Z;   // where each point of the circuit lay on the dropped band, for the snap-taut reveal
+  { const F = alignTrack(X, Z, ds); if (F) { FX = F.idx.map(i => X[i]); FZ = F.idx.map(i => Z[i]); X = F.X; Z = F.Z; H = F.idx.map(i => H[i]); len = F.len; M = X.length; ds = len / M; } }
+  const FH = H.map(h => h * S);
   const w = i => (i % M + M) % M;
   // Curvature (tangent turn per metre), signed: + = right-hand bend
   const TX = [], TZ = [], K = [];
@@ -1509,7 +1533,7 @@ function buildTrack(B, line = true) {   // line: false skips the racing line, fo
   let bestI = 0, bestScore = Infinity;
   for (let i = 0; i < M; i++) { let s = 0; for (let k = -45; k <= 25; k++) { const j = w(i + k); s += Math.abs(Ks[j]) + (E[j] > 0.3 ? 1 : 0); } if (s < bestScore) { bestScore = s; bestI = i; } }
   const rot = a => a.slice(bestI).concat(a.slice(0, bestI));
-  X = rot(X); Z = rot(Z); E = rot(E); const Kr = rot(Ks), Tx = rot(TX), Tz = rot(TZ), ov = Uint8Array.from(rot(Array.from(over)));
+  X = rot(X); Z = rot(Z); E = rot(E); const from = { X: rot(FX), Z: rot(FZ), Y: rot(FH) }; const Kr = rot(Ks), Tx = rot(TX), Tz = rot(TZ), ov = Uint8Array.from(rot(Array.from(over)));
   const NX = Tz.map(t => -t), NZ = Tx.slice();
   // Corners, kerbs, gravel traps
   const kerb = new Uint8Array(M), GW = new Float32Array(M), GS = new Float32Array(M);
@@ -1526,7 +1550,7 @@ function buildTrack(B, line = true) {   // line: false skips the racing line, fo
   const r = rng(B.seed * 7 + 3);
   const name = NAMES_A[Math.floor(r() * NAMES_A.length)] + ' ' + NAMES_B[Math.floor(r() * NAMES_B.length)], venue = VENUE_KEYS[Math.floor(r() * VENUE_KEYS.length)], street = STREET_VENUES.includes(venue);
   if (street) GW.fill(0);   // street circuits run between walls: no gravel traps
-  const T = { M, ds, len, X, Z, E, K: Kr, NX, NZ, TX: Tx, TZ: Tz, kerb, GW, GS, over: ov, s, name, venue, street, turns: Math.max(turns, 3), longest: longest * ds, bridges, color: B.color };
+  const T = { M, ds, len, X, Z, E, from, K: Kr, NX, NZ, TX: Tx, TZ: Tz, kerb, GW, GS, over: ov, s, name, venue, street, turns: Math.max(turns, 3), longest: longest * ds, bridges, color: B.color };
   indexTrack(T);
   // Gravel stops 3 m short of any other part of the lap at a similar height, instead of spilling across its tarmac.
   const cap = Float32Array.from(GW, (g, i) => { for (let d = 0; d < g; d += 1) { const o = GS[i] * (W / 2 + 1.5 + d); if (T.gap(X[i] + NX[i] * o, Z[i] + NZ[i] * o, W / 2 + 3, j => idxGap(i, j) > 4 && Math.abs(E[j] - E[i]) < 5) < W / 2 + 3) return Math.max(0, d - 1); } return g; });
@@ -4924,10 +4948,12 @@ function frame(now) {
       break;
     }
     case 'reveal': {
-      const dur = reducedMotion ? 0.3 : 2.4, t = Math.min(1, phaseT / dur);
-      bandMat.opacity = 1 - smooth(0, 0.35, t);
+      // the band snaps taut into the circuit's shape (0.5 s), then the tarmac rolls out along it as the band fades
+      const snap = reducedMotion ? 0 : 0.5, dur = reducedMotion ? 0.3 : 2.8, t = Math.min(1, phaseT / dur), t0 = snap / dur;
+      if (snap) snapBand(track, backOut(Math.min(1, phaseT / snap)));
+      bandMat.opacity = 1 - smooth(t0, t0 + 0.35, t);
       bandMesh.visible = bandMat.opacity > 0.01; bandMesh.castShadow = bandMat.opacity > 0.5;
-      const cnt = Math.floor(ease(t) * track.M) * 6; for (const m of revealMeshes) m.geometry.setDrawRange(0, m === revealMeshes[0] ? cnt : Math.floor(cnt));
+      const cnt = Math.floor(ease(clamp((t - t0) / (1 - t0), 0, 1)) * track.M) * 6; for (const m of revealMeshes) m.geometry.setDrawRange(0, m === revealMeshes[0] ? cnt : Math.floor(cnt));
       if (t > 0.85) { trackGroup.userData.details.visible = trackGroup.userData.scenery.visible = true; trackGroup.userData.scenery.scale.y = Math.max(0.01, smooth(0.85, 1, t)); venueGround(track, smooth(0.85, 1, t)); }   // the venue pops up like a card model, and its sand or sea floods in
       applyPose(overviewPose(dt), follow(dt));
       if (t >= 1) setPhase('track');

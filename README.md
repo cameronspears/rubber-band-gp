@@ -486,6 +486,24 @@ A rubber band lands in smooth, lazy curves. Real F1 circuits are straights joine
 
 The drop height matters too. From 0.8 m the band crossed itself about 4 times once laid out. From knee height (0.4 m) it crosses about twice, which is closer to real circuits, where crossings are rare. The laid-out track stays within about 20 m of where the band lies.
 
+**Bigger bands are longer bands.** Every size is cut from the same latex: small is about 43 cm of band, medium 61 cm, large 83 cm. Large used to be a magnified medium band, so it had the same number of curls spread over a longer track, and its corners were too far apart. Over 96 drops each:
+
+| | Small before → after | Medium | Large before → after |
+|---|---|---|---|
+| Inside the real F1 range | 28 → 25 of 96 | 44 of 96 (unchanged) | 22 → 73 of 96 |
+| Distance from the F1 average (lower is closer) | 1.26 → 1.38 | 1.23 | 1.58 → 0.97 |
+| Overtaking spots per track | 0.8 → 1.3 | 1.8 | 3.5 → 1.8 |
+| Bridges per track | 1.1 → 1.9 | 2.4 | 3.2 → 5.1 |
+
+Small got slightly less F1-like but gained overtaking spots; one rule for every size kept the physics honest. Large tracks now cross themselves more, and every one is still raceable.
+
+Some ideas didn't survive the numbers:
+- **Overtaking spots** (a full-throttle run of at least 400 m into a stop from at least 100 km/h) already match F1: 1.78 per track against 1.74 for the real circuits. Nothing to fix.
+- **A wider track** (20 m) gave the CPU racers 15% more passes, but more than tripled the races they failed to finish (2 → 7). Kept at 16 m.
+- **A stiffer band edge** (10 to 400 times) didn't change the shapes a band lands in.
+
+**You see the band become the track.** When the band settles, it snaps taut: every point slides from where it lay on the floor to its place on the circuit in half a second, overshooting slightly like latex let go, and the tarmac rolls out along it. With reduced motion on, the band fades straight into the track.
+
 ## How a drop becomes a circuit
 
 1. **Hang and drop.** The band hangs pinched from one point, then falls under gravity with self-contact and ground friction until it settles.
