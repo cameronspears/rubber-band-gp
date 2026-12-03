@@ -539,7 +539,7 @@ Frame time at 1280 × 720 on Apple M4: about 9 ms for the open settings and 11 m
 
 ### The look
 
-Shot like a photograph. The sky is the physical Preetham sky model from the three.js examples, with fair-weather cumulus drifting 1.8 km up, and the same sky lights everything. One sun casts real shadows that follow the camera. Each cloud shadow on the ground is traced up the sun's ray to the cloud that casts it, so the shadows match the sky. Grass, tarmac, kerbs and gravel carry detail down to the blade and the stone, fading out just before it would shimmer. The grass is mown in a diamond crosshatch, as circuit grass is. Each frame is nudged a fraction of a pixel and folded into the last ones (temporal anti-aliasing, reprojected and clamped so moving cars leave no ghosts), which settles leaves, fences and fine texture: shimmer measured 57-63% lower at no net cost, since 2x MSAA now does what 4x did. A single finishing pass works like a camera: ambient occlusion, shallow focus on overview shots (the band really is a toy lying on the lawn), motion blur while racing at a 180° shutter that keeps the cars sharp, lens glare, a film curve, natural vignetting and sensor grain. Trees are clouds of leaf sprays at real leaf size, lit as soft round crowns that glow where the sun shines through, and they cast leaf-shaped shadows. Hedges and distant woods are cheap rounded clumps with a leafy pattern.
+Shot like a photograph. The sky is the physical Preetham sky model from the three.js examples, with fair-weather cumulus drifting 1.8 km up, and the same sky lights everything. One sun casts real shadows that follow the camera. Each cloud shadow on the ground is traced up the sun's ray to the cloud that casts it, so the shadows match the sky. Grass, tarmac, kerbs and gravel carry detail down to the blade and the stone, fading out just before it would shimmer. Verges are mown in stripes that follow the track, and the grass grows long where the mowers stop. Each frame is nudged a fraction of a pixel and folded into the last ones (temporal anti-aliasing, reprojected and clamped so moving cars leave no ghosts), which settles leaves, fences and fine texture: shimmer measured 57-63% lower at no net cost, since 2x MSAA now does what 4x did. A single finishing pass works like a camera: ambient occlusion, shallow focus on overview shots (the band really is a toy lying on the lawn), motion blur while racing at a 180° shutter that keeps the cars sharp, lens glare, a film curve, natural vignetting and sensor grain. Trees and shrubs are photo-scans of real plants, grown in clumps the way woods grow (see below).
 
 ### Judged against photos
 
@@ -613,6 +613,35 @@ What the scores taught:
 - **Stronger haze, cloud cover, fill light and building colour were neutral.** Rendering at full resolution scored lower, at both full-frame and tile scale.
 - **The images are still too smooth.** Photos have a power-spectrum slope near −2.0 (fine detail falls off slowly). The game's ground is about −2.9 before and after this change. Closing that gap without the extra detail looking computer-made is the next problem.
 
+### Photo-scanned scenery
+
+Trees, shrubs, long grass and town facades are photo-scans of real things (CC0, [Poly Haven](https://polyhaven.com)). Each scan, up to 2 million polygons, was path-traced once in Blender from 36 to 64 directions into an "impostor" atlas, after [Epic's Impostor Baker](https://github.com/ictusbrucks/ImpostorBaker). In the game each tree is one card that turns to face you, blending the four nearest baked views and lit live by the sun and sky. Its shadow is the same card turned to the sun.
+
+Every change was judged blind: a vision model saw old and new side by side in random order, picked the one that looked more like a real photo, and the answers were decoded with a hidden key (p is a two-sided sign test; ties left out).
+
+| Change | New won | Old won | Ties | p |
+|---|---|---|---|---|
+| Scanned trees, shrubs, facades and long grass instead of drawn ones | 43 | 1 | | |
+| Track-following mowing stripes, weathered concrete, first ridged mountains | 24 | 3 | 19 | |
+| Haze to about 18 km visibility | 16 | 0 | 20 | |
+| Alpine mountains: forest belt, rock relief, clear mountain air | 11 | 2 | 0 | 0.02 |
+| A big dense broadleaf scan, and copses grown in clumps | 16 | 4 | 23 | 0.01 |
+| Both of the above together, against the live build | 12 | 1 | 15 | 0.003 |
+
+What changed in the latest round:
+- **Alpine mountains look like the Alps.** Dark conifer forest climbs to a ragged treeline (higher up the gullies, off the cliffs, broken by meadows). Above it, bare rock carries gullies and buttresses tens of metres deep that the mesh is too coarse to hold, lit by the sun through a bump worked out from screen derivatives ([Mikkelsen 2010](https://mmikk.github.io/papers3d/mm_sfgrad_bump.pdf)). Alpine air is clearer than lowland air: haze there thins over 10 km instead of 4.5 km (about 40 km visibility instead of 18), so the forest reads dark and the snow crisp instead of everything fading to grey.
+- **Big trees are big.** The two broadleaf scans were young, open trees, so parkland looked thin. Mature broadleaves are now Poly Haven's "Jacaranda Tree", a dense 19 m crown, with the young scans kept for saplings and copse edges.
+- **Copses grow like woods.** Instead of six trees scattered over a 90 m square, each copse is a clump with a ragged outline (a Thomas cluster process, the way ecologists model tree patterns): one species dominant, crowns packed edge to edge, the oldest and biggest in the middle, younger and smaller ones at the edge, and a few saplings seeded beyond it. Parkland also gets lone veteran trees out on the grass. The copses draw from their own random stream, so nothing else on the map moves.
+- **No more trees cut in half by their own shadow.** A crown's sun-facing shadow card used to slice through its camera-facing card, leaving a hard diagonal line on big trees. Shadows are now looked up from the sun side of each crown.
+
+What the tests taught:
+- **Rough grass past the verge lost twice.** Paler, seedier turf past where the mowers stop tied 3-4 and then 3-3. Judges liked the mowing stripes more. Long-grass cards closer to the track read as scattered twigs. Both were taken out.
+- **A ring of shrubs round each copse lost.** At that size the shrub scans read as stray yellow sprigs.
+- **Changing the random stream changes everything.** The first try at clumped copses drew extra random numbers, which moved every field and reshaped the mountains, and that version lost 2-11. With the copses on their own stream, the same trees won.
+- **Higher-resolution close-up trees weren't needed.** At the game's real render size (about 840 px tall), a 13 m tree 25 m away covers about 380 px, and trees stand at least 45 m from the tarmac. The 384 px baked views already match that.
+
+Frame cost is unchanged within noise: GPU time per frame at 1470 × 836 at 2x on Apple M4, best of three alternating runs, went 6.49 → 6.05 ms on parkland, 8.11 → 7.67 ms in forest and 6.88 → 7.05 ms on an alpine track. The new tree atlas adds 4.5 MB to the download.
+
 ### Speed you can feel
 
 Your eye judges speed from how the world flows past, not from the speedometer. A test rig puts the car on the longest straight at a set speed, renders two frames 1/60 s apart, and measures how much the picture changes (mean brightness change per pixel, on a 0 to 255 scale).
@@ -679,7 +708,8 @@ Triangles per frame fell from 4.4 to 5.2 million to 0.4 to 2.2 million. Still no
 
 - Sky: Preetham, Shirley & Smits, *A Practical Analytic Model for Daylight* (1999), via the three.js `Sky` example (MIT). Tone curve: Khronos PBR Neutral (2024). Colour chart: X-Rite ColorChecker reference values.
 - Ribbon physics: Kugelstadt & Schömer, *Position and Orientation Based Cosserat Rods* (2016). XPBD: Macklin, Müller & Chentanez (2016).
-- Photo-scanned textures, CC0 from [Poly Haven](https://polyhaven.com): Asphalt Track (Dimitrios Savva), Grass Ground (Charlotte Baglioni), Gravel Floor (Jenelle van Heerden, Matterfield), Bark Brown 02 (Rob Tuytel). Kept as fine detail over the measured colours.
+- Photo-scanned textures, CC0 from [Poly Haven](https://polyhaven.com): Asphalt Track (Dimitrios Savva), Grass Ground (Charlotte Baglioni), Gravel Floor (Jenelle van Heerden, Matterfield), Bark Brown 02 (Rob Tuytel). Kept as fine detail over the measured colours. Scanned models, baked into impostors: Island Tree 02, Tree Small 02, Jacaranda Tree, Fir Tree 01, Quiver Tree 02, Searsia Lucida, Shrub 02, Grass Medium 01 and the Modular Urban Apartments facade kit.
+- Mountain relief bump: Mikkelsen, *Bump Mapping Unparametrized Surfaces on the GPU* (2010). Copse layout: a Thomas cluster point process (Thomas, 1949), as used for tree patterns in forest ecology.
 - Engine synthesis approach: Baldan, Lachambre, Delle Monache & Boussard, *Physically informed car engine sound synthesis* (2015).
 
 ## Licence

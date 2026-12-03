@@ -433,6 +433,7 @@ const SUN_DIR = new THREE.Vector3().setFromSphericalCoords(1, THREE.MathUtils.de
 // photographic in blind A/B: 16 better, 0 worse, 20 ties), veils everything in the sky's own horizon
 // colour: about 6% at chase range, ~30% looking down from the drop, all of it at the world's edge. Below the horizon the sky
 // fades into the same colour, so the far edge of the world never shows.
+const HAZE_D = { value: 4500 };
 const HAZE = { value: new THREE.Color().setRGB(0.95, 1.05, 1.13) }, HAZE_FAIR = HAZE.value.clone(), HAZE_RAIN = new THREE.Color().setRGB(0.62, 0.66, 0.72);
 const COVER = { value: 0 };   // cloud cover the weather sets: 0 fair cumulus, 1 a low grey deck (see weatherLook)
 // Fair-weather cumulus on a deck 1.8 km up, drifting with the wind. The sky draws them and every lit surface below
@@ -492,12 +493,13 @@ function aimSun(x, z, r, h = 60) {
 }
 
 // Every lit material shares one world: cloud shadows drift across it and dim only the sun, so grass and tarmac agree.
-const WORLD_GLSL = NOISE_GLSL + `uniform vec3 uFill, uHaze; varying vec3 vWorld;
+const WORLD_GLSL = NOISE_GLSL + `uniform vec3 uFill, uHaze; uniform float uHazeD; varying vec3 vWorld;
 // Haze thins with height (aerosol scale height ~1.2 km): integrate it along the view ray, so a look down from the
-// drop height crosses far less of it than a look along the ground. Rain (uCover) shortens the 9 km scale.
+// drop height crosses far less of it than a look along the ground. Rain (uCover) shortens it. uHazeD is the venue's air:
+// 4.5 km (about 18 km visibility, a hazy lowland summer day); clear mountain air 10 km (about 40 km visibility).
 float hazeAmt(vec3 a, vec3 b) { float h0 = max(a.y, 0.), h1 = max(b.y, 0.), dh = h1 - h0;
   float rho = abs(dh) < 1. ? exp(-h0 / 1200.) : 1200. * (exp(-h0 / 1200.) - exp(-h1 / 1200.)) / dh;
-  return max(1. - exp(-distance(a, b) / (4500. / (1. + 5. * uCover)) * rho), smoothstep(25000., 58000., distance(a, b))); }   // the world's edge melts away
+  return max(1. - exp(-distance(a, b) / (uHazeD / (1. + 5. * uCover)) * rho), smoothstep(25000., 58000., distance(a, b))); }   // the world's edge melts away
 // Surface grit: four octaves of noise from f cycles per metre up (x3 each), each faded out just before it gets smaller
 // than a pixel, so close up there is detail down to the blade or the stone and far away there is no shimmer.
 // Float precision: it works in a 640 m tile with noise that repeats every 1024 cells, so f must be a multiple of 1.6
@@ -554,7 +556,7 @@ function tunnelAt(x, z) { if (!TUN.data) return 0; const a = Math.floor((x - TUN
 function lit(mat, key, frag, moving, rough) {   // moving: 1 the car body, 2 its wheels; motion blur follows their own motion
   mat.customProgramCacheKey = () => 'lit-' + key;
   mat.onBeforeCompile = sh => {
-    sh.uniforms.uTime = worldTime; sh.uniforms.uCover = COVER; sh.uniforms.uFill = LIGHT.fill; sh.uniforms.uHaze = HAZE; sh.uniforms.tCloud = CLOUD.tex; sh.uniforms.uCloudWin = CLOUD.win; Object.assign(sh.uniforms, TUN.u);
+    sh.uniforms.uTime = worldTime; sh.uniforms.uCover = COVER; sh.uniforms.uFill = LIGHT.fill; sh.uniforms.uHaze = HAZE; sh.uniforms.uHazeD = HAZE_D; sh.uniforms.tCloud = CLOUD.tex; sh.uniforms.uCloudWin = CLOUD.win; Object.assign(sh.uniforms, TUN.u);
     sh.vertexShader = 'varying vec3 vWorld;\n' + sh.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>
       vec4 wp = vec4(transformed, 1.0);
       #ifdef USE_INSTANCING
@@ -741,18 +743,35 @@ const CONCRETE_GLSL = `vec3 cN = abs(normalize(cross(dFdx(vWorld), dFdy(vWorld))
    float streak = smoothstep(.45, .85, fbm(vec2(h * 2.1, cy * .12) + 3.)) * step(cN.y, .7);
    diffuseColor.rgb *= 1. - .22 * streak * (1. - smoothstep(.3, 1.2, cfw));                                         // rain streaks
    diffuseColor.rgb *= mix(vec3(.72, .7, .66), vec3(1.), smoothstep(.1, 1.4, cy - .25 * fbm(vec2(h, 0.) / 1.7)));   // grime splashed up from the ground`;
-// Mountain surface, per pixel (the vertex colours only carry pasture and woods): wherever the slope steepens, bare rock
+// Mountain surface, per pixel (the vertex colours, applied first here so rock, forest and snow are true colours, carry pasture and woods): wherever the slope steepens, bare rock
 // in layered strata and scree; snow above the venue's snow line (uSnow), lying only where it isn't too steep, with a
-// ragged edge. Below ~150 m (dunes, rolling hills) nothing changes.
-const HILL_GLSL = `vec3 hN = normalize(cross(dFdx(vWorld), dFdy(vWorld))); float hSl = 1. - abs(hN.y), hY = vWorld.y;
+// ragged edge. Below ~150 m (dunes, rolling hills) nothing changes. Snowy ranges (alpine) also get, as photos of the
+// Alps show them: dark conifer forest up to a ragged treeline (higher up the gullies, off the cliffs, broken by
+// meadows), and relief the mesh is too coarse to carry (gullies and buttresses tens of metres deep), lit by the sun
+// through a bump from screen derivatives (Mikkelsen 2010, "Bump mapping unparametrized surfaces on the GPU").
+const HILL_GLSL = `diffuseColor.rgb *= vColor; vec3 hN = normalize(cross(dFdx(vWorld), dFdy(vWorld))); float hSl = 1. - abs(hN.y), hY = vWorld.y, hBump = 0.;
    if (hY > 120.) {
-     float strata = .7 + .45 * fbm(vec2(vWorld.x * .7 + vWorld.z * .7, hY * 9.) / 140.) + .2 * (fbm(vWorld.xz / 37.) - .5);
-     vec3 rock = vec3(.3, .29, .27) * strata;
-     float rk = smoothstep(.3, .55, hSl + (fbm(vWorld.xz / 420.) - .5) * .35) * smoothstep(120., 380., hY);
+     vec2 Q = vWorld.xz; float alp = step(uSnow, 1e8), hfw = length(fwidth(Q));
+     float g1 = 1. - abs(fbm(Q / 230. + 3.) * 2. - 1.), g2 = 1. - abs(fbm(Q / 71. + 5.) * 2. - 1.);   // ridged: buttresses, and the gullies between
+     float strata = .78 + .3 * fbm(vec2(dot(Q, vec2(.7)), hY * 4.) / 160.) + .2 * (fbm(Q / 37.) - .5);
+     vec3 rock = vec3(.3, .29, .27) * strata * mix(1., .62 + .55 * g2, alp);
+     float steep = smoothstep(.3, .55, hSl + (fbm(Q / 420.) - .5) * .35), rk = steep * smoothstep(120., 380., hY);
      diffuseColor.rgb = mix(diffuseColor.rgb, rock, rk);
-     float sn = smoothstep(uSnow * .85, uSnow * 1.02, hY + (fbm(vWorld.xz / 260.) - .5) * 420.) * (1. - smoothstep(.5, .78, hSl));
+     if (alp > 0.) {
+       hBump = (g1 * g1 * 55. + g2 * 16. * (1. - smoothstep(25., 70., hfw))) * (.3 + .7 * steep) * smoothstep(150., 500., hY);
+       float tl = uSnow * .92 + (fbm(Q / 310.) - .5) * 420. + 160. * (1. - g1);
+       float fo = (1. - smoothstep(tl - 90., tl + 30., hY)) * (1. - smoothstep(.42, .62, hSl)) * smoothstep(.3, .5, fbm(Q / 170. + 9.) + .22);
+       vec3 forest = vec3(.04, .062, .036) * (.72 + .56 * fbm(Q / 11. + 2.)) * (.8 + .4 * g2);
+       diffuseColor.rgb = mix(diffuseColor.rgb, forest, fo); hBump *= 1. - .5 * fo;
+       diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.33, .37, .2) * (.85 + .3 * fbm(Q / 53.)), (1. - fo) * (1. - rk) * (1. - smoothstep(tl, tl + 300., hY)) * .7);   // alpine meadow
+     }
+     float sn = smoothstep(uSnow * .85, uSnow * 1.02, hY + (fbm(vWorld.xz / 260.) - .5) * 420. + alp * 140. * (1. - g2)) * (1. - smoothstep(.5, .78, hSl - alp * .12 * (1. - g2)));
      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.86, .88, .92), sn);
-   }`;
+   }
+   vec2 hDH = vec2(dFdx(hBump), dFdy(hBump));`;
+// The relief's bump: tilt the normal by the bump's slope across the screen.
+const HILL_BUMP = `{ vec3 sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition), r1 = cross(sy, normal), r2 = cross(normal, sx); float det = dot(sx, r1);
+   if (abs(det) > 1e-9) normal = normalize(abs(det) * normal - sign(det) * (hDH.x * r1 + hDH.y * r2)); }`;
 const HILL = { uSnow: { value: 1e9 } };
 const KERB_GLSL = `vec2 P = vWorld.xz; diffuseColor.rgb *= (1. + grit(P, 4.8, .07)) * mix(vec3(1.), vec3(.55, .55, .58), smoothstep(.55, .8, fbm(P / 2.6 + 1.)) * .7);`;
 // Hedges and distant woods stay cheap (20 faces, ~30k of them) but drop the facets: normals point out from the middle,
@@ -1720,6 +1739,7 @@ const UP = new THREE.Vector3(0, 1, 0);
 // onto the card and blended, and lit live by the sun and sky with the baked normals. Its shadow is the same card
 // turned to the sun. N: grid, R: frame half-size and ctr: crown centre above the root (bake metres), h: scan height.
 const IMPOSTOR = {
+  imp_jac: { N: 6, R: 13.808, ctr: [0.000, 9.737, 0.000], h: 19.473, file: 'imp_jac', ao: [.2, .7] },   // a dense crown: its baked sky light runs lower
   imp_searsia: { N: 8, R: 1.258, ctr: [0.000, 1.169, 0.000], h: 2.339, file: 'imp_searsia' },
   imp_quiver: { N: 8, R: 0.782, ctr: [0.000, 0.734, 0.000], h: 1.469, file: 'imp_quiver' },
   imp_shrub2: { N: 8, R: 1.099, ctr: [0.000, 0.534, 0.000], h: 1.068, file: 'imp_shrub2' },
@@ -1729,7 +1749,7 @@ const IMPOSTOR = {
   imp_broad2: { N: 6, R: 2.676, ctr: [0.000, 2.278, 0.000], h: 4.557, file: 'imp_broad2' },
   imp_broad1: { N: 6, R: 2.955, ctr: [0.000, 1.703, 0.000], h: 3.407, file: 'imp_broad1' },
 };
-const IMP_GLSL = `uniform sampler2D tImpA, tImpN; uniform float uImpN, uImpR, uImpK; uniform vec3 uImpCtr, uImpSun;
+const IMP_GLSL = `uniform sampler2D tImpA, tImpN; uniform float uImpN, uImpR, uImpK; uniform vec3 uImpCtr, uImpSun; uniform vec2 uImpAO;
   vec3 impDecode(vec2 g) { vec2 t = g / (uImpN - 1.) * 2. - 1.; float px = (t.x + t.y) * .5, pz = (t.x - t.y) * .5; return normalize(vec3(px, 1. - abs(px) - abs(pz), pz)); }`;
 const IMP_VERT = `
   mat3 iRS = mat3(instanceMatrix); vec3 iX = normalize(iRS[0]), iY = normalize(iRS[1]), iZ = normalize(iRS[2]);
@@ -1770,16 +1790,19 @@ const IMP_FRAG = `
     nrm /= max(c.a, 1e-4); return vec4(c.rgb / max(c.a, 1e-4), c.a);
   }`;
 function impostorMat(key) {
-  const S = IMPOSTOR[key], U = { tImpA: { value: null }, tImpN: { value: null }, uImpN: { value: S.N }, uImpR: { value: S.R }, uImpK: { value: 1 / S.h }, uImpCtr: { value: new THREE.Vector3(...S.ctr) }, uImpSun: { value: SUN_DIR } };
+  const S = IMPOSTOR[key], U = { tImpA: { value: null }, tImpN: { value: null }, uImpN: { value: S.N }, uImpR: { value: S.R }, uImpK: { value: 1 / S.h }, uImpCtr: { value: new THREE.Vector3(...S.ctr) }, uImpSun: { value: SUN_DIR }, uImpAO: { value: new THREE.Vector2(...(S.ao || [.7, 1])) } };
   for (const [f, slot, srgb] of [[S.file, 'tImpA', true], [S.file + '_n', 'tImpN', false]]) texLoader.load(`textures/${f}.webp`, t => { if (srgb) t.encoding = THREE.sRGBEncoding; t.anisotropy = 4; U[slot].value = t; });
   const VARY = 'varying vec2 vImpG, vImpF, vImpYaw; varying vec4 vImpUV0, vImpUV1; varying float vImpLod;\n';
-  const vert = sh => { Object.assign(sh.uniforms, U); sh.vertexShader = VARY + IMP_GLSL + '\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n#ifdef USE_INSTANCING\n' + IMP_VERT + '\n#endif'); sh.fragmentShader = VARY + IMP_GLSL + IMP_FRAG + '\n' + sh.fragmentShader; };
+  // Shadows are looked up from the sun side of the crown: the tree's own sun-facing shadow card would slice its
+  // camera-facing card in two.
+  const vert = sh => { Object.assign(sh.uniforms, U); sh.vertexShader = VARY + IMP_GLSL + '\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n#ifdef USE_INSTANCING\n' + IMP_VERT + '\n#endif')
+    .replace('#include <shadowmap_vertex>', '#ifdef USE_INSTANCING\nworldPosition.xyz += uImpSun * uImpR * iK * .6;\n#endif\n#include <shadowmap_vertex>\n#ifdef USE_INSTANCING\nworldPosition.xyz -= uImpSun * uImpR * iK * .6;\n#endif'); sh.fragmentShader = VARY + IMP_GLSL + IMP_FRAG + '\n' + sh.fragmentShader; };
   const m = lit(new THREE.MeshStandardMaterial({ roughness: 0.8, side: THREE.DoubleSide }), 'imp-' + key);
   const before = m.onBeforeCompile;
   m.onBeforeCompile = sh => { before(sh); vert(sh);
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <color_fragment>', `vec4 impN4; vec4 impC = impBlend(impN4); if (impC.a < .5) discard;
-        diffuseColor.rgb = impC.rgb * (.88 + .24 * fract(vImpYaw.x * 43.7 + vImpYaw.y * 17.3)); float impAO = mix(.3, 1., smoothstep(.7, 1., impN4.a));   // the bake's sky light runs .7 to 1 (light through leaves fills the crown): stretched to read as shade`)   // a little tree-to-tree variety
+        diffuseColor.rgb = impC.rgb * (.88 + .24 * fract(vImpYaw.x * 43.7 + vImpYaw.y * 17.3)); float impAO = mix(.3, 1., smoothstep(uImpAO.x, uImpAO.y, impN4.a));   // the bake's sky light runs .7 to 1 (ao: per scan) (light through leaves fills the crown): stretched to read as shade`)   // a little tree-to-tree variety
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
         { vec3 nl = impN4.xyz * 2. - 1., nwld = vec3(vImpYaw.x * nl.x - vImpYaw.y * nl.z, nl.y, vImpYaw.y * nl.x + vImpYaw.x * nl.z); normal = normalize((viewMatrix * vec4(nwld, 0.)).xyz); }`)
       .replace('#include <aomap_fragment>', `#include <aomap_fragment>
@@ -1799,12 +1822,14 @@ function impostorMat(key) {
 // A card for props(): the bounding sphere covers the whole tree at scale 1 (game metres = 1 per scan height).
 // Which scan stands in for each kind of tree, at its own natural height in metres for scale 1 (records keep their own
 // scale y): the island tree is a 9 m Mediterranean tree, the small tree 11 m, the firs 17 m; cones carry metres already.
-// Both broadleaf scans are young, open trees, so each broadleaf spot gets two of them to keep copses as full as before.
+// Both broadleaf scans are young, open trees: they stand in for saplings and young trees (each such spot gets two of
+// them). Mature broadleaves (scale y .95 and up) are the jacaranda scan, a dense 19 m crown, at 13 m per unit of scale.
 const IMP_USE = { broad: [['imp_broad1', 9], ['imp_broad2', 11]], pine: [['imp_fir1', 17], ['imp_fir2', 17]], cone: [['imp_fir1', 1], ['imp_fir2', 1]], palm: [['imp_quiver', 7], ['imp_quiver', 8], ['imp_searsia', 4.5]] };
 function impostorLists(L, plant) {   // plant(x, z): a new tree is clear of everything, and its trunk is made solid
   const out = {}, add = (key, x, y, z, yaw, h, col) => { if (IMPOSTOR[key]) (out[key] = out[key] || []).push(x, y, z, yaw, 1, h, 1, col); };
   for (const [kind, opts] of Object.entries(IMP_USE)) { const ok = opts.filter(([k]) => IMPOSTOR[k]); if (!ok.length) continue;
     for (let o = 0, n = 0; o < L[kind].length; o += 8, n++) { const [key, h] = ok[n % ok.length], r = L[kind], spin = kind === 'cone' ? (Math.sin(r[o] * 12.99 + r[o + 2] * 78.23) * 43758.5 % 1) * TAU : 0;   // firs were all placed facing one way
+      if (kind === 'broad' && IMPOSTOR.imp_jac && r[o + 5] >= .95) { add('imp_jac', r[o], r[o + 1], r[o + 2], r[o + 3], r[o + 5] * 13, r[o + 7]); continue; }   // a mature tree: one full crown
       add(key, r[o], r[o + 1], r[o + 2], r[o + 3] + spin, r[o + 5] * h, r[o + 7]);
       if (kind === 'broad') { const [k2, h2] = ok[(n + 1) % ok.length], a = r[o + 3] * 2.7, x2 = r[o] + Math.cos(a) * 5.5, z2 = r[o + 2] + Math.sin(a) * 5.5; if (plant(x2, z2)) add(k2, x2, r[o + 1], z2, a, r[o + 5] * h2 * .85, r[o + 7]); } } }
   // The old rounded clumps: a hedgerow clump becomes two scanned shrubs side by side, a clump of woodland three trees.
@@ -1812,7 +1837,7 @@ function impostorLists(L, plant) {   // plant(x, z): a new tree is clear of ever
   if (IMPOSTOR.imp_shrub1) for (let o = 0; o < r.length; o += 8) {
     const [x, y, z, yaw, sx, sy] = r.slice(o, o + 6), c = Math.cos(yaw), sn = -Math.sin(yaw), y0 = y > sy ? y : 0;   // on a tunnel roof, or on the ground
     if (sx < 6) for (const k of [-1, 1]) add(k < 0 ? 'imp_shrub1' : 'imp_shrub2', x + c * sx * .26 * k, y0, z + sn * sx * .26 * k, yaw + k, sy * (1.05 + .3 * h(o, k)), r[o + 7]);
-    else if (IMPOSTOR.imp_broad1) for (let k = 0; k < 3; k++) { const a = h(o, k) * TAU, d = sx * .35 * Math.sqrt(h(o, k + 9)), xt = x + Math.cos(a) * d, zt = z + Math.sin(a) * d; if (y0 > 0 || plant(xt, zt)) add(k % 2 ? 'imp_broad1' : 'imp_broad2', xt, y0, zt, a * 3, sy * (1.1 + .5 * h(o, k + 4)), r[o + 7]); }
+    else if (IMPOSTOR.imp_broad1) for (let k = 0; k < 3; k++) { const a = h(o, k) * TAU, d = sx * .35 * Math.sqrt(h(o, k + 9)), xt = x + Math.cos(a) * d, zt = z + Math.sin(a) * d; if (y0 > 0 || plant(xt, zt)) add(IMPOSTOR.imp_jac && k === 0 ? 'imp_jac' : k % 2 ? 'imp_broad1' : 'imp_broad2', xt, y0, zt, a * 3, sy * (IMPOSTOR.imp_jac && k === 0 ? 1.5 : 1.1 + .5 * h(o, k + 4)), r[o + 7]); }
   }
   return Object.entries(out);
 }
@@ -1859,7 +1884,7 @@ const VENUES = {
   forest: { name: 'Forest', fields: [0x3f5a2c, 0x46602f, 0x6f8f50], wood: 0.85, cone: true, lake: true, lots: true, copses: 0, forest: true, hills: { r: [3500, 16000], h: [120, 260], cols: [0x2c4526, 0x1f331b] } },
   desert: { name: 'Desert', sand: true, lots: true, copses: 60, palm: true, landmark: 'tower', hills: { r: [2500, 15000], h: [30, 110], cols: [0xc9a46c, 0xb08a5c] } },
   coast: { name: 'Ocean town', street: true, sea: true, town: true, hillside: true, tunnel: true, copses: 0, palm: true, hills: { r: [7000, 20000], h: [300, 700], cols: [0x6b7346, 0x4f5a36] } },
-  alpine: { name: 'Alpine', fields: [0x7f9a55, 0x6f8f50, 0x88a060, 0x6f8f50, 0xa3a77a], wood: 0.3, cone: true, lake: true, lots: true, tunnel: true, copses: 110, copse: 0.8, hills: { r: [4500, 20000], h: [800, 2000], cols: [0x4d6b34, 0x2f4a2a], ridge: true, snow: 1500 } },
+  alpine: { name: 'Alpine', fields: [0x7f9a55, 0x6f8f50, 0x88a060, 0x6f8f50, 0xa3a77a], wood: 0.3, cone: true, lake: true, lots: true, tunnel: true, copses: 110, copse: 0.8, hills: { r: [4500, 20000], h: [800, 2000], cols: [0x4d6b34, 0x2f4a2a], ridge: true, snow: 1500, air: 10000 } },
   city: { name: 'City', street: true, city: true, tunnel: true, copses: 0, hills: { r: [9000, 21000], h: [100, 380], cols: [0x587d3c, 0x3d5a33] } },
 };
 const ADS = [['RUBBER BAND GP', '#d8423a', '#ffffff'], ['TWANG', '#151a1f', '#ffd23a'], ['SNAPBACK TYRES', '#2f6fd6', '#ffffff'], ['LATEX', '#f4f4f4', '#151a1f'], ['LOOPWELL', '#2fa36b', '#ffffff'], ['ELASTICA', '#7b3fb8', '#ffffff']];
@@ -2000,7 +2025,7 @@ function sceneryMats() {
     // crawling. Measured frame-to-frame shimmer while driving: alpha-test +9.5%, alpha-to-coverage +21%, blended +5.6%.
     fence: std({ map: fence, transparent: true, depthWrite: false, side: THREE.DoubleSide, roughness: 0.4, metalness: 0.6 }, 'fence'),
     field: lit(new THREE.MeshStandardMaterial({ map: rows, vertexColors: true, color: new THREE.Color().setScalar(0.75), roughness: 1, envMapIntensity: 0.4, side: THREE.DoubleSide }), 'field'),
-    hills: (m => { const b = m.onBeforeCompile; m.onBeforeCompile = sh => { b(sh); Object.assign(sh.uniforms, HILL); sh.fragmentShader = 'uniform float uSnow;\n' + sh.fragmentShader; }; return m; })(lit(new THREE.MeshStandardMaterial({ vertexColors: true, color: new THREE.Color().setScalar(0.7), roughness: 1, envMapIntensity: 0.4, side: THREE.DoubleSide }), 'hills', HILL_GLSL)),
+    hills: (m => { const b = m.onBeforeCompile; m.onBeforeCompile = sh => { b(sh); Object.assign(sh.uniforms, HILL); sh.fragmentShader = 'uniform float uSnow;\n' + sh.fragmentShader.replace('#include <color_fragment>', '').replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n' + HILL_BUMP); }; return m; })(lit(new THREE.MeshStandardMaterial({ vertexColors: true, color: new THREE.Color().setScalar(0.7), roughness: 1, envMapIntensity: 0.4, side: THREE.DoubleSide }), 'hills', HILL_GLSL)),
     shore: std({ color: 0x8c8a5a }),
     shallows: std({ color: 0x2d4f45, roughness: 0.08, envMapIntensity: 0.8 }),
     water: std({ color: 0x15303a, roughness: 0.04, envMapIntensity: 0.9 }),
@@ -2353,12 +2378,32 @@ function buildScenery(T, details) {
   }
 
   // Trees: copses around the circuit, keeping clear of the tarmac.
-  const tree = (x, z, sc, kind) => { if (VN.palm) put('palm', x, 0, z, r() * TAU, 0.8, 1.15 + r() * 0.55, 0.8, hsl(0.2 + r() * 0.06, 0.42, 0.22 + r() * 0.08)); else if (kind) put('broad', x, 0, z, r() * TAU, sc, sc * (0.85 + r() * 0.3), sc, hsl(0.2 + r() * 0.08, 0.52, 0.24 + r() * 0.1));
+  const r0 = r;
+  const tree = (x, z, sc, kind, r = r0) => { if (VN.palm) put('palm', x, 0, z, r() * TAU, 0.8, 1.15 + r() * 0.55, 0.8, hsl(0.2 + r() * 0.06, 0.42, 0.22 + r() * 0.08)); else if (kind) put('broad', x, 0, z, r() * TAU, sc, sc * (0.85 + r() * 0.3), sc, hsl(0.2 + r() * 0.08, 0.52, 0.24 + r() * 0.1));
     else put('pine', x, 0, z, r() * TAU, sc, sc * (0.85 + r() * 0.3), sc, hsl(0.29 + r() * 0.05, 0.42, 0.15 + r() * 0.06)); };
+  // Copses grow the way woods do (a Thomas cluster process, as ecologists model tree patterns): a patch with a ragged
+  // outline, one species dominant (a sixth of the trees another), crowns packed edge to edge, the oldest and biggest
+  // in the middle and younger, smaller ones at the edge, and a few saplings seeded out beyond it. Parkland adds lone
+  // veterans out on the grass. (A mantle of scanned shrubs round each copse read as stray twigs, measured.)
+  const ok = (x, z, rad) => (V.dist(x, z) <= 160 || V.inside(x, z)) && free(x, z, rad) && clearOf(x, z, hw + 45);
+  // The old scattered copses drew from the venue's random stream: draw the same numbers, placing nothing, so everything
+  // after them (fields, hills) stays where it was; the copses themselves use their own stream.
   for (let n = 0; n < VN.copses * DENS; n++) {
-    const a = r() * TAU, d = Math.sqrt(r()) * (V.ext + 260), cx = V.cx + Math.cos(a) * d, cz = V.cz + Math.sin(a) * d, kind = r() < (VN.copse ?? 0.4) ? 0 : 1;
-    for (let c = 0; c < 6; c++) { const x = cx + (r() - .5) * 90, z = cz + (r() - .5) * 90; if (V.dist(x, z) > 160 && !V.inside(x, z)) continue; if (!free(x, z, 8) || !clearOf(x, z, hw + 45)) continue; tree(x, z, 0.7 + r() * 0.9, kind); }
+    const a = r() * TAU, d = Math.sqrt(r()) * (V.ext + 260), cx = V.cx + Math.cos(a) * d, cz = V.cz + Math.sin(a) * d; r();
+    for (let c = 0; c < 6; c++) { const x = cx + (r() - .5) * 90, z = cz + (r() - .5) * 90; if (V.dist(x, z) > 160 && !V.inside(x, z)) continue; if (!free(x, z, 8) || !clearOf(x, z, hw + 45)) continue; r(); r(); r(); r(); r(); }
   }
+  const rc = rng(T.M * 131 + 29);
+  for (let n = 0; n < VN.copses * DENS; n++) { const r = rc;
+    const a = r() * TAU, d = Math.sqrt(r()) * (V.ext + 260), cx = V.cx + Math.cos(a) * d, cz = V.cz + Math.sin(a) * d, kind = r() < (VN.copse ?? 0.4) ? 0 : 1;
+    const R0 = 12 + r() * 26, p1 = r() * TAU, p2 = r() * TAU, rim = an => R0 * (1 + .28 * Math.sin(2 * an + p1) + .16 * Math.sin(3 * an + p2)), sp = kind ? 7 : 5.5, pts = [];
+    for (let k = 0; k < R0 * R0 * 6 / (sp * sp) && pts.length < 60; k++) {   // dart throwing: no two trunks closer than ~a crown
+      const an = r() * TAU, f = Math.sqrt(r()), x = cx + Math.cos(an) * rim(an) * f, z = cz + Math.sin(an) * rim(an) * f;
+      if (pts.some(q => (q[0] - x) ** 2 + (q[1] - z) ** 2 < sp * sp) || !ok(x, z, 4)) continue;
+      pts.push([x, z]); tree(x, z, (0.6 + r() * 0.3) * (1.55 - 0.6 * f), r() < 0.85 ? kind : 1 - kind, rc); }
+    if (!pts.length || VN.palm) continue;
+    for (let k = 0; k < 4; k++) { const an = r() * TAU, e = rim(an) + 3 - 9 * Math.log(1 - r() * .95), x = cx + Math.cos(an) * e, z = cz + Math.sin(an) * e; if (ok(x, z, 4)) tree(x, z, 0.4 + r() * 0.3, kind, rc); }   // saplings
+  }
+  if (VN.hedges) V.cells((x, z, d, inn) => { if (d > 70 && rc() < 0.012 * DENS && ok(x, z, 12)) tree(x, z, 1.3 + rc() * 0.4, 1, rc); });   // parkland veterans, alone on the grass
 
   V.cells((x, z, d, inn) => { if (!inn && d > 145 && d < 175 && r() < (VN.palm ? 0.12 : 0.4) * DENS && free(x, z, 6)) tree(x + (r() - .5) * 14, z + (r() - .5) * 14, 0.9 + r() * 0.7, r() < 0.3 ? 0 : 1); });   // a tree belt rings the venue
 
@@ -2470,7 +2515,7 @@ function buildScenery(T, details) {
     return lerp(lerp(h(xi, zi), h(xi + 1, zi), uu), lerp(h(xi, zi + 1), h(xi + 1, zi + 1), uu), vv); };
   const ridged2 = (x, z) => { let v = 0, a = .62, f = 1 / 3200, w = 1; for (let o = 0; o < 4; o++) { let n = 1 - Math.abs(vn2(x * f + o * 17.3, z * f + o * 31.7) * 2 - 1); n *= n * w; w = clamp(n * 1.6, 0, 1); v += n * a; a *= .5; f *= 2.07; } return v; };
   { const H = VN.hills, A = H.ridge ? 720 : 180, Rn = H.ridge ? 128 : 10, pos = [], col = [], idx = [], ph = [0, 1, 2, 3, 4].map(() => r() * TAU), c = new THREE.Color(), _c2 = new THREE.Color();
-    HILL.uSnow.value = H.snow || 1e9;
+    HILL.uSnow.value = H.snow || 1e9; HAZE_D.value = H.air || 4500;
     for (let k = 0; k <= Rn; k++) for (let a = 0; a <= A; a++) {
       const t = k / Rn, rr = lerp(H.r[0], H.r[1], t), an = a / A * TAU, n = 0.5 + 0.22 * Math.sin(3 * an + ph[0]) + 0.16 * Math.sin(7 * an + ph[1] + t * 2) + 0.1 * Math.sin(13 * an + ph[2]) + 0.06 * Math.sin(29 * an + ph[3] + t * 5);
       const land = VN.sea ? smooth(0.15, -0.35, Math.cos(an) * sdx + Math.sin(an) * sdz) : 1;   // no hills out to sea
