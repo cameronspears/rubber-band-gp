@@ -1731,7 +1731,7 @@ function racingLine(T) {
     LK[i] = angDiff(h2, h1) / (LS[a] + LS[w(a + 1)] + LS[i] + LS[w(i + 1)]) * 2;
   }
   Object.assign(T, { LO: o, LX, LZ, LS, LK });
-  T.VC = cornerSpeeds(T, 0.97); T.VT = speedProfile(T, 0.97, 0.85);   // the braking line: a safe margin inside the limit
+  T.VC = cornerSpeeds(T, 0.97); T.VT = speedProfile(T, 0.97, 0.95);   // the braking line: a small margin inside the limit, so it marks where the car really has to brake
 }
 // The fastest line, found the way a driver finds one in practice: take a stretch of the line a little wider or tighter,
 // time the lap, keep it if it was quicker. Laps are timed on the car's own limits (grip, braking, power, drag, tyres
@@ -3381,7 +3381,9 @@ const pedalTo = (p, down, dt) => clamp(p + (down ? dt / BOX.press : -dt / BOX.re
 // Brakes split front:rear by `bias`; a full pedal pushes `max` N, the tyres' limit in a straight line at about 300 km/h,
 // so slower than that a full pedal locks the wheels unless ABS holds them, and you bleed off pressure as the car slows.
 // Lifting gives up to `eb` N of engine braking at the rear.
-const BRAKE = { rise: 0.03, fall: 0.02, abs: 0.95, max: 20000, bias: 0.64, eb: 2200, knee: 0.75, at: 0.92, top: 0.99 };   // rise, fall: line pressure time constants (s); abs: ABS target (share of grip, squared); knee, at, top: the controller brake (below)
+// Braking feels `cl` of downforce (m², as ClA) where corners feel the game's fifth: a real F1 stops on its full downforce,
+// hitting hardest at the top and easing as it slows. Measured against Brembo's figures for real stops (see tools/brake-bench.mjs).
+const BRAKE = { rise: 0.03, fall: 0.02, abs: 0.95, max: 28000, bias: 0.64, eb: 2200, knee: 0.75, at: 0.92, top: 0.99, cl: 2.0 };   // rise, fall: line pressure time constants (s); abs: ABS target (share of grip, squared); knee, at, top: the controller brake (below)
 // A controller trigger or a key has a few millimetres of travel and no foot behind it. Pushing newtons, a soft squeeze
 // locked the wheels: with no aids the best stop sat at 65% of the trigger and a lock at 70%, and once locked they held
 // until you let off to 15%. So a trigger asks each axle for a share of the grip it has right now (load, downforce, rain):
@@ -3391,7 +3393,9 @@ const BRAKE = { rise: 0.03, fall: 0.02, abs: 0.95, max: 20000, bias: 0.64, eb: 2
 const padBrake = p => p < BRAKE.knee ? p * BRAKE.at / BRAKE.knee : BRAKE.at + (BRAKE.top - BRAKE.at) * smooth(BRAKE.knee, 1, p);
 // How hard the car can brake at speed v on tarmac using `grip` of its tyres, `share` of it left over from turning: tyres plus drag.
 // The CPU drivers and the braking line plan with this, so they brake where the car really can.
-const brakeAccel = (v, grip, share = 1, gN = 9.81) => (share * Math.sqrt(BRAKE.abs) * MU * grip * (CP.m * gN + 0.5 * 1.225 * CP.ClA * v * v) + 0.5 * 1.225 * CP.CdA * v * v) / CP.m;
+const brakeAccel = (v, grip, share = 1, gN = 9.81) => (share * Math.sqrt(BRAKE.abs) * MU * grip * (CP.m * gN + 0.5 * 1.225 * BRAKE.cl * v * v) + 0.5 * 1.225 * CP.CdA * v * v) / CP.m;
+// How much more grip the tyres give braking than turning at speed v: the extra downforce braking feels (BRAKE.cl).
+const brakeGrip = v => (CP.m * 9.81 + 0.5 * 1.225 * BRAKE.cl * v * v) / (CP.m * 9.81 + 0.5 * 1.225 * CP.ClA * v * v);
 // Steering asks for a turn rate (full lock = `lim` of the grip) and the rack finds the angle, at `act` per second.
 // Full lock asks for all the grip; the braking line plans corners at 97% of it, so there is always a little more to give.
 // Keys turn the wheel `key` per second (full lock in 0.14 s). With full aids the wheel also holds the car to the turn you
@@ -3509,7 +3513,7 @@ function surfaceOf(T, c) {
   return { name: 'grass', mu: 0.9 * lerp(1, 0.5, damp), roll: 0.06, bump: 0.5 };
 }
 function carStep(T, c, inp, dt) {
-  const g = 9.81, rho = 1.225, L = CP.a + CP.b, sf = surfaceOf(T, c), mu = sf.mu, A = AIDS[inp.aids] || AIDS.full;
+  const g = 9.81, rho = 1.225, L = CP.a + CP.b, sf = surfaceOf(T, c), mu = sf.mu, A = AIDS[inp.aids] || AIDS.full, kb = brakeGrip(c.vx);   // kb: braking grip over cornering grip
   if (inp.thrKey !== undefined) inp.thr = Math.max(inp.thrPad || 0, keyFoot(c, inp.thrKey, A, dt));   // keys and touch: the foot, every step
   const muF = mu * (1 - 0.9 * (sf.aq || 0)), muR = mu * CP.rear * (1 - 0.9 * (sf.aqR || 0));   // front and rear grip; aquaplaning tyres keep a tenth of theirs
   c.surf = sf.name;
@@ -3536,8 +3540,8 @@ function carStep(T, c, inp, dt) {
   // for within `tau` s; asked for more than the tyre gives, it runs away until you ease off.
   const latF = (al, fz, m) => -m * fz * Math.sin(CP.C * Math.atan(CP.B * al)), roomOf = (fy, fz, m, k = 1) => Math.sqrt(Math.max(0, k * (m * fz) ** 2 - fy * fy));   // grip left for drive or braking, within share k of the circle
   const axle = (al, fz, fxd, m, w) => {
-    if (A.abs) { const fy = latF(al, fz, m), room = roomOf(fy, fz, m); c[w] = 0; return [clamp(fxd, -room, room), fy]; }   // ABS and traction control keep the wheels inside the friction circle
-    const cap = m * fz, an = CP.B * al / TYRE.b0, F = k => { const r = Math.hypot(an, k), f = r > 1e-6 ? cap * Math.sin(CP.C * Math.atan(TYRE.b0 * r)) / r : cap * TYRE.b0 * CP.C; return [f * k, -f * an]; };
+    if (A.abs) { const fy = latF(al, fz, m), room = roomOf(fy, fz, m); c[w] = 0; return [clamp(fxd, -room * kb, room), fy]; }   // ABS and traction control keep the wheels inside the friction circle
+    const cap = m * fz, an = CP.B * al / TYRE.b0, F = k => { const r = Math.hypot(an, k), f = r > 1e-6 ? cap * Math.sin(CP.C * Math.atan(TYRE.b0 * r)) / r : cap * TYRE.b0 * CP.C; return [f * k * (k < 0 ? kb : 1), -f * an]; };
     c[w] = clamp(c[w] + (fxd - F(c[w])[0]) / Math.max(cap, 1) * Math.min(1, dt / TYRE.tau), -TYRE.max, TYRE.max);
     return F(c[w]);
   };
@@ -3563,19 +3567,19 @@ function carStep(T, c, inp, dt) {
   if (us && dR > 0) dR *= 1 - us;
   c.bp += (brk - c.bp) * Math.min(1, dt / (brk > c.bp ? BRAKE.rise : BRAKE.fall));
   if (c.bp > 0.002 && c.vx > 1) {
-    if (inp.brkGrip) { const s = padBrake(c.bp); dF -= s * muF * Fzf; dR -= s * muR * Fzr * 0.7; }   // a trigger: a share of each axle's grip
+    if (inp.brkGrip) { const s = padBrake(c.bp); dF -= s * muF * Fzf * kb; dR -= s * muR * Fzr * 0.7; }   // a trigger: a share of each axle's grip; braking's extra grip goes to the fronts only, or the light rear locks mid-corner (measured: locked at 48% of the trigger, against 91%)
     else { dF -= c.bp * BRAKE.max * BRAKE.bias; dR -= c.bp * BRAKE.max * (1 - BRAKE.bias); }   // a pedal: line pressure
   }
   else if (inp.brk > 0 && c.vx <= 1 && inp.thr <= 0) dR -= inp.brk * (c.vx > -6 ? 4500 : 0);   // reverse
   c.wf = c.wf || 0; c.wr = c.wr || 0;
-  const rF = roomOf(latF(af, Fzf, muF), Fzf, muF, BRAKE.abs), rR = roomOf(latF(ar, Fzr, muR), Fzr, muR, BRAKE.abs);   // what ABS and traction control leave each axle
+  const rF = kb * roomOf(latF(af, Fzf, muF), Fzf, muF, BRAKE.abs), rR = kb * roomOf(latF(ar, Fzr, muR), Fzr, muR, BRAKE.abs);   // what ABS and traction control leave each axle
   const spun = k => smooth(0.8, 2.5, Math.abs(k));   // a wheel past peak slip, locking or spinning: you hear and feel it start
   const drive = dR;
   if (A.tc && dR > 0) dR = Math.min(dR, tcCap);   // traction control: cornering grip first
   if (c.box !== 'clutch' || !A.tc) c.wspin = Math.max(c.wspin, drive > 0 ? (A.tc ? (1 - dR / drive) * inp.thr : spun(c.wr)) : 0);   // wheelspin, or how hard traction control holds it back (for the pad's haptics)
   if (A.abs && c.bp > 0.002 && c.vx > 1) {   // ABS: with full aids each axle brakes to its own grip, less what it turns with; with some, line pressure drops until neither axle would lock
     if (A.esc) { dF = -c.bp * rF; dR = -c.bp * rR; } else { const k = Math.min(1, rF / Math.max(-dF, 1), rR / Math.max(-dR, 1)); dF *= k; dR *= k; }
-    c.abs = c.bp * (1 + (dF + dR) / (muF * Fzf + muR * Fzr) / Math.max(c.bp, 1e-3));
+    c.abs = c.bp * (1 + (dF + dR) / (kb * (muF * Fzf + muR * Fzr)) / Math.max(c.bp, 1e-3));
   }
   else if (A.abs && dR < 0) dR = Math.max(dR, -rR);   // and engine braking never locks the rears
   const [Fxf, Fyf] = axle(af, Fzf, dF, muF, 'wf'), [Fxr, Fyr] = axle(ar, Fzr, dR, muR, 'wr');
@@ -3766,7 +3770,7 @@ function wxPlan(T) {
     for (let i = 0; i < M; i++) { const c = wxCell(T, i, T.LO[i]); Wl[i] = (wx.W[wxCell(T, i, T.LO[i] - 0.8)] + wx.W[wxCell(T, i, T.LO[i] + 0.8)]) / 2; base[i] = wetGrip(wx.tyre, Wl[i], wx.rub[c]); }
     T.wg = base; T.aqk = Float32Array.from(Wl, W => aqK(wx.tyre, W));
   }
-  T.VC = cornerSpeeds(T, 0.97); T.VT = speedProfile(T, 0.97, 0.85);
+  T.VC = cornerSpeeds(T, 0.97); T.VT = speedProfile(T, 0.97, 0.95);
 }
 // ---------- CPU drivers ----------
 // Rivals drive the same car through the same physics with the same three inputs you have: steer, throttle, brake.

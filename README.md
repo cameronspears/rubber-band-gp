@@ -133,7 +133,14 @@ One number is deliberately not real: downforce is about a fifth of an F1 car's. 
 - Following the braking line: safe, never leaves the track.
 - Braking a little later than the line: about 3% faster, so there is room for skill.
 
-The trade-off is longer braking distances than a real F1 car (73 m from 200 km/h, against about 65 m).
+Braking makes up the difference. In a straight line the tyres feel 2.0 m² of downforce instead of 0.9, so the car stops like a real F1 car: hardest at the top, easing as it slows. Measured against [Brembo's published figures](https://www.conceptcarz.com/a47712/brembo-formula-1-monza-2022.aspx) for real stops, with driving aids on:
+
+| Stop | Rubber Band GP | Real F1 |
+|---|---|---|
+| Monza, 334 to 119 km/h | 118 m, 2.0 s, peak 4.8 g | 117 m, 2.1 s, peak 4.9 g |
+| [Miami](https://www.conceptcarz.com/a46269/brembo-formula-1-brake-miami.aspx), 326 to 77 km/h | 129 m, 2.5 s | 131 m, 2.8 s |
+
+Both land within 2% of the real distance. The braking line asks for 95% of that, so braking where it turns red is just short of the limit (`node tools/brake-bench.mjs`).
 
 ### Three gearboxes, one engine
 
