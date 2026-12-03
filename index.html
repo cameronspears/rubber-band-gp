@@ -2039,7 +2039,6 @@ const PROP = {
   lump: (() => { const g = new THREE.IcosahedronGeometry(1, 0), p = g.attributes.position, n = g.attributes.normal; for (let i = 0; i < p.count; i++) { const v = new THREE.Vector3(p.getX(i), p.getY(i) * 0.8 + 0.25, p.getZ(i)).normalize(); n.setXYZ(i, v.x, v.y, v.z); } return g.translate(0, 0.8, 0); })(),   // hedges and wood canopies: 20 faces, rounded normals
   board: new THREE.PlaneGeometry(1.5, 1.1),
   cone: new THREE.ConeGeometry(1, 1, 7, 1, true).translate(0, 0.5, 0),
-  hip: new THREE.CylinderGeometry(0.4, 0.74, 1, 4, 1).rotateY(Math.PI / 4).translate(0, 0.5, 0),   // a hipped roof on a 1 x 1 base, eaves overhanging a little   // a conifer seen from afar: cheap enough for whole forests
   yacht: (() => { const sh = new THREE.Shape([[-7, -1.9], [4, -1.9], [7.5, 0], [4, 1.9], [-7, 1.9]].map(([x, y]) => new THREE.Vector2(x, y)));
     return merge([new THREE.ExtrudeGeometry(sh, { depth: 1.7, bevelEnabled: false }).rotateX(-Math.PI / 2).translate(0, -0.4, 0), new THREE.BoxGeometry(6.5, 1.3, 3).translate(-1.2, 1.95, 0), new THREE.BoxGeometry(3.4, 0.9, 2.5).translate(-1.8, 3, 0)]); })(),
   // Palm crown: eleven drooping fronds, each a folded strip carrying a leaflet texture, on top of an 8 m trunk.
@@ -2083,90 +2082,177 @@ const FAC_SCAN = { tFacA: { value: null }, tFacN: { value: null }, uFacScan: { v
 { let left = 2; for (const [f, slot, srgb] of [['facade', 'tFacA', true], ['facade_n', 'tFacN', false]]) texLoader.load(`textures/${f}.webp`, t => { if (srgb) t.encoding = THREE.sRGBEncoding; t.anisotropy = 8; FAC_SCAN[slot].value = t; if (--left === 0) FAC_SCAN.uFacScan.value = 1; }); }
 // Building fronts, drawn on plain boxes (PROP.box) by the shader: each face knows its own size in metres from the
 // instance's scale, so storeys and bays come out at real sizes on any building. style 0: office tower, a glass
-// curtain wall on a 1.5 m mullion grid; 1: Mediterranean town house, painted render, shuttered windows, balconies, a
-// tiled roof; 2: city block, stone or brick, tall sash windows with sills, a shop floor with awnings. Glass mirrors the
-// sky (low roughness) and windows vary per pane: some lit, some curtained, some blinds down. Walls weather: grime
-// streaks under sills and a darker plinth. Everything fades to its average before it can shimmer.
-const FACADE_GLSL = `vec2 F = vFac.xy; float roof = vFac.z, sd = vSeed;
-  float fh = STYLE == 0 ? 3.8 : STYLE == 1 ? 3.1 : 3.6, bw = STYLE == 0 ? 1.5 : STYLE == 1 ? 2.8 : 3.2, top = vFac.w;
-  vec2 cg = vec2(F.x / bw, F.y / fh), id = floor(cg), f = fract(cg), fwc = fwidth(cg);
-  float aa = 1. - smoothstep(.15, .45, max(fwc.x, fwc.y));                         // pattern detail fades with distance (0: past it, the cheap path below)
-  float glassAmt = .55 * (1. - roof);
-  if (aa > 0.) {
-  float hp = hashp(id + sd * 917.), hq = hashp(id.yx * 1.7 + sd * 331.);
-  float shop = (STYLE == 2 || (STYLE == 1 && sd > .4)) && F.y < fh * 1.15 ? 1. : 0.;   // street-level shops
-  float crown = step(top - .9, F.y);                                               // parapet or cornice
-  vec2 wsz = STYLE == 0 ? vec2(.94, .78) : STYLE == 1 ? vec2(.42, .56) : vec2(.44, .6);
-  if (shop > .5) wsz = vec2(.86, .74);
-  vec2 d = abs(f - vec2(.5, STYLE == 0 ? .5 : .52)) - wsz * .5;
-  float win = (1. - step(0., max(d.x, d.y))) * (1. - crown) * (1. - roof);
-  // Windows sit in the wall (25 cm in a house, 12 in a curtain wall): look the glass up a little off along the view, so
-  // the jambs, sill and head show inside the opening and the glass slides behind them as you pass.
-  vec3 Nw = normalize((vec4(vNormal, 0.) * viewMatrix).xyz), Vw = normalize(cameraPosition - vWorld), Tw = normalize(cross(vec3(0., 1., 0.), Nw) + vec3(1e-5));
-  vec2 vt = vec2(dot(Vw, Tw), Vw.y) / max(dot(Vw, Nw), .25), f2 = fract(vec2((F.x - vt.x * (STYLE == 0 ? .12 : .25)) / bw, (F.y - vt.y * (STYLE == 0 ? .12 : .25)) / fh));
-  vec2 d2 = abs(f2 - vec2(.5, STYLE == 0 ? .5 : .52)) - wsz * .5;
-  float frameW = STYLE == 0 ? .04 : .07, inner = (1. - step(-frameW, max(d2.x, d2.y))) * (1. - step(-frameW, max(d.x, d.y))) * win;   // glass: inside the frame, seen through the opening
-  float reveal = win * (1. - step(-frameW, max(d.x, d.y))) * (1. - inner);   // the opening's own sides
-  float glassV = mix(.55, inner, aa) * (1. - crown) * (1. - roof);                   // far away: the average share of glass
-  vec3 wall = diffuseColor.rgb;
-  wall *= (.9 + .2 * fbm(vWorld.xz / 9. + vWorld.y / 7.)) * (1. + grit(vec2(vWorld.x + vWorld.z, vWorld.y), 3.2, .06));   // render and stone vary
-  float streak = (1. - smoothstep(0., .5, abs(f.x - .5) - wsz.x * .5)) * step(f.y, .52 - wsz.y * .5) * (1. - shop) * aa;   // grime washed down under each sill
-  wall *= 1. - .16 * streak * (.5 + hq) - .22 * (1. - smoothstep(0., 1.2, F.y)) * step(.5, 1. - roof);   // and a dirty plinth
-  if (STYLE == 2) wall *= 1. + .14 * aa * (step(.94, f.y) - .5 * step(f.y, .05)) * (1. - roof);   // string course at each floor
-  wall = mix(wall, wall * 1.25 + .05, crown * (1. - roof));
-  vec3 glassC = vec3(.035, .045, .055) * (STYLE == 0 ? 1.4 : 1.);
-  float lit = step(.86, hp) * (STYLE == 0 ? .6 : 1.), curtain = step(.55, hq) * step(hp, .86);
-  glassC = mix(glassC, vec3(.42, .37, .3), curtain * (STYLE == 0 ? .3 : .7) * aa);   // curtains and blinds
-  glassC += lit * vec3(.9, .75, .5) * .25 * aa;                                     // a lamp left on
-  vec3 frameC = STYLE == 0 ? vec3(.16, .17, .18) : STYLE == 1 ? vec3(.85, .83, .78) : vec3(.9, .9, .87);
-  if (STYLE == 1 && shop < .5) {   // louvred shutters either side, a third of them closed, in this house's colour
-    vec3 sh = sd < .33 ? vec3(.2, .3, .2) : sd < .66 ? vec3(.12, .26, .3) : vec3(.38, .25, .15);
-    float side = step(abs(f.x - .5), wsz.x * .5 + .17) * (1. - step(abs(f.x - .5), wsz.x * .5)) * step(abs(f.y - .52), wsz.y * .5) * (1. - crown) * (1. - roof);
-    float closed = step(.66, hq) * win;
-    float lv = .85 + .15 * step(.5, fract(f.y * 40.)) * aa;
-    wall = mix(wall, sh * lv, side * aa); glassC = mix(glassC, sh * lv, closed); frameC = mix(frameC, sh * lv, closed);
-    glassV *= 1. - closed;
+// curtain wall on a 1.5 m mullion grid with dark spandrel glass at each floor slab; 1: Mediterranean town house,
+// painted render, shuttered windows, balconies; 2: city block, stone or brick, tall sash windows with sills, a shop
+// floor with awnings. Houses and blocks wear the scanned bays (see FAC_SCAN) up close and far away alike.
+// What makes a window read as a window in a photo: there is a room behind it. Every pane opens onto one, ray-cast in
+// the shader (interior mapping, van Dongen 2008, as in Marvel's Spider-Man): back wall, side walls, floor and ceiling,
+// lit by daylight that falls off into the room, some with a lamp on, curtains or a blind part drawn, desks and ceiling
+// panels in offices. The glass itself is near black and mirrors the sky by Fresnel; the room shows through what the
+// glass doesn't reflect. Walls weather from the street up (splash, rising damp) and from the cornice down (rain).
+// Far away, windows are box-filtered pulses (exact area averages), so even a tower 2 km off keeps its grid without
+// shimmer instead of fading to a flat slab.
+const FACADE_FN = `float pulseI(float x, float w) { return floor(x) * w + min(fract(x), w); }
+float fpulse(float x, float w, float fw) { fw = max(fw, 1e-3); return (pulseI(x + fw * .5, w) - pulseI(x - fw * .5, w)) / fw; }
+// p: metres across the room's window wall, sz: that wall's size, d: the view ray (x along the wall, y up, z into the room).
+vec3 facRoom(vec2 p, vec2 sz, vec3 d, vec2 cell, float sd, float office, float aa) {
+  float D = office > .5 ? 8. : 4.5;
+  d.xy = vec2(d.x < 0. ? min(d.x, -1e-3) : max(d.x, 1e-3), d.y < 0. ? min(d.y, -1e-3) : max(d.y, 1e-3));
+  vec2 tw = (step(0., d.xy) * sz - p) / d.xy; float tz = D / d.z, t = min(min(tw.x, tw.y), tz); vec3 h = vec3(p, 0.) + d * t;
+  float r1 = hashp(cell + sd * 71.), r2 = hashp(cell.yx * 3.1 + sd * 13.), r3 = hashp(cell * 1.9 + sd * 5.3 + 5.3);
+  vec3 wc = office > .5 ? vec3(.68, .69, .7) : r1 < .3 ? vec3(.78, .74, .66) : r1 < .55 ? vec3(.62, .6, .56) : r1 < .75 ? vec3(.5, .56, .6) : vec3(.72, .6, .46);
+  vec3 c; float e, isCeil = 0.;
+  if (t == tz) { c = wc; e = min(min(h.x, sz.x - h.x), min(h.y, sz.y - h.y)); float fx = h.x / sz.x;
+    if (office > .5) c = mix(c, vec3(.22, .24, .27), step(h.y, 1.15) * step(.35, fract(fx * 3. + r2)));   // desks and screens
+    else { c = mix(c, vec3(.2, .14, .1) * (.7 + .6 * r3), step(h.y, .9) * step(abs(fx - r2), .28));   // a sofa or a sideboard
+      c = mix(c, vec3(.32, .26, .2) * (.6 + .8 * r1), step(abs(fx - 1. + r2), .1) * step(1.3, h.y) * step(h.y, 1.9)); } }   // a picture
+  else if (t == tw.y) { e = min(min(h.x, sz.x - h.x), D - h.z);
+    if (d.y < 0.) c = office > .5 ? vec3(.3, .31, .33) : vec3(.34, .22, .13) * (.85 + .15 * step(.5, fract(h.x * 5.)) * aa);   // carpet tiles or floorboards
+    else { c = vec3(.85); isCeil = 1.; } }
+  else { e = min(min(h.y, sz.y - h.y), D - h.z); c = wc * .82; }
+  float lit = step(office > .5 ? .45 : .8, r3);
+  vec3 day = uFill * .5 * exp(-h.z * (office > .5 ? .18 : .32)), lamp = lit * vec3(1., .8, .58) * (office > .5 ? .3 : .4);
+  vec3 L = c * (.4 + .6 * smoothstep(0., .8, e)) * (day + lamp);
+  if (office > .5) L += isCeil * lit * vec3(2.2, 2.25, 2.3) * step(.8, fract(h.z / 2.4)) * step(.35, fract(h.x / 1.5)) * aa;   // light panels
+  else {   // curtains drawn to the sides, or a blind part way down, just behind the glass
+    float cw = r2 > .55 ? .16 + .16 * r1 : 0., cur = min(step(p.x, sz.x * cw) + step(sz.x * (1. - cw), p.x), 1.);
+    L = mix(L, (r1 > .5 ? vec3(.82, .78, .7) : vec3(.55, .4, .28)) * (uFill * .55 + lamp) * (1. - .15 * aa * (.5 + .5 * sin(p.x * 30.))), cur);
+    float bl = r3 < .35 && r2 < .55 ? sz.y * (.85 - .35 * r1) : 1e3;
+    L = mix(L, vec3(.78, .76, .7) * (uFill * .6 + lamp) * (1. - .12 * aa * step(.5, fract(p.y * 10.))), step(bl, p.y));
   }
-  float bal = STYLE != 0 && shop < .5 && id.y > .5 && hashp(vec2(id.y, sd * 53.)) > (STYLE == 1 ? .35 : .7) ? 1. : 0.;   // balconies on some floors
-  float rail = bal * step(f.y, .3) * step(.18, f.y) * (step(.75, fract(F.x * 6.)) + step(.26, f.y)) * aa * (1. - crown);
-  vec3 col = mix(wall, frameC, win * aa);
-  col = mix(col, wall * (STYLE == 0 ? .5 : .62), reveal * aa);   // reveals in the wall's own colour, out of the light
-  float wc = STYLE == 0 ? .5 : .52, headSh = smoothstep(wc + wsz.y * .5 - .14, wc + wsz.y * .5, f2.y) * aa;
-  col = mix(col, glassC * (1. - .45 * headSh), glassV);   // the head shades the top of the glass
-  if (shop > .5) { float aw = step(.76, f.y) * step(f.y, .9) * aa; vec3 awC = hashp(vec2(id.x, sd)) > .5 ? vec3(.5, .08, .07) : vec3(.12, .2, .3); col = mix(col, awC * (.8 + .2 * step(.5, fract(F.x * 2.5))), aw); }   // awnings
-  col = mix(col, vec3(.06), rail);
-  col *= 1. - .35 * bal * step(f.y, .18) * step(.06, f.y) * aa;                     // the balcony's shadow on the wall
-  if (roof > .5) col = STYLE == 1 ? vec3(.46, .2, .12) * (.85 + .3 * fbm(vWorld.xz / 3.)) * (.92 + .08 * step(.5, fract(vWorld.x * 3.3 + vWorld.z * .2))) : vec3(.33, .33, .32) * (.8 + .4 * fbm(vWorld.xz / 4.));   // terracotta tiles or a flat roof
+  return L;
+}
+`;
+const FACADE_GLSL = `vec2 F = vFac.xy; float roof = vFac.z, sd = vSeed, top = vFac.w;
+  float fh = STYLE == 0 ? 3.8 : STYLE == 1 ? 3.1 : 3.6, bw = STYLE == 0 ? 1.5 : STYLE == 1 ? 2.8 : 3.2;
+  vec2 cg = vec2(F.x / bw, F.y / fh), id = floor(cg), f = fract(cg), fwc = fwidth(cg);
+  float aa = 1. - smoothstep(.15, .45, max(fwc.x, fwc.y));                         // fine pattern detail fades with distance
+  float crown = step(top - .9, F.y), shop = (STYLE == 2 || (STYLE == 1 && sd > .4)) && F.y < fh * 1.15 ? 1. : 0.;
+  vec2 wsz = shop > .5 ? vec2(.86, .74) : STYLE == 0 ? vec2(.94, .78) : STYLE == 1 ? vec2(.42, .56) : vec2(.44, .6);
+  float wc = STYLE == 0 ? .5 : .52;
+  vec3 Nw = normalize((vec4(vNormal, 0.) * viewMatrix).xyz), Vw = normalize(cameraPosition - vWorld), Tw = normalize(cross(vec3(0., 1., 0.), Nw) + vec3(1e-5));
+  float NdV = max(dot(Vw, Nw), 0.), trans = 1. - (.04 + .96 * pow(1. - NdV, 5.));   // what the glass lets through rather than reflects
+  vec3 dr = vec3(-dot(Vw, Tw), -Vw.y, max(NdV, .05));                             // the view ray, into the wall
+  vec2 vt = vec2(dot(Vw, Tw), Vw.y) / max(NdV, .25);
+  // Weathering: splash and rising damp from the pavement, rain washed down from the cornice, a dark foot.
+  float gk = (1. - smoothstep(.12, .5, fwidth(F.x) * 1.6)) * (1. - roof);
+  float rise = 1. - smoothstep(0., 1.6, F.y + (gk > 0. && F.y < 3. ? .8 * (fbm(vec2(F.x * .7, F.y * .4 + sd * 5.)) - .5) * gk : 0.));
+  float rain = gk > 0. && top - F.y < 20. ? smoothstep(.5, .8, fbm(vec2(F.x * 1.6 + sd * 30., F.y * .05))) * exp(-(top - F.y) / 7.) * gk : 0.;
+  float grime = 1. - (1. - roof) * (.28 * rise + .16 * (1. - smoothstep(0., .35, F.y)) + .3 * rain);
+  vec3 wall0 = diffuseColor.rgb * (.9 + .2 * fbm(vWorld.xz / 9. + vWorld.y / 7.)) * grime;
+  if (STYLE == 0) wall0 = diffuseColor.rgb * .3;                                    // spandrel glass, back-painted
+  // Far: the window grid as exact area averages.
+  float gF = fpulse(cg.x - .5 + wsz.x * .5, wsz.x, fwc.x) * fpulse(cg.y - wc + wsz.y * .5, wsz.y, fwc.y) * (1. - crown) * (1. - roof);
+  vec3 col = mix(wall0 * mix(1., 1.2, crown), vec3(.015), gF);
+  float glassAmt = STYLE == 0 ? .9 * (1. - roof) : gF;
+  facEm = (STYLE == 0 ? vec3(.3, .32, .34) : vec3(.15, .13, .11)) * uFill * gF * trans;   // an average room
+  float rail = 0., bal = 0.;
+  if (aa > 0.) {
+    float hp = hashp(id + sd * 917.), hq = hashp(id.yx * 1.7 + sd * 331.);
+    vec2 d = abs(f - vec2(.5, wc)) - wsz * .5;
+    float win = (1. - step(0., max(d.x, d.y))) * (1. - crown) * (1. - roof);
+    // Windows sit in the wall (25 cm in a house, 12 in a curtain wall): the glass is looked up off along the view, so
+    // the jambs, sill and head show inside the opening and the glass slides behind them as you pass.
+    float rv = STYLE == 0 ? .12 : .25; vec2 g2 = vec2((F.x - vt.x * rv) / bw, (F.y - vt.y * rv) / fh), f2 = fract(g2);
+    vec2 d2 = abs(f2 - vec2(.5, wc)) - wsz * .5;
+    float frameW = STYLE == 0 ? .04 : .07, inner = (1. - step(-frameW, max(d2.x, d2.y))) * (1. - step(-frameW, max(d.x, d.y))) * win;
+    float reveal = win * (1. - step(-frameW, max(d.x, d.y))) * (1. - inner);
+    vec3 wall = wall0 * (1. + grit(vec2(vWorld.x + vWorld.z, vWorld.y), 3.2, .06));
+    float streak = (1. - smoothstep(0., .5, abs(f.x - .5) - wsz.x * .5)) * step(f.y, wc - wsz.y * .5) * (1. - shop);   // grime washed down under each sill
+    if (STYLE != 0) wall *= 1. - .16 * streak * (.5 + hq);
+    if (STYLE == 2) wall *= 1. + .14 * (step(.94, f.y) - .5 * step(f.y, .05)) * (1. - roof);   // string course at each floor
+    wall = mix(wall, wall * 1.25 + .05, crown * (1. - roof));
+    vec3 frameC = STYLE == 0 ? vec3(.16, .17, .18) : STYLE == 1 ? vec3(.85, .83, .78) : vec3(.9, .9, .87);
+    float closed = 0.;
+    if (STYLE == 1 && shop < .5) {   // louvred shutters either side, a third of them closed, in this house's colour
+      vec3 sh = sd < .33 ? vec3(.2, .3, .2) : sd < .66 ? vec3(.12, .26, .3) : vec3(.38, .25, .15);
+      float side = step(abs(f.x - .5), wsz.x * .5 + .17) * (1. - step(abs(f.x - .5), wsz.x * .5)) * step(abs(f.y - .52), wsz.y * .5) * (1. - crown) * (1. - roof);
+      closed = step(.66, hq) * win; float lv = .85 + .15 * step(.5, fract(f.y * 40.)) * aa;
+      wall = mix(wall, sh * lv, side); frameC = mix(frameC, sh * lv, closed);
+    }
+    bal = STYLE != 0 && shop < .5 && id.y > .5 && hashp(vec2(id.y, sd * 53.)) > (STYLE == 1 ? .35 : .7) ? 1. : 0.;   // balconies on some floors
+    rail = bal * step(f.y, .3) * step(.18, f.y) * (step(.75, fract(F.x * 6.)) + step(.26, f.y)) * (1. - crown);
+    vec3 c = mix(wall, frameC, win);
+    c = mix(c, wall * (STYLE == 0 ? .5 : .62), reveal);                            // reveals in the wall's own colour, out of the light
+    float g = inner * (1. - closed), headSh = smoothstep(wc + wsz.y * .5 - .14, wc + wsz.y * .5, f2.y);
+    vec2 rsz = STYLE == 0 ? vec2(6., fh) : vec2(bw, fh), rp = STYLE == 0 ? mod(vec2(F.x - vt.x * rv, F.y - vt.y * rv), rsz) : f2 * rsz;   // offices are open plan, four panes wide
+    vec3 em = g <= 0. ? vec3(0.) : facRoom(rp, rsz, dr, STYLE == 0 ? floor(vec2(F.x - vt.x * rv, F.y - vt.y * rv) / rsz) : floor(g2), sd, STYLE == 0 ? 1. : shop, aa) * (1. - .45 * headSh);
+    c = mix(c, vec3(.015), g);
+    if (shop > .5) { float aw = step(.76, f.y) * step(f.y, .9); vec3 awC = hashp(vec2(id.x, sd)) > .5 ? vec3(.5, .08, .07) : vec3(.12, .2, .3); c = mix(c, awC * (.8 + .2 * step(.5, fract(F.x * 2.5))), aw); g *= 1. - aw; }   // awnings
+    c = mix(c, vec3(.06), rail); c *= 1. - .35 * bal * step(f.y, .18) * step(.06, f.y);   // the balcony and its shadow on the wall
+    col = mix(col, c, aa); glassAmt = mix(glassAmt, STYLE == 0 ? max(g, .85 * (1. - win) * (1. - crown)) : g, aa); facEm = mix(facEm, em * g * trans, aa);
+    if (STYLE == 0) facN = normalize(Nw + (Tw * (hp - .5) + vec3(0., hq - .5, 0.)) * .06 * aa * win);   // no two panes quite flat: the sky breaks up pane by pane
+  }
+  if (roof > .5) col = STYLE == 1 ? vec3(.46, .2, .12) : vec3(.3, .3, .29) * (.8 + .4 * fbm(vWorld.xz / 4.));   // under the tiles, or a flat roof
   // Scanned bays (houses and blocks): front-on path-traced bakes of a photo-scanned apartment facade kit (CC0, Poly
-  // Haven), 3 m bays and storeys. One window type per building, French doors on some floors, a door or a window on
-  // the ground floor where there's no shop. Plaster takes this building's own colour; frames, sills and shutters keep
-  // the scan's. Two gentle, bounded steps of parallax on the baked depth set the windows into the wall (a full step
-  // smears at grazing angles).
+  // Haven), 3 m bays and storeys. Each building has a window type and a rhythm: every second, third or fourth bay takes
+  // a second type; the ground floor has doors and windows where there's no shop. Plaster takes the
+  // building's own colour; frames and sills keep the scan's. The bake's own sky shading is divided back out so the
+  // game's sun and sky light it, and the sun casts real shadows inside the relief (sills, lintels, reveals): three
+  // steps along the baked height toward the sun. Read with explicit gradients, so bay edges don't break the mip chain.
   if (STYLE != 0 && uFacScan > .5 && shop < .5 && crown < .5 && roof < .5) {
-    vec2 bq = F / 3., bid = floor(bq), bf = fract(bq);
+    vec2 bq = F / 3., bid = floor(bq), bf = fract(bq), gdx = dFdx(bq) * vec2(.25, .5), gdy = dFdy(bq) * vec2(.25, .5);
     // tiles: 0 double sash, 1 single sash, 2 two singles, 3 window and door, 4 short double sash, 5 offset single,
     // 6 double door with fanlight, 7 plain wall
     float tu = floor(hashp(vec2(sd * 13., 1.)) * 5.), t = tu == 3. ? 5. : tu == 4. ? 4. : tu;
+    float per = 2. + floor(hashp(vec2(sd * 29., 3.)) * 3.), alt = t == 1. ? 2. : t == 0. ? 4. : 1.;
+    if (bid.y > .5 && mod(bid.x, per) < .5 && hashp(vec2(sd * 7., 9.)) < .75) t = alt;
     if (bid.y < .5) { float hg = hashp(vec2(bid.x, sd * 77.)); t = hg < .2 ? 6. : hg < .45 ? 3. : hg < .6 ? 7. : t; }
     else if (F.y > top - 4.2 && t == 0.) t = 4.;   // the top floor's windows are shorter
-    vec2 tt = vec2(mod(t, 4.), floor(t / 4.));
-    vec2 vtm = clamp(vt, -1.5, 1.5) / 3. * .6; vec4 n4 = texture2D(tFacN, vec2((tt.x + bf.x) / 4., (1. - tt.y + bf.y) * .5));
+    vec2 tt = vec2(mod(t, 4.), floor(t / 4.)), o = vec2(tt.x / 4., (1. - tt.y) * .5);
+    vec2 vtm = clamp(vt, -1.5, 1.5) / 3. * .6 * aa; vec4 n4 = textureGrad(tFacN, o + bf * vec2(.25, .5), gdx, gdy);
     vec2 bp = clamp(bf + vtm * (n4.b * .5 - .3), .002, .998);
-    n4 = texture2D(tFacN, vec2((tt.x + bp.x) / 4., (1. - tt.y + bp.y) * .5)); bp = clamp(bf + vtm * (n4.b * .5 - .3), .002, .998);
-    vec2 auv = vec2((tt.x + bp.x) / 4., (1. - tt.y + bp.y) * .5);
-    vec4 sA = texture2D(tFacA, auv); n4 = texture2D(tFacN, auv);
-    float pl = smoothstep(.75, .95, sA.a), gl = 1. - smoothstep(.1, .3, sA.a);
-    vec3 wallT = diffuseColor.rgb * (.9 + .2 * fbm(vWorld.xz / 9. + vWorld.y / 7.)) * (1. - .22 * (1. - smoothstep(0., 1.2, F.y)));   // this building's render, before the drawn shutters
-    vec3 sc = mix(sA.rgb, wallT * dot(sA.rgb, vec3(.2126, .7152, .0722)) / ${FAC_PLASTER.toFixed(3)}, pl);
-    sc = mix(sc, glassC * (.6 + .8 * dot(sA.rgb, vec3(.333))), gl);
-    float k = aa * uFacScan; col = mix(col, sc, k); glassV = mix(glassV, gl, k);
-    vec2 tn = n4.xy * 2. - 1.; facN = mix(Nw, normalize(Tw * tn.x + vec3(0., 1., 0.) * tn.y + Nw * sqrt(max(0., 1. - dot(tn, tn)))), k); facAO = mix(1., n4.a, k);
-    col = mix(col, vec3(.06), rail); col *= 1. - .35 * bal * step(f.y, .18) * step(.06, f.y) * aa;   // balconies stay in front
+    n4 = textureGrad(tFacN, o + bp * vec2(.25, .5), gdx, gdy); bp = clamp(bf + vtm * (n4.b * .5 - .3), .002, .998);
+    vec2 auv = o + bp * vec2(.25, .5);
+    vec4 sA = textureGrad(tFacA, auv, gdx, gdy); n4 = textureGrad(tFacN, auv, gdx, gdy);
+    float pl = smoothstep(.75, .95, sA.a), gl = 1. - smoothstep(.1, .3, sA.a), bake = mix(1., max(n4.a, .35), .6);
+    vec3 wallT = wall0 * (1. + grit(vec2(vWorld.x + vWorld.z, vWorld.y), 3.2, .05) * aa);
+    vec3 sc = mix(sA.rgb * grime, wallT * dot(sA.rgb, vec3(.2126, .7152, .0722)) / ${FAC_PLASTER.toFixed(3)}, pl) / bake;
+    col = mix(sc, vec3(.015), gl); glassAmt = gl;
+    facEm = (aa > 0. && gl > 0. ? mix(vec3(.15, .13, .11) * uFill, facRoom(bp * 3., vec2(3.), dr, bid, sd, 0., aa), aa) : vec3(.15, .13, .11) * uFill) * gl * trans;
+    vec2 tn = n4.xy * 2. - 1.; facN = normalize(Tw * tn.x + vec3(0., 1., 0.) * tn.y + Nw * sqrt(max(0., 1. - dot(tn, tn)))); facAO = n4.a;
+    #if NUM_DIR_LIGHTS > 0
+    if (aa > 0. && gl < 1.) {
+      vec3 Ls = normalize((vec4(directionalLights[0].direction, 0.) * viewMatrix).xyz), st = vec3(dot(Ls, Tw), Ls.y, dot(Ls, Nw));
+      if (st.z > .03) { float h0 = n4.b * .5 - .3, occ = 0.;
+        for (int s = 1; s <= 3; s++) { float dz = float(s * s) * .035; vec2 q = clamp(bp + st.xy / st.z * dz / 3., .002, .998);
+          occ = max(occ, smoothstep(0., .03, textureGrad(tFacN, o + q * vec2(.25, .5), gdx, gdy).b * .5 - .3 - h0 - dz)); }
+        facSun = 1. - occ * aa; }
+    }
+    #endif
+    // French balconies on some windows above the street, each its own: a stone slab and wrought-iron bars, not a rail
+    // painted the width of the building.
+    float jb = step(.5, bid.y) * step(.62, hashp(vec2(bid.x * 1.3 + bid.y * 7.1, sd * 19.))), bx = abs(bf.x - .5) * 3., by = bf.y * 3.;
+    float slab = jb * step(bx, 1.) * step(by, .14), bk = 1. - smoothstep(.3, .7, fwidth(bf.x * 25.)), bars = jb * step(bx, .95) * step(.14, by) * step(by, 1.05) * max(step(.98, by), mix(.2, step(.8, fract(bf.x * 25.)), bk));   // bars every 12 cm, their average once they're finer than a pixel
+    col = mix(col, vec3(.05, .05, .055), bars); col = mix(col, wallT * .9, slab); col *= 1. - .4 * jb * step(bx, 1.) * step(.14, by) * step(by, .3) * (1. - bars);   // the slab's shadow
   }
-  diffuseColor.rgb = col; glassAmt = glassV;
-  } else diffuseColor.rgb = roof > .5 ? (STYLE == 1 ? vec3(.46, .2, .12) : vec3(.33, .33, .32)) : mix(diffuseColor.rgb * .95, vec3(.04), glassAmt);   // far away: the average of all that`;
+  if (STYLE == 0) { col = mix(col, diffuseColor.rgb * .6, glassAmt); facEm *= .35; }   // coated glass: a tinted mirror of the sky, the offices dim behind it
+  diffuseColor.rgb = col;`;
+// Roofs: Mediterranean barrel tiles (coppi) on a true hipped roof, drawn per pixel from world position on each flat
+// face: columns of half-round tiles 21 cm apart, courses of 38 cm staggered per column, each tile its own shade with
+// lichen in patches, the lip of every course shading the one below; mortared caps along the ridge and hips; a gutter
+// at the eaves. Past a few pixels a tile, it settles to its average.
+const ROOF_GLSL = `vec3 Nr = normalize(cross(dFdx(vWorld), dFdy(vWorld))), Nf = Nr.y < 0. ? -Nr : Nr;
+  vec3 Th = normalize(cross(vec3(0., 1., 0.), Nf) + vec3(1e-5)), Sd = cross(Nf, Th);
+  float u = dot(vWorld, Th), s = dot(vWorld, Sd), ak = (1. - smoothstep(.12, .4, fwidth(u) / .21)) * step(.2, Nf.y) * step(Nf.y, .97);
+  float uc = u / .21, ix = floor(uc), fx = fract(uc), sc = s / .38 + hashp(vec2(ix, 3.)) * .7, iy = floor(sc), fy = fract(sc);
+  float th = hashp(vec2(ix, iy) + vSeed * 97.), barrel = sin(3.1416 * fx), lip = smoothstep(.84, 1., fy);
+  vec3 base = mix(diffuseColor.rgb, vec3(.33, .24, .19), .15 * smoothstep(.35, .75, fbm(vWorld.xz / 2.5 + vSeed * 9.))) * (.8 + .4 * fbm(vec2(u * .9, s * 2.6)));   // weathered unevenly, tiles replaced over the years
+  float patchy = fbm(vWorld.xz / 1.8 + vSeed * 31.);   // tiles replaced in patches: fresh orange next to old, greyed brown
+  vec3 tile = base * (.8 + .4 * th) * mix(vec3(1.08, 1.02, .95), vec3(.78, .76, .74), smoothstep(.35, .7, patchy)) * mix(vec3(1.), vec3(.82, .9, .95), step(.93, th));
+  tile = mix(tile, vec3(.42, .4, .3), smoothstep(.6, .8, fbm(vWorld.xz * .9 + vSeed * 20.)) * .45);   // lichen
+  float fu = fwidth(uc), fs = fwidth(sc);   // grooves between the barrels and the course lips as exact area averages: they stay until sub-pixel, then settle
+  vec3 c = mix(base * (1. - .3 * fpulse(uc + .15, .3, fu)) * (1. - .2 * fpulse(sc - .86, .14, fs)), tile * (.5 + .5 * barrel) * (1. - .45 * lip), ak);
+  vec2 hm = vHalf - abs(vRL.xz); float hipD = abs(hm.x - hm.y) * .707, capD = hm.x > hm.y ? min(hipD, abs(vRL.z)) : hipD;
+  float cap = (1. - smoothstep(.1, .16, capD)) * step(.2, Nf.y);
+  c = mix(c, base * .95 + .04, cap);                                                // mortared cap tiles
+  float eave = min(hm.x, hm.y);
+  c = mix(c, vec3(.16, .15, .14), (1. - smoothstep(.06, .12, eave)) * step(.2, Nf.y)); c *= .88 + .12 * smoothstep(0., 1.5, eave);   // the gutter, and dirt by it
+  if (Nr.y < -.2) c = diffuseColor.rgb * .5;                                      // the soffit under the eaves
+  diffuseColor.rgb = c;
+  roofN = Nr.y < -.2 ? Nr : normalize(Nf - Th * cos(3.1416 * fx) * .8 * ak * (1. - cap));`;
 function facadeMat(style) {
-  const m = std({ color: 0xffffff, roughness: 0.85, envMapIntensity: 1.1 }, 'facade' + style, '', `roughnessFactor = mix(roughnessFactor, .14, glassAmt);`);   // old glass is a little wavy: softer sun glints
+  const m = std({ color: 0xffffff, roughness: 0.85, envMapIntensity: 1.1 }, 'facade' + style, '', `roughnessFactor = mix(roughnessFactor, .1, glassAmt);`);
   const b = m.onBeforeCompile; m.customProgramCacheKey = () => 'lit-facade' + style;
   m.onBeforeCompile = sh => { b(sh);
     sh.vertexShader = 'varying vec4 vFac; varying float vSeed;\n' + sh.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>
@@ -2177,10 +2263,34 @@ function facadeMat(style) {
       #endif
       vFac = vec4((abs(normal.x) > .5 ? uv.x * isc.z : uv.x * isc.x) + vSeed * 40., uv.y * isc.y, abs(normal.y) > .5 ? 1. : 0., isc.y);`);
     Object.assign(sh.uniforms, FAC_SCAN);
-    sh.fragmentShader = 'varying vec4 vFac; varying float vSeed; uniform sampler2D tFacA, tFacN; uniform float uFacScan; vec3 facN; float facAO = 1.;\n' + sh.fragmentShader
+    sh.fragmentShader = 'varying vec4 vFac; varying float vSeed; uniform sampler2D tFacA, tFacN; uniform float uFacScan; vec3 facN, facEm; float facAO = 1., facSun = 1.;\n' + sh.fragmentShader
+      .replace('void main() {', FACADE_FN + 'void main() {')
       .replace('#include <color_fragment>', '#include <color_fragment>\n facN = vec3(0.);\n' + FACADE_GLSL.replace(/STYLE/g, style))   // after the instance colour: it's the wall's
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n if (dot(facN, facN) > .5) normal = normalize((viewMatrix * vec4(facN, 0.)).xyz);')
-      .replace('#include <aomap_fragment>', '#include <aomap_fragment>\n reflectedLight.indirectDiffuse *= facAO;'); };
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n totalEmissiveRadiance += facEm;')
+      .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\n' + (style === 0 ? 'metalnessFactor = .7 * glassAmt;' : ''))
+      .replace('#include <aomap_fragment>', '#include <aomap_fragment>\n reflectedLight.indirectDiffuse *= facAO; reflectedLight.directDiffuse *= facSun; reflectedLight.directSpecular *= facSun;'); };
+  return m;
+}
+// A hipped roof on a 1 x 1 base, eaves overhanging 6% a side: ridge along x, its ends pulled in by the shader so all four
+// slopes are equally steep on any plan (a square plan comes to a point). A soffit closes the underside.
+const ROOF_GEO = (() => { const e = .56, r = .2, P = [[-e, 0, e], [e, 0, e], [r, 1, 0], [-r, 1, 0], [e, 0, -e], [-e, 0, -e]], f = [[0, 1, 2], [0, 2, 3], [4, 5, 3], [4, 3, 2], [1, 4, 2], [5, 0, 3], [0, 5, 4], [0, 4, 1]];
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(f.flat().flatMap(k => P[k]), 3)); g.computeVertexNormals(); return g; })();
+function roofMat() {   // shares the facade's box-filter helpers
+  const m = std({ color: 0xffffff, roughness: 0.8, flatShading: true }, 'roof');
+  const b = m.onBeforeCompile; m.customProgramCacheKey = () => 'lit-roof';
+  m.onBeforeCompile = sh => { b(sh);
+    sh.vertexShader = 'varying vec3 vRL; varying vec2 vHalf; varying float vSeed;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+      #ifdef USE_INSTANCING
+        vec3 isc = vec3(length(instanceMatrix[0].xyz), length(instanceMatrix[1].xyz), length(instanceMatrix[2].xyz)); vSeed = fract(sin(dot(instanceMatrix[3].xz, vec2(12.9898, 78.233))) * 43758.5453);
+      #else
+        vec3 isc = vec3(1.); vSeed = .5;
+      #endif
+      if (position.y > .5) transformed.x = sign(position.x) * max(0., .56 - .56 * isc.z / isc.x);
+      vRL = transformed * isc; vHalf = .56 * isc.xz;`);
+    sh.fragmentShader = 'varying vec3 vRL; varying vec2 vHalf; varying float vSeed; vec3 roofN;\n' + sh.fragmentShader
+      .replace('void main() {', FACADE_FN.split('// p:')[0] + 'void main() {').replace('#include <color_fragment>', '#include <color_fragment>\n' + ROOF_GLSL)
+      .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n normal = normalize((viewMatrix * vec4(roofN, 0.)).xyz);'); };
   return m;
 }
 let scnMats = null;   // made on first use: the sponsor boards need the web font loaded
@@ -2221,7 +2331,7 @@ function sceneryMats() {
     digits: ['1', '2', '3'].map(digit),
     ...Object.fromEntries(Object.keys(IMPOSTOR).map(k => [k, impostorMat(k)])), impGeo: Object.fromEntries(Object.keys(IMPOSTOR).map(k => [k, impGeo(k)])),
     // Office towers: storeys every 3.6 m and 3.1 m bays of glass, which mirrors the sky; plain stone at a distance.
-    tower: facadeMat(0), town: facadeMat(1), block: facadeMat(2),
+    tower: facadeMat(0), town: facadeMat(1), block: facadeMat(2), roof: roofMat(),
     // Tunnel wall, 2.4 m wide by 7.2 m tall, bottom up: concrete behind the barrier, cream tiles on a 20 cm grid to
     // 4.6 m, a dark band, then bare concrete to the roof, with road grime rising from the bottom.
     tiles: std({ map: canvasTex(256, 768, (g, w, h) => { const y = m => h - m / 7.2 * h;
@@ -2465,7 +2575,8 @@ function buildScenery(T, details) {
     for (const e of [T0, T1]) { const [x, z] = at(e, 0, 0); L.paint.push(x, roofY, z, yawAt(e), 1.4, top - roofY + 0.4, 2 * wo + 2.6, 0xcfc8b8); }   // portal lintels
     // On top: a row of buildings in town, a rocky spur in the mountains.
     for (let i = T0 + 3; i < T1 - 3; i += 7) { const [x, z] = at(i, 0, 0);
-      if (T.street) { const fl = 4 + Math.floor(r() * 6); L[VN.town ? 'town' : 'block'].push(x, top, z, yawAt(i), 26, fl * (VN.town ? 3.1 : 3.6) + 1, 2 * wo + 6, (VN.town ? TOWN_COLS : BLOCK_COLS)[Math.floor(r() * 6)]); }
+      if (T.street) { const fl = 4 + Math.floor(r() * 6), bh = fl * (VN.town ? 3.1 : 3.6) + 1, sz = 2 * wo + 6; L[VN.town ? 'town' : 'block'].push(x, top, z, yawAt(i), 26, bh, sz, (VN.town ? TOWN_COLS : BLOCK_COLS)[Math.floor(r() * 6)]);
+        if (VN.town) L.hip.push(x, top + bh, z, sz > 26 ? yawAt(i) + Math.PI / 2 : yawAt(i), Math.max(26, sz), 2 + Math.min(26, sz) * 0.2, Math.min(26, sz), 0xbb6643); }   // over the tunnel: tiled too
       else for (let k = 0; k < 3; k++) { const sc = 9 + r() * 7; L.lump.push(x + (r() - .5) * 20, top - 1, z + (r() - .5) * 20, r() * TAU, sc * 1.4, sc * 0.7, sc * 1.4, hsl(0.22 + r() * 0.06, 0.25, 0.22 + r() * 0.08)); } }
     // Lighting mask on a 2 m grid, faded over 4 samples (16 m) inside each portal.
     let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity; for (let i = T0; i <= T1; i++) { x0 = Math.min(x0, T.X[i]); x1 = Math.max(x1, T.X[i]); z0 = Math.min(z0, T.Z[i]); z1 = Math.max(z1, T.Z[i]); }
@@ -2512,7 +2623,13 @@ function buildScenery(T, details) {
     if (!cellsOf(x, z, yaw, sx - 2.5, sz - 2.5, k => !occ.has(k)) || !free(x, z, 0) || !rectClear(x, z, yaw, sx, sz)) return false;
     cellsOf(x, z, yaw, sx, sz, k => { occ.add(k); }); L[list].push(x, y, z, yaw, sx, h, sz, col); T.solid.push(hitBox(x, z, yaw, sx / 2, sz / 2, y, y + h));
     const c = Math.cos(yaw), s = Math.sin(yaw), on = (u, v) => [x + c * u * sx + s * v * sz, z - s * u * sx + c * v * sz];
-    if (list === 'town') L.hip.push(x, y + h, z, yaw, sx, 2 + Math.min(sx, sz) * 0.14, sz, [0xb4573a, 0xa34c33, 0xc0663f, 0x9a4a35][Math.floor(r() * 4)]);   // terracotta, pitched
+    if (list === 'town') { const rh = 2 + Math.min(sx, sz) * 0.2, lng = sx >= sz;   // terracotta, hipped, the ridge along the longer side
+      L.hip.push(x, y + h, z, lng ? yaw : yaw + Math.PI / 2, lng ? sx : sz, rh, lng ? sz : sx, [0xc8714a, 0xbb6643, 0xd27d53, 0xb05f40][Math.floor(r() * 4)]);   // sunlit Mediterranean terracotta, matched by eye to photos of Dubrovnik and Monaco
+      const q = k => { const v = Math.sin(x * 12.9898 + z * 78.233 + k * 37.719) * 43758.5453; return v - Math.floor(v); };   // its own dice: the town's layout stays as it was
+      for (let k = q(0) < 0.55 ? 1 + (q(1) < 0.3) : 0; k > 0; k--) { const [cx, cz] = on((q(2 * k) - .5) * 0.6, (q(2 * k + 1) - .5) * 0.4), ch = rh * 0.8 + 0.9;   // chimneys, rendered like the walls, with a slab cap
+        L.paint.push(cx, y + h, cz, yaw, 0.7, ch, 0.7, col); L.paint.push(cx, y + h + ch, cz, yaw, 0.95, 0.12, 0.95, 0x77716a); } }
+    else if (list === 'block') { L.paint.push(x, y + h - 0.55, z, yaw, sx + 0.6, 0.55, sz + 0.6, new THREE.Color(col).lerp(_hc.set(0xe4ded2), 0.5).getHex());   // a cornice overhanging the street
+      for (let k = 0; k < 1 + Math.floor(r() * 3); k++) { const [ux, uz] = on((r() - .5) * 0.7, (r() - .5) * 0.7), big = r() < 0.3; L.paint.push(ux, y + h, uz, yaw, big ? 4 : 1.6, big ? 3.2 : 1.1, big ? 4 : 1.1, big ? 0x9a958c : 0xb9bbbd); } }
     else for (let k = 0; k < 1 + Math.floor(r() * 3); k++) { const [ux, uz] = on((r() - .5) * 0.7, (r() - .5) * 0.7), big = r() < 0.3;   // air-con units, a water tank or lift room
       L.paint.push(ux, y + h, uz, yaw, big ? 4 : 1.6, big ? 3.2 : 1.1, big ? 4 : 1.1, big ? 0x9a958c : 0xb9bbbd); }
     return true; };
@@ -2727,7 +2844,7 @@ function buildScenery(T, details) {
     g.add(new THREE.Mesh(hg, M.hills)); }
 
   props(PROP.box, M.lamp, L.lamp, g, false);
-  for (const [geo, mat, list] of [[PROP.box, M.built, L.paint], [PROP.box, M.door, L.door], [PROP.box, M.glaze, L.glaze], [PROP.box, M.steel, L.steel], [PROP.body, M.paint, L.body], [PROP.legs, M.paint, L.legs], [PROP.head, M.paint, L.head], [PROP.hip, M.paint, L.hip], [PROP.car, M.paint, L.car], [PROP.tent, M.paint, L.tent], ...(IMPOSTOR.imp_shrub1 ? [] : [[PROP.lump, mats.bush, L.lump]]),
+  for (const [geo, mat, list] of [[PROP.box, M.built, L.paint], [PROP.box, M.door, L.door], [PROP.box, M.glaze, L.glaze], [PROP.box, M.steel, L.steel], [PROP.body, M.paint, L.body], [PROP.legs, M.paint, L.legs], [PROP.head, M.paint, L.head], [ROOF_GEO, M.roof, L.hip], [PROP.car, M.paint, L.car], [PROP.tent, M.paint, L.tent], ...(IMPOSTOR.imp_shrub1 ? [] : [[PROP.lump, mats.bush, L.lump]]),
     ...(IMPOSTOR.imp_quiver ? [] : [[PROP.palm, M.frond, L.palm], [TREE_GEO.trunk, mats.trunk, L.palm.map((v, k) => k % 8 === 7 ? 0xffffff : v)]]),
     ...impostorLists(L, (x, z) => clearOf(x, z, edge + 4) ? (T.solid.push(hitCircle(x, z, 0.5, 0, 6)), true) : false).map(([key, list]) => [M.impGeo[key], M[key], list]), [PROP.yacht, M.paint, L.yacht], [PROP.box, M.tower, L.tower], [PROP.box, M.town, L.town], [PROP.box, M.block, L.block], ...[1, 2, 3].map(d => [PROP.board, M.digits[d - 1], L['d' + d]])]) props(geo, mat, list, g);
   return g;
@@ -2923,6 +3040,7 @@ const LIVERY_GLSL = `
   if (topF > .5 && o.x > 2.05 && o.x < 2.45) { duv = vec2(.06 + (o.z + .2) / .4 * .38, .04 + (o.x - 2.05) / .4 * .28); dcol = acc; }   // number on the nose
   if (side > .5 && o.x < -2.06 && o.x > -2.5 && o.y > .45 && o.y < .82) duv = vec2(.45 + .52 * rd((o.x + 2.5) / .44), .04 + (o.y - .45) / .37 * .26);   // endplates
   if (duv.x >= 0.) { float a = texture2D(tLivery, duv).a; col = mix(col, m > .5 ? diffuseColor.rgb : dcol, a); }
+  if (STYLE == 0) { col = mix(col, diffuseColor.rgb * .6, glassAmt); facEm *= .35; }   // coated glass: a tinted mirror of the sky, the offices dim behind it
   diffuseColor.rgb = col;`;
 function livery(mat) {
   const b = mat.onBeforeCompile; mat.customProgramCacheKey = () => 'lit-paint-livery';
