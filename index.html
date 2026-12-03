@@ -1937,6 +1937,13 @@ const IMP_VERT = `
   mat3 iRS = mat3(instanceMatrix); vec3 iX = normalize(iRS[0]), iY = normalize(iRS[1]), iZ = normalize(iRS[2]);
   float iK = uImpK * length(iRS[1]);
   vec3 iO = (modelMatrix * instanceMatrix * vec4(0., 0., 0., 1.)).xyz, iC = iO + (iX * uImpCtr.x + iY * uImpCtr.y + iZ * uImpCtr.z) * iK;
+  #ifdef IMP_PERSON   // nobody stands quite still: a slow shift of weight and a breath, each on their own clock
+    float iH = fract(sin(dot(iO.xz, vec2(12.9898, 78.233))) * 43758.55), iT = uTime * (3.5 + 2. * iH) + iH * 40.;
+    iC += (iX * sin(iT * .31) * .018 + iY * (sin(iT) * .5 + .5) * .012) * uImpK * length(iRS[1]) * 1.7;
+    #ifdef USE_INSTANCING_COLOR
+      vTint = instanceColor;   // the shirt (three r147 hands the fragment shader no vColor without vertex colours)
+    #endif
+  #endif
   #ifdef IMP_SHADOW
     vec3 vw = uImpSun;   // the shadow pass only ever looks from the sun (and three.js gives depth materials no camera uniforms)
   #else
@@ -1971,18 +1978,8 @@ const IMP_FRAG = `
     for (int k = 0; k < 4; k++) { vec2 gk = vImpG + vec2(float(k & 1), float(k >> 1)); vec4 a = impA(gk, uv[k]); float wa = w[k] * a.a; c += vec4(a.rgb * wa, wa); nrm += impNr(gk, uv[k]) * wa; }
     nrm /= max(c.a, 1e-4); return vec4(c.rgb / max(c.a, 1e-4), c.a);
   }`;
-function impostorMat(key) {
-  const S = IMPOSTOR[key], U = { tImpA: { value: null }, tImpN: { value: null }, uImpN: { value: S.N }, uImpR: { value: S.R }, uImpK: { value: 1 / S.h }, uImpCtr: { value: new THREE.Vector3(...S.ctr) }, uImpSun: { value: SUN_DIR }, uImpAO: { value: new THREE.Vector2(...(S.ao || [.7, 1])) } };
-  for (const [f, slot, srgb] of [[S.file, 'tImpA', true], [S.file + '_n', 'tImpN', false]]) texLoader.load(`textures/${f}.webp`, t => { if (srgb) t.encoding = THREE.sRGBEncoding; t.anisotropy = 4; U[slot].value = t; });
-  const VARY = 'varying vec2 vImpG, vImpF, vImpYaw; varying vec4 vImpUV0, vImpUV1; varying float vImpLod;\n';
-  // Shadows are looked up from the sun side of the crown: the tree's own sun-facing shadow card would slice its
-  // camera-facing card in two.
-  const vert = sh => { Object.assign(sh.uniforms, U); sh.vertexShader = VARY + IMP_GLSL + '\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n#ifdef USE_INSTANCING\n' + IMP_VERT + '\n#endif')
-    .replace('#include <shadowmap_vertex>', '#ifdef USE_INSTANCING\nworldPosition.xyz += uImpSun * uImpR * iK * .6;\n#endif\n#include <shadowmap_vertex>\n#ifdef USE_INSTANCING\nworldPosition.xyz -= uImpSun * uImpR * iK * .6;\n#endif'); sh.fragmentShader = VARY + IMP_GLSL + IMP_FRAG + '\n' + sh.fragmentShader; };
-  const m = lit(new THREE.MeshStandardMaterial({ roughness: 0.8, side: THREE.DoubleSide }), 'imp-' + key);
-  const before = m.onBeforeCompile;
-  m.onBeforeCompile = sh => { before(sh); vert(sh);
-    sh.fragmentShader = sh.fragmentShader
+const TREE_SHADE = sh => {
+  sh.fragmentShader = sh.fragmentShader
       .replace('#include <color_fragment>', `vec4 impN4; vec4 impC = impBlend(impN4); if (impC.a < .5) discard;
         diffuseColor.rgb = impC.rgb * (.88 + .24 * fract(vImpYaw.x * 43.7 + vImpYaw.y * 17.3)); float impAO = mix(.3, 1., smoothstep(uImpAO.x, uImpAO.y, impN4.a));   // the bake's sky light runs .7 to 1 (ao: per scan) (light through leaves fills the crown): stretched to read as shade`)   // a little tree-to-tree variety
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
@@ -1993,7 +1990,19 @@ function impostorMat(key) {
         #if NUM_DIR_LIGHTS > 0
           reflectedLight.directDiffuse += diffuseColor.rgb * diffuseColor.rgb * 2.2 * directionalLights[0].color * cloudShade() * (1. - tunnelAt()) * .25 * impAO * impAO * pow(max(dot(-geometry.viewDir, directionalLights[0].direction), 0.), 3.);   // sun through the leaves: filtered by the leaf, so saturated green-gold, not white
         #endif`);
-  };
+};
+function impostorMat(key, S = IMPOSTOR[key], shade = TREE_SHADE) {
+  const U = { tImpA: { value: null }, tImpN: { value: null }, uImpN: { value: S.N }, uImpR: { value: S.R }, uImpK: { value: 1 / S.h }, uImpCtr: { value: new THREE.Vector3(...S.ctr) }, uImpSun: { value: SUN_DIR }, uImpAO: { value: new THREE.Vector2(...(S.ao || [.7, 1])) }, uTime: worldTime };
+  for (const [f, slot, srgb] of [[S.file, 'tImpA', true], [S.file + '_n', 'tImpN', false]]) texLoader.load(`textures/${f}.webp`, t => { if (srgb) t.encoding = THREE.sRGBEncoding; t.anisotropy = 4; U[slot].value = t; });
+  const VARY = 'varying vec2 vImpG, vImpF, vImpYaw; varying vec4 vImpUV0, vImpUV1; varying float vImpLod;\n';
+  const DEF = S.person ? '#define IMP_PERSON\nuniform float uTime; varying vec3 vTint;\n' : '';
+  // Shadows are looked up from the sun side of the crown: the tree's own sun-facing shadow card would slice its
+  // camera-facing card in two.
+  const vert = sh => { Object.assign(sh.uniforms, U); sh.vertexShader = DEF + VARY + IMP_GLSL + '\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n#ifdef USE_INSTANCING\n' + IMP_VERT + '\n#endif')
+    .replace('#include <shadowmap_vertex>', '#ifdef USE_INSTANCING\nworldPosition.xyz += uImpSun * uImpR * iK * .6;\n#endif\n#include <shadowmap_vertex>\n#ifdef USE_INSTANCING\nworldPosition.xyz -= uImpSun * uImpR * iK * .6;\n#endif'); sh.fragmentShader = (S.person ? 'varying vec3 vTint;\n' : '') + VARY + IMP_GLSL + IMP_FRAG + '\n' + sh.fragmentShader; };
+  const m = lit(new THREE.MeshStandardMaterial({ roughness: 0.8, side: THREE.DoubleSide }), 'imp-' + key);
+  const before = m.onBeforeCompile;
+  m.onBeforeCompile = sh => { before(sh); vert(sh); shade(sh); };
   m.customProgramCacheKey = () => 'imp-' + key;
   const d = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, side: THREE.DoubleSide });
   d.onBeforeCompile = sh => { vert(sh); sh.vertexShader = '#define IMP_SHADOW\n' + sh.vertexShader; sh.fragmentShader = sh.fragmentShader.replace('#include <alphatest_fragment>', 'vec4 impN4; if (impBlend(impN4).a < .5) discard;'); };
@@ -2001,6 +2010,37 @@ function impostorMat(key) {
   m.userData.depth = d;
   return m;
 }
+// People: seven CC0 MakeHuman figures (MPFB2 and its CC0 asset packs) in artist-made poses for that skeleton, baked like
+// the trees. The standing poses were picked from 42 by tools/people/rank.py: how typical they are among 15k standing
+// people in COCO photos, with both feet flat and turned out; they are drawn as often as people in those photos hold them
+// (arms hanging 64%, hands on hips 18%, otherwise behind the back).
+// 64 views of 128 px each (tools/people/pack_people.py). The colour map has the sky light baked in; the data map holds
+// the normal (octahedral, in RG) and how much of each pixel is trousers (B) and shirt (A); clothes were baked as grey,
+// so each fan wears a shirt (instance colour) and trousers of their own.
+// N, R, ctr, h as for trees (h: bake height, feet to the top of the head); s scales each figure to
+// its intended height (women 1.64-1.66 m, men 1.72-1.80 m); seat: feet to the underside of a seated figure.
+const PEOPLE = {
+  stand1: { N: 8, R: 0.924, ctr: [0.000, 0.888, 0.000], h: 1.776, s: 1.002, file: 'ppl_stand1', person: 1 },
+  stand2: { N: 8, R: 0.840, ctr: [0.000, 0.795, 0.000], h: 1.589, s: 1.044, file: 'ppl_stand2', person: 1 },
+  stand3: { N: 8, R: 0.923, ctr: [0.000, 0.889, 0.000], h: 1.778, s: 1.001, file: 'ppl_stand3', person: 1 },
+  stand4: { N: 8, R: 0.858, ctr: [0.000, 0.806, 0.000], h: 1.613, s: 1.023, file: 'ppl_stand4', person: 1 },
+  sit1: { N: 8, R: 0.790, ctr: [0.000, 0.688, 0.000], h: 1.375, s: 1.013, seat: 0.447, file: 'ppl_sit1', person: 1 },
+  sit2: { N: 8, R: 0.793, ctr: [0.000, 0.661, 0.000], h: 1.323, s: 1.018, seat: 0.442, file: 'ppl_sit2', person: 1 },
+  sit3: { N: 8, R: 0.729, ctr: [0.000, 0.619, 0.000], h: 1.239, s: 1.100, seat: 0.401, file: 'ppl_sit3', person: 1 },
+};
+const STANDING = ['stand1', 'stand3', 'stand2', 'stand4'], SEATED = ['sit1', 'sit2', 'sit3'];
+const PEOPLE_SHADE = sh => {
+  sh.fragmentShader = sh.fragmentShader
+    .replace('#include <color_fragment>', `vec4 impN4; vec4 impC = impBlend(impN4); if (impC.a < .5) discard;
+      float pShirt = impN4.a, pLegs = impN4.b, pH = fract(vImpYaw.x * 43.7 + vImpYaw.y * 17.3);   // clothes coverage: mip averages stay true
+      vec3 pTrou = pH < .3 ? vec3(.025, .045, .1) : pH < .5 ? vec3(.011, .012, .014) : pH < .65 ? vec3(.05, .055, .065) : pH < .8 ? vec3(.15, .11, .07) : pH < .9 ? vec3(.02, .03, .07) : vec3(.55, .5, .4);   // jeans, black, charcoal, brown, navy, chinos
+      diffuseColor.rgb = impC.rgb * (1. + pShirt * (2. * vTint - 1.) + pLegs * (2. * pTrou - 1.));`)   // sky light is baked into the colour
+    .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+      { vec2 e = impN4.xy * 2. - 1.; vec3 nl = vec3(e.x, 1. - abs(e.x) - abs(e.y), e.y); if (nl.y < 0.) nl.xz = (1. - abs(nl.zx)) * sign(nl.xz); nl = normalize(nl);
+        vec3 nwld = vec3(vImpYaw.x * nl.x - vImpYaw.y * nl.z, nl.y, vImpYaw.y * nl.x + vImpYaw.x * nl.z); normal = normalize((viewMatrix * vec4(nwld, 0.)).xyz); }`)
+    .replace('#include <aomap_fragment>', `#include <aomap_fragment>
+      reflectedLight.directSpecular *= .35; reflectedLight.indirectSpecular *= .4;   // cotton and skin: little sheen`);
+};
 // A card for props(): the bounding sphere covers the whole tree at scale 1 (game metres = 1 per scan height).
 // Which scan stands in for each kind of tree, at its own natural height in metres for scale 1 (records keep their own
 // scale y): the island tree is a 9 m Mediterranean tree, the small tree 11 m, the firs 17 m; cones carry metres already.
@@ -2023,17 +2063,9 @@ function impostorLists(L, plant) {   // plant(x, z): a new tree is clear of ever
   }
   return Object.entries(out);
 }
-const impGeo = key => { const S = IMPOSTOR[key], g = new THREE.PlaneGeometry(1, 1); g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), (S.R + Math.hypot(...S.ctr)) / S.h); return g; };
+const impGeo = (key, S = IMPOSTOR[key]) => { const g = new THREE.PlaneGeometry(1, 1); g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), (S.R + Math.hypot(...S.ctr)) / S.h); return g; };
 const PROP = {
   box: new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0),
-  // A person 1.7 m tall, in three colours (shirt, trousers, skin): rounded torso and arms, two legs, a head.
-  // Thousands line the circuit, a few pixels tall each, and every triangle is drawn twice (view and sun shadow), so
-  // they are cut to what a few pixels can show: 126 triangles a person, down from 348 (which was 70% of the scene's
-  // triangles). Hidden faces go (the torso's ends sit under the shoulders and over the legs; limbs are open tubes).
-  body: merge([new THREE.CylinderGeometry(0.17, 0.14, 0.62, 6, 1, true).scale(1, 1, 0.62).translate(0, 1.15, 0), new THREE.SphereGeometry(0.15, 6, 2, 0, TAU, 0, Math.PI / 2).scale(1.15, 0.5, 0.7).translate(0, 1.45, 0),
-    ...[-1, 1].map(s => new THREE.CylinderGeometry(0.05, 0.045, 0.6, 4, 1, true).rotateZ(s * 0.1).translate(s * 0.22, 1.12, 0))]),
-  legs: merge([-1, 1].map(s => new THREE.CylinderGeometry(0.075, 0.06, 0.86, 4, 1, true).translate(s * 0.085, 0.43, 0))),
-  head: new THREE.SphereGeometry(0.11, 8, 5).scale(0.9, 1.1, 1).translate(0, 1.58, 0),
   car: merge([new THREE.BoxGeometry(4.3, 0.7, 1.8).translate(0, 0.55, 0), new THREE.BoxGeometry(2.2, 0.55, 1.6).translate(-0.3, 1.17, 0)]),
   tent: new THREE.SphereGeometry(1, 7, 3, 0, TAU, 0, Math.PI / 2),
   lump: (() => { const g = new THREE.IcosahedronGeometry(1, 0), p = g.attributes.position, n = g.attributes.normal; for (let i = 0; i < p.count; i++) { const v = new THREE.Vector3(p.getX(i), p.getY(i) * 0.8 + 0.25, p.getZ(i)).normalize(); n.setXYZ(i, v.x, v.y, v.z); } return g.translate(0, 0.8, 0); })(),   // hedges and wood canopies: 20 faces, rounded normals
@@ -2069,7 +2101,6 @@ const VENUES = {
   city: { name: 'City', street: true, city: true, tunnel: true, copses: 0, hills: { r: [9000, 21000], h: [100, 380], cols: [0x587d3c, 0x3d5a33] } },
 };
 const ADS = [['RUBBER BAND GP', '#d8423a', '#ffffff'], ['TWANG', '#151a1f', '#ffd23a'], ['SNAPBACK TYRES', '#2f6fd6', '#ffffff'], ['LATEX', '#f4f4f4', '#151a1f'], ['LOOPWELL', '#2fa36b', '#ffffff'], ['ELASTICA', '#7b3fb8', '#ffffff']];
-const TROUSERS = [0x2b3e5c, 0x1c1d20, 0x3b4048, 0x6b5a45, 0x2a3a5a, 0xc9bfa8];   // jeans, black, charcoal, brown, navy, chinos
 const SHIRTS = [0xf2f2f2, 0x1c1d20, 0x2b3e5c, 0x6b7076, 0xd9d0bd, 0x3d5a3a];   // white, black, navy, grey, beige, olive
 const TENT_COLS = [0x3f6e4a, 0x2f5d8a, 0x8a8f95, 0xd8703a, 0x5b6b3a, 0xe0c25a, 0x9b3b32, 0x2a6f78, 0xd9d6cf];
 const TOWN_COLS = [0xe8c48a, 0xf0d8b0, 0xe5a68a, 0xd98a6a, 0xf2e6c8, 0xe9b9a8, 0xf4f0e6, 0xd9b47a];   // ochre, cream, salmon, terracotta, pale yellow, pink, white, sand
@@ -2330,6 +2361,7 @@ function sceneryMats() {
     water: std({ color: 0x15303a, roughness: 0.04, envMapIntensity: 0.9 }),
     digits: ['1', '2', '3'].map(digit),
     ...Object.fromEntries(Object.keys(IMPOSTOR).map(k => [k, impostorMat(k)])), impGeo: Object.fromEntries(Object.keys(IMPOSTOR).map(k => [k, impGeo(k)])),
+    ...Object.fromEntries(Object.keys(PEOPLE).map(k => [k, impostorMat(k, PEOPLE[k], PEOPLE_SHADE)])), pplGeo: Object.fromEntries(Object.keys(PEOPLE).map(k => [k, impGeo(k, PEOPLE[k])])),
     // Office towers: storeys every 3.6 m and 3.1 m bays of glass, which mirrors the sky; plain stone at a distance.
     tower: facadeMat(0), town: facadeMat(1), block: facadeMat(2), roof: roofMat(),
     // Tunnel wall, 2.4 m wide by 7.2 m tall, bottom up: concrete behind the barrier, cream tiles on a 20 cm grid to
@@ -2405,13 +2437,13 @@ function trackFace(T, off, y0, y1, inc, uLen, flip) {
 }
 function buildScenery(T, details) {
   const M = sceneryMats(), V = venueMap(T), VN = VENUES[T.venue], hw = W / 2, r = rng(T.M * 131 + 17), g = new THREE.Group();
-  const L = { paint: [], door: [], glaze: [], steel: [], body: [], legs: [], head: [], hip: [], car: [], tent: [], lump: [], pine: [], broad: [], palm: [], cone: [], yacht: [], tower: [], town: [], block: [], lamp: [], d1: [], d2: [], d3: [] };
+  const L = { ...Object.fromEntries(Object.keys(PEOPLE).map(k => [k, []])), paint: [], door: [], glaze: [], steel: [], hip: [], car: [], tent: [], lump: [], pine: [], broad: [], palm: [], cone: [], yacht: [], tower: [], town: [], block: [], lamp: [], d1: [], d2: [], d3: [] };
   const wi = i => (i % T.M + T.M) % T.M, yawAt = i => -Math.atan2(T.TZ[i], T.TX[i]);
   const at = (i, along, off) => [T.X[i] + T.TX[i] * along + T.NX[i] * off, T.Z[i] + T.TZ[i] * along + T.NZ[i] * off];
   const clearOf = (x, z, d) => T.gap(x, z, d) >= d;
   // Nothing stands on the road or its kerbs, at any height: a box footprint is checked every 3 m or less, anything else
   // by the radius it spreads to (a pine's lowest tier, a tent). Whatever would clip is simply not put.
-  const edge = hw + 1.5, FOOT = { body: 0.3, legs: 0, head: 0, car: 2.3, tent: 1, lump: 1, pine: 5.6, broad: 6.5, palm: 4.5, cone: 1, yacht: 7, tower: 0.7, d1: 0.8, d2: 0.8, d3: 0.8 };
+  const edge = hw + 1.5, FOOT = { car: 2.3, tent: 1, lump: 1, pine: 5.6, broad: 6.5, palm: 4.5, cone: 1, yacht: 7, tower: 0.7, d1: 0.8, d2: 0.8, d3: 0.8 };
   const rectClear = (x, z, yaw, sx, sz) => { const c = Math.cos(yaw), s = Math.sin(yaw), na = Math.ceil(sx / 3), nb = Math.ceil(sz / 3), pad = edge + Math.hypot(sx / na, sz / nb) / 2;
     for (let a = 0; a <= na; a++) for (let b = 0; b <= nb; b++) { const u = (a / na - 0.5) * sx, v = (b / nb - 0.5) * sz; if (!clearOf(x + c * u + s * v, z - s * u + c * v, pad)) return false; } return true; };
   const BOXY = new Set(['paint', 'door', 'glaze', 'steel']);   // boxes, told apart only by what they're made of
@@ -2423,7 +2455,6 @@ function buildScenery(T, details) {
     else if (list === 'car') S.push(hitBox(x, z, yaw, 2.15 * sx, 0.9 * sz, y, y + 1.45 * sy));
     else if (list === 'tent') S.push(hitBox(x, z, yaw, 0.8 * sx, 0.8 * sz, y, y + sy, 0.05));
     else if (list === 'lump') S.push(hitBox(x, z, yaw, 0.55 * sx, 0.55 * sz, y - 0.2 * sy, y + 1.8 * sy, 0.05));   // hedges; a wood's canopy floats above the car
-    else if (list === 'body') S.push(hitCircle(x, z, 0.3, y, y + 1.4 * sy, 0.05));
     else if (list === 'pine' || list === 'broad' || list === 'palm') S.push(hitCircle(x, z, 0.8 * sx, y, y + 5 * sy));   // the trunk
     else if (list === 'cone') S.push(hitCircle(x, z, 0.3 * sx, y, y + sy));
     else if (list === 'tower') S.push(hitBox(x, z, yaw, sx / 2, sz / 2, y, y + sy));
@@ -2439,9 +2470,13 @@ function buildScenery(T, details) {
   GROUND.tDist.value.dispose(); GROUND.tDist.value = V.tex(); GROUND.uDistWin.value.set(...V.win);
   GROUND.uSeaDir.value.set(sdx, sdz, sea.off, sea.ph); GROUND.uSeaC.value.set(V.cx, V.cz);
   const free = (x, z, rad) => !wet(x, z, rad + 20) && keep.every(k => (x - k[0]) ** 2 + (z - k[1]) ** 2 > (k[2] + rad) ** 2);
-  const skin = () => r() < 0.5 ? 0xe0ac86 : r() < 0.5 ? 0xa8714c : r() < 0.6 ? 0xf1c9a5 : 0x6b4429;
-  const shirt = () => r() < 0.3 ? T.color : r() < 0.45 ? SHIRTS[Math.floor(r() * SHIRTS.length)] : hsl(r(), 0.5 + r() * 0.3, 0.4 + r() * 0.25);   // a third of the fans wear the band's colour
-  const person = (x, y, z, yaw, h) => { if (put('body', x, y, z, yaw, 1, h, 1, shirt())) { put('legs', x, y, z, yaw, 1, h, 1, TROUSERS[Math.floor(r() * TROUSERS.length)]); put('head', x, y + 1.45 * (h - 1), z, yaw, 1, 1, 1, skin()); } };
+  const shirt = () => r() < 0.3 ? T.color : r() < 0.45 ? SHIRTS[Math.floor(r() * SHIRTS.length)] : hsl(r(), 0.2 + r() * 0.4, 0.25 + r() * 0.35);   // a third of the fans wear the band's colour; the rest mostly muted, as crowds are
+  // A person stands (or sits, feet P.seat below the seat), h times their natural height, facing yaw.
+  const person = (x, y, z, yaw, h, sit) => { const col = shirt(); if (!clearOf(x, z, edge + 0.3)) return;
+    const u = r(), k = sit ? SEATED[Math.floor(u * 3)] : STANDING[u < .32 ? 0 : u < .64 ? 1 : u < .82 ? 2 : 3], P = PEOPLE[k], f = h * (0.94 + (u * 7.31 % 1) * 0.12);
+    r() < 0.5 || r() < 0.5 || r();   // the draws the old head colour took: everything placed after a person keeps its spot
+    L[k].push(x, sit ? y - P.seat * P.s * f : y, z, yaw, 1, P.h * P.s * f, 1, col); T.solid.push(hitCircle(x, z, 0.3, y, y + 1.4 * f, 0.05)); };
+  const face = (i, sg) => yawAt(i) + (sg > 0 ? Math.PI : 0);   // looking at the track from the sg side
   const box = (i, along, off, y, len, ht, dep, col, list = 'paint') => { const [x, z] = at(i, along, off); put(list, x, y, z, yawAt(i), len, ht, dep, col); };
 
   // Main straight: grandstands on the clear side, the pit building opposite.
@@ -2454,7 +2489,7 @@ function buildScenery(T, details) {
   const grandstand = (i, sg, o, seat) => {
     for (let row = 0; row < 8; row++) {
       const ro = o + row * 1.1, ht = 0.7 + row * 0.55; box(i, 0, sg * ro, 0, 38, ht, 1.1, 0xbdb8ae); box(i, 0, sg * (ro - 0.2), ht, 38, 0.14, 0.5, seat);
-      for (let a = -18.6; a <= 18.6; a += 0.62) if (r() < 0.72 * DENS + 0.2) { const [x, z] = at(i, a + (r() - .5) * 0.1, sg * (ro + 0.1)); person(x, ht - 0.35, z, yawAt(i), 0.8); }
+      for (let a = -18.6; a <= 18.6; a += 0.62) if (r() < 0.72 * DENS + 0.2) { const [x, z] = at(i, a + (r() - .5) * 0.1, sg * (ro + 0.1)); person(x, ht + 0.14, z, face(i, sg), 1, true); }
     }
     const top = 0.7 + 7 * 0.55; box(i, 0, sg * (o + 9.2), 0, 38, top + 4.6, 0.5, 0xd9d6cf);
     box(i, 0, sg * (o + 4), top + 4.6, 39.6, 0.45, 12, 0xe8e8e8); box(i, 0, sg * (o - 1.9), top + 3.9, 39.6, 1.2, 0.25, T.color);
@@ -2605,12 +2640,12 @@ function buildScenery(T, details) {
     if (b.ok[ci] && free(cx, cz, 3) && rectClear(cx, cz, yawAt(ci), 2.6, 2.6)) {   // scaffold, deck, camera and operator, facing the corner
       for (const [p, q] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) box(ci, p, sg * (co + q), 0, 0.12, 6, 0.12, 0xb4b9be, 'steel');
       box(ci, 0, sg * co, 6, 2.6, 0.2, 2.6, 0x8a8f95, 'steel'); box(ci, -0.6, sg * (co - 0.5), 6.4, 0.9, 0.5, 0.5, 0x2a2b2e, 'steel'); box(ci, 0, sg * co, 7.6, 2.4, 0.08, 2.4, 0x2b3e5c);
-      const [px, pz] = at(ci, 0.3, sg * co); person(px, 6.2, pz, yawAt(ci), 1); keep.push([cx, cz, 4]);
+      const [px, pz] = at(ci, 0.3, sg * co); person(px, 6.2, pz, face(ci, sg), 1); keep.push([cx, cz, 4]);
     }
     if (nBank >= 6 || T.stands.some(([x, z]) => Math.hypot(x - sx, z - sz) < 10)) continue;
     nBank++; const deep = 6 + r() * 12;
     for (let k = -20; k <= 20; k++) { const i = wi(ap + k); if (!b.ok[i]) continue;
-      for (let n = 0; n < 6 * DENS; n++) { const o = b.o[i] + 3 + r() * deep, [x, z] = at(i, (r() - .5) * T.ds, sg * o); if (clearOf(x, z, o - 1)) person(x, 0, z, yawAt(i) + (sg > 0 ? Math.PI / 2 : -Math.PI / 2) + (r() - .5), 0.95 + r() * 0.12); } }
+      for (let n = 0; n < 6 * DENS; n++) { const o = b.o[i] + 3 + r() * deep, [x, z] = at(i, (r() - .5) * T.ds, sg * o); if (clearOf(x, z, o - 1)) person(x, 0, z, face(i, sg) + (r() - .5) * 0.9, 0.95 + r() * 0.1); } }
     keep.push([...at(ap, 0, sg * (b.o[ap] + 12)), 20]);
   }
 
@@ -2640,7 +2675,7 @@ function buildScenery(T, details) {
       for (let i = 0; i < T.M; i += 8) { const b = bars[sg > 0 ? 1 : 0]; if (!b.ok[i]) continue;   // lamp posts every 32 m, arm over the road
         const [x, z] = at(i, 0, sg * (b.o[i] + 1.4)); if (!clearOf(x, z, b.o[i] + 0.8)) continue; put('paint', x, 0, z, yawAt(i), 0.2, 9, 0.2, 0x3a3f44); box(i, 0, sg * (b.o[i] + 0.4), 8.8, 0.25, 0.2, 2.2, 0x3a3f44); }
       for (let i = 0; i < T.M; i += 1) { const b = bars[sg > 0 ? 1 : 0]; if (!b.ok[i] || r() > 0.55 * DENS) continue;   // fans on the pavement behind the fence
-        for (let n = 0; n < 3; n++) { const o = b.o[i] + 1.2 + r() * 4, [x, z] = at(i, (r() - .5) * T.ds, sg * o); if (clearOf(x, z, o - 0.6)) person(x, 0, z, yawAt(i) + (sg > 0 ? Math.PI / 2 : -Math.PI / 2) + (r() - .5) * 0.6, 0.95 + r() * 0.12); } }
+        for (let n = 0; n < 3; n++) { const o = b.o[i] + 1.2 + r() * 4, [x, z] = at(i, (r() - .5) * T.ds, sg * o); if (clearOf(x, z, o - 0.6)) person(x, 0, z, face(i, sg) + (r() - .5) * 0.7, 0.95 + r() * 0.1); } }
       if (VN.city) for (let i = 4; i < T.M; i += 4) { const [x, z] = at(i, 0, sg * (hw + 10.5)); if (r() < 0.7 * DENS) put('broad', x, 0, z, r() * TAU, 0.5, 0.55 + r() * 0.15, 0.5, hsl(0.22 + r() * 0.05, 0.45, 0.25 + r() * 0.08)); }   // plane trees along the pavement
       for (const [row, f0, f1] of [[0, VN.town ? 3 : 5, VN.town ? 7 : 11], [1, VN.town ? 4 : 7, VN.town ? 8 : 16]]) {   // the frontage, then the row behind
         for (let i = 0, run = 0; i < T.M;) {
@@ -2844,7 +2879,7 @@ function buildScenery(T, details) {
     g.add(new THREE.Mesh(hg, M.hills)); }
 
   props(PROP.box, M.lamp, L.lamp, g, false);
-  for (const [geo, mat, list] of [[PROP.box, M.built, L.paint], [PROP.box, M.door, L.door], [PROP.box, M.glaze, L.glaze], [PROP.box, M.steel, L.steel], [PROP.body, M.paint, L.body], [PROP.legs, M.paint, L.legs], [PROP.head, M.paint, L.head], [ROOF_GEO, M.roof, L.hip], [PROP.car, M.paint, L.car], [PROP.tent, M.paint, L.tent], ...(IMPOSTOR.imp_shrub1 ? [] : [[PROP.lump, mats.bush, L.lump]]),
+  for (const [geo, mat, list] of [[PROP.box, M.built, L.paint], [PROP.box, M.door, L.door], [PROP.box, M.glaze, L.glaze], [PROP.box, M.steel, L.steel], ...Object.keys(PEOPLE).map(k => [M.pplGeo[k], M[k], L[k]]), [ROOF_GEO, M.roof, L.hip], [PROP.car, M.paint, L.car], [PROP.tent, M.paint, L.tent], ...(IMPOSTOR.imp_shrub1 ? [] : [[PROP.lump, mats.bush, L.lump]]),
     ...(IMPOSTOR.imp_quiver ? [] : [[PROP.palm, M.frond, L.palm], [TREE_GEO.trunk, mats.trunk, L.palm.map((v, k) => k % 8 === 7 ? 0xffffff : v)]]),
     ...impostorLists(L, (x, z) => clearOf(x, z, edge + 4) ? (T.solid.push(hitCircle(x, z, 0.5, 0, 6)), true) : false).map(([key, list]) => [M.impGeo[key], M[key], list]), [PROP.yacht, M.paint, L.yacht], [PROP.box, M.tower, L.tower], [PROP.box, M.town, L.town], [PROP.box, M.block, L.block], ...[1, 2, 3].map(d => [PROP.board, M.digits[d - 1], L['d' + d]])]) props(geo, mat, list, g);
   return g;

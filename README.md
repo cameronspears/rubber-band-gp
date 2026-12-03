@@ -508,6 +508,8 @@ tools/handling-bench.mjs    Measures each driving aids level: set moves, robot d
 tools/gearbox-bench.mjs     Measures the gearboxes: launches, shift points, downshifts, and robots that shift like people
 tools/frame-bench.mjs       Measures frame time: races in real Chrome at a MacBook Air's screen size and times every pass
 textures/                   Photo-scanned ground, road, gravel, bark and roller shutters (CC0), 4 MB
+textures/ppl_*              Seven people baked from CC0 MakeHuman figures (64 views each), 2.7 MB
+tools/people/               Build, pose, bake and pack those people (Blender, MPFB 2), and rank poses against COCO photos
 ```
 
 Built with [three.js](https://threejs.org) r147 and the Web Audio API. No other dependencies.
@@ -732,6 +734,22 @@ What changed:
 
 Triangles per frame fell from 4.4 to 5.2 million to 0.4 to 2.2 million. Still not tested: phones, and long sessions on a warm Air.
 
+### Real people
+
+The fans were mannequins: a tube, two legs and a ball for a head, in flat colours. A blind critic named them the fourth-biggest giveaway, and from a distance the grandstands read as confetti. Now they are seven real human figures from MakeHuman, a free public-domain body and clothing library: four standing and three seated, men and women of different ages and skin tones, in T-shirts, polos, a sweater, jeans shorts, cargo and wool trousers. Each was posed in Blender and photographed from 64 directions, the same way the trees are, so a fan is one flat card that turns to face you, lit live by the sun and sky. Shirts and trousers are baked as grey, so every fan gets their own shirt (a third in the band's colour, the rest mostly muted) and trousers (jeans, black, charcoal, brown, navy or chinos). They face the track, sit on the grandstand benches, and shift their weight a little.
+
+**Poses come from real people, not guesses.** Hand-set joint angles looked wrong: arms twisted past what a wrist allows, and feet pivoted inward. So the standing poses are artist-made poses built for MakeHuman's own skeleton (every joint stays in range), and the four were picked from 42 by measuring them against how people really stand. `tools/people/rank.py` projects each pose's joints from up to 72 camera angles and compares them with the 15,000 standing people in the COCO 2017 photo set (shoulder, elbow, wrist, hip, knee and ankle points). It also checks the feet: both flat and turned 0 to 25 degrees outward, as people stand. Each pose is then drawn as often as people in those photos hold it: arms hanging 64%, hands on hips 18%, and hands behind the back for the rest.
+
+| Check | Mannequins | Now |
+|---|---|---|
+| Blind A/B, pit straight, grandstands and pavements on `m-204`, `m-10`, `m-772` (18 shots, random order, hidden key) | | new picked 14, old 0, 4 ties (people too small or not in view); sign test p = 0.0001 |
+| How typical the standing pose is among real standing people (100 = as typical as anyone) | 58 | 95, 84 (arms hanging), 58 (hands on hips), 62 (hands behind back) |
+| Feet turned inward | | none (many of the 42 candidate poses turn a foot in 26 to 46 degrees) |
+| People's own frame cost (drawFrame with people on minus off, M4, 1470 × 836 @2x; two runs) | 0.47 to 0.97 ms | 0.01 to 0.33 ms |
+| Textures | | 2.7 MB (14 files) |
+
+Clothes colour is stored as how much of each pixel is shirt and how much is trousers, not as one label. A far-off fan is drawn from averaged pixels, and with one label an arm averaged with the shirt beside it read as "trousers" and came out speckled navy. Old and new scenes are identical apart from the people: each person takes the same random draws, so everything placed after them keeps its spot.
+
 ## Known limits
 
 - Sideways bending in the ribbon is about 7× stiffer than flat bending. For this band's cross-section the real ratio is about 50×. Past 7× it makes little visible difference to how the band lands.
@@ -747,6 +765,7 @@ Triangles per frame fell from 4.4 to 5.2 million to 0.4 to 2.2 million. Still no
 - Ribbon physics: Kugelstadt & Schömer, *Position and Orientation Based Cosserat Rods* (2016). XPBD: Macklin, Müller & Chentanez (2016).
 - Photo-scanned textures, CC0 from [Poly Haven](https://polyhaven.com): Asphalt Track (Dimitrios Savva), Grass Ground (Charlotte Baglioni), Gravel Floor (Jenelle van Heerden, Matterfield), Bark Brown 02 (Rob Tuytel). Kept as fine detail over the measured colours. Scanned models, baked into impostors: Island Tree 02, Tree Small 02, Jacaranda Tree, Fir Tree 01, Quiver Tree 02, Searsia Lucida, Shrub 02, Grass Medium 01 and the Modular Urban Apartments facade kit.
 - Mountain relief bump: Mikkelsen, *Bump Mapping Unparametrized Surfaces on the GPU* (2010). Copse layout: a Thomas cluster point process (Thomas, 1949), as used for tree patterns in forest ecology.
+- People: [MakeHuman](https://static.makehumancommunity.org) figures, clothes and poses (CC0) via the MPFB 2 Blender add-on: system assets, shirts01, pants01, poses01 and poses03, and the MakeHuman system poses (poses by callharvey3d, DredNicolson and sohh). Pose statistics: COCO 2017 keypoints (Lin et al., *Microsoft COCO*, 2014; annotations CC BY 4.0).
 - Engine synthesis approach: Baldan, Lachambre, Delle Monache & Boussard, *Physically informed car engine sound synthesis* (2015).
 
 ## Licence
