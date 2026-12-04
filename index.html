@@ -519,7 +519,7 @@ function aimSun(x, z, r, h = 60, y = 0) {
 // 6 axes, A = +x -x +y -y, B = +z -z (luminance), C = colour and, in alpha, the share that is bounced sunlight.
 // A spherical harmonic was tried first: under a deck, light pouring in from both open sides leaked onto the underside
 // (1.4 stops too bright); the cube keeps "from below" apart. uSunK scales the sunlit share (rain dims the sun).
-const SKYV_GLSL = `precision highp sampler3D;
+const SKYV_GLSL = `precision highp sampler3D; uniform float uSkyOff;
 vec3 skyIrr(sampler3D A, sampler3D B, sampler3D C, vec3 t, vec3 n, float sunK) { vec4 a = texture(A, t), b = texture(B, t), c = texture(C, t); vec3 q = n * n;
   float e = q.x * (n.x > 0. ? a.x : a.y) + q.y * (n.y > 0. ? a.z : a.w) + q.z * (n.z > 0. ? b.x : b.y), l0 = max(dot(c.rgb, vec3(.2126, .7152, .0722)), 1e-6), f = clamp(c.a / l0, 0., 1.);
   return max(e, 0.) * c.rgb / l0 * (1. - f + f * sunK); }
@@ -553,7 +553,7 @@ uniform sampler2D tTun; uniform vec4 uTunWin; uniform vec3 uLamp;
 // Sky light at this pixel, from the track's baked volume (SKYV); weight 0 outside it, fading at its edges and top.
 uniform sampler3D tSkyA, tSkyB, tSkyC; uniform sampler2D tSkyBase; uniform vec4 uSkyWin; uniform vec3 uSkyGrid; uniform float uSunK;
 float skyVolume(vec3 n, out vec3 E) { E = vec3(0.); if (uSkyWin.z == 0.) return 0.;
-  vec3 p = vWorld + n * uSkyGrid.z * .5;   // half a cell off the surface, so a wall reads the air in front of it, not its own inside
+  vec3 p = vWorld + n * uSkyGrid.zxz * uSkyOff;   // off the surface, so blending neighbouring voxels doesn't reach through the wall or deck
   vec2 uv = (p.xz - uSkyWin.xy) * uSkyWin.zw; float edge = min(min(uv.x, uv.y), min(1. - uv.x, 1. - uv.y));
   float h = (p.y - texture2D(tSkyBase, uv).r) / (uSkyGrid.x * uSkyGrid.y), w = smoothstep(0., .03, edge) * (1. - smoothstep(.85, 1., h));
   if (w <= 0.) return 0.;
@@ -611,11 +611,11 @@ function albedoOf(m) {
   const r = c.map((v, k) => Math.min(0.9, Math.max(0.02, v * a[k]))); if (!m.map || (im && im.width > 0)) m.userData.alb = r;   // a texture still loading is measured again next time
   return r;
 }
-const SKYV = { u: { tSkyA: { value: null }, tSkyB: { value: null }, tSkyC: { value: null }, tSkyBase: { value: null }, uSkyWin: { value: new THREE.Vector4() }, uSkyGrid: { value: new THREE.Vector3(2, 16, 4) }, uSunK: { value: 1 } }, rts: [], ms: 0,
-  q: { dirs: LOW ? 32 : 64, res: LOW ? 512 : 1024, bdirs: LOW ? 16 : 32, bres: LOW ? 256 : 512, peel: 4, bounces: LOW ? 1 : 2 } };   // bake quality: sky pass, then bounce passes (soft light, so fewer, coarser shots)
+const SKYV = { u: { tSkyA: { value: null }, tSkyB: { value: null }, tSkyC: { value: null }, tSkyBase: { value: null }, uSkyWin: { value: new THREE.Vector4() }, uSkyGrid: { value: new THREE.Vector3(2, 16, 4) }, uSunK: { value: 1 }, uSkyOff: { value: 0.25 } }, rts: [], ms: 0,
+  q: { dirs: LOW ? 32 : 64, res: LOW ? 512 : 1024, bdirs: LOW ? 48 : 96, bdirs2: 16, bres: LOW ? 256 : 512, bres2: 256, peel: 4, bounces: LOW ? 2 : 3 } };   // bake quality: sky pass, then bounce passes (soft light, so fewer, coarser shots)
 function clearSkyLight() { SKYV.rts.forEach(r => r.dispose()); SKYV.rts = []; SKYV.u.tSkyA.value = SKYV.u.tSkyB.value = SKYV.u.tSkyC.value = SKYV.u.tSkyBase.value = null; SKYV.u.uSkyWin.value.set(0, 0, 0, 0); }
 function bakeSkyLight(T) {
-  const t0 = performance.now(), LAY = 16, LH = 2, { dirs: NDIR, res: RES, bdirs: NB, bres: BRES, peel: PEEL, bounces: BOUNCES } = SKYV.q, U = SKYV.u;
+  const t0 = performance.now(), LAY = 16, LH = 2, { dirs: NDIR, res: RES, bdirs: NB, bdirs2: NB2, bres: BRES, bres2: BRES2, peel: PEEL, bounces: BOUNCES } = SKYV.q, U = SKYV.u;
   clearSkyLight();
   let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity, y0 = Infinity, y1 = -Infinity;
   for (let i = 0; i < T.M; i++) { x0 = Math.min(x0, T.X[i]); x1 = Math.max(x1, T.X[i]); z0 = Math.min(z0, T.Z[i]); z1 = Math.max(z1, T.Z[i]); y0 = Math.min(y0, T.E[i]); y1 = Math.max(y1, T.E[i]); }
@@ -625,7 +625,7 @@ function bakeSkyLight(T) {
   const ctr = new THREE.Vector3((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2), R = Math.hypot(x1 - x0, z1 - z0, y1 - y0 + 300) / 2, D = R + 50;
   // The sky the volume sees: the game's own sky mesh, unwrapped small, averaged over each direction's patch.
   const fib = (N, ph0) => Array.from({ length: N }, (_, i) => { const y = 1 - (i + 0.5) * 2 / N, r = Math.sqrt(1 - y * y), ph = ph0 + i * 2.399963; return new THREE.Vector3(r * Math.cos(ph), y, r * Math.sin(ph)); });
-  const dirs = fib(NDIR, 0), bdirs = fib(NB, 1), w4 = 4 * Math.PI / NDIR;
+  const dirs = fib(NDIR, 0), bdirs = fib(NB, 1), bdirs2 = fib(NB2, 2), w4 = 4 * Math.PI / NDIR;
   const EW = 128, EH = 64, skyL = dirs.map(() => [0, 0, 0, 0]);
   { const cube = new THREE.WebGLCubeRenderTarget(64, { type: THREE.HalfFloatType }), cc = new THREE.CubeCamera(1, 100000, cube), sc = new THREE.Scene(); sc.add(sky.clone()); cc.update(renderer, sc);
     const eq = new THREE.WebGLRenderTarget(EW, EH, { type: THREE.FloatType, depthBuffer: false }), q = new THREE.FullScreenQuad(new THREE.ShaderMaterial({ uniforms: { tCube: { value: cube.texture } },
@@ -648,24 +648,58 @@ function bakeSkyLight(T) {
   // with the colour of what's there. Peeled 4 layers deep: a ray from a voxel meets the deepest layer still in front of
   // it, so the wall across the street is the one facing the voxel, not the far side of the block.
   const frt = (n = RES) => new THREE.WebGLRenderTarget(n, n, { type: THREE.FloatType, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter });
-  const vis = frt(), peels = Array.from({ length: PEEL }, () => frt(BRES)), sunRT = frt(), hide = [];
-  const peelMat = new THREE.ShaderMaterial({ side: THREE.DoubleSide, uniforms: { uAlb: { value: new THREE.Vector3() }, tPrev: { value: null }, uPeel: { value: 0 }, uRes: { value: RES } },
-    vertexShader: '#include <common>\nvarying float vD;\nvoid main() {\n#include <begin_vertex>\n#include <project_vertex>\n vD = -mvPosition.z; }',
-    fragmentShader: 'uniform vec3 uAlb; uniform sampler2D tPrev; uniform float uPeel, uRes; varying float vD; void main() { if (uPeel > .5) { float p = texture2D(tPrev, gl_FragCoord.xy / uRes).r; if (p <= 0. || vD <= p + .05) discard; } gl_FragColor = vec4(vD, uAlb); }' });
-  const tint = [], setAlb = o => (r, sc, c, g, mat, grp) => { const m = Array.isArray(o.material) ? o.material[grp ? grp.materialIndex : 0] : o.material; peelMat.uniforms.uAlb.value.fromArray(m ? albedoOf(m) : [0.3, 0.3, 0.3]); peelMat.uniformsNeedUpdate = true; };
-  scene.traverse(o => { if (o.isMesh) { tint.push([o, o.onBeforeRender]); o.onBeforeRender = setAlb(o); } });
-  scene.traverse(o => { const m = o.material, see = m && (Array.isArray(m) ? m.some(x => x.transparent) : m.transparent); if (o.visible && (o.isSky || o.isPoints || o.isLine || o.isSprite || see)) { hide.push(o); o.visible = false; } });
-  const dcam = new THREE.OrthographicCamera(-R, R, R, -R, D - R, D + R), was = { ac: renderer.autoClear, su: renderer.shadowMap.autoUpdate, cc: renderer.getClearColor(new THREE.Color()), ca: renderer.getClearAlpha(), om: scene.overrideMaterial };
-  renderer.shadowMap.autoUpdate = false; renderer.setClearColor(0, 0);
+  const vis = frt(), peels = Array.from({ length: PEEL }, () => frt(BRES)), peels2 = BRES2 === BRES ? peels : Array.from({ length: PEEL }, () => frt(BRES2)), sunRT = frt();
+  const peelMat = new THREE.ShaderMaterial({ side: THREE.DoubleSide, uniforms: { tPrev: { value: null }, uPeel: { value: 0 }, uRes: { value: RES }, uD: { value: new THREE.Vector3() } },
+    vertexShader: '#include <common>\nattribute vec3 alb; varying vec3 vAlb; varying float vD; varying vec3 vN;\nvoid main() {\n#include <beginnormal_vertex>\n#include <defaultnormal_vertex>\n#include <begin_vertex>\n#include <project_vertex>\n vD = -mvPosition.z; vN = inverseTransformDirection(transformedNormal, viewMatrix); vAlb = alb; }',
+    // r: depth; g: colour, 8 bits a channel packed in one float (exact below 2^24); ba: the surface's facing (octahedral), turned to face the camera
+    fragmentShader: `uniform vec3 uD; uniform sampler2D tPrev; uniform float uPeel, uRes; varying vec3 vAlb; varying float vD; varying vec3 vN;
+      void main() { if (uPeel > .5) { float p = texture2D(tPrev, gl_FragCoord.xy / uRes).r; if (p <= 0. || vD <= p + .05) discard; }
+        vec3 n = normalize(vN); n *= dot(n, uD) < 0. ? -1. : 1.; n /= abs(n.x) + abs(n.y) + abs(n.z); vec2 o = n.y >= 0. ? n.xz : (1. - abs(n.zx)) * vec2(n.x >= 0. ? 1. : -1., n.z >= 0. ? 1. : -1.);
+        vec3 a = floor(clamp(vAlb, 0., 1.) * 255. + .5); gl_FragColor = vec4(vD, (gl_FrontFacing ? 1. : -1.) * (1. + a.r + a.g * 256. + a.b * 65536.), o); }` });   // g's sign: the camera sees the front (+) or back (-) face
+  // The scene merged into one world-space mesh with each surface's colour on its vertices, and the world's flat base
+  // plane (under everything) in a second: a photo is 2 draw calls, not ~280, and the bake costs what the GPU draws.
+  const solid = [], flat = []; scene.traverseVisible(o => { if (!o.isMesh || o.isSky || [].concat(o.material).some(m => m.transparent)) return;
+    const g = o.geometry; if (!g.boundingBox) g.computeBoundingBox(); const b = g.boundingBox;
+    (!o.isInstancedMesh && b.max.y - b.min.y < 1 && Math.min(b.max.x - b.min.x, b.max.z - b.min.z) > 2 * R ? flat : solid).push(o); });
+  const merge = list => { let nv = 0, ni = 0; for (const o of list) { const g = o.geometry, k = o.isInstancedMesh ? o.count : 1; nv += g.attributes.position.count * k; ni += (g.index ? g.index.count : g.attributes.position.count) * k; }
+    const P = new Float32Array(nv * 3), N = new Float32Array(nv * 3), A = new Uint8Array(nv * 3), I = new Uint32Array(ni), M = new THREE.Matrix4(), Mi = new THREE.Matrix4(), Nm = new THREE.Matrix3(), v = new THREE.Vector3(), col = new Uint8Array(3);
+    let ov = 0, oi = 0;
+    for (const o of list) { const g = o.geometry, pos = g.attributes.position, nrm = g.attributes.normal, idx = g.index, nc = pos.count, mats = [].concat(o.material);
+      const albs = mats.map(m => albedoOf(m).map(x => Math.round(Math.min(1, x) * 255))), grp = Array.isArray(o.material) && g.groups.length ? g.groups : [{ start: 0, count: Infinity, materialIndex: 0 }];
+      for (let k = 0; k < (o.isInstancedMesh ? o.count : 1); k++) {
+        M.copy(o.matrixWorld); if (o.isInstancedMesh) { o.getMatrixAt(k, Mi); M.multiply(Mi); } Nm.getNormalMatrix(M); const flip = M.determinant() < 0;
+        const e = M.elements, f = Nm.elements, pa = pos.array, na = nrm && nrm.array, ps = pos.itemSize, ns = nrm ? nrm.itemSize : 3, plain = !pos.isInterleavedBufferAttribute && (!nrm || !nrm.isInterleavedBufferAttribute);
+        for (let i = 0, o3 = ov * 3; i < nc; i++, o3 += 3) {
+          if (plain) { const x = pa[i * ps], y = pa[i * ps + 1], z = pa[i * ps + 2], w = 1 / (e[3] * x + e[7] * y + e[11] * z + e[15]);
+            P[o3] = (e[0] * x + e[4] * y + e[8] * z + e[12]) * w; P[o3 + 1] = (e[1] * x + e[5] * y + e[9] * z + e[13]) * w; P[o3 + 2] = (e[2] * x + e[6] * y + e[10] * z + e[14]) * w;
+            if (na) { const a = na[i * ns], b = na[i * ns + 1], c = na[i * ns + 2], nx = f[0] * a + f[3] * b + f[6] * c, ny = f[1] * a + f[4] * b + f[7] * c, nz = f[2] * a + f[5] * b + f[8] * c, l = 1 / (Math.hypot(nx, ny, nz) || 1);
+              N[o3] = nx * l; N[o3 + 1] = ny * l; N[o3 + 2] = nz * l; } else N[o3 + 1] = 1; }
+          else { v.fromBufferAttribute(pos, i).applyMatrix4(M); P[o3] = v.x; P[o3 + 1] = v.y; P[o3 + 2] = v.z;
+            if (nrm) v.fromBufferAttribute(nrm, i).applyMatrix3(Nm).normalize(); else v.set(0, 1, 0); N[o3] = v.x; N[o3 + 1] = v.y; N[o3 + 2] = v.z; } }
+        const n = idx ? idx.count : nc;
+        for (const gr of grp) { const c = albs[gr.materialIndex] || albs[0], e = Math.min(n, gr.start + gr.count);
+          for (let j = gr.start; j < e; j++) { const vi = idx ? idx.getX(j) : j; A[(ov + vi) * 3] = c[0]; A[(ov + vi) * 3 + 1] = c[1]; A[(ov + vi) * 3 + 2] = c[2]; } }
+        for (let j = 0; j < n; j += 3) { const a0 = idx ? idx.getX(j) : j, a1 = idx ? idx.getX(j + 1) : j + 1, a2 = idx ? idx.getX(j + 2) : j + 2;
+          I[oi + j] = ov + a0; I[oi + j + 1] = ov + (flip ? a2 : a1); I[oi + j + 2] = ov + (flip ? a1 : a2); }
+        ov += nc; oi += n; } }
+    const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(P, 3)); geo.setAttribute('normal', new THREE.BufferAttribute(N, 3)); geo.setAttribute('alb', new THREE.BufferAttribute(A, 3, true)); geo.setIndex(new THREE.BufferAttribute(I, 1));
+    const mesh = new THREE.Mesh(geo, peelMat); mesh.frustumCulled = false; mesh.matrixAutoUpdate = false; bake.add(mesh); return mesh; };
+  const bake = new THREE.Scene(), bakeSolid = merge(solid), bakeBase = merge(flat); bake.matrixWorldAutoUpdate = false;
+  const dcam = new THREE.OrthographicCamera(-R, R, R, -R, D - R, D + R), was = { ac: renderer.autoClear, cc: renderer.getClearColor(new THREE.Color()), ca: renderer.getClearAlpha() };
+  renderer.setClearColor(0, 0);
   const shoot = (d, layers, rts) => { dcam.position.copy(ctr).addScaledVector(d, D); dcam.up.set(0, 1, 0); if (Math.abs(d.y) > 0.99) dcam.up.set(1, 0, 0); dcam.lookAt(ctr); dcam.updateMatrixWorld(true);
-    scene.overrideMaterial = peelMat; renderer.autoClear = true;
-    peelMat.uniforms.uRes.value = rts[0].width;
-    for (let k = 0; k < layers; k++) { peelMat.uniforms.uPeel.value = k; peelMat.uniforms.tPrev.value = k ? rts[k - 1].texture : null; renderer.setRenderTarget(rts[k]); renderer.render(scene, dcam); }
-    scene.overrideMaterial = null; renderer.autoClear = false; return new THREE.Matrix4().multiplyMatrices(dcam.projectionMatrix, dcam.matrixWorldInverse); };
-  const sunVP = shoot(SUN_DIR, 1, [sunRT]);
+    renderer.autoClear = true;
+    peelMat.uniforms.uRes.value = rts[0].width; peelMat.uniforms.uD.value.copy(d);
+    for (let k = 0; k < layers; k++) { peelMat.uniforms.uPeel.value = k; peelMat.uniforms.tPrev.value = k ? rts[k - 1].texture : null; renderer.setRenderTarget(rts[k]); renderer.render(bake, dcam); }
+    renderer.autoClear = false; return new THREE.Matrix4().multiplyMatrices(dcam.projectionMatrix, dcam.matrixWorldInverse); };
+  const ax = () => [0, 1].map(k => new THREE.Vector3().setFromMatrixColumn(dcam.matrixWorld, k).multiplyScalar(2 * R));   // a photo's right and up, across its width
+  const sunVP = shoot(SUN_DIR, 1, [sunRT]), sunAx = ax();
   // The grid's floor: the circuit's own graded ground under each column.
   const win = new THREE.Vector4(x0, z0, x1 - x0, z1 - z0), bh = new Uint16Array(nx * nz);
-  for (let b = 0; b < nz; b++) for (let a = 0; a < nx; a++) bh[b * nx + a] = THREE.DataUtils.toHalfFloat(T.groundAt(x0 + (a + 0.5) * cell, z0 + (b + 0.5) * cell));
+  const gh = new Float32Array(nx * nz); for (let b = 0; b < nz; b++) for (let a = 0; a < nx; a++) gh[b * nx + a] = T.groundAt(x0 + (a + 0.5) * cell, z0 + (b + 0.5) * cell);
+  for (let i = 0; i < T.M; i++) { const ca = Math.floor((T.X[i] - x0) / cell), cb = Math.floor((T.Z[i] - z0) / cell), r = Math.ceil(9 / cell);   // a road in a cutting lies below the ground beside it
+    for (let b = cb - r; b <= cb + r; b++) for (let a = ca - r; a <= ca + r; a++) if (a >= 0 && b >= 0 && a < nx && b < nz) gh[b * nx + a] = Math.min(gh[b * nx + a], T.E[i] - 0.2); }
+  for (let k = 0; k < gh.length; k++) bh[k] = THREE.DataUtils.toHalfFloat(gh[k]);
   const baseRT = { texture: new THREE.DataTexture(bh, nx, nz, THREE.RedFormat, THREE.HalfFloatType), dispose() { this.texture.dispose(); } };
   Object.assign(baseRT.texture, { minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, unpackAlignment: 2, needsUpdate: true });
   // Gather: each direction adds its light to every voxel at once (additive blending), into a 2D atlas of the 16 layers
@@ -677,62 +711,128 @@ function bakeSkyLight(T) {
   const texel = 2 * R / RES;
   const gm = new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, depthTest: false, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor,
     uniforms: { ...Object.fromEntries([0, 1, 2, 3].map(k => ['tP' + k, { value: peels[Math.min(k, PEEL - 1)].texture }])), tSunD: { value: sunRT.texture }, tBase: { value: baseRT.texture }, tA1: { value: null }, tB1: { value: null }, tC1: { value: null },
-      uVP: { value: new THREE.Matrix4() }, uSunVP: { value: sunVP }, uDir: { value: new THREE.Vector3() }, uCamP: { value: new THREE.Vector3() }, uSunCamP: { value: ctr.clone().addScaledVector(SUN_DIR, D) },
-      uSun: { value: SUN_DIR }, uL: { value: new THREE.Vector3() }, uOpen: { value: openGround }, uOpenSun: { value: openSun }, uSunE: { value: sunE },
-      uWin: { value: win }, uN: { value: new THREE.Vector2(nx, nz) }, uTX: { value: TX }, uLH: { value: LH }, uLay: { value: LAY }, uCell: { value: cell }, uBias: { value: 2 * texel + 0.5 }, uSunBias: { value: 2 * texel + 0.5 }, uW: { value: w4 }, uPass: { value: 0 } },
+      uVP: { value: new THREE.Matrix4() }, uSunVP: { value: sunVP }, uSR: { value: sunAx[0] }, uSU: { value: sunAx[1] }, uSRes: { value: RES }, uPR: { value: new THREE.Vector3() }, uPU: { value: new THREE.Vector3() }, uPRes: { value: RES }, uDir: { value: new THREE.Vector3() }, uCamP: { value: new THREE.Vector3() }, uSunCamP: { value: ctr.clone().addScaledVector(SUN_DIR, D) },
+      uSun: { value: SUN_DIR }, uView: { value: new THREE.Vector3() }, uSkyUp: { value: skyUp }, uGndE: { value: openGround.clone().multiplyScalar(Math.PI) }, uGAlb: { value: alb }, uL: { value: new THREE.Vector3() }, uOpen: { value: openGround }, uOpenSun: { value: openSun }, uSunE: { value: sunE },
+      uWin: { value: win }, uN: { value: new THREE.Vector2(nx, nz) }, uTX: { value: TX }, uLH: { value: LH }, uLay: { value: LAY }, uCell: { value: cell }, uEps: { value: 0.25 }, uW: { value: w4 }, uPass: { value: 0 }, uSkyOff: U.uSkyOff },
     vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }',
+    // Each photo is taken from above (an upward ray's own direction, or opposite a downward ray), so the junk under the
+    // ground (the world's base plane, the underside of the hills) never uses up the 4 layers. Whether a layer is in the
+    // ray's way is decided by the plane of the surface photographed there (its stored facing), which is exact on slopes
+    // where a depth allowance would let light through a deck or block it off sloping ground.
     fragmentShader: `precision highp float; ${SKYV_GLSL}
-      uniform sampler2D tP0, tP1, tP2, tP3, tSunD, tBase; uniform sampler3D tA1, tB1, tC1; uniform mat4 uVP, uSunVP; uniform vec3 uDir, uCamP, uSunCamP, uSun, uL, uOpen, uOpenSun, uSunE;
-      uniform vec4 uWin; uniform vec2 uN; uniform float uTX, uLH, uLay, uCell, uBias, uSunBias, uW, uPass;
+      uniform sampler2D tP0, tP1, tP2, tP3, tSunD, tBase; uniform sampler3D tA1, tB1, tC1; uniform mat4 uVP, uSunVP; uniform vec3 uDir, uView, uCamP, uSunCamP, uSun, uL, uOpen, uOpenSun, uSunE, uSkyUp, uGndE, uGAlb;
+      uniform vec4 uWin; uniform vec2 uN; uniform vec3 uPR, uPU, uSR, uSU; uniform float uPRes, uSRes, uTX, uLH, uLay, uCell, uEps, uW, uPass;
       layout(location = 0) out vec4 oA; layout(location = 1) out vec4 oB; layout(location = 2) out vec4 oC;
+      vec3 octN(vec2 o) { vec3 n = vec3(o.x, 1. - abs(o.x) - abs(o.y), o.y); if (n.y < 0.) n.xz = (1. - abs(n.zx)) * vec2(n.x >= 0. ? 1. : -1., n.z >= 0. ? 1. : -1.); return normalize(n); }
+      vec3 albOf(float pk) { pk = abs(pk) - 1.; float b = floor(pk / 65536.), g = floor((pk - b * 65536.) / 256.); return vec3(pk - b * 65536. - g * 256., g, b) / 255.; }
+      // Signed distance of p from the plane stored in a photo texel (+ = on the camera's side). The plane passes through
+      // the texel's centre, not the point of the texel under p: a depth compare alone shadows half of every texel of a
+      // surface the camera sees at a slant (shadow acne). Dou et al. 2014, "Adaptive depth bias for shadow maps".
+      vec3 gO;
+      float side(vec4 t, vec3 p, float dp) { return t.r > 0. ? dot(p - (p + gO + uView * (t.r - dp)), octN(t.ba)) : 1e9; }
       void main() {
         vec2 tile = floor(gl_FragCoord.xy / uN), vUv = (gl_FragCoord.xy - tile * uN) / uN; float layer = tile.x + tile.y * uTX;
         vec3 p = vec3(uWin.x + vUv.x * uWin.z, texture2D(tBase, vUv).r + (layer + .5) * uLH, uWin.y + vUv.y * uWin.w);
-        vec4 c = uVP * vec4(p, 1.); vec2 st = c.xy / c.w * .5 + .5; float dp = dot(p - uCamP, -uDir);
-        vec4 h0 = texture2D(tP0, st), hit = h0; vec3 L = vec3(0.), Ls = vec3(0.);
-        if (h0.r <= 0. || dp <= h0.r + uBias) { if (uPass < .5) { if (uDir.y >= 0.) L = uL; else { L = uOpen; Ls = uOpenSun; } } }   // nothing in the way: sky (counted in the sky pass alone)
-        else if (uPass > .5) {   // what this direction hits: sunlight if the sun reaches it, plus the last pass's light there
-          vec4 h1 = texture2D(tP1, st), h2 = texture2D(tP2, st), h3 = texture2D(tP3, st);
-          if (h1.r > 0. && h1.r < dp - uBias) hit = h1; if (h2.r > 0. && h2.r < dp - uBias) hit = h2; if (h3.r > 0. && h3.r < dp - uBias) hit = h3;
-          vec3 h = uCamP - uDir * hit.r, n = uDir.y < -.3 ? vec3(0., 1., 0.) : -uDir;
-          vec3 hs = h + n * .5; vec4 sc = uSunVP * vec4(hs, 1.); float sz = texture2D(tSunD, sc.xy / sc.w * .5 + .5).r, lit = sz <= 0. || dot(hs - uSunCamP, -uSun) <= sz + uSunBias ? 1. : 0.;
-          Ls = hit.gba / 3.14159265 * uSunE * max(dot(n, uSun), 0.) * lit;
-          vec3 q = h + n * uCell * .5; vec2 uv = (q.xz - uWin.xy) / uWin.zw;
-          vec3 E1 = all(greaterThan(uv, vec2(0.))) && all(lessThan(uv, vec2(1.))) ? skyIrr(tA1, tB1, tC1, vec3(uv, clamp((q.y - texture2D(tBase, uv).r) / (uLH * uLay), .5 / uLay, 1. - .5 / uLay)), n, 1.) : vec3(0.);
-          L = Ls + hit.gba / 3.14159265 * E1;
+        vec4 c = uVP * vec4(p, 1.); vec2 st = c.xy / c.w * .5 + .5; float dp = dot(p - uCamP, uView); vec2 dc = (floor(st * uPRes) + .5) / uPRes - st; gO = uPR * dc.x + uPU * dc.y;
+        bool up = uDir.y >= 0., ahead = dot(uView, uDir) < 0.; vec3 L = vec3(0.), Ls = vec3(0.);   // ahead: the camera is where the ray is going
+        vec4 t0 = texture2D(tP0, st), hit = vec4(0.);
+        if (ahead) {   // the nearest surface in the way is the deepest layer the voxel is behind
+          if (side(t0, p, dp) < -uEps) { hit = t0;
+            if (uPass > .5) { vec4 t1 = texture2D(tP1, st), t2 = texture2D(tP2, st), t3 = texture2D(tP3, st);
+              if (side(t1, p, dp) < -uEps) hit = t1; if (side(t2, p, dp) < -uEps) hit = t2; if (side(t3, p, dp) < -uEps) hit = t3; } }
+        } else {   // the camera is behind the ray: the first layer the voxel is in front of
+          vec4 t1 = texture2D(tP1, st), t2 = texture2D(tP2, st), t3 = texture2D(tP3, st);
+          if (side(t3, p, dp) > uEps && t3.r > dp) hit = t3; if (side(t2, p, dp) > uEps && t2.r > dp) hit = t2;
+          if (side(t1, p, dp) > uEps && t1.r > dp) hit = t1; if (side(t0, p, dp) > uEps && t0.r > dp) hit = t0;
         }
+        vec3 h, n, alb; bool gnd = false;
+        if (!up && uPass > .5 && hit.r <= 0.) {   // nothing below in the photo (the world's flat base is left out of it): meet the ground under it
+          float t = (p.y - texture2D(tBase, vUv).r) / -uDir.y;
+          for (int i = 0; i < 3; i++) { vec3 g = p + uDir * t; vec2 gu = (g.xz - uWin.xy) / uWin.zw; t = max(0., (p.y - texture2D(tBase, clamp(gu, 0., 1.)).r) / -uDir.y); }
+          h = p + uDir * t; n = vec3(0., 1., 0.); alb = uGAlb; gnd = true; hit.r = 1.;
+        }
+        if (hit.r <= 0.) {   // nothing in the way: the sky (sky pass), or open ground beyond the circuit (bounce passes)
+          if (up && uPass < .5) L = uL; else if (!up && uPass > .5 && uPass < 1.5) { L = uOpen; Ls = uOpenSun; }
+        } else if (uPass > .5) {   // sunlight on what the ray meets, if the sun reaches it, plus the last pass's light there
+          if (!gnd) { n = octN(hit.ba); vec3 P = p + gO + uView * (hit.r - dp); float dn = dot(uDir, n); h = p + uDir * (abs(dn) > .05 ? max(dot(P - p, n) / dn, 0.) : abs(hit.r - dp));   // the voxel's ray meets the texel's plane
+            n *= dot(n, uDir) > 0. ? -1. : 1.; alb = albOf(hit.g); }   // the face the voxel sees
+          vec3 hs = h + n * .3; vec4 sc = uSunVP * vec4(hs, 1.); vec2 ss = sc.xy / sc.w * .5 + .5, sdc = (floor(ss * uSRes) + .5) / uSRes - ss; vec4 sd = texture2D(tSunD, ss);
+          float dsun = dot(hs - uSunCamP, -uSun), lit = sd.r <= 0. || dot(hs - (hs + uSR * sdc.x + uSU * sdc.y - uSun * (sd.r - dsun)), octN(sd.ba)) > -uEps ? 1. : 0.;
+          Ls = alb / 3.14159265 * uSunE * max(dot(n, uSun), 0.) * lit * step(uPass, 1.5);
+          vec3 q = h + n * vec3(uCell, uLH, uCell) * uSkyOff; vec2 uv = (q.xz - uWin.xy) / uWin.zw;
+          vec3 E1 = all(greaterThan(uv, vec2(0.))) && all(lessThan(uv, vec2(1.))) ? skyIrr(tA1, tB1, tC1, vec3(uv, clamp((q.y - texture2D(tBase, uv).r) / (uLH * uLay), .5 / uLay, 1. - .5 / uLay)), n, 1.)
+            : uPass > 1.5 ? vec3(0.) : uSkyUp * (.5 + .5 * n.y) + uGndE * (.5 - .5 * n.y);   // beyond the grid: open sky above, open ground below
+          L = Ls + alb / 3.14159265 * E1;
+        }
+        // Seen from the voxel, is it the back of the surface? With the camera beyond the hit (ahead) the voxel sees the
+        // face away from the camera, else the camera's own. Mostly backs all round: the voxel is inside a deck or a bank.
+        float back = hit.r > 0. && !gnd && (ahead == (hit.g > 0.)) ? 1. : 0.;
         float l = dot(L, vec3(.2126, .7152, .0722));
         vec3 dp3 = max(uDir, 0.), dn3 = max(-uDir, 0.);
-        oA = uW * vec4(dp3.x, dn3.x, dp3.y, dn3.y) * l; oB = uW * vec4(dp3.z, dn3.z, 0., 0.) * l; oC = uW * vec4(L, dot(Ls, vec3(.2126, .7152, .0722)));
+        oA = uW * vec4(dp3.x, dn3.x, dp3.y, dn3.y) * l; oB = uW * vec4(vec2(dp3.z, dn3.z) * l, back * step(.5, uPass), 0.); oC = uW * vec4(L, dot(Ls, vec3(.2126, .7152, .0722)));
       }` });
   const quad = new THREE.FullScreenQuad(gm), G = gm.uniforms;
-  const cm = new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, uniforms: { tSrc: { value: null }, uOff: { value: new THREE.Vector2() }, uSc: { value: new THREE.Vector2(1 / TX, TX / LAY) } },
-    vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }',
-    fragmentShader: 'uniform sampler2D tSrc; uniform vec2 uOff, uSc; varying vec2 vUv; void main() { gl_FragColor = texture2D(tSrc, (uOff + vUv) * uSc); }' });
+  // Copy each layer out of the atlas into the 3D textures. A voxel inside a deck or a bank (most of its rays meet the
+  // back of a surface) would pull its neighbours dark when blended, so it takes the mean of its valid neighbours instead:
+  // DDGI's probe classification (Majercik et al. 2021), done once.
+  const cm = new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, depthTest: false, depthWrite: false, uniforms: { tSrc: { value: null }, tSub: { value: null }, uSub: { value: 0 }, tVal: { value: null }, uK: { value: 0 }, uN: { value: new THREE.Vector2(nx, nz) }, uTX: { value: TX }, uLay: { value: LAY }, uMax: { value: 0.45 * 4 * Math.PI } },
+    vertexShader: 'void main() { gl_Position = vec4(position.xy, 0., 1.); }',
+    fragmentShader: `uniform sampler2D tSrc, tSub, tVal; uniform vec2 uN; uniform float uK, uTX, uLay, uMax, uSub; out vec4 o;
+      ivec2 at(ivec2 c, float k) { return ivec2(c) + ivec2(mod(k, uTX), floor(k / uTX)) * ivec2(uN); }
+      vec4 get(ivec2 c, float k) { return texelFetch(tSrc, at(c, k), 0) - uSub * texelFetch(tSub, at(c, k), 0); }
+      void main() { ivec2 c = ivec2(gl_FragCoord.xy); o = get(c, uK);
+        if (texelFetch(tVal, at(c, uK), 0).z <= uMax) return;
+        vec4 s = vec4(0.); float w = 0.;
+        for (int i = 0; i < 6; i++) { ivec2 d = i == 0 ? ivec2(1, 0) : i == 1 ? ivec2(-1, 0) : i == 2 ? ivec2(0, 1) : i == 3 ? ivec2(0, -1) : ivec2(0); float k = uK + (i == 4 ? 1. : i == 5 ? -1. : 0.);
+          ivec2 q = c + d; if (q.x < 0 || q.y < 0 || q.x >= int(uN.x) || q.y >= int(uN.y) || k < 0. || k >= uLay) continue;
+          if (texelFetch(tVal, at(q, k), 0).z <= uMax) { s += get(q, k); w += 1.; } }
+        if (w > 0.) o = s / w; }` });
   const copy = new THREE.FullScreenQuad(cm);
   const bm = new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, depthTest: false, depthWrite: false, uniforms: { tA: { value: atlas0.texture[0] }, tB: { value: atlas0.texture[1] }, tC: { value: atlas0.texture[2] } },
     vertexShader: 'void main() { gl_Position = vec4(position.xy, 0., 1.); }',
     fragmentShader: 'uniform sampler2D tA, tB, tC; layout(location = 0) out vec4 oA; layout(location = 1) out vec4 oB; layout(location = 2) out vec4 oC; void main() { ivec2 i = ivec2(gl_FragCoord.xy); oA = texelFetch(tA, i, 0); oB = texelFetch(tB, i, 0); oC = texelFetch(tC, i, 0); }' });
   const blit = new THREE.FullScreenQuad(bm);
-  // Pass 0 gathers the sky alone; each later pass adds what the hit surfaces send back, lit by the pass before (ping-pong).
-  const vols = [[vol(), vol(), vol()], [vol(), vol(), vol()]];
-  let out = vols[0];
+  // Pass 0 gathers the sky alone, pass 1 the sky plus one bounce of sun and sky. Each later pass gathers only the light
+  // the bounce before it added and adds that on (radiosity's progressive passes), so its softer light needs fewer shots
+  // without the strong first bounce losing any.
+  const out = [vol(), vol(), vol()], inc = [[vol(), vol(), vol()], [vol(), vol(), vol()]];
+  const put = (acc, dst, sub, add) => { cm.uniforms.tVal.value = acc.texture[1]; cm.uniforms.uSub.value = sub ? 1 : 0; cm.blending = add ? THREE.CustomBlending : THREE.NoBlending;
+    for (let m = 0; m < 3; m++) { cm.uniforms.tSrc.value = acc.texture[m]; cm.uniforms.tSub.value = sub ? sub.texture[m] : acc.texture[m];
+      for (let k = 0; k < LAY; k++) { cm.uniforms.uK.value = k; renderer.setRenderTarget(dst[m], k); copy.render(renderer); } } };
+  cm.blendSrc = cm.blendDst = cm.blendSrcAlpha = cm.blendDstAlpha = THREE.OneFactor;
   for (let pass = 0; pass <= BOUNCES; pass++) {
-    const prev = vols[(pass + 1) % 2]; out = vols[pass % 2]; [G.tA1.value, G.tB1.value, G.tC1.value] = prev.map(r => r.texture);
-    const acc = pass ? atlas : atlas0, ds = pass ? bdirs : dirs, tx = pass ? 2 * R / BRES : texel;
-    renderer.setRenderTarget(acc); if (pass) blit.render(renderer); else renderer.clear(true, false, false);
-    G.uPass.value = pass; G.uW.value = 4 * Math.PI / ds.length; G.tP0.value = (pass ? peels[0] : vis).texture;
+    [G.tA1.value, G.tB1.value, G.tC1.value] = (pass <= 1 ? out : inc[pass % 2]).map(r => r.texture);
+    const acc = pass ? atlas : atlas0, ds = !pass ? dirs : pass === 1 ? bdirs : bdirs2;
+    renderer.setRenderTarget(acc); if (pass === 1) blit.render(renderer); else renderer.clear(true, false, false);
+    const pl = pass > 1 ? peels2 : peels; G.uPass.value = pass; G.uW.value = 4 * Math.PI / ds.length; G.tP0.value = (pass ? pl[0] : vis).texture; [1, 2, 3].forEach(k => { G['tP' + k].value = pl[k].texture; });
     for (let n = 0; n < ds.length; n++) {
-      G.uVP.value.copy(shoot(ds[n], pass ? PEEL : 1, pass ? peels : [vis]));
-      G.uDir.value.copy(ds[n]); G.uCamP.value.copy(dcam.position); G.uL.value.copy(pass ? new THREE.Vector3() : skyRad[n]);
-      const dy = Math.abs(ds[n].y); G.uBias.value = 0.3 + 1.5 * tx * Math.min(4, Math.sqrt(1 - dy * dy) / Math.max(dy, 1e-3));   // a texel's depth spread on the ground at this slant; a deck overhead must still block
+      const d = ds[n], up = d.y >= 0; if (!pass && !up) continue;   // the sky pass looks up only; what lies below is lit in the bounce passes
+      // Photographed from where the ray is going: upward rays from above, downward ones from below, where only the
+      // ground lies between camera and voxel, so the 4 layers reach the voxel even through a city block.
+      bakeBase.visible = !pass; G.uVP.value.copy(shoot(d, pass ? PEEL : 1, pass ? pl : [vis]));
+      [G.uPR.value, G.uPU.value] = ax(); G.uPRes.value = pass ? pl[0].width : RES; G.uDir.value.copy(d); G.uView.value.copy(d).negate(); G.uCamP.value.copy(dcam.position); G.uL.value.copy(pass ? new THREE.Vector3() : skyRad[n]);
       renderer.setRenderTarget(acc); quad.render(renderer);
     }
-    for (let m = 0; m < 3; m++) { cm.uniforms.tSrc.value = acc.texture[m]; for (let k = 0; k < LAY; k++) { cm.uniforms.uOff.value.set(k % TX, Math.floor(k / TX)); renderer.setRenderTarget(out[m], k); copy.render(renderer); } }
+    if (pass <= 1) put(acc, out); if (pass === 1) put(acc, inc[0], atlas0); if (pass > 1) { put(acc, inc[(pass + 1) % 2]); put(acc, out, null, true); }
   }
-  vols.flat().forEach(r => { if (!out.includes(r)) r.dispose(); });
-  renderer.setRenderTarget(null); quad.dispose(); copy.dispose(); cm.dispose(); blit.dispose(); bm.dispose(); atlas0.dispose(); atlas.dispose(); vis.dispose(); peelMat.dispose(); peels.forEach(r => r.dispose()); sunRT.dispose(); tint.forEach(([o, f]) => { o.onBeforeRender = f; });
-  hide.forEach(o => { o.visible = true; }); scene.overrideMaterial = was.om; renderer.autoClear = was.ac; renderer.shadowMap.autoUpdate = was.su; renderer.shadowMap.needsUpdate = true; renderer.setClearColor(was.cc, was.ca);
+  // The bounces not shot: each adds about the same share of the one before (a geometric series), so the rest is the
+  // last bounce times r / (1 - r), r from the last two round each voxel (Aitken). Capped, so noise can't run away.
+  if (BOUNCES >= 2) { const last = inc[(BOUNCES + 1) % 2], prev = inc[BOUNCES % 2];
+    const tm = new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, depthTest: false, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.OneFactor,
+      uniforms: { tL: { value: null }, tLc: { value: last[2].texture }, tPc: { value: prev[2].texture }, uK: { value: 0 }, uCap: { value: .5 }, uMask: { value: new THREE.Vector4() } },
+      vertexShader: 'void main() { gl_Position = vec4(position.xy, 0., 1.); }',
+      fragmentShader: `precision highp sampler3D; uniform sampler3D tL, tLc, tPc; uniform float uK, uCap; uniform vec4 uMask; out vec4 o;
+        void main() { ivec3 c = ivec3(ivec2(gl_FragCoord.xy), int(uK)); vec3 w = vec3(.2126, .7152, .0722);
+          ivec3 hi = textureSize(tLc, 0) - 1; float a = 0., b = 0.;
+          for (int z = -1; z <= 1; z++) for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) { ivec3 q = clamp(c + ivec3(x, y, z), ivec3(0), hi); a += dot(texelFetch(tLc, q, 0).rgb, w); b += dot(texelFetch(tPc, q, 0).rgb, w); }
+          float r = clamp(a / max(b, 1e-6), 0., uCap);
+          o = texelFetch(tL, c, 0) * uMask * r / (1. - r); }` }), tq = new THREE.FullScreenQuad(tm);
+    for (let m = 0; m < 3; m++) { tm.uniforms.tL.value = last[m].texture; tm.uniforms.uMask.value.set(1, 1, m === 1 ? 0 : 1, m === 1 ? 0 : 1);
+      for (let k = 0; k < LAY; k++) { tm.uniforms.uK.value = k; renderer.setRenderTarget(out[m], k); tq.render(renderer); } }
+    tq.dispose(); tm.dispose(); }
+  inc.flat().forEach(r => r.dispose());
+  renderer.setRenderTarget(null); quad.dispose(); copy.dispose(); cm.dispose(); blit.dispose(); bm.dispose(); atlas0.dispose(); atlas.dispose(); vis.dispose(); peelMat.dispose(); new Set([...peels, ...peels2]).forEach(r => r.dispose()); sunRT.dispose();
+  bakeSolid.geometry.dispose(); bakeBase.geometry.dispose(); renderer.autoClear = was.ac; renderer.setClearColor(was.cc, was.ca);
   SKYV.rts = [...out, baseRT]; [U.tSkyA.value, U.tSkyB.value, U.tSkyC.value] = out.map(r => r.texture); U.tSkyBase.value = baseRT.texture;
   U.uSkyWin.value.set(x0, z0, 1 / (x1 - x0), 1 / (z1 - z0)); U.uSkyGrid.value.set(LH, LAY, cell);
   SKYV.ms = performance.now() - t0; SKYV.grid = [nx, nz, LAY, cell]; SKYV.dbg = { skyUp: skyUp.toArray(), openGround: openGround.toArray(), R, texel, ctr: ctr.toArray(), win: win.toArray() };

@@ -706,15 +706,22 @@ The colour chart checks open ground. `node tools/light-bench.mjs` checks everywh
 
 | Surfaces | Bias before | Bias now | Typical error before → now |
 |---|---|---|---|
-| Facing up (road, grass) | +0.26 stops | −0.01 stops | 0.52 → 0.36 stops |
-| Walls | +0.26 stops | −0.19 stops | 0.60 → 0.62 stops |
-| Facing down (bridge decks, roofs) | **+2.25 stops** | +0.39 stops | 2.27 → 0.83 stops |
+| Facing up (road, grass) | +0.26 stops | −0.03 stops | 0.52 → 0.27 stops |
+| Walls | +0.26 stops | −0.09 stops | 0.60 → 0.48 stops |
+| Facing down (bridge decks, roofs) | **+2.25 stops** | −0.02 stops | 2.27 → 0.52 stops |
 
-Mean FLIP went from 0.289 to 0.213. Bridge views went from 0.35–0.59 to 0.23–0.29. Before, bridge undersides were about 3 stops (8 times) too bright: the bounce off the grass and the sky's lower half lit them with nothing in the way.
+Mean FLIP went from 0.289 to 0.184. Bridge views went from 0.35–0.59 to 0.15–0.23. Before, bridge undersides were about 3 stops (8 times) too bright: the bounce off the grass and the sky's lower half lit them with nothing in the way.
 
-The fix is a sky light volume baked for each circuit as it appears (`bakeSkyLight`), the way racing games bake light probes per track. The circuit is photographed in depth from 64 directions, and for every point of a 16-layer grid draped over the ground, each direction either sees the sky or hits something. What it hits sends back sunlight and sky light, for 2 bounces. Each point stores the light from 6 sides (Valve's ambient cube), so a deck's underside only gets light from below. The bake takes about 315 ms on an Apple M4 for the city circuit. Frame rate is unchanged.
+The fix is a sky light volume baked for each circuit as it appears (`bakeSkyLight`), the way racing games bake light probes per track. Each point of a 16-layer grid draped over the ground stores the light from 6 sides (Valve's ambient cube), so a deck's underside only gets light from below.
 
-Still off: bridge undersides read about 1 stop too bright on 3 of the 4 circuits, and the city's open road reads about 0.8 stops too dark (it was already 0.5 stops too dark before the volume).
+1. **Sky.** The circuit is photographed in depth from 64 directions. For every grid point, each direction either sees the sky or hits something.
+2. **First bounce.** 96 directions, each photographed 4 layers deep (depth peeling), so a ray finds the surface really in its way even through a city block. What it hits sends back sunlight, if the sun reaches it, plus sky light.
+3. **Later bounces.** Each later pass gathers only the light the bounce before it added (radiosity's progressive passes), so these softer passes need just 16 directions without the strong first bounce losing any. After 3 bounces the rest of the series is estimated: each bounce adds about the same share of the one before, so the remainder is the last bounce × r / (1 − r), with r taken from the last two passes around each point (Aitken's method). This matches an 8-bounce bake within 1.5% in the city and 3% in the country, at a third of the cost.
+4. **No shadow acne.** Every occlusion and shadow test rebuilds the surface plane at the centre of the photo's pixel and meets the ray with that plane, instead of comparing depths. Comparing depths shadowed half of every pixel seen at a slant, and the 1.5–3 m pixels made that cost 30% of the bounced sunlight.
+
+The whole scene is merged into one mesh for the bake, with each surface's colour on its vertices, so each photo is 2 draw calls instead of about 280. The bake takes about 0.2 s on an Apple M4 when the circuit lands. The per-frame cost is the same as before: the volume keeps its size and the shader reads it the same way.
+
+Still off: the city circuit reads about 0.3 stops too dark on its open road and walls, and single points can be off by up to half a stop, because 96 directions sometimes miss a small, bright, sunlit patch.
 
 ### Seen in visible light
 
