@@ -102,7 +102,7 @@ function drive(T, P, V, aids) {
     }
     if (P.keys) {
       const want = Math.abs(steer) < 0.15 ? 0 : Math.sign(steer), rate = want === 0 ? 7 : Math.sign(want) !== Math.sign(ks) ? 9 : (STEER.key || 4.5);
-      ks += clamp(want - ks, -rate * DT, rate * DT); steer = ks / (STEER.lim || 1);   // keys reach the grip, as in the game
+      ks += clamp(want - ks, -rate * DT, rate * DT); steer = ks;
       thr = thr > 0.02 ? ((t * 5) % 1 < thr ? 1 : 0) : 0;   // a learned thumb taps; an unlearned one holds (thr is 1 then)
       brk = brk > 0.02 ? ((t * 5) % 1 < brk ? 1 : 0) : 0;
     }
@@ -110,7 +110,7 @@ function drive(T, P, V, aids) {
     const lost = Math.abs(E.angDiff(c.h, Math.atan2(T.TZ[c.idx], T.TX[c.idx]))) > 2 || Math.abs(c.lat) > W / 2 + 30;   // facing the wrong way, or wandered far off the road
     stuck = (c.vx < 3 || lost) && t > 3 ? stuck + DT : 0;
     if (stuck > 3) { const i = c.idx; Object.assign(c, { x: T.X[i], z: T.Z[i], h: Math.atan2(T.TZ[i], T.TX[i]), vx: 0, vy: 0, r: 0, steer: 0, bp: 0, gear: 1, eng: 'run', drive: 'slip', rpm: E.RPM_MIN, pend: 0 }); E.locate(T, c); stuck = 0; resets++; }   // stuck (beached in gravel): press R, as a player would
-    E.carStep(T, c, P.keys ? { steer, thr, thrKey: thr, brk, brkGrip: true, aids } : { steer, thr, brk, brkGrip: !P.pedals, rig: P.pedals, aids }, DT); t += DT; w.tick(c);
+    E.carStep(T, c, P.keys ? { steer, steerKey: true, thr, thrKey: thr, brk, brkGrip: true, aids } : { steer, thr, brk, brkGrip: !P.pedals, rig: P.pedals, aids }, DT); t += DT; w.tick(c);
     if (c.idx < last - M / 2) { laps++; if (laps >= 1) times.push(t - t0); t0 = t; }
     last = c.idx;
   }

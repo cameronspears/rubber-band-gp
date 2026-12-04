@@ -388,6 +388,21 @@ Measured with `node tools/handling-bench.mjs`, 36 laps per robot, aids off on a 
 
 A clumsy driver loses as much time as before, so Off is just as hard overall. The difference is where you lose it. On Some, the clumsy driver's time off the road falls from 390 s to 53 s. Full aids barely change (peak slides move by 0.1 to 0.2°) and the CPU drivers still have 0 spins in races.
 
+**Steering that goes where your thumb goes.** A play tester felt the car understeer. The car itself was fine: its front wheels turn up to 22°, against [17° to 21°](https://www.gtplanet.net/forum/threads/debate-about-real-f1-steering-rotation-angle.305406) on a real F1 car, it answers a flick of the stick in 40 to 150 ms, and it's balanced close to neutral (real teams aim for a [touch of understeer](https://f1chronicle.com/understeer-vs-oversteer-in-f1-explained)). The stick was the problem, three ways:
+
+- **A thumb pushes up and out, not straight out.** The game read only the stick's left-right part, so full tilt at 45° gave 57% of the turn. Now the stick is read as a push and a direction, the "2D steering" from [Inversus](https://www.gamedeveloper.com/design/interpreting-analog-sticks-in-inversus): how far you push sets the turn, at full strength up to 55° above sideways, fading to nothing straight up. Straight sideways reads as before.
+- **The middle was numb.** A 12% dead zone and a steep curve gave 31% of the turn at half stick. Now a round 5% dead zone ([Doing thumbstick dead zones right](https://www.gamedeveloper.com/disciplines/doing-thumbstick-dead-zones-right)) and a near-straight curve give 44%.
+- **Full stick had nothing more to give.** It asked for exactly the tyres' grip, and corners at the braking line's speed need 97% of it, so you drove with the stick against its stop. A real F1 wheel has more angle than any corner needs. Now full stick asks 110% of the grip, so those corners sit near 88% of the stick, and pushing past the grip makes the front slide wide, which you can feel and back out of. Keys still stop at the grip: a key is all or nothing, so a held key would always ask too much.
+
+| Thumb on the stick | Before | Now |
+|---|---|---|
+| Full tilt, straight sideways | 100% of the turn | 100% |
+| Full tilt, 45° up | 57% | 100% |
+| Full tilt, 60° up | 31% | 83% |
+| Half tilt, 45° up | 16% | 44% |
+
+Measured with `node tools/steer-bench.mjs` (a driver at the braking line's speed with a 0.12 s reaction, full aids, 24 laps): corner time with the stick pinned at its stop fell from 17% to 4%, and time 2 m or more wide of the line from 28 s to 24 s. The handling bench's careful driver now spends 0 s off the road on Full (12 s before). Keys are unchanged (50% pinned against 51%). The clumsy keyboard robot on Off reads 13.7% slower against 5.2%, but its key steering is untouched and this robot swings by several points between runs with identical key physics, so treat that as noise rather than proof.
+
 **A brake trigger you can't fumble.** A controller trigger has a few millimetres of travel. When it pushed a fixed brake force, a soft squeeze with aids off locked the wheels: the best stop was at 65% of the trigger and a lock came at 70%. Once locked, the wheels only caught again if you let off to 15%. Now a trigger or key asks each axle for a share of the grip it has right now, so the same squeeze works at any speed and in the rain. The last quarter of travel eases up to just short of the tyres' limit, and the rears ask for less than the fronts, so if a wheel does lock it's a front (the car runs wide) rather than a rear (it spins). Pedals you set up still push a real force. Taken from Forza players' fix for twitchy controller brakes (a deadzone and linearity setting) and F1 games' braking assist, but done without a setting to find. Measured with `node tools/brake-bench.mjs` (a squeeze held with a little hand tremor, aids off):
 
 | Controller, aids off | Before | Now |
