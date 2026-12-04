@@ -280,6 +280,7 @@ body.touch #help { display: none; }
   <div class="opts" role="group" aria-labelledby="setupLabel">
     <div class="opt" data-opt="field" data-label="Rivals"></div>
     <div class="opt" data-opt="wx" data-label="Weather"></div>
+    <div class="opt" data-opt="tod" data-label="Time of day"></div>
     <div class="opt" data-opt="box" data-label="Gearbox"></div>
     <div class="opt" data-opt="aids" data-label="Driving aids"></div>
   </div>
@@ -294,6 +295,12 @@ body.touch #help { display: none; }
     <button data-wx="dry" aria-pressed="true"><b>Dry</b><span>Slicks</span></button>
     <button data-wx="showers" aria-pressed="false"><b>Showers</b><span>Intermediates</span></button>
     <button data-wx="storm" aria-pressed="false"><b>Storm</b><span>Full wets</span></button>
+  </div>
+  <div class="seg" id="todSeg" hidden>
+    <button data-tod="dawn" aria-pressed="false"><b>Dawn</b><span>Misty</span></button>
+    <button data-tod="day" aria-pressed="true"><b>Day</b><span>Clear</span></button>
+    <button data-tod="sunset" aria-pressed="false"><b>Sunset</b><span>Golden</span></button>
+    <button data-tod="night" aria-pressed="false"><b>Night</b><span>Floodlit</span></button>
   </div>
   <div class="seg" id="boxSeg" hidden>
     <button data-box="auto" aria-pressed="true"><b>Automatic</b><span>Shifts itself</span></button>
@@ -510,15 +517,34 @@ function canvasTex(w, h, draw, rx, ry) {
 }
 function speckle(g, w, h, n, cols, size) { for (let i = 0; i < n; i++) { g.fillStyle = cols[i % cols.length]; const s = size * (0.5 + Math.random()); g.fillRect(Math.random() * w, Math.random() * h, s, s); } }
 
-// Sky and sun share one direction. Late afternoon: low enough for long shadows, high enough to light the corners.
-const SUN_DIR = new THREE.Vector3().setFromSphericalCoords(1, THREE.MathUtils.degToRad(90 - 28), THREE.MathUtils.degToRad(215));
+// Sky and sun share one direction, set by the time of day (setTimeOfDay). Everything that needs it reads this one
+// vector (or TOD.u in shaders), so moving the sun moves the sky, the shadows, the cloud shadows and the baked sky light.
+const SUN_DIR = new THREE.Vector3(0, 1, 0);   // setTimeOfDay places it (the sky starts there too, so nothing bakes a sunless sky)
+// Time of day: four fixed looks you pick on the track screen, as Forza Horizon and Gran Turismo 7 let you pick the
+// hour. Fixed, not a running clock: each look is tuned once, and the track's sky light is baked for it like the day's.
+//   el, az  sun elevation and bearing in degrees (at night, the floodlights': high, so they light the road evenly)
+//   sun, I  its colour (a blackbody: 2700 K at sunset, 4500 K day, 5700 K LED floods) and strength facing it
+//   sky     Preetham turbidity, Rayleigh and Mie: dawn air is clean (pink, pastel), sunset air dusty (orange, red)
+//   haze    the horizon colour the world fades into; mist shortens the haze distance (dawn mist lies low)
+//   cloud   tint on the clouds' light; ev exposure, as a camera opens up for low sun and night
+//   night   1 swaps the sky for a night sky and the sun for floodlights, which reach the circuit and fade 20-70 m out
+// Floodlit night like Singapore's: ~3,000 lux, about 1/30 of noon sun, even along the whole lap (Signify, FIA).
+const TODS = {
+  dawn: { el: 7, az: 80, sun: 0xffbe96, I: 3.2, sky: [2, 3.4, 0.003], haze: [0.8, 0.76, 0.88], mist: 0.5, cloud: [1.15, 0.86, 0.9], ev: 2.9, night: 0 },
+  day: { el: 28, az: 215, sun: 0xffdebc, I: 5.6, sky: [3, 2.4, 0.004], haze: [0.95, 1.05, 1.13], mist: 1, cloud: [1, 1, 1], ev: 1, night: 0 },
+  sunset: { el: 9, az: 255, sun: 0xffa362, I: 3.4, sky: [6, 2, 0.006], haze: [0.78, 0.56, 0.44], mist: 1, cloud: [1.35, 0.74, 0.5], ev: 3.2, night: 0 },
+  night: { el: 64, az: 200, sun: 0xffeee2, I: 2.4, sky: [3, 2.4, 0.004], haze: [0.022, 0.024, 0.036], mist: 0.7, cloud: [0.045, 0.04, 0.045], ev: 1.3, night: 1 },
+};
 // Aerial perspective: a typical fair day's air, about 18 km visibility at ground level (35 km tested less
 // photographic in blind A/B: 16 better, 0 worse, 20 ties), veils everything in the sky's own horizon
 // colour: about 6% at chase range, ~30% looking down from the drop, all of it at the world's edge. Below the horizon the sky
 // fades into the same colour, so the far edge of the world never shows.
 const HAZE_D = { value: 4500 };
-const HAZE = { value: new THREE.Color().setRGB(0.95, 1.05, 1.13) }, HAZE_FAIR = HAZE.value.clone(), HAZE_RAIN = new THREE.Color().setRGB(0.62, 0.66, 0.72);
+const HAZE = { value: new THREE.Color().setRGB(0.95, 1.05, 1.13) }, HAZE_FAIR = HAZE.value.clone(), HAZE_RAIN = new THREE.Color().setRGB(0.62, 0.66, 0.72), HAZE_WET = HAZE_RAIN.clone();
 const COVER = { value: 0 };   // cloud cover the weather sets: 0 fair cumulus, 1 a low grey deck (see weatherLook)
+// The time of day's shader inputs (setTimeOfDay): the sun's direction; its slope to the cloud deck (xy) and how much
+// cloud shadow it takes (z: none from floodlights); haze distance; floodlights (0 or 1) and the track-distance map they fade by.
+const TOD = { name: 'day', t: TODS.day, u: { uSunDir: { value: SUN_DIR }, uSunSlope: { value: new THREE.Vector3() }, uMist: { value: 1 }, uFlood: { value: 0 } } };
 // Fair-weather cumulus on a deck 1.8 km up, drifting with the wind. The sky draws them and every lit surface below
 // takes its sun shadow from the same field, traced back along the sun ray, so each shadow belongs to a cloud you can see.
 const worldTime = { value: 0 };
@@ -533,8 +559,19 @@ vec2 cloudUV(vec2 deck) { return deck / 1100. + vec2(uTime * .010, uTime * .004)
 `;
 const sky = new THREE.Sky(); sky.scale.setScalar(50000);
 if (REVZ) sky.material.vertexShader = sky.material.vertexShader.replace('gl_Position.z = gl_Position.w;', 'gl_Position.z = 1e-7 * gl_Position.w;');   // the sky sits just in front of depth 0 (exactly 0 is clipped away)
-{ const u = sky.material.uniforms; u.turbidity.value = 3; u.rayleigh.value = 2.4; u.mieCoefficient.value = 0.004; u.mieDirectionalG.value = 0.88; u.sunPosition.value.copy(SUN_DIR); u.haze = HAZE; u.uTime = worldTime; u.uCover = COVER;
-  sky.material.fragmentShader = 'uniform vec3 haze;\n' + NOISE_GLSL + sky.material.fragmentShader.replace('gl_FragColor = vec4( retColor, 1.0 );', `
+{ const u = sky.material.uniforms; u.mieDirectionalG.value = 0.88; u.sunPosition.value.copy(SUN_DIR); u.haze = HAZE; u.uTime = worldTime; u.uCover = COVER; u.uNight = { value: 0 }; u.uCloudTint = { value: new THREE.Vector3(1, 1, 1) };
+  // The night sky: deep blue overhead, the glow of the circuit's floodlights and the town low down (orange sodium and
+  // white LED), a moon, and stars, one per cell of a fine grid on the sphere, fading out into the glow.
+  const NIGHT_GLSL = `uniform float uNight; uniform vec3 uCloudTint;
+    vec3 nightSky(vec3 d) { float h = max(d.y, 0.);
+      vec3 c = mix(vec3(.045, .034, .03), vec3(.004, .007, .018), smoothstep(0., .4, h));
+      vec3 p = d * 260., i = floor(p); float r = fract(sin(dot(i, vec3(127.1, 311.7, 74.7))) * 43758.5453);
+      c += vec3(.85, .9, 1.) * step(r, .006) * (1. - smoothstep(.12, .3, length(fract(p) - .5))) * (.15 + 40. * r) * smoothstep(.06, .35, h);
+      float m = dot(d, normalize(vec3(-.55, .42, .72)));
+      return c + vec3(1.5, 1.45, 1.3) * smoothstep(.99988, .99993, m) + vec3(.03, .035, .05) * pow(max(m, 0.), 300.); }
+  `;
+  sky.material.fragmentShader = 'uniform vec3 haze;\n' + NOISE_GLSL + NIGHT_GLSL + sky.material.fragmentShader.replace('gl_FragColor = vec4( retColor, 1.0 );', `
+    if (uNight > 0.) retColor = mix(retColor, nightSky(direction), uNight);
     if (direction.y > .005 && cameraPosition.y < ${CLOUD_H}.) {
       float t = (${CLOUD_H}. - cameraPosition.y) / direction.y; vec2 q = cameraPosition.xz + direction.xz * t, uv = cloudUV(q);
       float base = fbm(uv), fine = vnoise(uv * 9.3) * .6 + vnoise(uv * 23.) * .4;
@@ -544,22 +581,21 @@ if (REVZ) sky.material.vertexShader = sky.material.vertexShader.replace('gl_Posi
       float lum = dot(retColor, vec3(.2126, .7152, .0722));
       vec3 lit = vec3(1., .97, .92) * (2.4 + 3. * pow(cs, 12.) * (1. - core));   // sunlit puffs, silver edges toward the sun
       vec3 shade = vec3(.78, .82, .9) * 1.15;
-      vec3 cloud = mix(lit, shade, core * .75) * max(lum, .55) * (1. - .55 * uCover);   // rain cloud is dark underneath
+      vec3 cloud = mix(lit, shade, core * .75) * max(lum, .55) * (1. - .55 * uCover) * uCloudTint;   // rain cloud is dark underneath; the hour tints the light on them
       d *= 1. - smoothstep(9000., 42000., t);                           // thins into the haze toward the horizon
       retColor = mix(retColor, cloud, d);
     }
     retColor = mix(retColor, vec3(dot(retColor, vec3(.2126, .7152, .0722))) * vec3(.62, .66, .72), uCover * .55);   // no blue left under a full deck
     gl_FragColor = vec4(mix(haze, retColor, smoothstep(-0.01, 0.07, direction.y)), 1.0);`); }
-scene.add(sky);
-{ const pm = new THREE.PMREMGenerator(renderer), env = new THREE.Scene(); env.add(sky.clone()); scene.environment = pm.fromScene(env).texture; pm.dispose(); }   // paint and latex reflect this sky
+scene.add(sky);   // paint and latex reflect this sky (weatherLook bakes it into scene.environment)
 // Light rig, calibrated in a test lab against clear-sky daylight (README, "The light is measured"): a sunlit 18% grey
 // card exposes to photographic mid grey, sun to open shade is about 2 stops, the sun is ~4500 K and shade is bluish.
 // Sky fill comes only from the sky itself (scene.environment); the hemisphere light is just sunlit grass bouncing up.
 // flat: 1 swaps every lit surface's colour and shine for one plain value per material (userData.flat: rgb albedo,
 // a roughness), so the light bench can compare the game's lighting with a path-traced reference (tools/light-bench.mjs).
 const LIGHT = { fill: { value: new THREE.Vector3(0.62, 0.55, 0.48) }, exposure: 0.42, flat: { value: 0 } };
-scene.add(new THREE.HemisphereLight(0x000000, 0x9aa66a, 1));   // sunlit grass and tarmac: albedo ~0.12 x 2.9 sun+sky
-const sun = new THREE.DirectionalLight(0xffdebc, 5.6); sun.castShadow = true;   // 4500 K blackbody
+const bounce = new THREE.HemisphereLight(0x000000, 0x9aa66a, 1); scene.add(bounce);   // sunlit grass and tarmac: albedo ~0.12 x 2.9 sun+sky (at the day's sun; weatherLook scales it)
+const sun = new THREE.DirectionalLight(0xffdebc, 5.6); sun.castShadow = true;   // 4500 K blackbody (the time of day sets it)
 sun.shadow.mapSize.setScalar(LOW ? 1024 : 2048);
 scene.add(sun, sun.target);
 // The shadow box follows whatever the camera is looking at, sized to it, and snaps to whole texels so edges don't crawl.
@@ -577,6 +613,17 @@ function aimSun(x, z, r, h = 60, y = 0) {
   f.addScaledVector(sunRight, Math.round(a / texel) * texel - a).addScaledVector(sunUp, Math.round(b / texel) * texel - b);
   sun.target.position.copy(f); sun.position.copy(f).addScaledVector(SUN_DIR, dist);
 }
+// Move to another time of day (TODS): sun, sky, haze and clouds at once; then the sky the paint reflects and the
+// track's sky light are baked again for it (the bake runs over a few frames, as it does when a circuit appears).
+function setTimeOfDay(name) {
+  const T = TODS[name], u = sky.material.uniforms, D = THREE.MathUtils.degToRad; TOD.name = name; TOD.t = T;
+  SUN_DIR.setFromSphericalCoords(1, D(90 - T.el), D(T.az)); sunRight.crossVectors(SUN_DIR, new THREE.Vector3(0, 1, 0)).normalize(); sunUp.crossVectors(sunRight, SUN_DIR); sunR = 0;
+  TOD.u.uSunSlope.value.set(SUN_DIR.x / SUN_DIR.y, SUN_DIR.z / SUN_DIR.y, 1 - T.night); TOD.u.uMist.value = T.mist; TOD.u.uFlood.value = T.night;
+  [u.turbidity.value, u.rayleigh.value, u.mieCoefficient.value] = T.sky; u.sunPosition.value.copy(SUN_DIR); u.uNight.value = T.night; u.uCloudTint.value.set(...T.cloud);
+  sun.color.set(T.sun); HAZE_FAIR.setRGB(...T.haze); HAZE_WET.copy(HAZE_RAIN).multiplyScalar(T.night ? 0.04 : Math.min(1, T.ev > 1 ? 0.75 : 1));
+  CLOUD.at.set(1e9, 1e9); look.baked = -1;
+  if (track) bakeSkyLight(track, true);
+}
 
 // Every lit material shares one world: cloud shadows drift across it and dim only the sun, so grass and tarmac agree.
 // Sky light volume (see SKYV): per voxel, the light arriving from all round (sky where it's open, light bounced off
@@ -589,13 +636,14 @@ vec3 skyIrr(sampler3D A, sampler3D B, sampler3D C, vec3 t, vec3 n, float sunK) {
   float e = q.x * (n.x > 0. ? a.x : a.y) + q.y * (n.y > 0. ? a.z : a.w) + q.z * (n.z > 0. ? b.x : b.y), l0 = max(dot(c.rgb, vec3(.2126, .7152, .0722)), 1e-6), f = clamp(c.a / l0, 0., 1.);
   return max(e, 0.) * c.rgb / l0 * (1. - f + f * sunK); }
 `;
-const WORLD_GLSL = NOISE_GLSL + SKYV_GLSL + `uniform vec3 uFill, uHaze; uniform float uHazeD; varying vec3 vWorld;
+const WORLD_GLSL = NOISE_GLSL + SKYV_GLSL + `uniform vec3 uFill, uHaze, uSunDir, uSunSlope; uniform float uHazeD, uMist, uFlood; uniform sampler2D tFloodD; uniform vec4 uFloodWin; varying vec3 vWorld;
 // Haze thins with height (aerosol scale height ~1.2 km): integrate it along the view ray, so a look down from the
 // drop height crosses far less of it than a look along the ground. Rain (uCover) shortens it. uHazeD is the venue's air:
 // 4.5 km (about 18 km visibility, a hazy lowland summer day); clear mountain air 10 km (about 40 km visibility).
+// uMist: the time of day's own air (dawn mist is thicker).
 float hazeAmt(vec3 a, vec3 b) { float h0 = max(a.y, 0.), h1 = max(b.y, 0.), dh = h1 - h0;
   float rho = abs(dh) < 1. ? exp(-h0 / 1200.) : 1200. * (exp(-h0 / 1200.) - exp(-h1 / 1200.)) / dh;
-  return max(1. - exp(-distance(a, b) / (uHazeD / (1. + 5. * uCover)) * rho), smoothstep(25000., 58000., distance(a, b))); }   // the world's edge melts away
+  return max(1. - exp(-distance(a, b) / (uHazeD * uMist / (1. + 5. * uCover)) * rho), smoothstep(25000., 58000., distance(a, b))); }   // the world's edge melts away
 // Surface grit: four octaves of noise from f cycles per metre up (x3 each), each faded out just before it gets smaller
 // than a pixel, so close up there is detail down to the blade or the stone and far away there is no shimmer.
 // Float precision: it works in a 640 m tile with noise that repeats every 1024 cells, so f must be a multiple of 1.6
@@ -625,8 +673,13 @@ float skyVolume(vec3 n, out vec3 E) { E = vec3(0.); if (uSkyWin.z == 0.) return 
   E = skyIrr(tSkyA, tSkyB, tSkyC, vec3(uv, clamp(h, .5 / uSkyGrid.y, 1. - .5 / uSkyGrid.y)), n, uSunK); return w; }
 float tunnelAt() { vec2 t = (vWorld.xz - uTunWin.xy) * uTunWin.zw;
   return t.x > 0. && t.y > 0. && t.x < 1. && t.y < 1. ? texture2D(tTun, t).r * (1. - smoothstep(7.6, 8.2, vWorld.y)) : 0.; }   // the ceiling (7.2 m) is in, the roof (8.6 m) out
-float cloudShade() { vec2 deck = vWorld.xz + vec2(${SUN_DIR.x / SUN_DIR.y}, ${SUN_DIR.z / SUN_DIR.y}) * (${CLOUD_H}. - vWorld.y);   // up the sun ray to the deck
-  return mix(1., .42, smoothstep(.5 - .5 * uCover, .72 - .4 * uCover, cloudField(cloudUV(deck)))); }
+float cloudShade() { vec2 deck = vWorld.xz + uSunSlope.xy * (${CLOUD_H}. - vWorld.y);   // up the sun ray to the deck
+  return 1. - .58 * uSunSlope.z * smoothstep(.5 - .5 * uCover, .72 - .4 * uCover, cloudField(cloudUV(deck))); }   // floodlights sit under the clouds (z = 0)
+// Floodlights at night (uFlood): full on the circuit and its run-off, fading from 20 to 70 m out to a little spill,
+// by the track-distance map the ground uses (GROUND.tDist).
+float floodAt() { if (uFlood == 0.) return 1.; vec2 t = (vWorld.xz - uFloodWin.xy) * uFloodWin.zw;
+  float d = t.x > 0. && t.y > 0. && t.x < 1. && t.y < 1. ? texture2D(tFloodD, t).r * 320. : 320.;
+  return mix(1., .03 + .97 * (1. - smoothstep(20., 70., d)), uFlood); }
 `;
 // Cloud field bake: fbm in cloud space over a 26 km window, sampled per texel centre by the same GLSL the sky draws
 // its clouds with, so every shadow still sits under its cloud (measured within 1/255 of working it out per pixel).
@@ -923,7 +976,7 @@ function lit(mat, key, frag, moving, rough) {   // moving: 1 the car body, 2 its
   mat.onBeforeCompile = sh => {
     sh.uniforms.uFlat = LIGHT.flat; sh.uniforms.uFlatC = mat.userData.flat;
     sh.fragmentShader = 'uniform float uFlat; uniform vec4 uFlatC;\n' + sh.fragmentShader.replace('#include <lights_physical_fragment>', 'diffuseColor.rgb = mix(diffuseColor.rgb, uFlatC.rgb, uFlat); metalnessFactor *= 1. - uFlat; roughnessFactor = mix(roughnessFactor, uFlatC.a, uFlat);\n#include <lights_physical_fragment>');
-    sh.uniforms.uTime = worldTime; sh.uniforms.uCover = COVER; sh.uniforms.uFill = LIGHT.fill; sh.uniforms.uHaze = HAZE; sh.uniforms.uHazeD = HAZE_D; sh.uniforms.tCloud = CLOUD.tex; sh.uniforms.uCloudWin = CLOUD.win; Object.assign(sh.uniforms, TUN.u, SKYV.u);
+    sh.uniforms.uTime = worldTime; sh.uniforms.uCover = COVER; sh.uniforms.uFill = LIGHT.fill; sh.uniforms.uHaze = HAZE; sh.uniforms.uHazeD = HAZE_D; sh.uniforms.tCloud = CLOUD.tex; sh.uniforms.uCloudWin = CLOUD.win; sh.uniforms.tFloodD = GROUND.tDist; sh.uniforms.uFloodWin = GROUND.uDistWin; Object.assign(sh.uniforms, TUN.u, SKYV.u, TOD.u);
     sh.vertexShader = 'varying vec3 vWorld;\n' + sh.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>
       vec4 wp = vec4(transformed, 1.0);
       #ifdef USE_INSTANCING
@@ -931,7 +984,7 @@ function lit(mat, key, frag, moving, rough) {   // moving: 1 the car body, 2 its
       #endif
       vWorld = (modelMatrix * wp).xyz;`);
     sh.fragmentShader = WORLD_GLSL + sh.fragmentShader.replace('#include <lights_fragment_begin>',
-      'float tunM = tunnelAt();\n' + THREE.ShaderChunk.lights_fragment_begin.split('RE_Direct( directLight').join('directLight.color *= cloudShade() * (1. - tunM); RE_Direct( directLight'))
+      'float tunM = tunnelAt();\n' + THREE.ShaderChunk.lights_fragment_begin.split('RE_Direct( directLight').join('directLight.color *= cloudShade() * floodAt() * (1. - tunM); RE_Direct( directLight'))
       .replace('#include <lights_fragment_end>', 'vec3 skyE, iblOpen = iblIrradiance * uFill; float skyW = skyVolume(inverseTransformDirection(geometry.normal, viewMatrix), skyE);\n'
         // Where the track's sky light is baked it replaces both the open-sky fill and the hemisphere light's grass bounce,
         // and dims sky reflections by as much as the sky is hidden.
@@ -2469,7 +2522,7 @@ function leafMaterial() {
     // reads each pixel's alpha as its sky-light share.
     `diffuseColor.a = clamp((diffuseColor.a - .45) / max(fwidth(diffuseColor.a), 1e-4) + .5, 0., 1.);
      // Light through leaves: a sunlit crown seen against the sun glows yellow-green at its edges.
-     vec3 Vd = normalize(cameraPosition - vWorld); diffuseColor.rgb *= 1. + .55 * pow(max(dot(-Vd, vec3(${SUN_DIR.x}, ${SUN_DIR.y}, ${SUN_DIR.z})), 0.), 4.) * vec3(1.1, 1.15, .6);`);
+     vec3 Vd = normalize(cameraPosition - vWorld); diffuseColor.rgb *= 1. + .55 * pow(max(dot(-Vd, uSunDir), 0.), 4.) * (1. - uFlood) * vec3(1.1, 1.15, .6);`);
   const before = m.onBeforeCompile;   // double-sided cards keep the crown's own normal on both faces, or back faces go dark
   m.onBeforeCompile = sh => { before(sh); sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_begin>', THREE.ShaderChunk.normal_fragment_begin.replace(/normal\s*=\s*normal\s*\*\s*faceDirection;/g, '').replace(/normal\s*\*=\s*faceDirection;/g, '')); };
   m.userData.depth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: tex, alphaTest: 0.45 });   // leaf-shaped shadows, not squares
@@ -4187,13 +4240,17 @@ const deflectorGeo = (() => {
   return bake([[arc, 'carbon'], [fin, 'carbon']]).geo;
 })();
 // The car reflects the sky above a dark ground, not sky all round: glossy paint shows a horizon line, and its
-// undersides stop glowing with reflected haze.
-const carEnv = (() => {
-  const pm = new THREE.PMREMGenerator(renderer), env = new THREE.Scene(); env.add(sky.clone());
-  const ground = new THREE.Mesh(new THREE.CircleGeometry(40000, 48).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x46474a })); ground.position.y = -2; env.add(ground);   // asphalt under the car, not olive grass: dark parts stay grey
-  const t = pm.fromScene(env, 0, 0.5, 100000).texture; pm.dispose(); return t;
-})();
-const carStd = (o, wheel) => lit(new THREE.MeshStandardMaterial({ roughness: 0.85, envMap: carEnv, ...o }), wheel ? 'wheel' : 'car', null, wheel ? 2 : 1);
+// undersides stop glowing with reflected haze. Baked again whenever the sky changes (weatherLook), for every car material.
+const CAR_ENV = { tex: null, mats: new Set(), ground: new THREE.Mesh(new THREE.CircleGeometry(40000, 48).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x46474a })) };   // asphalt under the car, not olive grass: dark parts stay grey
+CAR_ENV.ground.position.y = -2;
+function bakeCarEnv() {
+  const pm = new THREE.PMREMGenerator(renderer), env = new THREE.Scene(); env.add(sky.clone(), CAR_ENV.ground);
+  const old = CAR_ENV.tex; CAR_ENV.tex = pm.fromScene(env, 0, 0.5, 100000).texture; pm.dispose();
+  CAR_ENV.mats.forEach(m => { m.envMap = CAR_ENV.tex; }); if (old) old.dispose();
+}
+bakeCarEnv();
+const carMat = m => { CAR_ENV.mats.add(m); return m; };
+const carStd = (o, wheel) => carMat(lit(new THREE.MeshStandardMaterial({ roughness: 0.85, envMap: CAR_ENV.tex, ...o }), wheel ? 'wheel' : 'car', null, wheel ? 2 : 1));
 const SIDEWALL = [0, 0.04, 0.15, 1].map(sidewallTex);   // sharp, then smeared by more of a turn as the wheel spins faster
 // Bare carbon is satin: a soft sky sheen keeps it grey, not brown.
 const carMats = { carbon: carStd({ color: 0x141518, roughness: 0.6, envMapIntensity: 0.8 }), dark: carStd({ color: 0x08090a, roughness: 0.9 }),
@@ -4244,7 +4301,7 @@ function makeCar(color, ghost) {
   const g = new THREE.Group(), body = new THREE.Group(), ghostMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.32, depthWrite: false });
   if (!paintCache.has(color)) {   // race liveries are deep and saturated: the band's hue at paint depth, under a thin hard clearcoat
     const hsl = new THREE.Color(color).getHSL({}), base = hsl.s < 0.2 ? new THREE.Color(color) : new THREE.Color().setHSL(hsl.h, Math.max(hsl.s, 0.8), Math.min(hsl.l, 0.42));   // white, silver and black stay as they are
-    paintCache.set(color, livery(lit(new THREE.MeshPhysicalMaterial({ color: base, vertexColors: true, roughness: 0.42, clearcoat: 1, clearcoatRoughness: 0.04, envMap: carEnv, envMapIntensity: 0.8 }), 'paint', null, 1)));
+    paintCache.set(color, carMat(livery(lit(new THREE.MeshPhysicalMaterial({ color: base, vertexColors: true, roughness: 0.42, clearcoat: 1, clearcoatRoughness: 0.04, envMap: CAR_ENV.tex, envMapIntensity: 0.8 }), 'paint', null, 1))));
   }
   const lamp = new THREE.MeshBasicMaterial({ color: 0x3a0806 }), mats = { ...carMats, paint: paintCache.get(color), lamp };
   const mesh = (b) => { const m = new THREE.Mesh(b.geo, ghost ? ghostMat : b.keys.map(k => mats[k])); m.castShadow = !ghost; return m; };
@@ -5111,7 +5168,7 @@ const RUMBLES = ['full', 'soft', 'off'];
 const ICON = { dpad: '<svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M5 1h4v4h4v4H9v4H5V9H1V5h4z" fill="currentColor"/></svg>',
   l: '<svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><path d="M7 1 2 5l5 4z" fill="currentColor"/></svg>', r: '<svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><path d="m3 1 5 4-5 4z" fill="currentColor"/></svg>' };
 const OPTS = {
-  size: segOpt('#sizeSeg'), field: segOpt('#fieldSeg'), wx: segOpt('#wxSeg'), box: segOpt('#boxSeg'), aids: segOpt('#aidsSeg'),
+  size: segOpt('#sizeSeg'), field: segOpt('#fieldSeg'), wx: segOpt('#wxSeg'), tod: { ...segOpt('#todSeg'), wrap: true }, box: segOpt('#boxSeg'), aids: segOpt('#aidsSeg'),
   vol: { n: () => 11, get: () => muted ? 0 : Math.round(volume / 10), set: i => i ? setSound(i * 10, false) : setSound(volume, true), text: i => [i ? i * 10 + '%' : 'Off', ''] },
   line: { n: () => 2, get: () => +showLine, set: i => { if (i !== +showLine) toggleLine(); }, text: i => i ? ['On', 'Where to brake'] : ['Off', 'Learn it yourself'], wrap: true },
   rumble: { n: () => 3, get: () => RUMBLES.indexOf(rumble), set: i => { while (RUMBLES[i] !== rumble) cycleRumble(); }, text: i => [['Full', 'Soft', 'Off'][i], ''], wrap: true },
@@ -6203,12 +6260,13 @@ function weatherLook(dt) {
   look.cover += (want - look.cover) * Math.min(1, dt * (Math.abs(want - look.cover) > 0.3 && phase !== 'racing' ? 6 : 0.15));   // the sky changes slowly in a race, at once on the menus
   look.rain += ((wet ? Math.min(1, I / 40) : 0) - look.rain) * Math.min(1, dt * 2);
   const k = look.cover;
-  COVER.value = k; HAZE.value.lerpColors(HAZE_FAIR, HAZE_RAIN, k);
-  sun.intensity = 5.6 * (1 - 0.85 * k); SKYV.u.uSunK.value = 1 - 0.85 * k;   // the sky light's bounced sunlight dims with the sun
-  post.mat.uniforms.exposure.value = LIGHT.exposure * (1 + 1.1 * k);   // open up about a stop under cloud
+  const T = TOD.t; COVER.value = k; HAZE.value.lerpColors(HAZE_FAIR, HAZE_WET, k);
+  const dim = 1 - 0.85 * k * (1 - T.night); sun.intensity = T.I * dim; SKYV.u.uSunK.value = dim;   // the sky light's bounced sunlight dims with the sun (not the floodlights)
+  bounce.intensity = T.I * Math.max(0, SUN_DIR.y) / (5.6 * Math.sin(28 * Math.PI / 180)) * (1 - 0.9 * T.night) * (1 - 0.85 * k);   // grass bounce follows the sunlight on it (floodlights only light the circuit)
+  post.mat.uniforms.exposure.value = LIGHT.exposure * T.ev * (1 + 1.1 * k * (1 - T.night));   // open up for the hour, and about a stop under cloud
   if (Math.abs(k - look.baked) > 0.08 || (k === 0) !== (look.baked === 0)) {   // the sky the paint and puddles reflect
     look.baked = k; const pm = new THREE.PMREMGenerator(renderer), env = new THREE.Scene(); env.add(sky.clone());
-    const old = scene.environment; scene.environment = pm.fromScene(env).texture; pm.dispose(); if (old) old.dispose();
+    const old = scene.environment; scene.environment = pm.fromScene(env).texture; pm.dispose(); if (old) old.dispose(); bakeCarEnv();
   }
   rainMesh.visible = look.rain > 0.005 && !!track && !(cam.position.y - (car ? car.y : 0) < 7 && tunnelAt(cam.position.x, cam.position.z) > 0.5);   // none falls in a tunnel
   if (rainMesh.visible) {
@@ -6360,7 +6418,7 @@ function frame(now) {
   post.blur = phaseIs('racing', 'countdown', 'results');
   post.dof = lerp(post.dof, close ? 0 : 1, phase === 'flyin' ? Math.min(1, phaseT / 1.5) : follow(dt, 4));   // focus pulls out to full scale for the race
   if (close) aimSun(car.x + Math.cos(car.h) * 45, car.z + Math.sin(car.h) * 45, camMode === 2 ? 95 : 80, 60, car.y);
-  else { const lift = overview.y / SUN_DIR.y; aimSun(overview.x - SUN_DIR.x * lift, overview.z - SUN_DIR.z * lift, overview.ext * 1.25 + overview.span * 2 + 80, overview.y + overview.span, track ? track.gMid : 0); }   // centred on the band's shadow: watch them meet as it lands
+  else { const lift = overview.y / Math.max(SUN_DIR.y, 0.47); aimSun(overview.x - SUN_DIR.x * lift, overview.z - SUN_DIR.z * lift, overview.ext * 1.25 + overview.span * 2 + 80, overview.y + overview.span, track ? track.gMid : 0); }   // centred on the band's shadow: watch them meet as it lands (a low sun throws it far off: the box stays on the circuit)
   weatherLook(phase === 'paused' ? 0 : dt);
   // Eye adaptation, like a TV camera's auto exposure: opening up about 1.6 stops over a second in a tunnel, then
   // closing down faster at the exit, so the way out blazes white for a moment, as it does on a Monaco onboard.
@@ -6485,6 +6543,9 @@ function syncWeather() {
 }
 document.querySelectorAll('#wxSeg button').forEach(b => b.addEventListener('click', () => { weather = b.dataset.wx; if (track) { wxInit(track, weather, seed); setGoals(); } syncWeather(); wake(); }));
 syncField();
+function syncTod() { document.querySelectorAll('#todSeg button').forEach(x => x.setAttribute('aria-pressed', String(x.dataset.tod === TOD.name))); }
+document.querySelectorAll('#todSeg button').forEach(b => b.addEventListener('click', () => { if (b.dataset.tod !== TOD.name) setTimeOfDay(b.dataset.tod); store.set('rbgp-tod', b.dataset.tod); syncTod(); wake(); }));
+setTimeOfDay(TODS[store.get('rbgp-tod')] ? store.get('rbgp-tod') : 'day'); syncTod();   // kept between visits, like the gearbox; it changes the look, never the lap
 function setAids(a) { aids = a; input.aids = a; store.set('rbgp-aids', a); document.querySelectorAll('#aidsSeg button').forEach(x => x.setAttribute('aria-pressed', String(x.dataset.aids === a))); }
 document.querySelectorAll('#aidsSeg button').forEach(b => b.addEventListener('click', () => setAids(b.dataset.aids)));
 setAids(aids);

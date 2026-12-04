@@ -32,6 +32,20 @@ Then open <http://localhost:8000>. Opening `index.html` straight from disk also 
 
 Every circuit has four medals to earn with a clean lap: **bronze**, **silver**, **gold** and **limit**. Nobody has driven a new band before you, so the car sets the times. The game works out the fastest lap the car could do there, in that weather, and each medal sits a set amount above it. Bronze is a steady clean lap. Silver means following the braking line well. Gold means braking later than the line. Limit is the pace of the fastest rivals. The track screen shows all four and how far you are from the next one. Your medals and race wins are saved on every circuit you race, and the start screen counts them up.
 
+### Time of day
+
+Race at **dawn**, in the **day**, at **sunset** or at **night**. Pick it on the track screen, next to the weather. It changes how the race looks, never the lap times or medals, and the game remembers it.
+
+![The same circuit at dawn, day, sunset and night](docs/time-of-day.jpg)
+
+Each one is a fixed look, tuned once, like the time presets in Forza Horizon and Gran Turismo 7:
+- **Dawn**: a low sun in clean air, so the sky goes pink and lilac, with mist lying in the valleys.
+- **Day**: the measured afternoon light from [The light is measured](#the-light-is-measured).
+- **Sunset**: a low 2,700 K sun in dusty air. Long shadows, orange clouds, and walls that glow.
+- **Night**: floodlit like Singapore's night race. The lights sit high over the circuit and light the lap evenly, then fade 20 to 70 m out, so the world beyond the fences goes dark. Above it is a dark blue sky with stars, a moon, and the glow of the lights near the horizon.
+
+The sun, the clouds' shadows, the haze, the light baked into each track, and what the paint reflects all move together. A low sun needs the camera to open up, as a real one would: about 1.5 stops at dawn and 1.7 at sunset.
+
 ### The screen while you race
 
 Borrowed from the best: a timing strip at the top like F1 TV's, with your position big (as Mario Kart does), the lap clock, three mini-sector bars and your gap to your best lap. Each sector flashes its split in words for 3 seconds: purple for a personal best, green for close, yellow for slower. The running order shows the leader and the cars either side of you, and the whole field for 8 seconds each time you start a lap. Speed and gear sit in a round rev dial in the bottom corner, out of the car's way, like Forza Horizon's. The key hints leave after 10 seconds of driving and come back for a while after you pause.
