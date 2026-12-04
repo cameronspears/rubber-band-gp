@@ -1,7 +1,7 @@
-// Medal bench: is planLap() (the limit lap the medal times come from) still true to driving the lap in the car itself?
+// Limit bench: is planLap() (the limit lap every rival's pace and yours is measured from) still true to driving the lap in the car itself?
 // A perfect driver of the CPU drivers' plan laps 30 tracks in three weathers; prints driven / planLap per weather.
 //
-//   node tools/medal-bench.mjs           (V=1 for every track, WX=dry for one weather)
+//   node tools/limit-bench.mjs           (V=1 for every track, WX=dry for one weather)
 
 import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';

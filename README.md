@@ -28,9 +28,13 @@ cd rubber-band-gp && python3 -m http.server 8000
 
 Then open <http://localhost:8000>. Opening `index.html` straight from disk also works, without the photo-scanned textures (browsers block them from disk).
 
-### Medals
+### The chase
 
-Every circuit has four medals to earn with a clean lap: **bronze**, **silver**, **gold** and **limit**. Nobody has driven a new band before you, so the car sets the times. The game works out the fastest lap the car could do there, in that weather, and each medal sits a set amount above it. Bronze is a steady clean lap. Silver means following the braking line well. Gold means braking later than the line. Limit is the pace of the fastest rivals. The track screen shows all four and how far you are from the next one. Your medals and race wins are saved on every circuit you race, and the start screen counts them up.
+Every band is new, so a lap time on its own means nothing. What does mean something is how far your lap is off the car's limit lap: the fastest the car could go round that band, in that weather, which the game works out for every track. That gap is your **pace**, and it reads the same on every band.
+
+Seven rivals stand between you and the limit, from Lars Pimm (16% off) to Marta Snell (1.5% off). Beat a rival's pace on 3 different bands to pass them. The track screen shows the next rival's time on that band, and in Solo their ghost races you. Following the braking line perfectly gets you past the first two. After that you have to brake later than the line. Clean laps only, and rewound laps don't count. Your pace on the start screen is the average of your 5 best bands.
+
+**Today's band** is the same track for everyone each day. Set a clean lap and share your result: a row of squares showing which rivals you beat, with no spoilers.
 
 ### Time of day
 
