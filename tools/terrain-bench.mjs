@@ -55,7 +55,7 @@ export function lint(T) {
     let poke = 0; for (let o = -hw; o <= hw; o += 2) { const [x, z] = P(i, o); poke = Math.max(poke, g(x, z) - e); }
     // another road crossing over or under is not this road's ground: skip samples near a different part of the lap within 12 m of height
     if (poke > 0.05) { const [x, z] = P(i, 0); at('poke', poke, i, x, z); }
-    if (!raised) { let drop = 0; for (const s of [-1, 1]) { const [x, z] = P(i, s * (hw + 0.6)); drop = Math.max(drop, e - g(x, z)); } if (drop > 0.5) { const [x, z] = P(i, 0); if (T.gap(x, z, 40, j => lapGap(i, j) > 15) >= 40) at('ledge', drop, i, x, z); } }
+    if (!raised) { let drop = 0; for (const s of [-1, 1]) { const [x, z] = P(i, s * (hw + 0.6)); drop = Math.max(drop, e - g(x, z)); } if (drop > 0.5) { const [x, z] = P(i, 0); if (T.gap(x, z, 40, j => lapGap(i, j) > 15) >= 40) { at('ledge', drop, i, x, z); if (drop > 0.8) D['ledge>0.8'] = (D['ledge>0.8'] || 0) + 1; } } }
     else {
       const bot = e - 1.45; let up = -1e9, air = 0;   // up: ground over the road surface; air: gap under the slab
       for (let o = -(hw + 2.2); o <= hw + 2.2; o += 2) { const [x, z] = P(i, o); const gy = g(x, z); up = Math.max(up, gy - e); air = Math.max(air, bot - gy); }
