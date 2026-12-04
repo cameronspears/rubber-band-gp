@@ -670,7 +670,8 @@ tools/handling-bench.mjs    Measures each driving aids level: set moves, robot d
 tools/gearbox-bench.mjs     Measures the gearboxes: launches, shift points, downshifts, and robots that shift like people
 tools/frame-bench.mjs       Measures frame time: races in real Chrome at a MacBook Air's screen size and times every pass
 tools/sound-bench.mjs       Measures the sound: a robot's lap through the game's own synth, for loudness, squeal and speed you hear
-textures/                   Photo-scanned ground, road, gravel, bark and roller shutters (CC0), 4 MB
+textures/                   Photo-scanned ground, road, gravel, bark, shutters and facades (CC0), and the tree atlases, 27 MB
+lib/three.min.js            three.js r147 with its Sky and Pass examples, served with the game (one file, no CDN), patched to compile shaders in parallel
 ```
 
 Built with [three.js](https://threejs.org) r147 and the Web Audio API. No other dependencies.
@@ -798,7 +799,7 @@ The fix is a sky light volume baked for each circuit as it appears (`bakeSkyLigh
 
 The whole scene is merged into one mesh for the bake, with each surface's colour on its vertices, so each photo is 2 draw calls instead of about 280. The bake takes about 0.4 to 0.6 s on an Apple M4, so it runs 2 photos a frame while the circuit is revealed (1 on phones) and its light fades in over 0.4 s when done.
 
-The whole landing is spread the same way. The circuit is built over 4 frames while the band lies still (the ground grid is worked out once instead of once per lake or car park). Every shader it needs, its kerbs, gravel, close trees and big screen included, is compiled on the start screen. The tree atlases are decoded off the main thread and sent to the GPU one a frame. Measured on l-993 in Chrome on an M4, the longest frame from pressing Drop to the finished circuit went from 3.1 s to 0.33 s on the first circuit of a visit, and from 1.9 s to 0.4 s on the next. The per-frame cost is the same as before: the volume keeps its size and the shader reads it the same way.
+The whole landing is spread the same way. The circuit is built while the band is still falling, in 4 ms slices a frame, and is put on screen the moment it lands (the ground grid is worked out once instead of once per lake or car park). The fall itself is simulated before you press Drop and played back, so the build has the frames to itself. Every shader it needs, its kerbs, gravel, close trees and big screen included, is compiled on the start screen. The tree atlases are decoded off the main thread and sent to the GPU one a frame. Only the setting you're in downloads its trees and building fronts: a desert circuit fetches 11.7 MB of textures instead of all 27.9 MB, a forest one 18.5 MB. Measured on l-993 in Chrome on an M4, the longest frame from pressing Drop to the finished circuit went from 3.1 s to 0.33 s on the first circuit of a visit, and from 1.9 s to 0.4 s on the next. The per-frame cost is the same as before: the volume keeps its size and the shader reads it the same way.
 
 Still off: the city circuit reads about 0.3 stops too dark on its open road and walls, and single points can be off by up to half a stop, because 96 directions sometimes miss a small, bright, sunlit patch.
 
