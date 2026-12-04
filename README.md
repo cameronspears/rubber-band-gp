@@ -90,9 +90,17 @@ Big moments briefly quiet the background textures. Rumble motors don't turn at a
 
 Every track has a code like `m-204` (size and seed) in the page address. Send someone the link and they get the exact same drop, the same circuit and the same physics. Your best lap and a ghost of it are saved in your browser per track.
 
-**Featured tracks.** Not sure which band to drop? The start screen has 11 featured tracks, each the standout of its kind from 4,000 simulated drops: the most bridges, roads stacked three high, the most hairpins, the biggest climb, the fastest lap, the longest straight and more. Each shows a map of its circuit before you pick it.
+**Featured tracks.** Not sure which band to drop? The start screen has 11 featured tracks from 7,500 simulated drops. Nine are shaped like real F1 circuits: every drop is measured against 20 real circuits from the [TUM racetrack database](https://github.com/TUMFTM/racetrack-database), driven by this game's own car (it laps Monza in 1:16.9, against a real pole of about 1:18.8). Those nine come from the 45 drops closest to the real range on lap length, corners, longest straight, average speed and braking, with at most one bridge, and each is the standout of its kind: the most like a real circuit, a power circuit, the most technical, the stop-and-go, a figure of eight like Suzuka and more. Each note names the real circuit it is closest to. The last two are the weird ones: the most bridges, and roads stacked three high. Each shows a map of its circuit before you pick it.
 
-The featured list belongs to the current drop physics: change the band and every track changes. After any change to the drop, run the check (about 5 seconds). If it reports changed tracks, run the hunt, which takes about half an hour on 10 cores and rewrites the list in `index.html`. Neither needs anything installed beyond Node.
+The featured list belongs to the current drop physics: change the band and every track changes. After any change to the drop, run the check (about 5 seconds). If it reports changed tracks, run the hunt, which rewrites the list in `index.html`. The first hunt after a physics change drops every band (about 13 minutes on 4 cores). Every drop it measures is kept in `tools/.seed-cache.json`, keyed by the exact game code that made it, so changing the picker and hunting again takes about 3 seconds. Neither needs anything installed beyond Node.
+
+| Featured tracks, measured against 20 real F1 circuits | Before | Now |
+|---|---|---|
+| Inside the real range on every measure | 0 of 11 | 1 of 11 |
+| Outside on one measure at most | 0 of 11 | 9 of 11 |
+| Measures missed, all 11 tracks together | 60 | 15 |
+| One bridge at most | 2 of 11 | 9 of 11 |
+| Average lap | 3.8 km | 5.1 km |
 
 ```bash
 node tools/seed-hunt.mjs check
