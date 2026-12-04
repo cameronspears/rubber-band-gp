@@ -439,11 +439,11 @@ Racing studios agree that the mix matters more than any one sound: Need for Spee
 |---|---|---|
 | Tyres just starting to slide: squeal heard over the engine | 73% | 92% |
 | All slides: squeal heard | 93% | 98% |
-| Wind and tyre roar against the engine at 300 km/h | 12 dB under | 3 dB under |
-| Same revs, 150 to 300 km/h: whole car louder by | 0.5 dB | 1.8 dB |
-| Loudness of a lap (ASWG-R001 asks −18 ± 2 for portable) | −19.2 LUFS | −19.0 LUFS |
+| Wind and tyre roar against the engine at 300 km/h | 12 dB under | 5 dB over |
+| Same revs, 150 to 300 km/h: whole car louder by | 0.5 dB | 5.6 dB |
+| Loudness of a lap (ASWG-R001 asks −18 ± 2 for portable) | −19.2 LUFS | −18.6 LUFS |
 
-Two changes. When the tyres slide, the engine steps out of their band (1 to 1.9 kHz, up to 12 dB), the way a film mix ducks music under dialogue, and the squeal starts sooner (it follows the square root of the slide). Wind now grows as speed cubed, because aerodynamic noise power goes as the sixth power of speed, and tyre roar as speed to the 1.5, the 30 dB per decade of tyre/road noise. It's a band of rushing air rather than a low rumble, so it sits where the engine is thin.
+Two changes. When the tyres slide, the engine and the wind step out of their band (1 to 1.9 kHz, up to 12 dB), the way a film mix ducks music under dialogue, and the squeal starts sooner (it follows the square root of the slide). Wind now grows as speed cubed, because aerodynamic noise power goes as the sixth power of speed, and tyre roar as speed to the 1.5, the 30 dB per decade of tyre/road noise. It's a band of rushing air rather than a low rumble, so it sits where the engine is thin. At top speed it's louder than the engine, as it is in an open cockpit, which is what it takes to pass the 5 dB that changes how fast drivers think they're going.
 
 ### You hear the whole field, through real air
 
