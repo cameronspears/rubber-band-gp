@@ -594,21 +594,26 @@ In testing, 150 of 180 drops were raceable on the first try (163 on flat ground)
 
 `node tools/terrain-bench.mjs` drops bands through the game's own code and counts what goes wrong with the land: ground through the road, road edges over a drop, decks with air under them, pillars that miss the ground, lumps under bridges, slopes too steep for grass, and folds. The untouched hills score zero on every one, so every defect it finds comes from fitting the land to the road.
 
-Over 100 large drops:
+Over 300 drops (100 each of large, medium and small):
 
 | | Before | After |
 |---|---|---|
-| Pillars whose foot misses the ground | 687 | 0 |
-| Road samples with a deck over air and no pillar | 860 | 298 |
-| Ground squares steeper than 1 in 1.5 | 12,787 | 4,517 |
-| Ground squares with a fold | 20,394 | 5,328 |
+| Pillars whose foot misses the ground | 1,093 | 0 |
+| Road samples with a deck over air and no pillar | 1,380 | 0 |
+| Ground squares steeper than 1 in 1.5 | 27,868 | 9 |
+| Ground squares with a fold | 35,973 | 18 |
+| Road edges standing 0.5 m+ over the land (a retaining wall) | 407 | 16 |
+| Spots where ground pokes through the road | 0 | 5, at most 11 cm |
 
-- **Spans are as long as a real overpass.** A bridge spans the road below, then room for the earth bank at each end to come down to it at 1 in 2, as bridge manuals draw a spill-through slope. It used to stop a fixed 22 m from the road below, so a tall deck's banks crashed into it. Under the span the land stays as it was, 2 m clear of the deck, and the road below cuts its own way through. Before, everything under a span was dug flat to the road below, leaving a trench with sheer sides.
-- **Pillars find the ground.** Each pillar's foot sits under the lowest ground beneath its square, so on a slope it's buried on the uphill side. It's placed again after the pit lane, lakes and tunnel have reshaped the ground, and wherever a deck stands 1.3 m or more clear of it, not only past 3 m.
-- **Abutments hold back a bank.** The ground behind each bridge's end wall was dug down to the road below for 16 m, so the wall stood alone with a hole behind it. Now the earth bank comes right up to the wall.
-- **Cuttings run until they meet the hill.** A road's cutting slope stopped dead 38 m out, leaving a step back up to the hillside. Now it carries on, but never digs under another road's bank.
+- **The whole site is graded at once.** Each road's height used to be smoothed along the lap without looking at the parts of the lap beside it, so two roads 40 m apart could end up 30 m apart in height with no room for a slope between them. Now every pair of roads within 160 m is kept within what a 1 in 2 bank can join, and that's solved together with the smoothing and the grade limit, as a site engineer grades a whole plot rather than one road at a time.
+- **The land is a smooth sheet pinned to the roads.** Instead of pushing the hills up or down near each road, the change from the natural hills is solved as a stretched membrane (as in Hnaidi et al. 2010): held at each road's height, resting on its banks and cuttings, and easing back to the natural hills 600 m out. Beyond the detailed 5 m grid the same 1 in 2 limits still hold, so it never steps where the two grids meet.
+- **Bridge or bank, decided by whether the bank fits.** A raised road gets an earth bank where there's room for one, and a span on pillars where another road's cutting would take the bank away (the rule Galin et al. 2010 use per stretch of road). A bridge spans the road below, then room for the earth bank at each end to come down at 1 in 2, as bridge manuals draw a spill-through slope. Under a span the land stays as it was, 2 m clear of the deck.
+- **Pillars find the ground.** Each pillar's foot sits under the lowest ground beneath its square, so on a slope it's buried on the uphill side. It's placed again after the pit lane, lakes and tunnel have reshaped the ground, and wherever a deck stands 1.3 m or more clear of it.
+- **Abutments are solid.** Each bridge end is a 5 m deep concrete block with the earth bank right up to it, not a thin wall with a hole behind it.
+- **Gravel traps fit the room.** A trap stops short of another road with room for a bank between them, counting a trap that faces it from the other side.
+- **Hairpins on hills are flatter**, as road engineers ease the grade round a switchback. The ground's 5 m squares can't follow a road that twists that fast, so the verge sank and got a retaining wall. Now a 40 m hairpin climbs at most 8%.
 
-Still to fix: where two parts of the lap at different heights run too close for any grass slope between them. The cause is upstream: each road's height is smoothed along the lap without looking at the parts of the lap beside it.
+Still to fix: a few road edges where the road's height bends sharply over a crest next to a bridge (the worst is 1.1 m, on m-43), and a few squares just steeper than 1 in 1.5 beside bridge ends.
 
 ### Nothing stands on the road, and everything beside it is solid
 
