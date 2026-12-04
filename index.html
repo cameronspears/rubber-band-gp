@@ -685,7 +685,7 @@ function bakeSkyLight(T, spread) { clearSkyLight(); SKYV.u.uSkyFade.value = 0; S
 function skyTick(n) {   // up to n steps of the bake: setup, then one photograph each
   const U = SKYV.u;
   if (!SKYV.job) { if (SKYV.fade0 && U.uSkyFade.value < 1) U.uSkyFade.value = Math.min(1, (performance.now() - SKYV.fade0) / 400); return; }
-  const ac = renderer.autoClear, cc = renderer.getClearColor(new THREE.Color()), ca = renderer.getClearAlpha(), rt = renderer.getRenderTarget(); renderer.setClearColor(0, 0);
+  const ac = renderer.autoClear, cc = renderer.getClearColor(new THREE.Color()), ca = renderer.getClearAlpha(), rt = renderer.getRenderTarget(); renderer.setClearColor(0, 0); renderer.autoClear = false;   // the bake clears for itself: an automatic clear between steps wiped the light it adds up (sky and first bounce lost when spread over frames)
   let r = { done: false }, k = 0; while (k++ < n && !(r = SKYV.job.next()).done);
   renderer.setRenderTarget(rt); renderer.autoClear = ac; renderer.setClearColor(cc, ca);
   if (r.done) { SKYV.job = null; SKYV.fade0 = performance.now(); if (n === Infinity || matchMedia('(prefers-reduced-motion: reduce)').matches) U.uSkyFade.value = 1; }
