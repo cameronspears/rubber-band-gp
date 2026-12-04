@@ -95,5 +95,7 @@ for (const code of codes) {
 if (!args.length) {
   console.log(`${codes.length} drops (${codes[0]} .. ${codes.at(-1)}), ${((Date.now() - t0) / 1000).toFixed(0)} s`);
   for (const [k, v] of Object.entries(tot)) console.log(`  ${k.padEnd(10)}${String(v).padStart(8)}   in ${per.filter(p => p[k] > 0).length} of ${per.length} drops`);
+  const bad = p => p.cliff + p.hang + p.ledge + p.poke + p.deck + p.underlump + p.pillar;
+  console.log('  worst: ' + per.slice().sort((a, b) => bad(b) - bad(a)).slice(0, 8).map(p => `${p.code} ${p.venue} ${bad(p)}`).join(', '));
 }
 console.log('JSON ' + JSON.stringify(args.length ? per : tot));
