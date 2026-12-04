@@ -4468,13 +4468,15 @@ const brakeGrip = v => (CP.m * 9.81 + 0.5 * 1.225 * BRAKE.cl * v * v) / (CP.m * 
 // Keys turn the wheel `key` per second (full lock in 0.14 s). With full aids the wheel also holds the car to the turn you
 // asked for (`kp`, more on the brakes). Without, the front wheels trail `align` of the way towards where the car is
 // really going once it slides past a normal `calm` rad, as a castored wheel does when the rear steps out: the
-// countersteer starts itself, and you finish it.
+// countersteer starts itself, and you finish it. On a pad, keys or touch (the helping hand) it trails `alignB` times
+// harder at full brake, as Forza's Normal steering catches a pad driver: a thumb can't countersteer as fast as the rear
+// steps out on the brakes.
 // Understeer control (full aids), as a road car's stability control does it: past `us` of lock while the car still heads
 // for the outside of the turn (fully at `usOut` rad), it lifts the throttle and touches `usB` of the brake, so the car
 // slows into the turn it can make. On the steering bench (tools/steer-bench.mjs), with the quicker keys, time running wide
 // at the braking line's speed fell from 261 s to 3 s on a stick and from 317 s to 14 s on keys.
 const TYRE = { b0: Math.tan(Math.PI / 2 / CP.C), tau: 0.03, max: 8 };   // b0: puts peak grip at slip share 1; tau: wheel response (s); max: slip share of a fully locked or spinning wheel
-const STEER = { lim: 1, key: 7, kp: 2, kpB: 4, act: 30, align: 0.5, calm: 0.06, us: 0.9, usOut: 0.05, usB: 0.1 };
+const STEER = { lim: 1, key: 7, kp: 2, kpB: 4, act: 30, align: 0.5, alignB: 6, calm: 0.06, us: 0.9, usOut: 0.05, usB: 0.1 };
 // Driving aids, one setting. Full: steering that holds your line, ABS, traction control and stability control (no spins).
 // tc: share of the rear tyres' grip traction control lets the engine use; full aids hold back more, so the car never
 // pushes wide under power.
@@ -4485,12 +4487,14 @@ const STEER = { lim: 1, key: 7, kp: 2, kpB: 4, act: 30, align: 0.5, calm: 0.06, 
 // brake pedal, `rig`) doesn't get, so mistakes cost time without being hopeless. Neither holds your line: run in too
 // fast and you run wide. Both get ABS that brakes each axle to its own grip (`axle`), so you stop where you meant to.
 // Some: slides held at 7° (`cat`), Full's brake assist and a little more traction control. Off: slides held at 18°, so
-// it never spins but a slide costs more, and no traction control: ABS already keeps the drive inside the grip, and
-// without the cap a careful foot gets all of it (and keys get keyFoot). The more you turn off, the more a careful driver
-// gains (0.6% on Some, 1.5% on Off), as in GT7 and Forza, since help that keeps merit is the help players accept
+// it never spins but a slide costs more, and no traction control: on a pad too much throttle spins the rears (`spin`),
+// as with traction control off in GT7 or F1 25, so Off's skill is the exit, not the brakes. Keys get keyFoot instead.
+// On the handling bench a clumsy pad driver loses the same 2.5% as before, but slides on the brakes fell from 213 to 15
+// and slides on the throttle rose from 16 to 99. The more you turn off, the more a careful driver
+// gains (0.9% on Some, 1.4% on Off), as in GT7 and Forza, since help that keeps merit is the help players accept
 // (Goncalves et al., CHI 2024). Tried and dropped: a hidden copy of Full under both (no difference
 // you could feel), and an Off that spins (a clumsy driver spun 6 times a lap).
-const AIDS = { full: { hold: 1, abs: 1, tc: 0.875, esc: 1, us: 1, brakeTo: 0.05 }, some: { abs: 1, tc: 1, us: 1, cat: 0.2, hand: { axle: 1, cat: 0.12, brakeTo: 0.05, tc: 0.94 } }, off: { hand: { abs: 1, us: 1, cat: 0.32, axle: 1 } } };
+const AIDS = { full: { hold: 1, abs: 1, tc: 0.875, esc: 1, us: 1, brakeTo: 0.05 }, some: { abs: 1, tc: 1, us: 1, cat: 0.2, hand: { axle: 1, cat: 0.12, brakeTo: 0.05, tc: 0.94 } }, off: { hand: { abs: 1, us: 1, cat: 0.32, axle: 1, spin: 0.45 } } };
 const AIDS_HAND = Object.fromEntries(Object.entries(AIDS).map(([k, a]) => [k, { ...a, ...a.hand }]));   // what a pad, keys or touch drives
 // A throttle key is all or nothing, and with no aids a held key spun the car out of every slow corner: on the handling
 // bench a robot holding the keys couldn't finish a lap on any of 12 tracks. So with no traction control a key gets a
@@ -4602,12 +4606,16 @@ function carStep(T, c, inp, dt) {
   if (c.vx > 3) {   // steer-by-wire: the wheel asks for a turn rate (full lock = the grip limit) and the rack finds the angle
     const rWant = inp.steer * Math.min(aLat * STEER.lim / c.vx, c.vx * Math.tan(0.38) / L);
     const use = Math.min(0.99, Math.abs(rWant) * c.vx / aLat), slipAt = u => Math.tan(Math.asin(u) / CP.C) / CP.B;   // the slip angle a tyre needs to give fraction u of its grip
-    target = clamp(Math.atan(L * rWant / c.vx) + Math.sign(rWant) * (slipAt(use) - slipAt(use / CP.rear)) + (A.hold ? STEER.kp * (1 + STEER.kpB * c.bp) * L / c.vx * (rWant - c.r) : STEER.align * Math.sign(c.vy) * Math.max(0, Math.abs(Math.atan2(c.vy, c.vx)) - STEER.calm)), -0.38, 0.38);
+    target = clamp(Math.atan(L * rWant / c.vx) + Math.sign(rWant) * (slipAt(use) - slipAt(use / CP.rear)) + (A.hold ? STEER.kp * (1 + STEER.kpB * c.bp) * L / c.vx * (rWant - c.r) : STEER.align * (A.axle ? 1 + STEER.alignB * c.bp : 1) * Math.sign(c.vy) * Math.max(0, Math.abs(Math.atan2(c.vy, c.vx)) - STEER.calm)), -0.38, 0.38);
   } else target = inp.steer * 0.38;
   c.steer += (target - c.steer) * Math.min(1, dt * STEER.act);
   const down = 0.5 * rho * CP.ClA * c.vx * c.vx;
   const Fz = CP.m * gN + down;
-  const Fzf = clamp(Fz * CP.b / L - CP.m * c.ax * CP.h / L, Fz * 0.15, Fz * 0.85), Fzr = Fz - Fzf;
+  // Braking shifts load forward by the deceleration, but the tyres feel braking's extra downforce (kb) too, so it shifts that
+  // share of a load kb times larger. Counted on cornering load alone, a 4 g stop took 57% off the rear and the car swapped
+  // ends under any brake in a turn: 213 of 229 slides on the handling bench (pad, no aids) started on the brakes, even at
+  // 20% trigger.
+  const Fzf = clamp(Fz * CP.b / L - CP.m * c.ax * CP.h / L / (c.ax < 0 ? kb : 1), Fz * 0.15, Fz * 0.85), Fzr = Fz - Fzf;
   const vxs = Math.max(Math.abs(c.vx), 2.5), dir = c.vx >= 0 ? 1 : -1;
   const af = Math.atan2(c.vy + CP.a * c.r, vxs) - c.steer * dir;
   const ar = Math.atan2(c.vy - CP.b * c.r, vxs);
@@ -4617,7 +4625,8 @@ function carStep(T, c, inp, dt) {
   // for within `tau` s; asked for more than the tyre gives, it runs away until you ease off.
   const latF = (al, fz, m) => -m * fz * Math.sin(CP.C * Math.atan(CP.B * al)), roomOf = (fy, fz, m, k = 1) => Math.sqrt(Math.max(0, k * (m * fz) ** 2 - fy * fy));   // grip left for drive or braking, within share k of the circle
   const axle = (al, fz, fxd, m, w) => {
-    if (A.abs) { const fy = latF(al, fz, m), room = roomOf(fy, fz, m); c[w] = 0; return [clamp(fxd, -room * kb, room), fy]; }   // ABS and traction control keep the wheels inside the friction circle
+    if (A.spin && fxd > 0 && !c.kf) { const room = roomOf(latF(al, fz, m), fz, m); fxd = Math.min(fxd, room + A.spin * (m * fz - room)); }   // Off on a pad: the throttle can ask `spin` of the way past what the rears have left (keys, which have a foot, c.kf, can't)
+    else if (A.abs) { const fy = latF(al, fz, m), room = roomOf(fy, fz, m); c[w] = 0; return [clamp(fxd, -room * kb, room), fy]; }   // ABS and traction control keep the wheels inside the friction circle
     const cap = m * fz, an = CP.B * al / TYRE.b0, F = k => { const r = Math.hypot(an, k), f = r > 1e-6 ? cap * Math.sin(CP.C * Math.atan(TYRE.b0 * r)) / r : cap * TYRE.b0 * CP.C; return [f * k * (k < 0 ? kb : 1), -f * an]; };
     c[w] = clamp(c[w] + (fxd - F(c[w])[0]) / Math.max(cap, 1) * Math.min(1, dt / TYRE.tau), -TYRE.max, TYRE.max);
     return F(c[w]);
