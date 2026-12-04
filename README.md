@@ -43,10 +43,12 @@ Race at **dawn**, in the **day**, at **sunset** or at **night**. Pick it on the 
 ![The same circuit at dawn, day, sunset and night](docs/time-of-day.jpg)
 
 Each one is a fixed look, tuned once, like the time presets in Forza Horizon and Gran Turismo 7:
-- **Dawn**: a low sun in clean air, so the sky goes pink and lilac, with mist lying in the valleys.
+- **Dawn**: a low sun under a real photographed sky, lilac with pink high cloud, and mist lying in the valleys.
 - **Day**: the measured afternoon light from [The light is measured](#the-light-is-measured).
-- **Sunset**: a low 2,700 K sun in dusty air. Long shadows, orange clouds, and walls that glow.
+- **Sunset**: a low 2,700 K sun under a real photographed sky of golden high cloud. Long shadows and walls that glow.
 - **Night**: floodlit like Singapore's and Losail's night races. Poles 16 m tall stand behind the fences every 32 m, and their lamps glow and flare. The light falls in pools from those lamps, worked out once per track the way games bake lights into a lightmap, so it fades past the fences and up the walls. Where no pole fits, on a bridge or past the pits, lamps hang overhead instead, so no part of the lap is dark. Underpasses and the tunnel get their own bright lamps. The world beyond goes dark, windows light up one by one, and above it all is a navy sky with stars, a moon, and the glow of the lights near the horizon.
+
+**Real skies when the sun is low.** Dawn and sunset use photographed skies (CC0 "pure sky" panoramas from Poly Haven) instead of the drawn one. The drawn sky could only tint one day's cumulus orange or pink, which looked painted: real low-sun skies are mostly blue or lilac, warm only round the sun, with different clouds. Each photo is turned so its sun sits where the game's sun is, set to the same total skylight as the drawn sky at that hour (measured), and the haze takes the photo's own horizon colour. The photo also lights the scene, since the paint, puddles and sky-light bake all read the sky. Each is a 64 to 130 KB webp. By day the drawn sky stays: a clear-sky photo lost to it (see [Judged against photos](#judged-against-photos)).
 
 The sun, the clouds' shadows, the haze, the light baked into each track, and what the paint reflects all move together. A low sun needs the camera to open up, as a real one would: about 1.5 stops at dawn and 1.7 at sunset.
 
@@ -66,7 +68,7 @@ Borrowed from the best: a timing strip at the top like F1 TV's, with your positi
 | Rewind (hold) | Backspace | Y | Rewind button |
 | Back on track | R | X | |
 | Braking line on or off | L | Left bumper | Pause menu |
-| Camera (chase, T-cam, far chase) | C | Right bumper or View | |
+| Camera (chase, T-cam, far chase, drone) | C | Right bumper or View | |
 | Sound on or off (volume in the pause menu) | M | | Pause menu |
 | Pause | Esc or P | Menu | Pause button |
 
@@ -714,6 +716,7 @@ tools/handling-bench.mjs    Measures each driving aids level: set moves, robot d
 tools/gearbox-bench.mjs     Measures the gearboxes: launches, shift points, downshifts, and robots that shift like people
 tools/frame-bench.mjs       Measures frame time: races in real Chrome at a MacBook Air's screen size and times every pass
 tools/sound-bench.mjs       Measures the sound: a robot's lap through the game's own synth, for loudness, squeal and speed you hear
+tools/fit-grade.py          Fits the colour grade to reference photos: lightness, contrast, shadows, strongest colours, colourfulness, road colour
 textures/                   Photo-scanned ground, road, gravel, bark, shutters and facades (CC0), and the tree atlases, 27 MB
 lib/three.min.js            three.js r147 with its Sky and Pass examples, served with the game (one file, no CDN), patched to compile shaders in parallel
 ```
@@ -1014,7 +1017,7 @@ All of it runs on the graphics card from your car's position, so it costs nothin
 
 - Sky: Preetham, Shirley & Smits, *A Practical Analytic Model for Daylight* (1999), via the three.js `Sky` example (MIT). Tone curve: Khronos PBR Neutral (2024). Colour chart: X-Rite ColorChecker reference values.
 - Ribbon physics: Kugelstadt & Schömer, *Position and Orientation Based Cosserat Rods* (2016). XPBD: Macklin, Müller & Chentanez (2016).
-- Photo-scanned textures, CC0 from [Poly Haven](https://polyhaven.com): Asphalt Track (Dimitrios Savva), Grass Ground (Charlotte Baglioni), Gravel Floor (Jenelle van Heerden, Matterfield), Bark Brown 02 (Rob Tuytel). Kept as fine detail over the measured colours. Scanned models, baked into impostors: Island Tree 02, Tree Small 02, Jacaranda Tree, Fir Tree 01, Quiver Tree 02, Searsia Lucida, Shrub 02, Grass Medium 01 and the Modular Urban Apartments facade kit.
+- Photo-scanned textures, CC0 from [Poly Haven](https://polyhaven.com): Asphalt Track (Dimitrios Savva), Grass Ground (Charlotte Baglioni), Gravel Floor (Jenelle van Heerden, Matterfield), Bark Brown 02 (Rob Tuytel). Kept as fine detail over the measured colours. Photographed skies at dawn and sunset, CC0 from Poly Haven: Belfast Sunset (Dimitrios Savva, Greg Zaal, sky edits Jarod Guest) and Evening Road 01 (Sergej Majboroda, sky edits Jarod Guest). Scanned models, baked into impostors: Island Tree 02, Tree Small 02, Jacaranda Tree, Fir Tree 01, Quiver Tree 02, Searsia Lucida, Shrub 02, Grass Medium 01 and the Modular Urban Apartments facade kit.
 - Mountain relief bump: Mikkelsen, *Bump Mapping Unparametrized Surfaces on the GPU* (2010). Copse layout: a Thomas cluster point process (Thomas, 1949), as used for tree patterns in forest ecology.
 - People: [MakeHuman](https://static.makehumancommunity.org) figures, clothes and poses (CC0) via the MPFB 2 Blender add-on: system assets, shirts01, pants01, poses01 and poses03, and the MakeHuman system poses (poses by callharvey3d, DredNicolson and sohh). Pose statistics: COCO 2017 keypoints (Lin et al., *Microsoft COCO*, 2014; annotations CC BY 4.0).
 - Engine synthesis approach: Baldan, Lachambre, Delle Monache & Boussard, *Physically informed car engine sound synthesis* (2015).
