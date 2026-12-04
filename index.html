@@ -4277,7 +4277,17 @@ const STEER = { lim: 1, key: 7, kp: 2, kpB: 4, act: 30, align: 0.5, calm: 0.06, 
 // Some: ABS, traction control and understeer control (us); the rear can step out when you lift or brake into a corner.
 // Off: as in F1, nothing, except that a throttle key or button gets a foot (keyFoot, below).
 // The CPU drivers always drive with full aids.
-const AIDS = { full: { hold: 1, abs: 1, tc: 0.875, esc: 1, us: 1, brakeTo: 0.05 }, some: { abs: 1, tc: 1, us: 1, cat: 0.2 }, off: {} }, AIDS_NEXT = { full: 'some', some: 'off', off: 'full' };
+// The helping hand (`hand`): on a pad, keys or touch, Some and Off quietly add most of Full underneath, as Forza's
+// Normal steering layers hidden systems under its assists and Gran Turismo keeps countersteer help apart from its aids.
+// Players credit themselves for a clean lap (Denisova & Cairns, CHI PLAY 2015: hidden adaptation raised immersion), and
+// help that keeps merit is the help they accept (Goncalves et al., CHI 2024), so the harder level stays the faster one:
+// Off lets the engine use all the rear grip (tc 1) and drops the brake assist. `slide`: how far (rad) stability control
+// lets the car slide before pulling it back. Set-up pedals (a wheel rig) drive the levels raw. On the handling bench
+// (tools/handling-bench.mjs), pad and keys robots: Some went from 2,757 s off the road and 9 unfinished runs to 103 s
+// and none; Off from 1,191 spins, 6,008 s off and 19 unfinished to no spins, 84 s and none. A looser `slide` than
+// 0.06 (3.4°) let a keyboard driver at full lock run wide and lose a lap.
+const AIDS = { full: { hold: 1, abs: 1, tc: 0.875, esc: 1, us: 1, brakeTo: 0.05 }, some: { abs: 1, tc: 1, us: 1, cat: 0.2, hand: { hold: 1, esc: 1, slide: 0.06, tc: 0.875, brakeTo: 0.05 } }, off: { hand: { hold: 1, esc: 1, slide: 0.06, tc: 1, abs: 1, us: 1 } } }, AIDS_NEXT = { full: 'some', some: 'off', off: 'full' };
+const AIDS_HAND = Object.fromEntries(Object.entries(AIDS).map(([k, a]) => [k, { ...a, ...a.hand }]));   // what a pad, keys or touch drives
 // A throttle key is all or nothing, and with no aids a held key spun the car out of every slow corner: on the handling
 // bench a robot holding the keys couldn't finish a lap on any of 12 tracks. So with no traction control a key gets a
 // foot: it squeezes the throttle in over `on` s, the way the learned robot does, and eases it as the rear tyres pass
@@ -4376,7 +4386,7 @@ function surfaceOf(T, c) {
   return { name: 'grass', mu: 0.9 * lerp(1, 0.5, damp), roll: 0.06, bump: 0.5 };
 }
 function carStep(T, c, inp, dt) {
-  const g = 9.81, rho = 1.225, L = CP.a + CP.b, sf = surfaceOf(T, c), mu = sf.mu, A = AIDS[inp.aids] || AIDS.full, kb = brakeGrip(c.vx);   // kb: braking grip over cornering grip
+  const g = 9.81, rho = 1.225, L = CP.a + CP.b, sf = surfaceOf(T, c), mu = sf.mu, A = (inp.brkGrip === false ? AIDS : AIDS_HAND)[inp.aids] || AIDS.full, kb = brakeGrip(c.vx);   // kb: braking grip over cornering grip
   if (inp.thrKey !== undefined) inp.thr = Math.max(inp.thrPad || 0, keyFoot(c, inp.thrKey, A, dt));   // keys and touch: the foot, every step
   const muF = mu * (1 - 0.9 * (sf.aq || 0)), muR = mu * CP.rear * (1 - 0.9 * (sf.aqR || 0));   // front and rear grip; aquaplaning tyres keep a tenth of theirs
   c.surf = sf.name;
@@ -4475,7 +4485,7 @@ function carStep(T, c, inp, dt) {
     }
     else {
       if (Math.abs(c.r) > rLim) { c.esc = Math.abs(c.r) / rLim - 1; c.r += (Math.sign(c.r) * rLim - c.r) * Math.min(1, dt * 25); }
-      if (Math.abs(beta) > 0.05) { c.esc = Math.max(c.esc, Math.abs(beta) / 0.05 - 1); c.vy -= (c.vy - Math.tan(Math.sign(beta) * 0.05) * c.vx) * Math.min(1, dt * 4); }
+      const sl = A.slide || 0.05; if (Math.abs(beta) > sl) { c.esc = Math.max(c.esc, Math.abs(beta) / sl - 1); c.vy -= (c.vy - Math.tan(Math.sign(beta) * sl) * c.vx) * Math.min(1, dt * 4); }
     }
   }
   if (Math.abs(c.vx) < 3) { const k = Math.pow(0.02, dt); c.vy *= k; c.r *= Math.pow(0.1, dt); }
