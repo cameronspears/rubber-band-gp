@@ -709,13 +709,14 @@ function* skyBake(T) {
   const dcamLayers = new THREE.Layers(), solid = [], flat = []; scene.traverseVisible(o => { if (!o.isMesh || o.isSky || !o.layers.test(dcamLayers) || [].concat(o.material).some(m => m.transparent || !m.visible)) return;
     const g = o.geometry; if (!g.boundingBox) g.computeBoundingBox(); const b = g.boundingBox;
     (!o.isInstancedMesh && b.max.y - b.min.y < 1 && Math.min(b.max.x - b.min.x, b.max.z - b.min.z) > 2 * R ? flat : solid).push(o); });
-  const merge = list => { let nv = 0, ni = 0; for (const o of list) { const g = o.geometry, k = o.isInstancedMesh ? o.count : 1; nv += g.attributes.position.count * k; ni += (g.index ? g.index.count : g.attributes.position.count) * k; }
+  const mw = new Map([...solid, ...flat].map(o => [o, o.matrixWorld.clone()]));   // where everything stands now: the reveal moves the scenery while the merge runs over frames
+  const merge = function* (list) { let nv = 0, ni = 0; for (const o of list) { const g = o.geometry, k = o.isInstancedMesh ? o.count : 1; nv += g.attributes.position.count * k; ni += (g.index ? g.index.count : g.attributes.position.count) * k; }
     const P = new Float32Array(nv * 3), N = new Float32Array(nv * 3), A = new Uint8Array(nv * 3), I = new Uint32Array(ni), M = new THREE.Matrix4(), Mi = new THREE.Matrix4(), Nm = new THREE.Matrix3(), v = new THREE.Vector3();
-    let ov = 0, oi = 0;
+    let ov = 0, oi = 0, lastY = 0;
     for (const o of list) { const g = o.geometry, pos = g.attributes.position, nrm = g.attributes.normal, idx = g.index, nc = pos.count, mats = [].concat(o.material);
       const albs = mats.map(m => albedoOf(m).map(x => Math.round(Math.min(1, x) * 255))), grp = Array.isArray(o.material) && g.groups.length ? g.groups : [{ start: 0, count: Infinity, materialIndex: 0 }];
       for (let k = 0; k < (o.isInstancedMesh ? o.count : 1); k++) {
-        M.copy(o.matrixWorld); if (o.isInstancedMesh) { o.getMatrixAt(k, Mi); M.multiply(Mi); } Nm.getNormalMatrix(M); const flip = M.determinant() < 0;
+        M.copy(mw.get(o)); if (o.isInstancedMesh) { o.getMatrixAt(k, Mi); M.multiply(Mi); } Nm.getNormalMatrix(M); const flip = M.determinant() < 0;
         const e = M.elements, f = Nm.elements, pa = pos.array, na = nrm && nrm.array, ps = pos.itemSize, ns = nrm ? nrm.itemSize : 3, plain = !pos.isInterleavedBufferAttribute && !pos.normalized && (!nrm || !nrm.isInterleavedBufferAttribute);
         for (let i = 0, o3 = ov * 3; i < nc; i++, o3 += 3) {
           if (plain) { const x = pa[i * ps], y = pa[i * ps + 1], z = pa[i * ps + 2], w = 1 / (e[3] * x + e[7] * y + e[11] * z + e[15]);
@@ -729,10 +730,12 @@ function* skyBake(T) {
           for (let j = gr.start; j < e; j++) { const vi = idx ? idx.getX(j) : j; A[(ov + vi) * 3] = c[0]; A[(ov + vi) * 3 + 1] = c[1]; A[(ov + vi) * 3 + 2] = c[2]; } }
         for (let j = 0; j < n; j += 3) { const a0 = idx ? idx.getX(j) : j, a1 = idx ? idx.getX(j + 1) : j + 1, a2 = idx ? idx.getX(j + 2) : j + 2;
           I[oi + j] = ov + a0; I[oi + j + 1] = ov + (flip ? a2 : a1); I[oi + j + 2] = ov + (flip ? a1 : a2); }
-        ov += nc; oi += n; } }
+        ov += nc; oi += n; if (ov - lastY > 60000) { lastY = ov; yield; } } }   // about 60 000 vertices a frame
     const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(P, 3)); geo.setAttribute('normal', new THREE.BufferAttribute(N, 3)); geo.setAttribute('alb', new THREE.BufferAttribute(A, 3, true)); geo.setIndex(new THREE.BufferAttribute(I, 1));
     const mesh = new THREE.Mesh(geo, peelMat); mesh.frustumCulled = false; mesh.matrixAutoUpdate = false; bake.add(mesh); return mesh; };
-  const bake = new THREE.Scene(), bakeSolid = merge(solid), bakeBase = merge(flat); bake.matrixWorldAutoUpdate = false;
+  const bake = new THREE.Scene(); bake.matrixWorldAutoUpdate = false; let bakeSolid, bakeBase, merged = false;
+  try { bakeSolid = yield* merge(solid); bakeBase = yield* merge(flat); merged = true; }
+  finally { if (!merged) { [vis, ...new Set([...peels, ...peels2]), sunRT, peelMat].forEach(r => r.dispose()); if (bakeSolid) bakeSolid.geometry.dispose(); } }   // cancelled mid-merge
   const dcam = new THREE.OrthographicCamera(-R, R, R, -R, D - R, D + R);
   const shoot = (d, layers, rts) => { dcam.position.copy(ctr).addScaledVector(d, D); dcam.up.set(0, 1, 0); if (Math.abs(d.y) > 0.99) dcam.up.set(1, 0, 0); dcam.lookAt(ctr); dcam.updateMatrixWorld(true);
     renderer.autoClear = true;
@@ -929,6 +932,14 @@ const std = (o, key = 'std', frag, rough) => lit(new THREE.MeshStandardMaterial(
 // roughness map for shine. Until the files load, or if they can't (opening index.html from disk), uScan is 0 and the
 // procedural detail stands in.
 const texLoader = new THREE.TextureLoader();
+// Big textures are decoded off the main thread (createImageBitmap) and sent to the GPU one a frame as they arrive
+// (UPLOADS, from the frame loop): an image texture is decoded at its first draw, ~200 ms for a 2304 px tree atlas, all
+// in the frame the circuit's trees first appear. Flipped while decoding, as three.js would on upload; raw, like its loader.
+const UPLOADS = [];
+function bigTex(url, done) {
+  fetch(url).then(r => r.ok ? r.blob() : Promise.reject()).then(b => createImageBitmap(b, { imageOrientation: 'flipY', premultiplyAlpha: 'none', colorSpaceConversion: 'none' }))
+    .then(im => { const t = new THREE.Texture(im); t.flipY = false; t.needsUpdate = true; done(t); UPLOADS.push(t); }, () => texLoader.load(url, done));
+}
 function scanned(mat, name, tile, o = {}) {
   const U = { tDet: { value: null }, tNrm: { value: null }, uScan: { value: 0 } }; let left = 2;
   const load = (f, slot) => texLoader.load(`textures/${f}.webp`, t => { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = renderer.capabilities.getMaxAnisotropy(); t.needsUpdate = true; U[slot].value = t; if (--left === 0) U.uScan.value = 1; });
@@ -2079,8 +2090,9 @@ function groundOf(T) {
   // A gravel trap and the tyre wall 4 m behind it (buildScenery's barriers, smoothed over 13 samples) stand on the level
   // shelf, so a car that runs out of gravel meets the wall at its own height: the widest trap within 6 samples, each side.
   const trap = Float32Array.from({ length: T.M }, (_, i) => { let w = 0; for (let k = -6; k <= 6; k++) { const j = ((i + k) % T.M + T.M) % T.M; if (T.GS[j] === T.GS[i]) w = Math.max(w, T.GW[j]); } return w; });
+  const key = [x0, z0, nx, nz].join(); if (T.gAcc && T.gAcc.key === key) return groundPass(T, T.gAcc, nat, pads);   // the sea or a pad changed: only the last pass depends on them
   spansOf(T); const SPN = T.span, deckW = hw + 10;   // the deck is hw + 2.2 across: level 8 m past it, one square of the drawn ground, so its slope stays out from under
-  const D = new Float64Array(nx * nz).fill(R1 * R1), CAP = new Float64Array(nx * nz).fill(Infinity), EMB = new Float64Array(nx * nz).fill(-Infinity), SW = new Float64Array(nx * nz), SG = new Float64Array(nx * nz), H = new Float32Array(nx * nz);
+  const D = new Float64Array(nx * nz).fill(R1 * R1), CAP = new Float64Array(nx * nz).fill(Infinity), EMB = new Float64Array(nx * nz).fill(-Infinity), SW = new Float64Array(nx * nz), SG = new Float64Array(nx * nz);
   for (let i = 0; i < T.M; i++) { const ci = Math.round((T.X[i] - x0) / c), cj = Math.round((T.Z[i] - z0) / c), j = (i + 1) % T.M;
     const ux = T.X[j] - T.X[i], uz = T.Z[j] - T.Z[i], ul = Math.hypot(ux, uz) || 1, tx = ux / ul, tz = uz / ul;   // this sample's stretch of road, to the next
     const sink = VERGE + (130 * Math.abs(T.GR[i]) + 2) * Math.abs(T.K[i]) + 16 * Math.abs(T.GR[j] - T.GR[i]) / ul;   // a bend on a hill twists, and a dip curves, faster than the ground's 8 m squares can follow: sink the verge just enough there (measured)
@@ -2097,6 +2109,10 @@ function groundOf(T) {
       if (SPN[i]) { if (ov < 0.5 && lat < deckW) CAP[k] = Math.min(CAP[k], T.spanLow[i] - VERGE); }   // a span stands on pillars over open ground, level with the road below
       else EMB[k] = Math.max(EMB[k], road - Math.max(0, Math.hypot(ov, lat) - hw - run) * 0.5);   // elsewhere the road stands on earth graded up to it, 1 in 2 down to the land
       SW[k] += w; SG[k] += w * T.G[i]; } }
+  T.gAcc = { key, D, CAP, EMB, SW, SG, x0, z0, c, nx, nz }; groundPass(T, T.gAcc, nat, pads);
+}
+function groundPass(T, { D, CAP, EMB, SW, SG, x0, z0, c, nx, nz }, nat, pads) {
+  const hw = W / 2, R0 = hw + 30, R1 = hw + 110, sea = T.sea, H = new Float32Array(nx * nz);
   for (let b = 0; b < nz; b++) for (let a = 0; a < nx; a++) {
     const k = b * nx + a, x = x0 + a * c, z = z0 + b * c, d = Math.sqrt(D[k]), n0 = nat(x, z);
     let h = SW[k] > 0 ? lerp(SG[k] / SW[k], n0, smooth(R0, R1, d)) : n0;
@@ -2465,7 +2481,7 @@ function contact(s, px, pz, rc) {
   const dx = px - qx, dz = pz - qz, d = Math.hypot(dx, dz), depth = rc + s.r - d;
   return depth > 0 ? (d > 1e-6 ? [dx / d, dz / d, depth] : [1, 0, depth]) : null;
 }
-function buildTrackMeshes(T) {
+function* buildTrackMeshes(T) {   // a step (yield) before the scenery, the biggest part, so the landing spreads over frames
   const g = new THREE.Group(); const hw = W / 2;
   T.solid = [];
   const tarmac = new THREE.Mesh(strip(T, () => [-hw, hw], ROAD_Y, 14), mats.tarmac);
@@ -2534,7 +2550,7 @@ function buildTrackMeshes(T) {
     for (let v = 0; v < puv.count; v++) puv.setX(v, (1 + puv.getX(v)) / ADS.length);
     for (const f of [-1, 1]) { const m = new THREE.Mesh(pg, sceneryMats().ads); m.position.set(T.X[i] + T.TX[i] * f * 0.3, y0 + hgt - 1.2, T.Z[i] + T.TZ[i] * f * 0.3); m.rotation.y = Math.atan2(T.TX[i] * f, T.TZ[i] * f); details.add(m); }
     for (let k = 0; k < 5; k++) { const lm = new THREE.Mesh(new THREE.SphereGeometry(0.42, 12, 8), mats.light.clone()); const o = (k - 2) * 1.4; lm.position.set(T.X[i] + T.NX[i] * o - T.TX[i] * 0.5, y0 + hgt, T.Z[i] + T.NZ[i] * o - T.TZ[i] * 0.5); const halo = new THREE.Sprite(glowMat); halo.scale.setScalar(3.2); halo.visible = false; lm.add(halo); details.add(lm); gantryLights.push(lm); } }
-  const scenery = buildScenery(T, details);
+  yield; const scenery = yield* buildScenery(T, details);
   groundEdges(T, details, gravel);   // after the scenery: its pit lane, tunnel and lake set the ground's last shape
   T.hits = solidIndex(T.solid);
   // Braking line chevrons (colours set live)
@@ -2649,7 +2665,7 @@ const TREE_SHADE = sh => {
 };
 function impostorMat(key, S = IMPOSTOR[key], shade = TREE_SHADE) {
   const U = { tImpA: { value: null }, tImpN: { value: null }, uImpN: { value: S.N }, uImpR: { value: S.R }, uImpK: { value: 1 / S.h }, uImpCtr: { value: new THREE.Vector3(...S.ctr) }, uImpSun: { value: SUN_DIR }, uImpAO: { value: new THREE.Vector2(...(S.ao || [.7, 1])) }, uImpTint: { value: new THREE.Vector3(...(S.tint || [1, 1, 1])) }, uTime: worldTime, uNear: NEAR.u };
-  for (const [f, slot, srgb] of [[S.file, 'tImpA', true], [S.file + '_n', 'tImpN', false]]) texLoader.load(`textures/${f}.webp`, t => { if (srgb) t.encoding = THREE.sRGBEncoding; t.anisotropy = 4; U[slot].value = t; });
+  for (const [f, slot, srgb] of [[S.file, 'tImpA', true], [S.file + '_n', 'tImpN', false]]) bigTex(`textures/${f}.webp`, t => { if (srgb) t.encoding = THREE.sRGBEncoding; t.anisotropy = 4; U[slot].value = t; });
   const VARY = (key === NEAR.key ? '#define IMP_NEAR\n' : '') + 'varying vec2 vImpG, vImpF, vImpYaw; varying vec4 vImpUV0, vImpUV1; varying float vImpLod, vNearF;\n';
   // Shadows are looked up from the sun side of the crown: the tree's own sun-facing shadow card would slice its
   // camera-facing card in two.
@@ -2786,7 +2802,7 @@ const NEAR = { key: 'imp_jac', R: 60, MAX: 64, u: { value: new THREE.Vector4() }
     sh.fragmentShader = 'varying float vNearF;\n' + sh.fragmentShader.replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>\nif (${IGN} <= vNearF) discard;`); };
   const mat = (o, key, leaf) => { const m = lit(new THREE.MeshStandardMaterial({ roughness: .85, ...o }), key), b = m.onBeforeCompile; m.onBeforeCompile = sh => { hook(sh, b); if (leaf) LEAF(sh); };
     const d = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: o.map, alphaTest: o.alphaTest || 0, side: o.side || THREE.FrontSide }); d.onBeforeCompile = sh => hook(sh); d.customProgramCacheKey = () => 'neard-' + key; m.userData.depth = d; return m; };
-  Promise.all(['jac_wood', 'jac_cards'].map(f => fetch(`textures/${f}.bin`).then(r => r.ok ? r.arrayBuffer() : Promise.reject(f)))).then(([wb, cb]) => {
+  NEAR.ready = Promise.all(['jac_wood', 'jac_cards'].map(f => fetch(`textures/${f}.bin`).then(r => r.ok ? r.arrayBuffer() : Promise.reject(f)))).then(([wb, cb]) => {
     const nV = 42242, trunkI = 11997, wg = new THREE.BufferGeometry();
     wg.setAttribute('position', new THREE.BufferAttribute(f16(new Uint16Array(wb.slice(0, nV * 6))), 3));
     wg.setAttribute('normal', new THREE.BufferAttribute(new Int8Array(wb.slice(nV * 6, nV * 9)), 3, true));
@@ -3211,7 +3227,7 @@ function trackFace(T, off, y0, y1, inc, uLen, flip) {
   }
   return geoFrom(pos, uv);
 }
-function buildScenery(T, details) {
+function* buildScenery(T, details) {   // yields between its biggest parts: a frame each (landSteps)
   const M = sceneryMats(), V = venueMap(T), VN = VENUES[T.venue], hw = W / 2, r = rng(T.M * 131 + 17), r0 = r, g = new THREE.Group(), s0 = T.solid.length;   // solids from here on stand on the ground: lifted onto it at the end
   const L = { fan: [], fanSit: [], crew: [], paint: [], door: [], glaze: [], steel: [], hip: [], car: [], tent: [], lump: [], pine: [], broad: [], palm: [], cone: [], yacht: [], tower: [], town: [], block: [], lamp: [], d1: [], d2: [], d3: [], walk: [], iron: [], bird: [], modern: [], pool: [], basin: [], disc: [], dome: [] };
   const wi = i => (i % T.M + T.M) % T.M, yawAt = i => -Math.atan2(T.TZ[i], T.TX[i]);
@@ -3449,6 +3465,7 @@ function buildScenery(T, details) {
     keep.push([...at(ap, 0, sg * (b.o[ap] + 12)), 20]);
   }
 
+  yield;
   // Street circuits: a pavement behind the wall with fans along it and lamp posts, then buildings fronting the road
   // the whole way round, broken by side streets, a second row behind, and blocks filling the land beyond.
   // Buildings take a 2 m occupancy grid (occ) so they butt up without overlapping.
@@ -3716,6 +3733,7 @@ function buildScenery(T, details) {
     city(r() * Math.PI / 2);   // on the city's grid (same angle as the farmland would be)
   }
 
+  yield;
   // Dressing the streets (own dice, rd: everything placed after keeps its spot). On the side of each building that faces
   // the road: balconies on the scanned bays (a stone slab, a wrought-iron railing), one long one across the front on
   // some floors as on a Paris block, or one per window as in a Ligurian town; shopfronts get awnings, and some a cafe
@@ -3810,6 +3828,7 @@ function buildScenery(T, details) {
     for (let k = 0; k < 40 * DENS; k++) { const a = r() * TAU, d = blob(1.2 + r() * 0.35, a); put('broad', lk[0] + Math.cos(a) * d, 0, lk[1] + Math.sin(a) * d, r() * TAU, 0.8, 0.8 + r() * 0.5, 0.8, hsl(0.22 + r() * 0.06, 0.5, 0.25 + r() * 0.1)); }
   }
 
+  yield;
   // Trees: copses around the circuit, keeping clear of the tarmac.
   const tree = (x, z, sc, kind, r = r0) => { if (VN.palm) put('palm', x, 0, z, r() * TAU, 0.8, 1.15 + r() * 0.55, 0.8, hsl(0.2 + r() * 0.06, 0.42, 0.22 + r() * 0.08)); else if (kind) put('broad', x, 0, z, r() * TAU, sc, sc * (0.85 + r() * 0.3), sc, hsl(0.2 + r() * 0.08, 0.52, 0.24 + r() * 0.1));
     else put('pine', x, 0, z, r() * TAU, sc, sc * (0.85 + r() * 0.3), sc, hsl(0.29 + r() * 0.05, 0.42, 0.15 + r() * 0.06)); };
@@ -5616,7 +5635,7 @@ function updateAudio(active) {
 
 // ---------- Game state ----------
 // One named stage owns everything: pick -> dropping -> reveal -> track -> flyin -> countdown -> racing (<-> paused) -> results (a race ends when you take the flag)
-let phase = 'pick', phaseT = 0;
+let phase = 'pick', phaseT = 0, landJob = null;
 const phaseIs = (...p) => p.includes(phase);
 let sizeKey = 'm', seed = 0, band = null, track = null, car = null, carMesh = null, ghostMesh = null, race = null;
 let weather = 'dry';   // dry, showers or storm: part of the link, so a shared track comes with its weather
@@ -5627,7 +5646,7 @@ let lap = null;  // per-race timing state
 const cards = { pick: '#pickCard', featured: '#featCard', medals: '#medalsCard', dropping: '#dropCard', track: '#trackCard', paused: '#pauseCard', setup: '#setupCard', results: '#resultsCard' };
 const FOCUS = { pick: '#dropBtn', featured: '#featList [aria-current="true"]', medals: '#medalsList button', track: '#raceBtn', paused: '#resumeBtn', setup: '#setupSkip', results: '#raceAgainBtn' };
 function setPhase(p) {
-  phase = p; phaseT = 0; wake();
+  phase = p; phaseT = 0; landJob = null; wake();
   for (const [k, sel] of Object.entries(cards)) $(sel).hidden = k !== p;
   $('#hud').hidden = !phaseIs('countdown', 'racing', 'paused');
   $('#lights').hidden = !phaseIs('countdown');
@@ -5660,9 +5679,12 @@ function disposeTrack() {
   clearRivals(); track = null; car = null; race = null; lineMesh = null;
 }
 function drop() { initAudio(); band = makeBand(seed, SIZES[sizeKey]); setLand(band.land); drawBand(band); simAcc = 0; $('#dropStatus').textContent = 'Falling…'; setPhase('dropping'); }
-function finishDrop() {
-  track = buildTrack(band);
-  trackGroup = buildTrackMeshes(track); scene.add(trackGroup);
+// The circuit is built in 4 steps, a frame each, while the band lies where it landed (landJob, stepped by the
+// dropping phase and dropped if that phase ends): no one frame takes all of it.
+function* landSteps() {
+  const T = buildTrack(band); T.groundAt(T.X[0], T.Z[0]); yield;   // the ground grid is built when first asked for
+  const g = yield* buildTrackMeshes(T); yield;
+  track = T; trackGroup = g; scene.add(trackGroup);
   setLand(band.land, track); bakeSkyLight(track, true); LAND_U.uGrade.value = 0;   // graded as the circuit appears (reveal)
   { const gg = track.gg, t = new THREE.DataTexture(gg.H, gg.nx, gg.nz, THREE.RedFormat, THREE.FloatType); t.needsUpdate = true; GROUND.tHgt.value.dispose(); GROUND.tHgt.value = t; GROUND.uHgtWin.value.set(gg.x0, gg.z0, gg.c, gg.nx); }
   trackGroup.userData.details.visible = trackGroup.userData.scenery.visible = false;
@@ -6114,7 +6136,7 @@ function rewindStep() {
 // ---------- Main loop ----------
 let last = performance.now(), carAcc = 0, lightsPlan = null, soundHinted = false;
 function frame(now) {
-  requestAnimationFrame(frame); skyTick(SKYV.q.perFrame);
+  requestAnimationFrame(frame); skyTick(SKYV.q.perFrame); if (UPLOADS.length) renderer.initTexture(UPLOADS.shift());
   const t0 = performance.now(), rawDt = now - last, dt = clamp(rawDt / 1000, 0, 0.05); last = Math.max(last, now); phaseT += dt;   // time never runs backwards (a frame stamped before the last would undo the springs and blow them up)
   if (msgTimer > 0) { msgTimer -= dt; if (msgTimer <= 0) $('#msg').className = ''; }
   if (awardTimer > 0) { awardTimer -= dt; if (awardTimer <= 0) $('#award').className = 'panel'; }
@@ -6131,7 +6153,7 @@ function frame(now) {
       if (band.t > 0.6) $('#dropStatus').textContent = 'Settling…';
       const c = bandCenter(band, true); overview.x += (c.x - overview.x) * dt; overview.z += (c.z - overview.z) * dt; overview.ext += (c.ext - overview.ext) * dt; overview.y += (c.y - overview.y) * Math.min(1, dt * 4); overview.span += (c.span - overview.span) * Math.min(1, dt * 4);
       applyPose(overviewPose(dt), follow(dt, 5));
-      if (band.settled) finishDrop();
+      if (band.settled && !(landJob = landJob || landSteps()).next().done) break;   // the last step moves on to the reveal
       break;
     }
     case 'reveal': {
@@ -6390,10 +6412,10 @@ function fromHash() {
 }
 newBand(fromHash());
 requestAnimationFrame(frame);
-// Compile every scenery shader while you're still on the start screen (they take seconds the first time), so the
+// Compile every scenery and track shader (kerbs, gravel, close trees, the trackside screen) while you're still on the start screen (they take seconds the first time), so the
 // circuit's reveal doesn't stall. After the web font, which the sponsor boards are painted in.
-document.fonts.ready.then(() => setTimeout(() => { const M = sceneryMats(), warm = new THREE.Group();
-  for (const m of [...Object.values(M).flat(), mats.leaf, mats.bush, mats.trunk]) if (m && m.isMaterial) { const im = new THREE.InstancedMesh(PROP.box, m, 1); im.setColorAt(0, new THREE.Color()); if (m.userData.depth) im.customDepthMaterial = m.userData.depth; warm.add(im, new THREE.Mesh(PROP.box, m)); }   // instanced and plain: two programs
+Promise.all([document.fonts.ready, NEAR.ready]).then(() => setTimeout(() => { const M = sceneryMats(), warm = new THREE.Group();
+  for (const m of new Set([...Object.values(M).flat(), ...Object.values(mats), std({ emissiveMap: new THREE.DataTexture(new Uint8Array(4), 1, 1) }), new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }), ...[NEAR.wood, NEAR.leaf].flatMap(o => o ? [].concat(o.material) : [])])) if (m && m.isMaterial) { const im = new THREE.InstancedMesh(PROP.box, m, 1), ip = new THREE.InstancedMesh(PROP.box, m, 1); im.setColorAt(0, new THREE.Color()); if (m.userData.depth) im.customDepthMaterial = ip.customDepthMaterial = m.userData.depth; warm.add(im, ip, new THREE.Mesh(PROP.box, m)); }   // instanced with and without colours, and plain: three programs
   warm.traverse(o => { o.castShadow = o.receiveShadow = true; o.frustumCulled = false; }); warm.position.copy(camLook); warm.scale.setScalar(0.01);   // in view and in the sun's: the shadow programs compile too
   scene.add(warm); renderer.compile(scene, cam); drawFrame(); scene.remove(warm); }, 300));
 </script>
