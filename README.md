@@ -333,21 +333,21 @@ A held gas key on Off also launches cleanly: 0 to 100 km/h in 2.19 s instead of 
 
 **Harder levels with real consequences.** On a controller, keyboard or touch screen, Some and Off get a little help underneath that a wheel with pedals doesn't, so a mistake costs time without being hopeless. Neither holds your line the way Full does: come in too fast and you run wide. Both brake each axle to its own grip, so you stop where you meant to.
 
-- **Some:** slides are held at about 7°, and the brakes ease off as you reach the corner's speed, as on Full.
-- **Off:** Some's own aids with slides held at about 18°. You never spin, but a slide costs more and you brake for yourself.
-- **The careful driver is rewarded.** On both, a careful driver laps faster than on Full, since players accept help that keeps the sense of earning it ([Gonçalves et al., CHI 2024](https://techandpeople.github.io/downloads/2024_chi_balancing.pdf)). DiRT Rally 2.0 grades its assists the same way, [from 0 to 5](https://racinggames.gg/article/dirt-rally-20-driving-assists-guide-which-driving-assists-should-you-turn-off-first) instead of on or off.
+- **Some:** slides are held at about 7°, the brakes ease off as you reach the corner's speed, as on Full, and traction control holds back a little power.
+- **Off:** slides are held at about 18° and there's no traction control. You never spin, but a slide costs more, you brake for yourself, and all the power is yours to use.
+- **The more you turn off, the more a good driver gains.** A careful driver laps about 0.6% faster than Full on Some and 1.5% faster on Off; a clumsy one loses the most on Off. Gran Turismo 7's [manual](https://gran-turismo.com/us/gt7/manual/drivingoption/03) warns that its aids cost speed, and Forza pays a bonus for each one you switch off. On both levels a careful driver beats Full, since players accept help that keeps the sense of earning it ([Gonçalves et al., CHI 2024](https://techandpeople.github.io/downloads/2024_chi_balancing.pdf)). DiRT Rally 2.0 grades its assists the same way, [from 0 to 5](https://racinggames.gg/article/dirt-rally-20-driving-assists-guide-which-driving-assists-should-you-turn-off-first) instead of on or off.
 - **Tried and dropped:** a hidden copy of Full under both, after Forza's [Normal steering](https://support.forza.net/hc/en-us/articles/4409761195923-FH5-Wheel-Setup-and-Tuning): nobody spun, but nothing you did had a consequence. And an Off that spins: a clumsy controller driver spun about 6 times a lap, a step too far above Some.
 
 Measured with `node tools/handling-bench.mjs`, 36 laps per robot, lap time against Full:
 
 | Robot | Some | Off |
 |---|---|---|
-| Careful, controller | 15 s off the road, 1.3% faster | 26 s off the road, 1.2% faster |
-| Careful, keyboard | 18 s off the road, 0.5% faster | 62 s off the road, level |
-| Clumsy, controller | 250 s off the road, 0.9% faster, 1 run unfinished | 366 s off the road, 2.5% slower |
-| Clumsy, keyboard | 274 s off the road, 2.9% slower | 371 s off the road, 8.9% slower |
+| Careful, controller | 16 s off the road, 0.6% faster | 19 s off the road, 1.5% faster |
+| Careful, keyboard | 20 s off the road, level | 81 s off the road, 0.3% faster |
+| Clumsy, controller | 357 s off the road, 0.8% faster, 1 run unfinished | 371 s off the road, 2.2% slower |
+| Clumsy, keyboard | 397 s off the road, 4.4% slower, 3 runs unfinished | 425 s off the road, 8.0% slower |
 
-No robot spins on either. When a robot sits stuck in gravel, faces the wrong way or wanders off for 3 s, it presses R, as you would. The unfinished run is the clumsy controller robot on one track, which never spins or resets but loses its way and finishes only 1 lap in 400 s. Wheel-and-pedal results and CPU races are unchanged.
+No robot spins on either. When a robot sits stuck in gravel, faces the wrong way or wanders off for 3 s, it presses R, as you would. Unfinished runs are robots that lose their way on a track and run out of time, without spinning. Wheel-and-pedal results and CPU races are unchanged.
 
 **A brake trigger you can't fumble.** A controller trigger has a few millimetres of travel. When it pushed a fixed brake force, a soft squeeze with aids off locked the wheels: the best stop was at 65% of the trigger and a lock came at 70%. Once locked, the wheels only caught again if you let off to 15%. Now a trigger or key asks each axle for a share of the grip it has right now, so the same squeeze works at any speed and in the rain. The last quarter of travel eases up to just short of the tyres' limit, and the rears ask for less than the fronts, so if a wheel does lock it's a front (the car runs wide) rather than a rear (it spins). Pedals you set up still push a real force. Taken from Forza players' fix for twitchy controller brakes (a deadzone and linearity setting) and F1 games' braking assist, but done without a setting to find. Measured with `node tools/brake-bench.mjs` (a squeeze held with a little hand tremor, aids off):
 
