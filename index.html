@@ -2301,15 +2301,18 @@ function groundPass(T, { D, CAP, EMB, SW, SG, x0, z0, c, nx, nz }, nat, pads) {
     return fu + fv <= 1 ? H[k] + fu * (H[k + 1] - H[k]) + fv * (H[k + nx] - H[k]) : H[k + nx + 1] + (1 - fu) * (H[k + nx] - H[k + nx + 1]) + (1 - fv) * (H[k + 1] - H[k + nx + 1]);
   };
 }
-// Racing line (least curvature inside the white lines, then practised for lap time: fastLine) and the fastest safe speed at every point on it.
-function racingLine(T) {
-  const M = T.M, lim = W / 2 - 1.8, o = new Float32Array(M), w = i => (i % M + M) % M;
-  for (const k of [24, 12, 6, 3, 1]) for (let it = 0; it < 40; it++) for (let i = 0; i < M; i++) {
+// Racing line (least curvature inside the white lines, then practised for lap time: fastSteps) and the fastest safe speed at every point on it.
+// lim: the car's centre stays 1.2 m inside the white line, the CPU drivers' own widest line (AI.lim); any closer and a
+// perfect robot driver starts putting it over the line. lineSteps is the same work in slices of a few ms, for the pick screen.
+function racingLine(T) { for (const _ of lineSteps(T)); }
+function* lineSteps(T) {
+  const M = T.M, lim = AI.lim, o = new Float32Array(M), w = i => (i % M + M) % M;
+  for (const k of [24, 12, 6, 3, 1]) for (let it = 0; it < 40; it++, yield) for (let i = 0; i < M; i++) {
     const a = w(i - k), b = w(i + k);
     const mx = (T.X[a] + T.NX[a] * o[a] + T.X[b] + T.NX[b] * o[b]) / 2, mz = (T.Z[a] + T.NZ[a] * o[a] + T.Z[b] + T.NZ[b] * o[b]) / 2;
     o[i] = clamp(o[i] + (((mx - T.X[i]) * T.NX[i] + (mz - T.Z[i]) * T.NZ[i]) - o[i]) * 0.5, -lim, lim);
   }
-  fastLine(T, o, lim);
+  yield* fastSteps(T, o, lim);
   const LX = Float32Array.from({ length: M }, (_, i) => T.X[i] + T.NX[i] * o[i]), LZ = Float32Array.from({ length: M }, (_, i) => T.Z[i] + T.NZ[i] * o[i]);
   const LS = Float32Array.from({ length: M }, (_, i) => Math.hypot(LX[w(i + 1)] - LX[i], LZ[w(i + 1)] - LZ[i]) || T.ds), LK = new Float32Array(M);   // segment lengths, signed curvature (+ = bends towards +lat)
   for (let i = 0; i < M; i++) {
@@ -2324,8 +2327,11 @@ function racingLine(T) {
 // time the lap, keep it if it was quicker. Laps are timed on the car's own limits (grip, braking, power, drag, tyres
 // shared between turning and driving), so a slow corner onto a long straight gets a late apex and early power, and a
 // quick bend stays smooth. Starts from the least-curvature line `o` and moves it in place, inside `lim` of the centre.
-const FAST = { grip: 0.97, brake: 1.12, pow: 0.97, trac: 0.55, roll: 0.012, widths: [16, 8, 4], step: [1.6, 0.8, 0.4], sweeps: 4 };   // the CPU drivers' full-pace plan; share of peak power the gearbox holds; rear-tyre drive grip per g of load; rolling drag; nudge half-widths (samples) and sizes (m)
-function fastLine(T, o, lim) {
+// Long sweeps (64 samples, 256 m each side) come first, then shorter ones. Finer nudges find wiggles the lap timer likes
+// and a car can't use: without the long sweeps first the driven lap gets slower; after them a perfect robot gains 0.5%
+// but players' stand-ins in tools/handling-bench.mjs run off the road far more, so the line stops at 0.4 m nudges.
+const FAST = { grip: 0.97, brake: 1.12, pow: 0.97, trac: 0.55, roll: 0.012, widths: [64, 32, 16, 8, 4], step: [1.6, 1.6, 1.6, 0.8, 0.4], sweeps: 12 };   // the CPU drivers' full-pace plan; share of peak power the gearbox holds; rear-tyre drive grip per g of load; rolling drag; nudge half-widths (samples) and sizes (m)
+function* fastSteps(T, o, lim) {
   const M = T.M, w = i => (i % M + M) % M, g = 9.81, ca = 0.5 * 1.225 * CP.ClA / CP.m, cd = 0.5 * 1.225 * CP.CdA / CP.m, mu = MU * FAST.grip, KV = T.KV, GR = T.GR;
   const LS = new Float64Array(M), LK = new Float64Array(M), VC = new Float64Array(M), F = new Float64Array(M), B = new Float64Array(M), DT = new Float64Array(M), O = Float64Array.from(o);
   const keep = { LK: T.LK, LS: T.LS }; T.LK = LK; T.LS = LS;   // brakeBack reads the line under trial
@@ -2349,6 +2355,7 @@ function fastLine(T, o, lim) {
   for (let k = 0; k < 2 * M; k++) { const i = w(s0 + k); F[w(i + 1)] = fwd(i); }
   for (let k = 0; k < 2 * M; k++) { const j = w(s0 - k); B[j] = bwd(j); }
   for (let i = 0; i < M; i++) DT[i] = dt(i);
+  yield;
   // One trial: a smooth nudge of `d` m over `r` samples either side of c. Only the stretch whose speeds change is re-timed.
   const jO = [];   // undo journal: [array, index, old value]
   const changed = new Int32Array(M), tried = new Int32Array(M).fill(-1); let won = 0;   // nudges kept so far; when each sample last changed, and each nudge last failed
@@ -2368,21 +2375,22 @@ function fastLine(T, o, lim) {
     for (let q = jO.length - 3; q >= 0; q -= 3) jO[q][jO[q + 1]] = jO[q + 2];   // slower: put it all back
     return false;
   };
-  FAST.widths.forEach((r, s) => {
-    tried.fill(-1);
+  for (let s = 0, n = 0; s < FAST.widths.length; s++) {
+    const r = FAST.widths[s]; tried.fill(-1);
     for (let sweep = 0; sweep < FAST.sweeps; sweep++) {
       let better = 0;
       for (let c = 0; c < M; c += Math.max(1, r >> 1)) {
+        if ((++n & 1) === 0) yield;
         if (sweep) { let fresh = false; for (let k = -r - 2; k <= r + 2 && !fresh; k++) fresh = changed[w(c + k)] > tried[c]; if (!fresh) continue; }   // nothing near it changed since it last failed: it would fail again
         if (trial(c, r, FAST.step[s]) || trial(c, r, -FAST.step[s])) better++; else tried[c] = won;
       }
       if (!better) break;
     }
-  });
+  }
   T.LK = keep.LK; T.LS = keep.LS;
   for (let i = 0; i < M; i++) o[i] = O[i];
 }
-// The limit lap: a perfect driver of the CPU drivers' full-pace plan, in the weather as it is now. Timed the way fastLine
+// The limit lap: a perfect driver of the CPU drivers' full-pace plan, in the weather as it is now. Timed the way fastSteps
 // times a trial (corner and braking caps, flat out between them on power or rear grip) and scaled by what it leaves out
 // (shifts, steering corrections). Measured on 30 tracks in three weathers against driving the lap in the car itself:
 // within 1.1% either way, in 0.6 ms instead of 140 ms.
@@ -2445,7 +2453,7 @@ function prepareBand(seed, n) {
   }
   return first;
 }
-const withLine = P => { if (!P.T.VT) racingLine(P.T); return P.T; };   // buildTrack(B, true), finished
+const withLine = P => { if (!P.T.VT) for (const _ of (P.lineJob ||= lineSteps(P.T))); return P.T; };   // buildTrack(B, true), finished (what the pick screen started, if anything)
 function replayStep() {   // the drop, one 1/120 s step: the recorded band, then the real one once it has settled
   const f = prep.rec[prep.k++], n = band.n; band.x.set(f.subarray(0, n)); band.y.set(f.subarray(n, 2 * n)); band.z.set(f.subarray(2 * n, 3 * n)); band.q.set(f.subarray(3 * n)); band.t = prep.k / 120;
   if (prep.k === prep.rec.length) band = prep.B;
@@ -6046,7 +6054,12 @@ function newBand(newSeed) {
   if (newSeed != null) seed = newSeed;
   prep = prepareBand(seed, SIZES[sizeKey]); seed = prep.seed; want(VENUE_TEX[prep.T.venue]);
   band = makeBand(seed, SIZES[sizeKey]);
-  { const P = prep; setTimeout(() => P === prep && phaseIs('pick', 'featured', 'chase') && withLine(P), 500); }   // the racing line while you choose (a part of a frame), so the landing doesn't wait for it
+  { const P = prep, step = () => {   // the racing line while you choose, LAND_MS a frame, so the landing doesn't wait for it
+      if (P !== prep || P.T.VT || !phaseIs('pick', 'featured', 'chase')) return;
+      const job = P.lineJob ||= lineSteps(P.T), t0 = performance.now();
+      while (performance.now() - t0 < LAND_MS) if (job.next().done) return;
+      requestAnimationFrame(step); };
+    setTimeout(step, 500); }
   disposeTrack(); setLand(band.land);
   drawBand(band);
   const c = bandCenter(band); overview.x = c.x; overview.z = c.z; overview.ext = c.ext; overview.y = c.y; overview.span = c.span; overview.a = band.yaw + Math.PI / 4;   // three-quarter view of the hanging loop

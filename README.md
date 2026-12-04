@@ -266,7 +266,26 @@ Measured with the game's own car and physics:
 | CPU races, 10 tracks, 8 cars: winner's average lap | 86.6 s | 81.1 s |
 | Same races: wall hits, and car-seconds off the track | 1,546, 71 s | 584, 18 s |
 
-Every one of the 30 tracks got quicker. Letting the line use more of the track's width, or practising longer, gained under 0.1% and made the line harder to follow, so it doesn't. Building the line takes about 0.1 to 0.2 s per track, once, when the band lands (it used to take 20 ms). Tracks that are only built to check they can be raced skip the line.
+Every one of the 30 tracks got quicker. Tracks that are only built to check they can be raced skip the line.
+
+**Practised longer, and wider.** The practice now starts with much longer sweeps (up to 256 m each side of a point) before the short ones. The line may also come to 1.2 m from the white line instead of 1.8 m, the same widest line the CPU drivers already allow themselves. The tyres grip right to the line, so the old margin left road unused. A perfect robot driving the CPU plan on the same 30 tracks, 2 laps each, averaged:
+
+| | Before | Now |
+|---|---|---|
+| Driven lap, 30 tracks summed | 2,215.9 s | 2,195.5 s (0.9% faster) |
+| Its time with the car's centre past the white line, per lap, summed | 0.0 s | 2.6 s |
+| CPU races (6, Pro field): spins, off road | 0, 0.0 s | 0, 0.1 s |
+| Corners the braking-line drivers reach too fast, per lap, all 30 tracks | 1 | 1 |
+
+What didn't make it, measured the same way:
+- **Finer nudges (0.15 m) after the long sweeps.** The perfect robot gains another 0.5%, but the stand-ins for players in `tools/handling-bench.mjs` run off the road far more (with no aids, a wheel driver spun 61 times instead of 16). That's speed only a robot can use.
+- **Fine nudges without the long sweeps first, or a second round after them.** The lap timer finds wiggles it likes that the car can't follow: the planned lap gets quicker and the driven lap slower.
+- **Closer to the edge than 1.2 m.** The robot starts putting the car over the white line, and the driven lap stops improving.
+- **A limit on how fast the car can build cornering force.** It didn't stop the wiggles and made the line slower.
+
+The modern F1 lesson is the reason this works by lap time and not by rule. Late apexes, V-shaped corners in the 2022 to 2025 ground-effect cars, and slower sweeps in the energy-limited 2026 cars all follow from what each car can do ([Autosport](https://www.autosport.com/f1/news/the-v-shaped-driving-demand-that-has-hurt-magnussen-in-f1-2023/10519612/), [The Race](https://www.the-race.com/formula-1/what-weve-learned-about-f1-2026-driving-styles-so-far/)). A line timed on this game's own car finds whichever style suits this car.
+
+Building the line takes about 0.15 s per track, in slices of under 3 ms, one slice per frame while you pick a track, so the screen never stops. It used to run in one go, a 0.1 s freeze. If you drop before it's done, the landing finishes it.
 
 ### A braking line that's hard to get wrong
 
