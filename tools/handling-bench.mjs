@@ -21,7 +21,7 @@ const module = { exports: {} }; new Function('module', 'exports', threeSrc)(modu
 const code = [pick(/^const (TAU|clamp|lerp|smooth|angDiff) /), grab('function rng(', 'const store'), grab('// ---------- World constants', 'const BAND_COLORS'),
   pick(/^const (BAND_COLORS|TEAM_COLS)/), grab('const BAND_W = RB', '// ---------- Band rendering'), grab('const NAMES_A', '// ---------- Track meshes'),
   grab('function nearestTrack(', '// ---------- Scenery'), grab('const MU = 1.75', '// ---------- Input')].join('\n');
-const E = new Function('THREE', code + `\nreturn { simulate, SIZES, newCarState, carStep, speedProfile, makeRace, raceStep, locate, W, MU, CP, STEER, clamp, angDiff };`)(module.exports);
+const E = new Function('THREE', code + `\nreturn { simulate, SIZES, newCarState, carStep, speedProfile, makeRace, raceStep, locate, RPM_MIN, W, MU, CP, STEER, clamp, angDiff };`)(module.exports);
 const { W, MU, CP, STEER, clamp } = E, DT = 1 / 240, KMH = 3.6;
 const beta = c => Math.atan2(c.vy, Math.max(Math.abs(c.vx), 0.1));
 const fmt = (x, d = 1) => isFinite(x) ? x.toFixed(d) : '  -';
@@ -109,7 +109,7 @@ function drive(T, P, V, aids) {
     if (c.vx < 3 && t > 3) { const back = E.angDiff(c.h, Math.atan2(T.TZ[c.idx], T.TX[c.idx])); steer = clamp(-back * 2, -1, 1); thr = 0.5; brk = 0; }   // spun: point it back down the road
     const lost = Math.abs(E.angDiff(c.h, Math.atan2(T.TZ[c.idx], T.TX[c.idx]))) > 2 || Math.abs(c.lat) > W / 2 + 30;   // facing the wrong way, or wandered far off the road
     stuck = (c.vx < 3 || lost) && t > 3 ? stuck + DT : 0;
-    if (stuck > 3) { const i = c.idx; Object.assign(c, { x: T.X[i], z: T.Z[i], h: Math.atan2(T.TZ[i], T.TX[i]), vx: 0, vy: 0, r: 0, steer: 0, gear: 1 }); E.locate(T, c); stuck = 0; resets++; }   // stuck (beached in gravel): press R, as a player would
+    if (stuck > 3) { const i = c.idx; Object.assign(c, { x: T.X[i], z: T.Z[i], h: Math.atan2(T.TZ[i], T.TX[i]), vx: 0, vy: 0, r: 0, steer: 0, bp: 0, gear: 1, eng: 'run', drive: 'slip', rpm: E.RPM_MIN, pend: 0 }); E.locate(T, c); stuck = 0; resets++; }   // stuck (beached in gravel): press R, as a player would
     E.carStep(T, c, P.keys ? { steer, thr, thrKey: thr, brk, brkGrip: true, aids } : { steer, thr, brk, brkGrip: !P.pedals, rig: P.pedals, aids }, DT); t += DT; w.tick(c);
     if (c.idx < last - M / 2) { laps++; if (laps >= 1) times.push(t - t0); t0 = t; }
     last = c.idx;
@@ -118,14 +118,14 @@ function drive(T, P, V, aids) {
 }
 const TRACKS = 's-573 m-772 l-53 s-11 s-12 s-13 l-11 l-13 s-226 m-1658 m-14 l-15'.split(' ').map(k => E.simulate(+k.slice(2), E.SIZES[k[0]]));
 console.log('\nRobot drivers, 12 tracks x 3 laps. Spins / time off the road / median lap against a learned driver with full aids');
-console.log(''.padEnd(16) + LEVELS.map(l => l.padStart(24)).join(''));
+console.log(''.padEnd(16) + LEVELS.map(l => l.padStart(28)).join(''));
 const base = TRACKS.map(T => drive(T, DRIVERS.learned, E.speedProfile(T, 0.97, 1.12), 'full').lap);
 for (const [name, P] of Object.entries(DRIVERS)) {
   const cells = LEVELS.map(aids => {
     let spins = 0, offT = 0, gaps = [], dnf = 0, resets = 0;
     TRACKS.forEach((T, k) => { const r = drive(T, P, E.speedProfile(T, P.grip, 1.12), aids); spins += r.spins; offT += r.offT; resets += r.resets; if (isFinite(r.lap)) gaps.push((r.lap / base[k] - 1) * 100); else dnf++; });
     gaps.sort((a, b) => a - b); const g = gaps[gaps.length >> 1];
-    return `${spins}${resets ? ' R' + resets : ''}  ${fmt(offT, 0)} s  ${g >= 0 ? '+' : ''}${fmt(g)}%${dnf ? ' !' + dnf : ''}`.padStart(24);
+    return `${spins}${resets ? ' R' + resets : ''}  ${fmt(offT, 0)} s  ${g >= 0 ? '+' : ''}${fmt(g)}%${dnf ? ' !' + dnf : ''}`.padStart(28);
   });
   console.log(name.padEnd(16) + cells.join(''));
 }

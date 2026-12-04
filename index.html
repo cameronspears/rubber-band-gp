@@ -4319,12 +4319,12 @@ const STEER = { lim: 1, key: 7, kp: 2, kpB: 4, act: 30, align: 0.5, calm: 0.06, 
 // The CPU drivers always drive with full aids.
 // The helping hand (`hand`): on a pad, keys or touch, Some and Off add a little underneath that a wheel rig (a taught
 // brake pedal, `rig`) doesn't get, so mistakes cost time without being hopeless. Some: ABS that brakes each axle to its
-// own grip (`axle`), so you stop where you meant to. Off: that ABS, traction control that lets the rears run a quarter
-// past their grip, and understeer control's lift. Neither holds your line: run in too fast and you run wide (Some) or
+// own grip (`axle`), so you stop where you meant to. Off: that ABS (which also keeps drive inside the tyres' grip; its
+// `tc` only turns off the key foot and keeps the rumble to launches) and understeer control's lift. Neither holds your line: run in too fast and you run wide (Some) or
 // spin (Off). The harder level stays the faster one for a careful driver, since help that keeps merit is the help
 // players accept (Goncalves et al., CHI 2024). On the handling bench (tools/handling-bench.mjs), against Full:
-// Some, no spins for anyone; a careful pad driver 1.2% faster, clumsy ones 4% and 10% slower. Off, a careful pad
-// driver 3 spins in 36 laps and 1.5% faster; a clumsy one about 5 spins a lap and 8% slower. A full hidden Full under both
+// Some, no spins for anyone; a careful pad driver 1.2% faster, clumsy ones about 4% slower. Off, a careful pad
+// driver 3 spins in 36 laps and 1.5% faster; a clumsy one about 6 spins a lap and 9% slower. A full hidden Full under both
 // (tried first) left no difference you could feel.
 const AIDS = { full: { hold: 1, abs: 1, tc: 0.875, esc: 1, us: 1, brakeTo: 0.05 }, some: { abs: 1, tc: 1, us: 1, cat: 0.2, hand: { axle: 1 } }, off: { hand: { tc: 1.25, abs: 1, axle: 1, us: 1 } } }, AIDS_NEXT = { full: 'some', some: 'off', off: 'full' };
 const AIDS_HAND = Object.fromEntries(Object.entries(AIDS).map(([k, a]) => [k, { ...a, ...a.hand }]));   // what a pad, keys or touch drives
