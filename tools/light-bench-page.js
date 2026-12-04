@@ -9,6 +9,7 @@
 
   // Freeze: no more game frames, no drifting clouds, no cloud shadows (the reference has none), full resolution.
   window.requestAnimationFrame = () => 0; await new Promise(r => setTimeout(r, 120));
+  if (SKYV.job) skyTick(Infinity); SKYV.u.uSkyFade.value = 1;   // finish a sky bake still spread over frames
   bakeClouds(); bakeClouds = () => {};
   { const was = renderer.getRenderTarget(), cc = renderer.getClearColor(new THREE.Color()), ca = renderer.getClearAlpha();
     renderer.setRenderTarget(CLOUD.rt); renderer.setClearColor(0x000000, 0); renderer.clear(true, false, false); renderer.setRenderTarget(was); renderer.setClearColor(cc, ca); }

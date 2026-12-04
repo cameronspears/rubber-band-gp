@@ -63,6 +63,7 @@ ws.onmessage = e => { const m = JSON.parse(e.data); if (pend.has(m.id)) { pend.g
   if (m.method === 'Runtime.consoleAPICalled' && m.params.type === 'error') console.log('  console error:', m.params.args.map(a => a.value ?? a.description).join(' ').slice(0, 400)); };
 const send = (method, params = {}) => new Promise(r => { const i = ++id; pend.set(i, r); ws.send(JSON.stringify({ id: i, method, params })); });
 const ev = async expr => { const m = await send('Runtime.evaluate', { expression: expr, awaitPromise: true, returnByValue: true });
+  if (m.error) throw new Error('page: ' + m.error.message);   // e.g. the tab crashed
   if (m.result.exceptionDetails) throw new Error(m.result.exceptionDetails.exception?.description || JSON.stringify(m.result.exceptionDetails)); return m.result.result.value; };
 const until = async (expr, ms) => { const end = Date.now() + ms; while (Date.now() < end) { if (await ev(expr)) return; await sleep(250); } throw new Error('timed out: ' + expr); };
 await send('Runtime.enable');
