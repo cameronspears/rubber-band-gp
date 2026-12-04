@@ -1,0 +1,95 @@
+// Race bench: do the CPU drivers race like people? Runs whole races headless through the game's own physics and counts
+// what a viewer would notice: cars touching (and whose fault), passes made, and time lost off the road or spinning.
+// Three fields, 30 races each (10 tracks, 3 grids):
+//   cpu   the player's car is a CPU driver too (8 CPU drivers, Pro).
+//   fast  the player is a blind robot on the racing line at 97% grip: faster than most of the field, never avoids anyone.
+//         Tests whether rivals stay out of the way of a car that will hit them.
+//   slow  the same blind robot at 80% grip: a slow car that won't move over. Tests passing a car that doesn't help.
+// A contact is two cars touching with 1 m/s or more of closing speed (one count per pair per second). Fault: the car
+// behind in a nose-to-tail, otherwise the car that moved sideways into the other. Blind-robot faults are listed apart.
+// Behind robot: seconds per race a CPU driver spends 5-20 m behind the robot, summed over the field.
+//
+//   node tools/race-bench.mjs              measure index.html
+//   node tools/race-bench.mjs old.html     measure another version (git show HEAD~1:index.html > old.html)
+//   MODE=cpu SEEDS=6 DETAIL=1 ...           one field, 6 grids per track, a line per rival-caused touch (DETAIL=bot: robot-caused)
+import { readFileSync, writeFileSync, existsSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+const GAME = process.argv[2] || new URL('../index.html', import.meta.url);
+const CACHE = tmpdir() + '/three-0.147.0.min.js';
+const threeSrc = existsSync(CACHE) ? readFileSync(CACHE, 'utf8') : await (await fetch('https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js')).text();
+if (!existsSync(CACHE)) writeFileSync(CACHE, threeSrc);
+const L = readFileSync(GAME, 'utf8').split('<script>').pop().split('</script>')[0].split('\n');
+const grab = (from, to) => { const a = L.findIndex(l => l.includes(from)), b = L.findIndex((l, i) => i > a && l.includes(to)); if (a < 0 || b < 0) throw new Error('index.html changed shape near: ' + from); return L.slice(a, b).join('\n'); };
+const pick = re => L.filter(l => re.test(l)).join('\n');
+const module = { exports: {} }; new Function('module', 'exports', threeSrc)(module, module.exports);
+const code = [pick(/^const (TAU|clamp|lerp|smooth|angDiff) /), grab('function rng(', 'const store'), grab('// ---------- World constants', 'const BAND_COLORS'),
+  pick(/^const (BAND_COLORS|TEAM_COLS)/), grab('const BAND_W = RB', '// ---------- Band rendering'), grab('const NAMES_A', '// ---------- Track meshes'),
+  grab('function nearestTrack(', '// ---------- Scenery'), grab('const MU = 1.75', '// ---------- Input')].join('\n');
+// Every contact the game resolves, with both cars as they were just before it.
+const hook = `const contacts = [], st = c => c.drv ? (c.drv.err != null ? 'ERR ' : '') + (c.drv.stuck > 1.5 ? 'STUCK ' : '') + 'off' + c.drv.off.toFixed(1) + ' side' + c.drv.side + (c.drv.def ? ' DEF' + c.drv.def : '') + ' vx' + c.vx.toFixed(0) + ' vy' + c.vy.toFixed(1) + ' lap' + c.lapN : 'P'; const _collide = collide; collide = R => { const cs = R.cars;
+  for (let a = 0; a < cs.length; a++) for (let b = a + 1; b < cs.length; b++) { const A = cs[a], B = cs[b];
+    const ds = Math.abs(R.T.s[A.idx] - R.T.s[B.idx]); if ((A.x - B.x) ** 2 + (A.z - B.z) ** 2 > 49 || Math.abs(A.y - B.y) > 3 || Math.min(ds, R.T.len - ds) > 30) continue;
+    let hitp = false; for (const pa of HIT.at) for (const pb of HIT.at) { const ax = A.x + Math.cos(A.h) * pa, az = A.z + Math.sin(A.h) * pa, bx = B.x + Math.cos(B.h) * pb, bz = B.z + Math.sin(B.h) * pb; if ((bx - ax) ** 2 + (bz - az) ** 2 < 4 * HIT.r * HIT.r) hitp = true; }
+    if (!hitp) continue;
+    const vA = [A.vx * Math.cos(A.h) - A.vy * Math.sin(A.h), A.vx * Math.sin(A.h) + A.vy * Math.cos(A.h)], vB = [B.vx * Math.cos(B.h) - B.vy * Math.sin(B.h), B.vx * Math.sin(B.h) + B.vy * Math.cos(B.h)];
+    const dx = B.x - A.x, dz = B.z - A.z, d = Math.hypot(dx, dz) || 1, vn = ((vB[0] - vA[0]) * dx + (vB[1] - vA[1]) * dz) / d;
+    contacts.push({ t: R.t, a, b, vn, g: B.dist - A.dist, dlat: B.lat - A.lat, latvA: A.latv || 0, latvB: B.latv || 0, sA: st(A), sB: st(B) });
+  } _collide(R); };`;
+const E = new Function('THREE', code + '\n' + hook + `\nreturn { simulate, SIZES, newCarState, carStep, speedProfile, makeRace, raceStep, W, MU, CP, STEER, clamp, angDiff, contacts };`)(module.exports);
+const { W, MU, CP, STEER, clamp } = E, DT = 1 / 240, KMH = 3.6;
+const beta = c => Math.atan2(c.vy, Math.max(Math.abs(c.vx), 0.1));
+
+// The blind robot: perfect steering onto the racing line, its own speed plan, never looks at another car.
+function blindInput(T, c, V) {
+  const M = T.M, v = Math.max(c.vx, 2), Ld = 9 + 0.4 * v; let j = c.idx, acc = -(c.along || 0); while (acc < Ld) { acc += T.ds; j = (j + 1) % M; }
+  const lat = T.LO[j], dx = T.X[j] + T.NX[j] * lat - c.x, dz = T.Z[j] + T.NZ[j] * lat - c.z, ch = Math.cos(c.h), sh = Math.sin(c.h);
+  const fx = dx * ch + dz * sh, fy = -dx * sh + dz * ch, aLat = MU * (9.81 + 0.5 * 1.225 * CP.ClA * v * v / CP.m);
+  const steer = clamp(v * 2 * fy / (fx * fx + fy * fy) / Math.min(aLat * STEER.lim / v, v * Math.tan(0.38) / (CP.a + CP.b)), -1, 1);
+  const e = V[(c.idx + Math.round(v * 0.1 / T.ds) + 1) % M] - c.vx;
+  if (c.vx < 3 && Math.abs(c.lat) > W / 2) return { steer, thr: 0.5, brk: 0 };
+  return { steer, thr: e > 0 ? clamp(e * 2, 0, 1) : 0, brk: e < -0.3 && c.vx > 1.5 ? clamp(-e * 0.6, 0, 1) : 0 };
+}
+
+const TRACKS = 'l-53 l-716 m-772 s-573 l-665 l-887 m-1658 s-226 m-1443 m-1997'.split(' ').map(c => E.simulate(+c.slice(2), E.SIZES[c[0]]));
+const SEEDS = +(process.env.SEEDS || 3);   // races per track, each a different grid and form
+const MODES = (process.env.MODE || 'cpu,fast,slow').split(',');
+console.log('field   contacts  CPU fault  robot fault  hard(>4 m/s)  passes  CPU spins  CPU off road  winner lap  behind robot');
+for (const mode of MODES) {
+  const tot = { held: 0, n: 0, cpu: 0, bot: 0, hard: 0, pass: 0, spins: 0, off: 0, lap: 0 };
+  for (const [k, T] of TRACKS.flatMap(T => Array.from({ length: SEEDS }, () => T)).entries()) {
+    E.contacts.length = 0;
+    const player = E.newCarState(T);
+    if (mode === 'cpu') player.drv = { name: 'You', talent: 3, cool: 0.9, pct: 3, grip: 0.92, react: 0.2, off: 0, side: 0, r: (n => () => (n = (n * 16807) % 2147483647) / 2147483647)(k + 7) };
+    const R = E.makeRace(T, 'pro', player, 1000 + k), V = mode === 'cpu' ? null : E.speedProfile(T, mode === 'fast' ? 0.97 : 0.8, 1.12 * (mode === 'fast' ? 0.97 : 0.8));
+    const spin = R.cars.map(() => false), seen = new Map();
+    while (R.t < 500 && !R.cars.every(c => c.fin)) {
+      const before = R.cars.map(c => c.dist), lat0 = R.cars.map(c => c.lat);
+      E.raceStep(R, V ? (R.t < 0.25 ? { steer: 0, thr: 0, brk: 0 } : blindInput(T, player, V)) : null, DT);   // the robot reacts to the lights like a person
+      R.cars.forEach((c, i) => {
+        c.latv = (c.lat - lat0[i]) / DT;
+        if (!c.drv || (c === player && mode !== 'cpu')) return;
+        const b = Math.abs(beta(c)), fast = Math.hypot(c.vx, c.vy) > 30 / KMH;
+        if (fast && b > Math.PI / 4) { if (!spin[i]) tot.spins++; spin[i] = true; } else if (b < 0.2) spin[i] = false;
+        if (mode !== 'cpu' && !player.fin) { let g = (player.dist - c.dist) % T.len; if (g < 0) g += T.len; if (g > 5 && g < 20) tot.held += DT; }   // stuck behind the robot
+        if (Math.abs(c.lat) > W / 2 + 1.5) tot.off += DT;
+      });
+      for (let a = 0; a < R.cars.length; a++) for (let b = 0; b < R.cars.length; b++) if (a !== b && R.t > 2 && !R.cars[a].fin && !R.cars[b].fin) {   // a passes b on track
+        const d0 = before[a] - before[b], d1 = R.cars[a].dist - R.cars[b].dist;
+        if (d0 < 0 && d1 >= 0 && d1 < 30) tot.pass++;
+      }
+    }
+    for (const h of E.contacts) {
+      if (-h.vn < 1) continue;
+      const key = h.a + ',' + h.b, last = seen.get(key); if (last != null && h.t - last < 1) continue; seen.set(key, h.t);
+      // fault: nose-to-tail → the car behind; side by side → whoever was moving sideways towards the other faster
+      let f; if (Math.abs(h.g) > 3 && Math.abs(h.dlat) < 1.6) f = h.g > 0 ? h.a : h.b;
+      else { const s = Math.sign(h.dlat) || 1, ta = h.latvA * s, tb = -h.latvB * s; f = ta >= tb ? h.a : h.b; }
+      const robot = mode !== 'cpu' && R.cars[f] === player;
+      if (process.env.DETAIL && (process.env.DETAIL === 'bot') === robot) { const F = R.cars[f], O = R.cars[f === h.a ? h.b : h.a]; console.log(mode, k, h.t.toFixed(1), Math.abs(h.g) > 3 && Math.abs(h.dlat) < 1.6 ? 'rear' : 'side', 'vn', (-h.vn).toFixed(1), 'g', h.g.toFixed(1), 'dlat', h.dlat.toFixed(1), 'latv', h.latvA.toFixed(1), h.latvB.toFixed(1), 'lap', F.lapN, 'idx', F.idx, 'other', O === player ? 'P' : 'C', '|F', f === h.a ? h.sA : h.sB, '|O', f === h.a ? h.sB : h.sA); }
+      tot.n++; if (robot) tot.bot++; else tot.cpu++; if (-h.vn > 4) tot.hard++;
+    }
+    tot.lap += Math.min(...R.cars.filter(c => c.best).map(c => c.best));
+  }
+  const n = TRACKS.length * SEEDS;
+  console.log(`${mode.padEnd(8)}${String(tot.n).padStart(8)}${String(tot.cpu).padStart(11)}${String(mode === 'cpu' ? '-' : tot.bot).padStart(13)}${String(tot.hard).padStart(14)}${String(tot.pass).padStart(8)}${String(tot.spins).padStart(11)}${(tot.off.toFixed(0) + ' s').padStart(14)}${(tot.lap / n).toFixed(1).padStart(11)}${(mode === 'cpu' ? '-' : (tot.held / n).toFixed(0) + ' s').padStart(14)}`);
+}

@@ -453,17 +453,17 @@ const SIZES = { s: 120, m: 170, l: 230 }, SIZE_NAMES = { s: 'Small', m: 'Medium'
 // Featured tracks: the standout band of each kind from 4,000 simulated drops (bridges, decks, hairpins, quick flicks,
 // braking zones, speed, straights). Codes, notes and maps belong to this drop physics: change the drop and they change too.
 const FEATURED = [
-  { code: 'l-2829', title: 'Grand prix', note: 'Shaped most like Suzuka, of 20 real F1 circuits', map: 'M12.8 45.6L9 45.6L6.1 43.2L4 38.8L4.3 36.7L5.7 35.1L8.7 34.6L13.8 37.6L16.2 37.8L19.4 35.8L21.3 31.3L23.5 30.4L29.2 33.6L35.7 33.2L37.6 34.7L39.6 38.7L42.6 39.2L45.2 36.5L44.5 33.2L30.1 27.2L28.6 25.2L28.5 22.5L31.1 19.8L42.2 18.6L45.2 19.2L47.1 21.3L47.6 24L45.9 30.1L46.7 31.9L48.2 32.8L50.6 32.4L52 29.8L51.4 21.7L50 18.6L47.8 16.3L44.4 14.6L24.2 10.2L22.1 10.2L19.9 11.1L17.5 14.5L17.8 18.2L29.3 30L30.1 34L29.4 36L27.6 37.7L12.8 45.6Z', up: 'M26.9 27.5L29.7 30.6L29.9 34.7L27.9 37.5L23.3 40' },
-  { code: 'l-5304', title: 'Power circuit', note: '227 km/h average and a 1088 m straight. Most like Bahrain', map: 'M11 13.4L10.3 6.1L11.6 4.5L13.6 4L15.1 4.5L22.6 11.2L31.5 14.4L32.9 15.5L33.5 17.3L32.8 19.3L25.6 23.2L24.1 24.7L23.3 28L24.1 30.3L26.8 32.2L44.6 35.7L45.9 37.9L45 39.5L43.5 39.8L40 37.5L37 37.4L35.2 38.6L30.7 44.1L29.8 47.5L30.6 49.4L32 50.6L34.4 51L42.6 49.9L44.3 47.1L42.9 44.2L36.7 42.8L32.4 40L29.7 39.4L25.1 41L23.2 42.6L22.3 45.1L22.8 49.4L21.9 51L19.2 52L17.1 50.8L11 13.4Z', up: 'M35 38.8L30.4 44.5L29.7 46.6L30.6 49.4L33.8 51' },
-  { code: 'l-5980', title: 'Technical', note: '15 corners in 4.7 km. Most like Zandvoort', map: 'M25 13.4L23.2 13.2L21.4 12L20.9 7.4L19.2 5.6L16.4 5.8L12.8 7.5L11.9 8.6L12.9 10.7L17.2 11.3L19.2 12.7L20.2 14.3L21.9 21.3L22.9 22.8L24.7 23.3L26.3 22.7L27.4 21.3L28.8 16.5L30.3 15.4L32.4 15.3L46.4 25L48 27.4L48.7 30.2L47.9 34.4L45.4 37.4L25.6 45.6L23 46.7L23 49.9L22.1 51.4L19.3 52L17.6 51.3L16.4 49.5L14.1 40.8L11.6 37.7L7.9 34.8L7.3 33.1L7.6 31.3L8.9 30.1L10.6 29.7L15.3 30.4L16.8 29.4L17.6 27.5L16.7 25.2L9 18.1L8.7 16L9.5 14.8L16.5 12L31.5 4L34.1 5.6L34.5 7.3L33.9 9L25 13.4Z', up: 'M14.3 23L9 18.1L9 15.3L10.3 14.1L16.5 12L28.2 5.4' },
-  { code: 'l-4715', title: 'Fast and flowing', note: '13 corners at a 203 km/h average. Most like Sepang', map: 'M27.3 29L32.7 32.9L33.2 35.2L32 37.5L28.8 38.4L21.8 34.7L19.9 34.6L17.4 36.7L17.8 39.9L25.2 45.9L31.7 48.8L38.5 49.9L40.9 48.8L42.7 46.5L43 43.5L40.7 35.4L41.3 31.4L43.8 27.6L51.1 23.5L52 21.9L51.8 20L50.4 18.2L47.9 17.6L41.3 21.9L38 22.5L35.3 21.1L32.5 16.6L28 12.7L20.4 10.3L19.7 8.2L21.3 6.2L23.1 6.3L25.7 9L28.6 10L38.1 6.7L40.1 8.7L39.6 10.9L37.4 12.1L32.5 9.5L28 9.7L19.2 18.5L6.6 24.6L4.3 27L4.6 30.6L7.7 32.6L9.5 32.5L11.4 31.3L14.1 26.3L17.1 24.7L20.5 25L27.3 29Z', up: 'M39.1 11.5L36.6 12L32.5 9.5L28.7 9.4L26.4 10.7L20.7 17.3' },
-  { code: 'l-702', title: 'Stop and go', note: '9 heavy braking zones. Most like the Nürburgring', map: 'M15.1 38.3L20.2 37.3L22.5 34.9L22.9 31.6L20.8 26.9L21.3 24.7L22.5 23.5L28.8 22L33.2 18.1L37.9 19.2L39.1 18.7L39.5 17.4L38.8 16.2L35.4 15.7L33.8 14.3L33.8 12.6L35.2 11.2L37.9 11.7L43.4 20.1L46.6 22.5L50.8 24.3L51.9 25.9L51.5 28.1L49.3 29.1L47.7 28.5L43.2 24.5L41.6 24.2L39.4 24.9L38.1 27.1L37.3 41.4L34.5 44.5L30.9 44.7L28.2 42.6L26.4 32L24.1 29.6L20.8 30L14.7 35.8L13 35.4L12.1 34L13.7 28.3L12.7 26.7L11.1 26.9L5.3 32L4 35.1L4.4 36.8L5.9 38.5L8.6 39.2L15.1 38.3Z', up: 'M26.2 31.4L24.4 29.7L22.1 29.4L18 32.8' },
-  { code: 'l-5872', title: 'The esses', note: '4 quick left-right flicks. Most like Interlagos', map: 'M9.4 40.9L5.5 41.5L4.5 40.7L4 39.1L4.6 37.5L8.7 33.7L9.5 27.4L10.7 26.3L12.4 26.4L17.6 31.6L19.6 31.6L20.9 30.7L21.5 28.1L17.7 22.7L17.1 20.4L17.5 17.7L22.2 11.6L26.5 9L32.1 9.3L48.6 17.1L50.4 18.6L52 22.6L51.2 26.2L48.5 29.1L44.9 29.9L42 29L39.4 26.4L37.2 15.5L36.1 13L33.7 11.2L30.1 11L27.8 12.4L24.2 16L23.7 18.9L24.9 20.5L28 21.5L30.1 23.3L30.8 25.9L30.1 29.5L30.9 31.3L33.1 32.1L38.9 31.1L40.4 32.9L40 35.2L29.3 45.5L26 47.1L21.7 46.6L14.9 41.2L11.9 40.5L9.4 40.9Z', up: 'M35.2 12.1L32.4 10.9L29.1 11.4' },
-  { code: 'l-3447', title: 'Long lap', note: '5.4 km round. Most like Sepang', map: 'M4.9 32.8L6.2 30.6L8 29.4L10.5 29L12.6 29.7L14.4 31.5L21.5 44.8L23.1 45.7L24.9 45.5L26.6 43.8L26.6 41L10 16.8L9.2 14.7L9.6 12.6L11.4 10.7L13.1 10.2L15.3 10.7L16.7 11.8L17.6 14.2L17.5 21.5L18.1 24L19.9 26.8L23.7 29.1L28 29.3L39 26.4L40.1 24.6L39.7 22.1L37.7 20.7L35.1 21L28.1 24.8L25.9 24.8L23.7 23.5L22.6 20.4L23 16L23.8 14L27.3 11.4L31.7 11.6L49.2 23.1L50.9 25L51.9 27.7L51.7 30.6L49.9 33.4L47.4 34.8L26.5 33.9L22.5 34.3L17.6 36.7L10.5 44.1L8 44.7L5.3 43.6L4.1 41.4L4.9 32.8Z', up: 'M26.9 33.9L22.5 34.3L19.1 35.7L10.2 44.3' },
-  { code: 'l-5030', title: 'Rollercoaster', note: '104 m from the top of the hill to the bottom, about as much as Spa. Most like Silverstone', map: 'M31.9 14.3L36.2 14.5L37.8 13L38.2 10.8L36.6 6.7L35.2 5L32.2 4L29.7 4.6L20 15.3L11.3 20.5L9.3 24L9.9 28L21.2 49.7L22.5 51.1L24.2 51.9L26.4 51.8L28.1 50.9L29.3 49.1L28.9 41.5L27.9 38.2L23.7 33.5L15.5 30.3L14.4 27.4L15.8 25L18.5 24.4L27 28L29.8 28.3L37.4 26.1L44 26.7L45.7 25.9L46.7 24.2L46.5 22.4L45.4 20.9L41.7 19L38.9 18.5L35 19.5L27.9 24.3L25.7 24.5L23.9 23.8L22.6 22.4L22 20.3L22.2 18.1L23.9 15.4L27.2 13.7L31.9 14.3Z', up: '' },
-  { code: 'l-3421', title: 'Figure of eight', note: 'Crosses itself on one bridge, as Suzuka does', map: 'M30.3 36.3L30.2 41.5L28.9 43.2L27.1 43.3L25.6 41.8L25.6 40.2L28 35.6L27.3 33.5L25.7 32.8L24.2 33.1L23.2 34.2L21 41.3L19.1 42.4L17.3 42.3L15.5 41.1L4.8 27.7L4 24.7L4.5 21.9L6.2 19.4L8.9 17.8L12.3 17.6L27.6 20.5L29.2 21.5L29.6 23L27.8 25.3L25.7 25L22.4 21.6L19.7 21.2L17.8 22.2L14.3 29.2L14.3 31L15.2 32.7L18.6 33.9L29.1 27.3L49.7 21.3L51.8 19.1L51.5 16.1L49.2 14.2L40.8 12.7L38.7 12.7L36.8 13.8L35.6 16.6L36.9 22.4L36.3 26.4L31.5 33.2L30.3 36.3Z', up: 'M29.6 27.1L43.1 23.2' },
-  { code: 'l-4384', title: 'Spaghetti junction', note: '9 bridges, the most of 7,500 drops', map: 'M33.6 43.8L31.2 49.9L31.5 51.3L33.4 52L34.9 50.1L29.3 44L27.5 38.5L28.4 35.4L30 34L32.5 33.6L38.6 34.7L40 35.9L40.6 37.9L39.8 39.9L38.1 41.2L36.2 41.3L28 36.7L26.9 33.3L28.7 30.7L32.9 29.6L35.1 28.2L36.4 25.6L36.3 23.1L27.6 10L25.6 9.3L23.6 10L22.6 11.1L22.2 13.2L23.2 15.2L24.8 16.1L31.3 15.5L37.5 14.8L39.2 15.4L40.3 16.8L40.3 18.7L38.1 20.9L21 20.4L18.1 18.4L17.8 15.8L18.8 14L27.9 7.3L27.5 4.9L25.2 4L23.7 5L16.2 15.8L15.4 18.9L16.2 21.3L18.1 23.1L28.6 23.7L31.5 25.9L33 29.2L36.3 32.5L37 34.2L33.6 43.8Z', up: 'M32 51.8L34.1 51.6L34.8 49.7L30.3 45.6L28.3 41.3M29.4 34.4L32.5 33.6L38.6 34.7L40.4 36.5L40 39.7L38.1 41.2L35.5 41.1L28.5 37.2L26.9 34.8L27 33L28.1 31.2L33.6 29.3L35.5 27.6L36.4 25.6L36.3 23.1M29.8 13L27.4 9.8L24.5 9.5L22.3 11.8L22.4 13.9L23.5 15.4L25.9 16.2L37.8 14.8L40.1 16.5L40.1 19.4L39.2 20.5L37.4 21L25.7 20.6M23.1 5.9L16 16.1L15.4 18.2L15.7 20.4' },
-  { code: 'l-1777', title: 'Triple decker', note: 'Roads stacked three high', map: 'M20.8 6.6L23 4.7L26.4 4L28.8 4.7L31.2 7L32.1 9.3L33.9 27.9L36.4 31.5L43 34.5L42.8 38.8L44.8 43.9L44.7 45.8L43.3 47.8L41 48.4L38.7 47.4L37.6 45.3L36.5 35L34.2 31.8L31.4 30L27 29.2L14.9 31.1L10.9 29.4L9.1 26.5L9.6 22.2L12.4 19.4L16.2 18.8L18.6 19.7L20.8 22.2L26.6 41L28.3 46.7L29.7 48.7L32.8 51.1L36.2 52L41.4 51.3L44.4 49.5L46.9 45.3L46.9 41.8L45.3 38.3L42.6 36.1L25.1 31.2L22.9 32.2L22.8 35L24.3 36.1L29.1 37.5L33.3 40.1L38.8 45.7L39.1 47.1L38.3 48.9L35.5 49.7L24.8 46L21 43.8L17.3 39.9L13.8 32.3L13 24.5L14.5 18.3L20.8 6.6Z', up: 'M33.4 24L33.9 27.9L35.4 30.5L38.1 32.6L43 34.5L42.8 38.3M9.7 27.9L9 24.1L10.5 20.9L14.2 18.8L18.1 19.4L21 22.6L28 45.8L30.4 49.5L33.8 51.5L37.6 52L42.4 50.9L45.9 47.6L46.9 45.3L46.9 41.8L45.8 39.1L43.8 36.9L40.8 35.4L25.6 31.3L22.9 32.2L22.8 35L24.3 36.1L29.1 37.5L33.3 40.1L38.8 45.7L38.9 48.1L37.5 49.4L35.5 49.7L24.8 46L21 43.8L17.3 39.9L14.4 34.2L12.9 27.4L13.3 22' },
+  { code: 'l-4802', title: 'Grand prix', note: 'Shaped most like Sepang, of 20 real F1 circuits', map: 'M29.4 29.4L22.1 42.3L22 44L22.6 45.3L24.4 46.2L28.4 45.4L31 46.1L32.4 47.6L33.4 51L35.4 52L36.8 51.6L37.9 50.2L37.8 43.7L38.9 40.1L41.3 36L40.8 33.2L38.9 32.2L34 31.9L32.2 30.5L30.4 27.2L28.4 26.1L26.2 26.9L19.2 33.6L17.2 33.8L15.8 33.1L14.6 30.3L15.9 27.7L29.2 16.6L30 15L29.2 12.9L27.6 12.4L21.9 16.1L18.7 16.3L16 13.8L16.2 10L18.5 7.8L29 4L31.5 4.7L32.5 6.5L31.2 13.4L34.9 15L35.9 16.8L35.7 18.2L29.4 29.4Z', up: 'M34.6 32.2L32.2 30.5L29.5 26.4L27.2 26.3L25.2 28' },
+  { code: 'l-5304', title: 'Power circuit', note: '227 km/h average and a 1088 m straight. Most like Bahrain', map: 'M11 13.4L10.3 6.1L11.6 4.5L13.6 4L15.1 4.5L22.6 11.2L31.5 14.4L32.9 15.5L33.5 17.3L32.8 19.3L25.6 23.2L24.1 24.7L23.3 28L24.1 30.3L26.8 32.2L44.6 35.7L45.9 37.9L45 39.5L43.5 39.8L40 37.5L37 37.4L35.2 38.6L30.7 44.1L29.8 47.5L30.6 49.4L32 50.6L34.4 51L42.6 49.9L44.3 47.1L42.9 44.2L36.7 42.8L32.4 40L29.7 39.4L25.1 41L23.2 42.6L22.3 45.1L22.8 49.4L21.9 51L19.2 52L17.1 50.8L11 13.4Z', up: 'M35.9 38L29.8 45.9L30.6 49.4L33.5 51' },
+  { code: 'l-2700', title: 'Technical', note: '15 corners in 4.9 km. Most like Hockenheim', map: 'M32.5 48.1L35.6 49.9L37.9 49.6L40.1 47.3L39.7 44.2L29.5 38.2L27.5 36.3L25.7 33.1L24.1 24.6L21.2 20.9L11.4 13.4L10.3 10.3L11 7.2L14.4 4.3L18.5 4.4L20.7 6L26.5 14.8L28.5 16.7L31.9 18.2L37 18.3L40.4 20.6L41.7 24.5L41.5 28.1L38.8 30.6L31.5 31.5L31.5 32.2L33.7 34.5L36.4 34.7L41.9 31.4L43.8 28.3L44.2 24.6L42.1 17.6L44.2 16L46.1 17.1L46.5 25.8L48.1 30.2L51.7 36L51.5 39.7L50.1 41.5L48.1 42.5L36.6 43.9L31.1 43.1L27.5 41.2L11.8 24.3L7.9 24L4.7 26.6L4.1 29.3L4.5 31.5L12.9 48.9L14.7 51.1L17.3 52L19.5 51.5L23.8 47.5L26.4 46.5L29.6 46.6L32.5 48.1Z', up: 'M46.2 42.8L35.2 43.9L28.7 42' },
+  { code: 'l-4715', title: 'Fast and flowing', note: '13 corners at a 204 km/h average. Most like Zandvoort', map: 'M27.3 29L32.7 32.9L33.2 35.2L32 37.5L28.8 38.4L21.8 34.7L19.9 34.6L17.4 36.7L17.8 39.9L25.2 45.9L31.7 48.8L38.5 49.9L40.9 48.8L42.7 46.5L43 43.5L40.7 35.4L41.3 31.4L43.8 27.6L51.1 23.5L52 21.9L51.8 20L50.4 18.2L47.9 17.6L41.3 21.9L38 22.5L35.3 21.1L32.5 16.6L28 12.7L20.4 10.3L19.7 8.2L21.3 6.2L23.1 6.3L25.7 9L28.6 10L38.1 6.7L40.1 8.7L39.6 10.9L37.4 12.1L32.5 9.5L28 9.7L19.2 18.5L6.6 24.6L4.3 27L4.6 30.6L7.7 32.6L9.5 32.5L11.4 31.3L14.1 26.3L17.1 24.7L20.5 25L27.3 29Z', up: 'M39.4 11.2L36.6 12L32.5 9.5L28.7 9.4L26.4 10.7L21 17' },
+  { code: 'l-5013', title: 'Stop and go', note: '9 heavy braking zones. Most like the Nürburgring', map: 'M23.7 37L18.9 48.2L16.7 50.7L13.5 51.5L10.7 50.5L8.9 48.3L8.5 45.8L9.4 43L24.3 25.3L26.9 23.2L29.7 22.7L32.5 23.7L35.8 26.9L37.4 27.2L39.4 26.5L40.7 24.9L44.4 13.6L43.6 8.7L41.9 6.4L39.4 4.7L35.3 4.1L33 4.9L30.8 6.8L28.6 11.3L29.2 13.3L30.8 14.6L33.7 14.5L39.7 10L41.9 10L43.6 11.1L44.6 13.3L44.1 20.5L43.4 22.9L41.2 26L38 28L30.5 30.7L25.3 35.5L22.9 35.1L21.7 33L22.3 31L24.5 30L41.7 34.1L44 35.2L46.3 37.7L47.4 40.4L47.4 43.7L46 47.2L41.6 50.4L32.5 52L30.4 51.6L28.4 49.6L28.4 46.7L29.6 45L35.8 40.7L36.8 38.4L36.3 35.9L34 34.1L29.8 33.7L26.6 34.6L23.7 37Z', up: 'M32.6 5.1L28.9 9.6L28.6 11.3L29.2 13.3L30.8 14.6L32.5 14.9L34.4 14.1L39 10.3L40.6 9.8L42.6 10.3L44.1 11.7L44.6 13.3L43.7 22.1L40.2 26.8L30.5 30.7L25.7 35.3L22.9 35.1L21.7 33L22.9 30.5L25.3 30.1M36.4 36.3L34.7 34.5L32.8 33.8' },
+  { code: 'l-5872', title: 'The esses', note: '4 quick left-right flicks. Most like Hockenheim', map: 'M9.4 40.9L5.5 41.5L4.5 40.7L4 39.1L4.6 37.5L8.7 33.7L9.5 27.4L10.7 26.3L12.4 26.4L17.6 31.6L19.6 31.6L20.9 30.7L21.5 28.1L17.7 22.7L17.1 20.4L17.5 17.7L22.2 11.6L26.5 9L32.1 9.3L48.6 17.1L50.4 18.6L52 22.6L51.2 26.2L48.5 29.1L44.9 29.9L42 29L39.4 26.4L37.2 15.5L36.1 13L33.7 11.2L30.1 11L27.8 12.4L24.2 16L23.7 18.9L24.9 20.5L28 21.5L30.1 23.3L30.8 25.9L30.1 29.5L30.9 31.3L33.1 32.1L38.9 31.1L40.4 32.9L40 35.2L29.3 45.5L26 47.1L21.7 46.6L14.9 41.2L11.9 40.5L9.4 40.9Z', up: 'M37.1 14.8L35.2 12.1L31.8 10.8L28.8 11.6L25.6 14.5' },
+  { code: 'l-3447', title: 'Long lap', note: '5.4 km round. Most like Silverstone', map: 'M4.9 32.8L6.2 30.6L8 29.4L10.5 29L12.6 29.7L14.4 31.5L21.5 44.8L23.1 45.7L24.9 45.5L26.6 43.8L26.6 41L10 16.8L9.2 14.7L9.6 12.6L11.4 10.7L13.1 10.2L15.3 10.7L16.7 11.8L17.6 14.2L17.5 21.5L18.1 24L19.9 26.8L23.7 29.1L28 29.3L39 26.4L40.1 24.6L39.7 22.1L37.7 20.7L35.1 21L28.1 24.8L25.9 24.8L23.7 23.5L22.6 20.4L23 16L23.8 14L27.3 11.4L31.7 11.6L49.2 23.1L50.9 25L51.9 27.7L51.7 30.6L49.9 33.4L47.4 34.8L26.5 33.9L22.5 34.3L17.6 36.7L10.5 44.1L8 44.7L5.3 43.6L4.1 41.4L4.9 32.8Z', up: 'M26.5 33.9L22.5 34.3L19.1 35.7L10.5 44.1' },
+  { code: 'l-3006', title: 'Rollercoaster', note: '103 m from the top of the hill to the bottom, about as much as Spa. Most like Hockenheim', map: 'M43.3 17.5L46.3 16.6L48.8 18.5L47.7 26.5L51.9 35.9L51.9 38.4L51 40.7L47.4 43.5L33.4 46.4L31.1 45.6L30.1 43.3L31.1 40.7L33 39.8L37.2 39.9L38.9 38.1L38.7 35.3L36 33.7L33.4 34.7L26.9 41.7L24.8 42L22.4 40.7L21.5 38.7L20.9 33.7L21.5 30.2L23.5 26.9L27.5 23.3L38.3 15.1L38.7 12.3L36.3 9.8L33.9 9.9L27.5 15.6L21.6 18.1L16.9 18.3L8.5 16.8L6.7 17.1L4.6 19L4 21L4.4 23.1L6 25L9.1 25.5L12.9 23.4L16.4 23.5L18.7 25.2L22 30.3L25.9 31.9L28.7 31.6L30.6 30.6L43.3 17.5Z', up: 'M21 34.1L21.5 30.2L23.5 26.9L35.3 17.1M16.7 23.7L18.7 25.2L20.3 28' },
+  { code: 'l-1181', title: 'Figure of eight', note: 'Crosses itself on one bridge, as Suzuka does', map: 'M21.5 21.6L20.8 24.7L23.7 29.8L23.9 33.4L20.2 47.4L19.2 48.3L17.3 48.6L15.2 46.7L16.8 39L18.3 35.7L21.8 32.8L27.2 31.3L31.9 32.3L34.9 34.8L38.3 42.3L37.3 45.6L34.2 46.6L32.7 46L31.5 44.5L31.3 42.3L32.7 35.5L31.6 32.8L30.2 32L28 32.1L25.8 34.5L27.7 47.2L30.1 50.6L33.7 52L36.9 51.4L39.3 49.7L40.8 46.1L40.4 42.8L29.4 6.6L28.1 4.8L25.9 4L23.7 4.6L22.4 6.1L22.1 7.9L22.7 9.5L26.9 11.8L27.9 14.5L27 16.6L21.5 21.6Z', up: 'M20.4 33.6L26.2 31.4L30.4 31.6L34.1 33.8L36.7 38.3' },
+  { code: 'l-4384', title: 'Spaghetti junction', note: '9 bridges, the most of 7,500 drops', map: 'M34 42.8L31.2 49.9L31.5 51.3L33.4 52L34.9 50.1L34.2 48.8L31 46.5L29.1 43.4L27.5 38.5L28.8 34.9L32.5 33.6L38.6 34.7L40 35.9L40.6 37.9L39.8 39.9L38.1 41.2L36.2 41.3L28.5 37.2L27.3 35.8L26.9 33.7L28.7 30.7L32.9 29.6L35.1 28.2L36.4 25.6L36.1 22.7L27.6 10L25.6 9.3L23.6 10L22.6 11.1L22.2 13.2L22.7 14.6L24.4 16L30.2 15.7L37.5 14.8L38.8 15.2L40.4 17.9L39.7 20L38.1 20.9L21 20.4L18.1 18.4L17.8 15.8L18.8 14L27.9 7.3L27.5 4.9L25.2 4L23.7 5L16.2 15.8L15.4 19.3L16.4 21.6L18.8 23.3L28.6 23.7L31 25.3L33 29.2L36.3 32.5L37 34.2L34 42.8Z', up: 'M31.5 51.3L33.8 51.8L34.8 49.7L30.3 45.6L28.3 41.3M29.7 34.2L32.5 33.6L38.6 34.7L40.4 36.5L40 39.7L38.1 41.2L35.5 41.1L28.5 37.2L26.9 34.8L27 33L28.1 31.2L33.6 29.3L35.5 27.6L36.4 25.6L36.3 23.1M29.8 13L27.4 9.8L24.5 9.5L22.3 11.8L22.4 13.9L23.5 15.4L25.9 16.2L37.8 14.8L40.1 16.5L40.1 19.4L39.2 20.5L37.4 21L25.7 20.6M23.2 5.6L16 16.1L15.4 19.3' },
+  { code: 'l-1777', title: 'Triple decker', note: 'Roads stacked three high', map: 'M32.5 13.9L33.6 26.7L34.4 29L37 31.9L42.5 34L43.4 35.2L42.9 39.1L44.8 45.1L43.8 47.3L42.6 48.1L40.2 48.3L38.2 46.9L37 36.2L35.4 33.1L32.5 30.5L27.3 29.2L14.2 31L10.4 28.9L9 25.8L9.8 22L12.2 19.6L15.5 18.8L19.5 20.4L21.1 22.9L29 47.8L30.9 50L33.9 51.6L39.8 51.6L44.2 49.7L46.8 45.5L46.7 41.1L43.7 36.8L25.8 31.3L24.3 31.3L22.8 32.4L22.5 34.3L23.2 35.5L31.5 38.8L38.7 45.5L38.7 48.2L37.3 49.5L35.8 49.7L24.6 45.9L19.7 42.6L16.1 38L13.3 30.6L12.9 25.2L13.8 20.4L21.6 5.7L25.1 4L27.6 4.2L29.8 5.3L31.8 8.1L32.5 13.9Z', up: 'M33.6 25.7L34.2 28.6L35.8 31L42.9 34.3L43.4 35.2L42.9 37.1M9.6 27.6L9.1 23.8L10.6 20.7L14 18.9L18.3 19.6L21.1 22.9L27.9 45.5L30.9 50L35.9 52L40.3 51.6L43 50.5L45.3 48.6L46.8 45.5L47 43.1L46.2 39.8L44.8 37.7L41.9 35.8L25.8 31.3L23 32L22.5 34.3L23.7 35.8L27.5 36.9M27.5 36.9L28.4 37.2M32.6 39.6L38.7 45.5L38.7 48.2L37.3 49.5L35.8 49.7L28.3 47.2M24.2 45.7L18.7 41.6L15.7 37.1L13.1 29.7L13.3 22.3' },
 ];
 // Real exercise mini band (latex): sets how floppy the simulated band is. Sources: README.md, "The band is real latex".
 // The thinnest band in a standard 5-pack (0.35 / 0.5 / 0.7 / 0.9 / 1.1 mm). Measured over 32 drops each, thinner bands
@@ -1863,7 +1863,7 @@ function setFrames(B, wide) {
 // at y = 0, fading to it LAND.fade m beyond the loop. The band lands on them, so the road climbs where the band lay
 // over a hill. Built from + - * / and sqrt only, like the rest of the drop (README, "Every device drops the same band").
 const HILLS = { city: 13, desert: 20, coast: 42, parkland: 42, forest: 64, alpine: 102 };   // the climb (m) a lap should see, after the real circuit each setting is like
-const LAND = { cells: [2000, 900, 380], w: [0.72, 0.22, 0.06], k: 3.0, floor: 0.3, fade: 2500, grade: 0.18 };   // noise scales (m) and weights; k: hill height per metre of climb (measured over 120 drops); floor: valleys flatten below this share; grade: steepest road
+const LAND = { cells: [2000, 900, 380], w: [0.72, 0.22, 0.06], k: 3.0, floor: 0.3, fade: 2500, grade: 0.18, sweeps: 50 };   // noise scales (m) and weights; k: hill height per metre of climb (measured over 120 drops); floor: valleys flatten below this share; grade: steepest road
 function trackRoll(seed) { const r = rng(seed * 7 + 3); return { name: NAMES_A[Math.floor(r() * NAMES_A.length)] + ' ' + NAMES_B[Math.floor(r() * NAMES_B.length)], venue: VENUE_KEYS[Math.floor(r() * VENUE_KEYS.length)] }; }   // name and setting, known before the drop
 function makeLand(seed, n) {
   const venue = trackRoll(seed).venue, r = rng(seed * 11 + 5), N = 64, tab = new Float64Array(N * N * 3), C = LAND.cells, Wt = LAND.w, fl = LAND.floor;
@@ -2208,6 +2208,31 @@ function alignTrack(X, Z, ds, P = ALIGN) {
 // (each part turning > minA rad) or when one turns more than maxTurn rad; bends under minTurn rad stay straight.
 // Radius: the band's own radius times cHi for turns under a0 degrees, easing to c above a1 degrees, within rmin..rmax.
 // A corner may use at most `share` of each neighbouring straight.
+// The whole site graded at once, as a circuit's earthworks are: two parts of the lap side by side may differ in height
+// only by what a grass bank can climb between them (1 in SITE.slope across the gap left by both roads and their level
+// shelves). Smoothing the road along the lap alone let one part ride 27 m above the hill beside another, with no room
+// for any slope between: the land stepped. Each clash moves both roads halfway; the grade limit and the long vertical
+// curves are put back between rounds. Crossings are left to the bridges (the lift), which this never touches.
+const SITE = { slope: 2.2, shelf: 10, reach: 160, gap: 30, rounds: 12 };   // run per rise (a little under 1 in 2, for margin); m beside each road kept level; m apart to check; samples along the lap that are the same stretch
+function siteGrade(X, Z, G, GL, w, gauss) {
+  const M = X.length, cell = SITE.reach, grid = new Map(), key = (a, b) => a * 65536 + b, pairs = [];
+  for (let i = 0; i < M; i++) { const k = key(Math.floor(X[i] / cell), Math.floor(Z[i] / cell)); if (!grid.has(k)) grid.set(k, []); grid.get(k).push(i); }
+  for (let i = 0; i < M; i++) { const a0 = Math.floor(X[i] / cell), b0 = Math.floor(Z[i] / cell);
+    for (let a = a0 - 1; a <= a0 + 1; a++) for (let b = b0 - 1; b <= b0 + 1; b++) for (const j of grid.get(key(a, b)) || []) {
+      if (j <= i || Math.min(j - i, M - j + i) < SITE.gap) continue;
+      const d = Math.hypot(X[i] - X[j], Z[i] - Z[j]); if (d < SITE.reach) pairs.push(i, j, Math.max(0, d - W - 2 * SITE.shelf) / SITE.slope); } }
+  if (!pairs.length) return G;
+  G = G.slice();
+  for (let r = 0; r < SITE.rounds; r++) {
+    for (let it = 0; it < 20; it++) for (let p = 0; p < pairs.length; p += 3) { const i = pairs[p], j = pairs[p + 1], d = G[i] - G[j], ex = Math.abs(d) - pairs[p + 2]; if (ex > 0) { const m = (d > 0 ? ex : -ex) * 0.5; G[i] -= m; G[j] += m; } }
+    if (r === SITE.rounds - 1) break;
+    G = gauss(G, 6); gradeClamp(G, GL, w);
+  }
+  return G;
+}
+function gradeClamp(G, GL, w) {   // no stretch steeper than its limit, both ways round the lap
+  const M = G.length; for (let i = 1; i < 2 * M; i++) { const c = GL[w(i)]; G[w(i)] = clamp(G[w(i)], G[w(i - 1)] - c, G[w(i - 1)] + c); } for (let i = 2 * M; i > 0; i--) { const c = GL[w(i - 1)]; G[w(i - 1)] = clamp(G[w(i - 1)], G[w(i)] - c, G[w(i)] + c); }
+}
 const ALIGN = { sm: 6, k0: 1 / 1000, gap: 12, split: 0.4, minA: 0.35, maxTurn: 2.6, minTurn: 0.3, c: 1.0, cHi: 1.5, a0: 55, a1: 120, rmin: 40, rmax: 1500, share: 0.5 };
 function buildTrack(B, line = true) {   // line: false skips the racing line, for tracks only built to be checked
   const n = B.n; let P = []; for (let i = 0; i < n; i++) P.push([B.x[i], B.y[i], B.z[i]]);
@@ -2239,8 +2264,12 @@ function buildTrack(B, line = true) {   // line: false skips the racing line, fo
   // (the ground averaged over about 130 m) and no climb steeper than LAND.grade. Where the band lay on top of itself
   // the road also climbs onto a bridge: L is that lift above the ground, E = G + L the road itself.
   let G = gauss(X.map((x, i) => ground(x, Z[i])), 16);
-  for (let pass = 0; pass < 3; pass++) { const c = ds * LAND.grade; for (let i = 1; i < 2 * M; i++) G[w(i)] = clamp(G[w(i)], G[w(i - 1)] - c, G[w(i - 1)] + c); for (let i = 2 * M; i > 0; i--) G[w(i - 1)] = clamp(G[w(i - 1)], G[w(i)] - c, G[w(i)] + c); }
+  // Flatter through tight bends, as road engineers ease the grade round a switchback: a bend on a hill twists the road
+  // faster than the ground's 5 m squares can follow, so the verge sinks (groundSteps); this keeps that sink under 0.3 m.
+  const GL = Ks.map(k => ds * Math.min(LAND.grade, Math.max(0.02, (0.3 / Math.max(Math.abs(k), 1e-6) - 2) / 130)));
+  for (let pass = 0; pass < 3; pass++) gradeClamp(G, GL, w);
   G = gauss(G, 12);
+  G = siteGrade(X, Z, G, GL, w, gauss);
   const Hs = gauss(H, 10);
   let E = new Array(M).fill(0);   // the lift: none, except where the band lies across itself
   // Find crossings in plan view and guarantee clearance
@@ -2263,7 +2292,7 @@ function buildTrack(B, line = true) {   // line: false skips the racing line, fo
   const pairs = [];
   ev.forEach((e, k) => { const [r, p] = find(k), xr = Hs[ev[r].i] >= Hs[ev[r].j] ? 1 : 0, x = xr ^ p; for (const [i, j] of e.mem) pairs.push(x ? [i, j] : [j, i]); });
   const over = new Uint8Array(M);
-  const fall = (i, j) => Math.min(ds * GRADE, Math.max(0, ds * LAND.grade + G[i] - G[j]));   // how far the lift may drop from j to i: a 12% ramp, less where the hill already falls (the road never steeper than LAND.grade)
+  const fall = (i, j) => Math.min(ds * GRADE, Math.max(0, GL[i] + G[i] - G[j]));   // how far the lift may drop from j to i: a 12% ramp, less where the hill already falls (the road never steeper than its limit, GL)
   const ramp = () => { for (let pass = 0; pass < 2; pass++) { for (let i = 0; i < 2 * M; i++) E[w(i)] = Math.max(E[w(i)], E[w(i - 1)] - fall(w(i), w(i - 1))); for (let i = 2 * M; i > 0; i--) E[w(i)] = Math.max(E[w(i)], E[w(i + 1)] - fall(w(i), w(i + 1))); } };
   // Raise the upper road at each crossing (stacking when needed), then re-check anything still too close.
   const lift = (u, l, c) => { E[u] = Math.min(26, Math.max(E[u], G[l] + E[l] + c - G[u])); };   // the upper road c m above the lower one
@@ -2277,7 +2306,7 @@ function buildTrack(B, line = true) {   // line: false skips the racing line, fo
   // a level deck 80 m either side of the crossing, ramps up to it, then the corners eased over ~40 m (crests ~400 m radius).
   for (let rep = 0; rep < 3; rep++) { for (const [u, l] of pairs) for (let k = -20; k <= 20; k++) lift(w(u + k), l, 8); ramp(); E = gauss(E, 20); }
   for (const [u, l] of pairs) { const d = Math.min(26, G[l] + E[l] + 7.5 - G[u]) - E[u]; if (d > 0) for (let k = -20; k <= 20; k++) E[w(u + k)] += d * (1 + Math.cos(Math.PI * k / 20)) / 2; }   // any clearance still short of 7.5 m: a smooth hump, never a spike
-  for (let pass = 0; pass < 2; pass++) { const c = ds * LAND.grade; for (let i = 1; i < 2 * M; i++) E[w(i)] = Math.max(E[w(i)], E[w(i - 1)] + G[w(i - 1)] - G[w(i)] - c); for (let i = 2 * M; i > 0; i--) E[w(i - 1)] = Math.max(E[w(i - 1)], E[w(i)] + G[w(i)] - G[w(i - 1)] - c); }   // easing a ramp onto a falling hill must not make the road steeper than LAND.grade
+  for (let pass = 0; pass < 2; pass++) { for (let i = 1; i < 2 * M; i++) E[w(i)] = Math.max(E[w(i)], E[w(i - 1)] + G[w(i - 1)] - G[w(i)] - GL[w(i)]); for (let i = 2 * M; i > 0; i--) E[w(i - 1)] = Math.max(E[w(i - 1)], E[w(i)] + G[w(i)] - G[w(i - 1)] - GL[w(i - 1)]); }   // easing a ramp onto a falling hill must not make the road steeper than its limit (GL)
   let bridges = 0, gapRun = 99; for (let i = 0; i < M; i++) { if (over[i]) { if (gapRun > 25) bridges++; gapRun = 0; } else gapRun++; }
   // Start line: the calmest, flattest stretch
   let bestI = 0, bestScore = Infinity;
@@ -2305,9 +2334,12 @@ function buildTrack(B, line = true) {   // line: false skips the racing line, fo
   if (street) GW.fill(0);   // street circuits run between walls: no gravel traps
   const T = { M, ds, len, X, Z, E, G, L: Lr, GR, KV, land, gMid: G.reduce((a, b) => a + b, 0) / M, from, K: Kr, NX, NZ, TX: Tx, TZ: Tz, kerb, GW, GS, over: ov, s, name, venue, street, paint: PAINT_VENUES.includes(venue), turns: Math.max(turns, 3), longest: longest * ds, bridges, color: B.color };
   indexTrack(T); T.pads = []; T.groundAt = (x, z) => (groundOf(T), T.groundAt(x, z)); T.addPad = p => { T.pads.push(p); T.groundAt = (x, z) => (groundOf(T), T.groundAt(x, z)); };   // the ground grid is built when first asked for
-  // Gravel stops 3 m short of any other part of the lap at a similar height, instead of spilling across its tarmac.
-  const cap = Float32Array.from(GW, (g, i) => { for (let d = 0; d < g; d += 1) { const o = GS[i] * (W / 2 + 1.5 + d); if (T.gap(X[i] + NX[i] * o, Z[i] + NZ[i] * o, W / 2 + 3, j => idxGap(i, j) > 4 && Math.abs(E[j] - E[i]) < 5) < W / 2 + 3) return Math.max(0, d - 1); } return g; });
-  for (let i = 0; i < M; i++) { let m = Infinity; for (let k = -4; k <= 4; k++) m = Math.min(m, cap[w(i + k)] + Math.abs(k) * 2); GW[i] = m < 4 || GS[w(i + 1)] !== GS[i] ? 0 : m; }   // eased in and out, no slivers, and never bridged across the road where it changes sides
+  // Gravel stops where another part of the lap needs the ground: 3 m short of one at a similar height, instead of spilling
+  // across its tarmac, and short of room for a grass bank to one higher or lower.
+  // A trap facing this one across the gap takes its own room first (one already fitted, or as asked), so two shelves never meet with no room for the bank.
+  const cap = Float32Array.from(GW), room = (x, z, i) => { let hit = false; T.gap(x, z, W / 2 + 22 + 2 * 30 + 40, j => { if (!hit && idxGap(i, j) > 4) { const dh = Math.abs(E[j] - E[i]), faces = GS[j] === Math.sign((x - X[j]) * NX[j] + (z - Z[j]) * NZ[j]) ? cap[j] + 7 : 0; hit = Math.hypot(X[j] - x, Z[j] - z) < (dh < 1 ? W / 2 + 3 : W / 2 + 22 + 2 * dh + faces); } return false; }); return !hit; };   // at a similar height, 3 m short of another part of the lap; otherwise room for this trap's wall and shelf (13 m), that road's own shelf (9 m, and its trap and wall if one faces this way) and a 1 in 2 bank between them
+  for (let i = 0; i < M; i++) { const g = GW[i]; for (let d = 0; d < g; d += 1) { const o = GS[i] * (W / 2 + 1.5 + d); if (!room(X[i] + NX[i] * o, Z[i] + NZ[i] * o, i)) { cap[i] = Math.max(0, d - 1); break; } } }
+  for (let i = 0; i < M; i++) { let m = Infinity; for (let k = -6; k <= 6; k++) m = Math.min(m, cap[w(i + k)] + (Math.abs(k) > 4 ? 0 : Math.abs(k) * 2), GS[w(i + k)] === GS[i] ? cap[w(i + k)] : Infinity); GW[i] = m < 4 || GS[w(i + 1)] !== GS[i] ? 0 : m; }   // never wider than the room 6 samples either side (the ground's shelf behind the tyre wall takes the widest trap that near: groundSteps); eased in and out, no slivers, and never bridged across the road where it changes sides
   if (line) racingLine(T);
   return T;
 }
@@ -2328,14 +2360,24 @@ function indexTrack(T) {
 // level under the deck to an abutment wall at each end, and only then the earth bank. T.span[i] (1 on the span, 2 on the
 // 16 m behind each abutment, where the bank's edge hides) and T.spanLow[i] (the road below's level); T.abut lists the
 // walls: [i, outward step (+1 or -1)]. Built once, the first time the ground is.
-const SPAN_REACH = 22;   // m from the road below's centre to an abutment: its 8 m half-width plus room for kerbs, walls and fans
-function spansOf(T) {
-  if (T.span) return;
-  const M = T.M, w = i => (i % M + M) % M, sp = new Uint8Array(M), low = new Float32Array(M).fill(Infinity), lapGap = (i, k) => Math.min(Math.abs(i - k), M - Math.abs(i - k));
-  for (let i = 0; i < M; i++) if (T.L[i] > 0.25) {
-    const d = T.gap(T.X[i], T.Z[i], SPAN_REACH, k => lapGap(i, k) > 12 && T.E[i] - T.E[k] > 3);
-    if (d < SPAN_REACH) { sp[i] = 1; T.gap(T.X[i], T.Z[i], SPAN_REACH, k => { if (lapGap(i, k) > 12 && T.E[i] - T.E[k] > 3) low[i] = Math.min(low[i], T.E[k]); return false; }); }
-  }
+const ABUT_D = 5;        // m deep, an abutment's concrete block: one square of the ground grid, so the bank rises to the deck inside it, never under air
+const SPAN_MIN = 4;      // m a deck must stand above the ground to span: lower, it sits on its bank (a span would dig the ground out from under a road at grass level)
+const SPAN_REACH = 22;   // m from the road below's centre to an abutment's bank: its 8 m half-width plus room for kerbs, walls and fans
+function spansOf(T, add) {   // add: [[i, level below], ...] raised road whose bank the ground found no room for (groundSteps)
+  if (T.span && !add) return;
+  const M = T.M, w = i => (i % M + M) % M, lapGap = (i, k) => Math.min(Math.abs(i - k), M - Math.abs(i - k));
+  if (!T.spanBase) { const sp = new Uint8Array(M), low = new Float32Array(M).fill(Infinity); T.spanBase = [sp, low];
+  for (let i = 0; i < M; i++) if (T.L[i] > SPAN_MIN) {
+    // As long as a real overpass: the road below and its verges, then room for the bank at each end to come down to it
+    // at 1 in 2 (a spill-through slope, as bridge manuals draw it). A fixed reach left tall decks' banks crashing
+    // into the road below.
+    const dw = W / 2 + 10;   // the deck and the level ground beside it: on a skew crossing its edge comes nearer the road below than its middle does
+    T.gap(T.X[i], T.Z[i], SPAN_REACH + dw + 2 * 30, k => { const h = T.E[i] - T.E[k]; if (lapGap(i, k) > 12 && h > 3) { const dx = T.X[k] - T.X[i], dz = T.Z[k] - T.Z[i], o = clamp(dx * T.NX[i] + dz * T.NZ[i], -dw, dw);
+      if (Math.hypot(dx - T.NX[i] * o, dz - T.NZ[i] * o) < SPAN_REACH + 2 * (h - 1.45)) { sp[i] = 1; low[i] = Math.min(low[i], T.E[k]); } } return false; });
+  } }
+  const sp = T.spanBase[0].slice(), low = T.spanBase[1].slice();
+  for (const [i, lv] of add || []) { T.spanBase[0][i] = sp[i] = 1; T.spanBase[1][i] = low[i] = Math.min(low[i], lv); }
+  for (let i = 0; i < M; i++) if (sp[i] === 1) for (let k = 2; k <= 6; k++) if (sp[w(i + k)] === 1) { for (let q = 1; q < k; q++) if (T.L[w(i + q)] > 0.25) { sp[w(i + q)] = 1; low[w(i + q)] = Math.min(low[i], low[w(i + k)]); } break; }   // no bank islands a few metres long between two spans
   const abut = [];
   for (let i = 0; i < M; i++) if (sp[i] === 1) for (const st of [-1, 1]) if (!sp[w(i + st)]) {
     abut.push([i, st]);
@@ -2344,10 +2386,31 @@ function spansOf(T) {
   for (let i = 0; i < M; i++) if (sp[i] === 2 && !isFinite(low[i])) sp[i] = 0;
   T.span = sp; T.spanLow = low; T.abut = abut;
 }
+// Pillars under raised road, every 24 m on both sides, wherever its deck stands 1 m or more clear of the ground (a span, or
+// a bank another road's cutting has taken away): [x, z, foot, top]. The foot is just under the lowest ground beneath the
+// pillar's 1.6 m square, so on a slope it is buried on the uphill side and never stands in the air. Shared by the meshes
+// and tools/terrain-bench.mjs, so what is checked is what is built.
+function pillarsOf(T) {
+  const hw = W / 2, out = [], lapGap = (i, j) => Math.min(Math.abs(i - j), T.M - Math.abs(i - j));
+  for (let i = 0; i < T.M; i += 6) if (T.L[i] > 0.25) for (const sgn of [-1, 1]) {
+    const x = T.X[i] + T.NX[i] * sgn * (hw - 1), z = T.Z[i] + T.NZ[i] * sgn * (hw - 1);
+    if (T.gap(x, z, hw + 2.5, j => lapGap(i, j) > 12) < hw + 2.5) continue;   // never on the road it spans
+    const gy = pillarFoot(T, x, z), top = T.E[i] - 1.45; if (top - gy < 1.3) continue;   // from just below the ground up to the deck
+    out.push([x, z, gy, top]);
+  }
+  return out;
+}
+function pillarFoot(T, x, z) { let g = Infinity; for (const [a, b] of [[0, 0], [-0.8, -0.8], [0.8, -0.8], [-0.8, 0.8], [0.8, 0.8]]) g = Math.min(g, T.groundAt(x + a, z + b)); return g - 0.3; }
 // The ground round the circuit, as T.groundAt(x, z). The road sits on a graded shelf, level with it across out to
-// hw + 30 m (kerbs, gravel, barriers, pits and stands all stand on it) and easing into the natural hills by hw + 110 m.
-// Each spot takes the road's height weighted by distance^-8: exact at the road, a smooth bank between two parts of the
-// lap at different heights. Pads ([x, z, r, level, blend]) level a patch for a lake or a car park; adding one rebuilds.
+// hw + 30 m (kerbs, gravel, barriers, pits and stands all stand on it), banked up to raised road at 1 in 2 and cut back
+// into hills at 1 in 2 (EMB below, CAP and CUT above). Between and beyond those limits the land is a membrane stretched
+// from the road to the natural hills (Hnaidi et al. 2010, "Feature based terrain generation using diffusion equation"),
+// solved on the change from the natural hill so the hill's own shape carries through: smooth wherever nothing holds
+// it, with no edge where the grading stops. Two grids: 20 m squares reaching SITE_PAD past the circuit carry the big
+// change (a circuit cut 60 m into an alpine slope sits in a valley eased over hundreds of metres, not a pit), and 5 m
+// squares within hw + 110 m of the road carry the banks. Pads ([x, z, r, level, blend]) level a patch for a lake or a
+// car park; adding one rebuilds.
+const SITE_PAD = 600, SITE_C = 20, SITE_REACH = 400;
 function groundOf(T) { for (const _ of groundSteps(T)); }
 function* groundSteps(T) {   // groundOf in slices of 64 road samples, so the landing can spread it over frames
   const hw = W / 2, R0 = hw + 30, R1 = hw + 110, c = 5, land = T.land, pads = T.pads || [];
@@ -2359,54 +2422,108 @@ function* groundSteps(T) {   // groundOf in slices of 64 road samples, so the la
   // A gravel trap and the tyre wall 4 m behind it (buildScenery's barriers, smoothed over 13 samples) stand on the level
   // shelf, so a car that runs out of gravel meets the wall at its own height: the widest trap within 6 samples, each side.
   const trap = Float32Array.from({ length: T.M }, (_, i) => { let w = 0; for (let k = -6; k <= 6; k++) { const j = ((i + k) % T.M + T.M) % T.M; if (T.GS[j] === T.GS[i]) w = Math.max(w, T.GW[j]); } return w; });
-  const key = [x0, z0, nx, nz].join(); if (T.gAcc && T.gAcc.key === key) { groundPass(T, T.gAcc, nat, pads); return; }   // the sea or a pad changed: only the last pass depends on them
-  spansOf(T); const SPN = T.span, deckW = hw + 10;   // the deck is hw + 2.2 across: level 8 m past it, one square of the drawn ground, so its slope stays out from under
-  const D = new Float64Array(nx * nz).fill(R1 * R1), CAP = new Float64Array(nx * nz).fill(Infinity), EMB = new Float64Array(nx * nz).fill(-Infinity), SW = new Float64Array(nx * nz), SG = new Float64Array(nx * nz);
-  for (let i = 0; i < T.M; i++) { if ((i & 63) === 63) yield; const ci = Math.round((T.X[i] - x0) / c), cj = Math.round((T.Z[i] - z0) / c), j = (i + 1) % T.M;
+  const key = [x0, z0, nx, nz].join(); if (T.gAcc && T.gAcc.key === key) { yield* groundPass(T, T.gAcc, nat, pads); return; }   // the sea or a pad changed: only the last pass depends on them
+  const n = nx * nz, D = new Float32Array(n).fill(R1 * R1), CAP = new Float64Array(n).fill(Infinity), EMB = new Float64Array(n).fill(-Infinity), CUT = new Float64Array(n).fill(Infinity), EI = new Int32Array(n);   // CUT: a cutting's slope past CAP's reach, up until it meets the hill; EI: the road whose bank set EMB
+  const deckW = hw + 10;   // the deck is hw + 2.2 across: level 8 m past it, one square of the drawn ground, so its slope stays out from under
+  let SPN;
+  const put = (i, only) => { const ci = Math.round((T.X[i] - x0) / c), cj = Math.round((T.Z[i] - z0) / c), j = (i + 1) % T.M;   // one stretch of road's limits on the squares near it (only: just these)
     const ux = T.X[j] - T.X[i], uz = T.Z[j] - T.Z[i], ul = Math.hypot(ux, uz) || 1, tx = ux / ul, tz = uz / ul;   // this sample's stretch of road, to the next
     const sink = VERGE + (130 * Math.abs(T.GR[i]) + 2) * Math.abs(T.K[i]) + 16 * Math.abs(T.GR[j] - T.GR[i]) / ul;   // a bend on a hill twists, and a dip curves, faster than the ground's 8 m squares can follow: sink the verge just enough there (measured)
     for (let b = Math.max(0, cj - r); b <= Math.min(nz - 1, cj + r); b++) for (let a = Math.max(0, ci - r); a <= Math.min(nx - 1, ci + r); a++) {
       const dx = x0 + a * c - T.X[i], dz = z0 + b * c - T.Z[i], d2 = dx * dx + dz * dz; if (d2 >= R1 * R1) continue;
-      const k = b * nx + a, q = 1 / (d2 + 0.25), w = q * q * q * q; if (d2 < D[k]) D[k] = d2;
+      const k = b * nx + a; if (only && !only[k]) continue; if (d2 < D[k]) D[k] = d2;
       // Measured from this stretch: across it, and past its ends. The run-off is level across the road only, so further
       // along a hill (lower road ahead) never drags the verge down: grass meets the tarmac edge on every grade.
       const al = dx * tx + dz * tz, ov = Math.max(0, -al, al - ul), lat = Math.abs(dx * tz - dz * tx), road = lerp(T.E[i], T.E[j], clamp(al / ul, 0, 1)) - sink;
       const side = dx * T.NX[i] + dz * T.NZ[i] > 0 ? 1 : -1, built = Math.max(1.5 + (trap[i] > 0 && side === T.GS[i] ? trap[i] + 5.5 : 0), T.reach ? T.reach[side > 0 ? 0 : 1][i] - hw : 0);
       const run = built + SHOULDER;   // everything built beside the road (kerbs, a trap and its tyre wall, the pit lane) stands on the level shelf, one square of the grid past its edge
       const ovc = Math.max(0, ov - lat * Math.max(Math.abs(T.K[i]), Math.abs(T.K[j])) * ul);   // on a bend's outside the stretches fan apart: a spot between two is past both their ends but beside the road all the same
-      if (d2 < R0 * R0 || lat < hw + run + 6) CAP[k] = Math.min(CAP[k], road + (ovc + Math.max(0, lat - hw - Math.max(10, run))) * 0.5);   // a wide trap's shelf reaches past R0
-      if (SPN[i]) { if (ov < 0.5 && lat < deckW) CAP[k] = Math.min(CAP[k], T.spanLow[i] - VERGE); }   // a span stands on pillars over open ground, level with the road below
-      else EMB[k] = Math.max(EMB[k], road - Math.max(0, Math.hypot(ov, lat) - hw - run) * 0.5);   // elsewhere the road stands on earth graded up to it, 1 in 2 down to the land
-      SW[k] += w; SG[k] += w * T.G[i]; } }
-  T.gAcc = { key, D, CAP, EMB, SW, SG, x0, z0, c, nx, nz }; groundPass(T, T.gAcc, nat, pads);
+      { const cp = road + (ovc + Math.max(0, lat - hw - Math.max(10, run))) * 0.5; if (d2 < R0 * R0 || lat < hw + run + 6) { CAP[k] = Math.min(CAP[k], cp); } else CUT[k] = Math.min(CUT[k], cp); }   // a wide trap's shelf reaches past R0
+      if (SPN[i]) { if (ov < 0.5 && lat < deckW) CAP[k] = Math.min(CAP[k], road - 1.45 - 2); }   // a span stands on pillars over the land as it is, 2 m clear of the deck's underside; the road below cuts its own way through
+      else { const em = road - Math.max(0, Math.hypot(ov, lat) - hw - run) * 0.5; if (em > EMB[k]) { EMB[k] = em; EI[k] = i; } } } };   // elsewhere the road stands on earth graded up to it, 1 in 2 down to the land
+  spansOf(T); SPN = T.span.map(v => v === 1);
+  for (let i = 0; i < T.M; i++) { if ((i & 63) === 63) yield; put(i, null); }
+  // Bridge or bank, decided by whether the bank fits (as Galin et al. 2010 decide per sample): raised road whose bank
+  // another road's cutting takes away stands on a span instead, over the land as it is. Then the ground again, but only
+  // near what changed: every square within R1 of a stretch that became a span or lost its bank, from every stretch that reaches it.
+  for (let round = 0; round < 12; round++) {
+    yield; const add = new Map(); for (let k = 0; k < n; k++) if (EMB[k] > CAP[k] + 0.3) for (let q = -3; q <= 3; q++) { const i = (EI[k] + q + T.M) % T.M; if (T.L[i] > SPAN_MIN && T.span[i] !== 1) add.set(i, Math.min(add.get(i) ?? Infinity, CAP[k])); }   // and 12 m either way: a span grown one stretch at a time would take a round per stretch
+    if (!add.size) break;
+    const was = SPN; spansOf(T, [...add]); SPN = T.span.map(v => v === 1);
+    const changed = []; for (let i = 0; i < T.M; i++) if (SPN[i] !== was[i]) changed.push(i);
+    const only = new Uint8Array(n), near = new Uint8Array(T.M);
+    for (const i of changed) { const ci = Math.round((T.X[i] - x0) / c), cj = Math.round((T.Z[i] - z0) / c);
+      for (let b = Math.max(0, cj - r); b <= Math.min(nz - 1, cj + r); b++) for (let a = Math.max(0, ci - r); a <= Math.min(nx - 1, ci + r); a++) { const k = b * nx + a; if (!only[k]) { only[k] = 1; D[k] = R1 * R1; CAP[k] = CUT[k] = Infinity; EMB[k] = -Infinity; } }
+      T.gap(T.X[i], T.Z[i], 2 * R1 + c, q => { near[q] = 1; return false; }); }
+    for (let i = 0, done = 0; i < T.M; i++) if (near[i]) { put(i, only); if (++done % 64 === 0) yield; }
+  }
+  const LO = new Float64Array(n), HI = new Float64Array(n);   // the limits, as one pair: a far cutting never digs under another road's bank, and where a bank and a cutting meet, the cutting wins (never land over a road)
+  for (let k = 0; k < n; k++) { HI[k] = Math.min(CAP[k], Math.max(CUT[k], EMB[k])); LO[k] = Math.min(EMB[k], HI[k]); }
+  T.gAcc = { key, D, LO, HI, x0, z0, c, nx, nz }; yield* groundPass(T, T.gAcc, nat, pads);
 }
-function groundPass(T, { D, CAP, EMB, SW, SG, x0, z0, c, nx, nz }, nat, pads) {
-  const hw = W / 2, R0 = hw + 30, R1 = hw + 110, sea = T.sea, H = new Float32Array(nx * nz);
+// A membrane over a grid, by over-relaxed Gauss-Seidel: free squares (lo < hi) settle to the mean of their neighbours
+// within [lo, hi]; squares with lo === hi are held; the border is held at whatever O starts with there.
+function* membrane(O, lo, hi, nx, nz, sweeps) {   // yields every ~60,000 squares swept, so the landing can spread it over frames
+  for (let it = 0, done = 0; it < sweeps; it++) { if ((done += nx * nz) > 6e4) { done = 0; yield; } for (let b = 1; b < nz - 1; b++) for (let a = 1, k = b * nx + 1; a < nx - 1; a++, k++) if (lo[k] < hi[k]) {
+    const v = O[k] + 1.9 * ((O[k - 1] + O[k + 1] + O[k - nx] + O[k + nx]) * 0.25 - O[k]);
+    O[k] = v < lo[k] ? lo[k] : v > hi[k] ? hi[k] : v; } }
+}
+function* groundPass(T, { D, LO, HI, x0, z0, c, nx, nz }, nat, pads) {
+  const hw = W / 2, R1 = hw + 110, sea = T.sea, n = nx * nz, H = new Float32Array(n), N0 = new Float64Array(n);
+  for (let b = 0; b < nz; b++) for (let a = 0; a < nx; a++) N0[b * nx + a] = nat(x0 + a * c, z0 + b * c);
+  // The big change, on 20 m squares out to SITE_PAD past the fine grid: held at each road's own height (its ground, or a
+  // raised road's bank top; spans stand over the land as it is), easing to nothing at the far edge.
+  const C = SITE_C, cx0 = x0 - SITE_PAD, cz0 = z0 - SITE_PAD, cnx = Math.ceil((nx * c + 2 * SITE_PAD) / C) + 1, cnz = Math.ceil((nz * c + 2 * SITE_PAD) / C) + 1, cn = cnx * cnz;
+  const CO = new Float64Array(cn), CS = new Float64Array(cn), CW = new Float64Array(cn), clo = new Float64Array(cn).fill(-1e9), chi = new Float64Array(cn).fill(1e9);
+  for (let i = 0; i < T.M; i++) { if (T.span && T.span[i] === 1) continue; const k = Math.round((T.Z[i] - cz0) / C) * cnx + Math.round((T.X[i] - cx0) / C); CS[k] += T.E[i] - VERGE - nat(T.X[i], T.Z[i]); CW[k]++; }
+  // Past the fine grid the same 1 in 2 slopes hold: up a cutting from every road, down a bank from every raised one (not
+  // spans; every other sample is plenty on 20 m squares), so the ground meets the fine grid's limits at R1 instead of stepping there where a hill is steeper than 1 in 2.
+  { const cut = new Float64Array(cn).fill(Infinity), emb = new Float64Array(cn).fill(-Infinity), rc = Math.ceil(SITE_REACH / C);
+    for (let i = 0; i < T.M; i += 2) { if ((i & 63) === 62) yield; const ci = Math.round((T.X[i] - cx0) / C), cj = Math.round((T.Z[i] - cz0) / C), y = T.E[i] - VERGE, bank = !(T.span && T.span[i] === 1);
+      for (let b = Math.max(0, cj - rc); b <= Math.min(cnz - 1, cj + rc); b++) for (let a = Math.max(0, ci - rc); a <= Math.min(cnx - 1, ci + rc); a++) {
+        const k = b * cnx + a, s = Math.max(0, Math.hypot(cx0 + a * C - T.X[i], cz0 + b * C - T.Z[i]) - hw - 10) * 0.5;
+        if (y + s < cut[k]) cut[k] = y + s; if (bank && y - s > emb[k]) emb[k] = y - s; } }
+    for (let b = 0; b < cnz; b++) for (let a = 0; a < cnx; a++) { const k = b * cnx + a, nv = nat(cx0 + a * C, cz0 + b * C), h = Math.max(cut[k], emb[k]);
+      if (h < Infinity) chi[k] = h - nv; if (emb[k] > -Infinity) clo[k] = Math.min(emb[k], h) - nv; } }
+  for (let k = 0; k < cn; k++) if (CW[k]) clo[k] = chi[k] = CO[k] = CS[k] / CW[k];
+  for (let b = 0; b < cnz; b++) for (let a = 0; a < cnx; a++) if (!a || !b || a === cnx - 1 || b === cnz - 1) { const k = b * cnx + a; clo[k] = chi[k] = CO[k] = 0; }
+  yield* membrane(CO, clo, chi, cnx, cnz, 150);
+  const coarse = (x, z) => { const u = (x - cx0) / C, v = (z - cz0) / C, a = Math.floor(u), b = Math.floor(v); if (a < 0 || b < 0 || a >= cnx - 1 || b >= cnz - 1) return 0;
+    const fu = u - a, fv = v - b, k = b * cnx + a; return (CO[k] * (1 - fu) + CO[k + 1] * fu) * (1 - fv) + (CO[k + cnx] * (1 - fu) + CO[k + cnx + 1] * fu) * fv; };
+  // The banks, on the fine grid: started from the big change, held to it past R1, resting on the road's limits within.
+  const O = new Float64Array(n), lo = new Float64Array(n), hi = new Float64Array(n);
+  for (let b = 0; b < nz; b++) for (let a = 0; a < nx; a++) { const k = b * nx + a, o = coarse(x0 + a * c, z0 + b * c);
+    if (D[k] < R1 * R1 && a && b && a < nx - 1 && b < nz - 1) { lo[k] = Math.min(LO[k] - N0[k], HI[k] - N0[k] - 1e-9); hi[k] = HI[k] - N0[k]; O[k] = Math.min(Math.max(o, lo[k]), hi[k]); if (lo[k] >= hi[k]) lo[k] = hi[k] = O[k]; }
+    else { lo[k] = hi[k] = O[k] = o; } }
+  yield* membrane(O, lo, hi, nx, nz, LAND.sweeps);
   for (let b = 0; b < nz; b++) for (let a = 0; a < nx; a++) {
-    const k = b * nx + a, x = x0 + a * c, z = z0 + b * c, d = Math.sqrt(D[k]), n0 = nat(x, z);
-    let h = SW[k] > 0 ? lerp(SG[k] / SW[k], n0, smooth(R0, R1, d)) : n0;
+    const k = b * nx + a, x = x0 + a * c, z = z0 + b * c, d = Math.sqrt(D[k]);
+    let h = N0[k] + O[k];
     if (sea) h *= 1 - smooth(-40, 0, sea(x, z));   // and the shore itself is at the water
     for (const [px, pz, pr, lv, bl] of pads) { const pd = Math.hypot(x - px, z - pz); if (pd < pr + bl) h = lerp(h, lv, (1 - smooth(pr, pr + bl, pd)) * smooth(hw + 4, hw + 30, d)); }
-    h = Math.min(Math.max(h, EMB[k]), CAP[k]);   // never up through a road, under a bridge included: just under the lowest tarmac beside it, level 10 m past its edge for run-off, then banking up at most 1 in 2. After the pads, so a lake's bank never digs under a gravel trap
-    H[k] = h;
+    H[k] = Math.min(Math.max(h, LO[k]), HI[k]);   // never up through a road, under a bridge included. After the pads, so a lake's bank never digs under a gravel trap
   }
   T.gg = { H, x0, z0, c, nx, nz }; T.natAt = nat;
+  const far = sea ? (x, z) => (nat(x, z) + coarse(x, z)) * (1 - smooth(-40, 0, sea(x, z))) : (x, z) => nat(x, z) + coarse(x, z);
   T.groundAt = (x, z) => {
     const u = (x - x0) / c, v = (z - z0) / c, a = Math.floor(u), b = Math.floor(v);
-    if (a < 0 || b < 0 || a >= nx - 1 || b >= nz - 1) return nat(x, z);
+    if (a < 0 || b < 0 || a >= nx - 1 || b >= nz - 1) return far(x, z);
     const fu = u - a, fv = v - b, k = b * nx + a;   // the two triangles setLand draws each square as, split on the (a+1, b)-(a, b+1) diagonal: the car stands on what you see
     return fu + fv <= 1 ? H[k] + fu * (H[k + 1] - H[k]) + fv * (H[k + nx] - H[k]) : H[k + nx + 1] + (1 - fu) * (H[k + nx] - H[k + nx + 1]) + (1 - fv) * (H[k + 1] - H[k + nx + 1]);
   };
 }
-// Racing line (least curvature inside the white lines, then practised for lap time: fastLine) and the fastest safe speed at every point on it.
-function racingLine(T) {
-  const M = T.M, lim = W / 2 - 1.8, o = new Float32Array(M), w = i => (i % M + M) % M;
-  for (const k of [24, 12, 6, 3, 1]) for (let it = 0; it < 40; it++) for (let i = 0; i < M; i++) {
+// Racing line (least curvature inside the white lines, then practised for lap time: fastSteps) and the fastest safe speed at every point on it.
+// lim: the car's centre stays 1.2 m inside the white line, the CPU drivers' own widest line (AI.lim); any closer and a
+// perfect robot driver starts putting it over the line. lineSteps is the same work in slices of a few ms, for the pick screen.
+function racingLine(T) { for (const _ of lineSteps(T)); }
+function* lineSteps(T) {
+  const M = T.M, lim = AI.lim, o = new Float32Array(M), w = i => (i % M + M) % M;
+  for (const k of [24, 12, 6, 3, 1]) for (let it = 0; it < 40; it++, yield) for (let i = 0; i < M; i++) {
     const a = w(i - k), b = w(i + k);
     const mx = (T.X[a] + T.NX[a] * o[a] + T.X[b] + T.NX[b] * o[b]) / 2, mz = (T.Z[a] + T.NZ[a] * o[a] + T.Z[b] + T.NZ[b] * o[b]) / 2;
     o[i] = clamp(o[i] + (((mx - T.X[i]) * T.NX[i] + (mz - T.Z[i]) * T.NZ[i]) - o[i]) * 0.5, -lim, lim);
   }
-  fastLine(T, o, lim);
+  yield* fastSteps(T, o, lim);
   const LX = Float32Array.from({ length: M }, (_, i) => T.X[i] + T.NX[i] * o[i]), LZ = Float32Array.from({ length: M }, (_, i) => T.Z[i] + T.NZ[i] * o[i]);
   const LS = Float32Array.from({ length: M }, (_, i) => Math.hypot(LX[w(i + 1)] - LX[i], LZ[w(i + 1)] - LZ[i]) || T.ds), LK = new Float32Array(M);   // segment lengths, signed curvature (+ = bends towards +lat)
   for (let i = 0; i < M; i++) {
@@ -2421,8 +2538,11 @@ function racingLine(T) {
 // time the lap, keep it if it was quicker. Laps are timed on the car's own limits (grip, braking, power, drag, tyres
 // shared between turning and driving), so a slow corner onto a long straight gets a late apex and early power, and a
 // quick bend stays smooth. Starts from the least-curvature line `o` and moves it in place, inside `lim` of the centre.
-const FAST = { grip: 0.97, brake: 1.12, pow: 0.97, trac: 0.55, roll: 0.012, widths: [16, 8, 4], step: [1.6, 0.8, 0.4], sweeps: 4 };   // the CPU drivers' full-pace plan; share of peak power the gearbox holds; rear-tyre drive grip per g of load; rolling drag; nudge half-widths (samples) and sizes (m)
-function fastLine(T, o, lim) {
+// Long sweeps (64 samples, 256 m each side) come first, then shorter ones. Finer nudges find wiggles the lap timer likes
+// and a car can't use: without the long sweeps first the driven lap gets slower; after them a perfect robot gains 0.5%
+// but players' stand-ins in tools/handling-bench.mjs run off the road far more, so the line stops at 0.4 m nudges.
+const FAST = { grip: 0.97, brake: 1.12, pow: 0.97, trac: 0.55, roll: 0.012, widths: [64, 32, 16, 8, 4], step: [1.6, 1.6, 1.6, 0.8, 0.4], sweeps: 12 };   // the CPU drivers' full-pace plan; share of peak power the gearbox holds; rear-tyre drive grip per g of load; rolling drag; nudge half-widths (samples) and sizes (m)
+function* fastSteps(T, o, lim) {
   const M = T.M, w = i => (i % M + M) % M, g = 9.81, ca = 0.5 * 1.225 * CP.ClA / CP.m, cd = 0.5 * 1.225 * CP.CdA / CP.m, mu = MU * FAST.grip, KV = T.KV, GR = T.GR;
   const LS = new Float64Array(M), LK = new Float64Array(M), VC = new Float64Array(M), F = new Float64Array(M), B = new Float64Array(M), DT = new Float64Array(M), O = Float64Array.from(o);
   const keep = { LK: T.LK, LS: T.LS }; T.LK = LK; T.LS = LS;   // brakeBack reads the line under trial
@@ -2446,6 +2566,7 @@ function fastLine(T, o, lim) {
   for (let k = 0; k < 2 * M; k++) { const i = w(s0 + k); F[w(i + 1)] = fwd(i); }
   for (let k = 0; k < 2 * M; k++) { const j = w(s0 - k); B[j] = bwd(j); }
   for (let i = 0; i < M; i++) DT[i] = dt(i);
+  yield;
   // One trial: a smooth nudge of `d` m over `r` samples either side of c. Only the stretch whose speeds change is re-timed.
   const jO = [];   // undo journal: [array, index, old value]
   const changed = new Int32Array(M), tried = new Int32Array(M).fill(-1); let won = 0;   // nudges kept so far; when each sample last changed, and each nudge last failed
@@ -2465,21 +2586,22 @@ function fastLine(T, o, lim) {
     for (let q = jO.length - 3; q >= 0; q -= 3) jO[q][jO[q + 1]] = jO[q + 2];   // slower: put it all back
     return false;
   };
-  FAST.widths.forEach((r, s) => {
-    tried.fill(-1);
+  for (let s = 0, n = 0; s < FAST.widths.length; s++) {
+    const r = FAST.widths[s]; tried.fill(-1);
     for (let sweep = 0; sweep < FAST.sweeps; sweep++) {
       let better = 0;
       for (let c = 0; c < M; c += Math.max(1, r >> 1)) {
+        if ((++n & 1) === 0) yield;
         if (sweep) { let fresh = false; for (let k = -r - 2; k <= r + 2 && !fresh; k++) fresh = changed[w(c + k)] > tried[c]; if (!fresh) continue; }   // nothing near it changed since it last failed: it would fail again
         if (trial(c, r, FAST.step[s]) || trial(c, r, -FAST.step[s])) better++; else tried[c] = won;
       }
       if (!better) break;
     }
-  });
+  }
   T.LK = keep.LK; T.LS = keep.LS;
   for (let i = 0; i < M; i++) o[i] = O[i];
 }
-// The limit lap: a perfect driver of the CPU drivers' full-pace plan, in the weather as it is now. Timed the way fastLine
+// The limit lap: a perfect driver of the CPU drivers' full-pace plan, in the weather as it is now. Timed the way fastSteps
 // times a trial (corner and braking caps, flat out between them on power or rear grip) and scaled by what it leaves out
 // (shifts, steering corrections). Measured on 30 tracks in three weathers against driving the lap in the car itself:
 // within 1.1% either way, in 0.6 ms instead of 140 ms.
@@ -2542,7 +2664,7 @@ function prepareBand(seed, n) {
   }
   return first;
 }
-const withLine = P => { if (!P.T.VT) racingLine(P.T); return P.T; };   // buildTrack(B, true), finished
+const withLine = P => { if (!P.T.VT) for (const _ of (P.lineJob ||= lineSteps(P.T))); return P.T; };   // buildTrack(B, true), finished (what the pick screen started, if anything)
 function replayStep() {   // the drop, one 1/120 s step: the recorded band, then the real one once it has settled
   const f = prep.rec[prep.k++], n = band.n; band.x.set(f.subarray(0, n)); band.y.set(f.subarray(n, 2 * n)); band.z.set(f.subarray(2 * n, 3 * n)); band.q.set(f.subarray(3 * n)); band.t = prep.k / 120;
   if (prep.k === prep.rec.length) band = prep.B;
@@ -2806,13 +2928,11 @@ function* buildTrackMeshes(T) {   // a step (yield) before the scenery, the bigg
   details.add(new THREE.Mesh(strip(T, () => [hw, o1], 0.06, 14, para), mats.tarmac));
   details.add(new THREE.Mesh(strip(T, () => [-o1 - 0.6, o1 + 0.6], -1.45, 14, para), mats.concrete));   // a deck under all of it: where the bank can't reach (it slopes down to a road below), it spans on pillars
   const pillarGeo = new THREE.BoxGeometry(1.6, 1, 1.6);
-  for (let i = 0; i < T.M; i += 6) if (T.L[i] > 3) for (const sgn of [-1, 1]) {
-    const x = T.X[i] + T.NX[i] * sgn * (hw - 1), z = T.Z[i] + T.NZ[i] * sgn * (hw - 1);
-    if (T.gap(x, z, hw + 2.5, j => Math.min(Math.abs(i - j), T.M - Math.abs(i - j)) > 12) < hw + 2.5) continue;   // never on the road it spans
-    const gy = T.groundAt(x, z) - 0.3, top = T.E[i] - 1.45; if (top - gy < 1) continue;   // from just below the ground up to the deck
-    const m = new THREE.Mesh(pillarGeo, mats.concrete); m.scale.y = top - gy; m.position.set(x, (top + gy) / 2, z); details.add(m);
-    T.solid.push(hitBox(x, z, 0, 0.8, 0.8, gy, top));
-  }
+  const pillars = pillarsOf(T).map(([x, z, gy, top]) => {
+    const m = new THREE.Mesh(pillarGeo, mats.concrete); details.add(m); T.solid.push(null);
+    const seat = gy => { m.visible = top - gy > 0.3; m.scale.y = Math.max(0.3, top - gy); m.position.set(x, (top + gy) / 2, z); T.solid[k] = hitBox(x, z, 0, 0.8, 0.8, gy, top); }, k = T.solid.length - 1;
+    seat(gy); return () => seat(pillarFoot(T, x, z));   // re-seated once the scenery's pit lane, tunnel and lakes have set the ground's last shape
+  });
   // Abutments (spansOf): where a span ends, a cast concrete wall from the ground up to the deck holds back the bank,
   // its wings falling 1 in 2 with the bank's sides, cut short of any road beside it. Solid: the bank behind is out of reach.
   const dh = o1 + 0.6, lapGap = (i, k) => Math.min(Math.abs(i - k), T.M - Math.abs(i - k));
@@ -2822,9 +2942,9 @@ function* buildTrackMeshes(T) {   // a step (yield) before the scenery, the bigg
     const wing = sg => { let a = 0; while (a < 2 * h && T.gap(x + T.NX[i] * sg * (dh + a + 1), z + T.NZ[i] * sg * (dh + a + 1), hw + 1, k => lapGap(i, k) > 12) >= hw + 1) a += 1; return a; };
     const aL = wing(-1), aR = wing(1), sh = new THREE.Shape();
     sh.moveTo(-dh - aL, 0); sh.lineTo(dh + aR, 0); if (aR < 2 * h) sh.lineTo(dh + aR, h - aR / 2); sh.lineTo(dh, h); sh.lineTo(-dh, h); if (aL < 2 * h) sh.lineTo(-dh - aL, h - aL / 2); sh.closePath();
-    const geo = new THREE.ExtrudeGeometry(sh, { depth: 1, bevelEnabled: false }).translate(0, 0, -0.5), yaw = Math.atan2(-T.NZ[i], T.NX[i]);
+    const geo = new THREE.ExtrudeGeometry(sh, { depth: ABUT_D, bevelEnabled: false }).translate(0, 0, st > 0 ? 0.5 - ABUT_D : -0.5), yaw = Math.atan2(-T.NZ[i], T.NX[i]);   // local +z runs back along the span: the block reaches ABUT_D - 0.5 m into the bank
     const m = new THREE.Mesh(geo, mats.concrete); m.position.set(x, gy, z); m.rotation.y = yaw; details.add(m);
-    T.solid.push(hitBox(x, z, yaw, dh, 0.5, gy - 1, gy + h));
+    T.solid.push(hitBox(x + T.TX[i] * st * (ABUT_D / 2 - 0.5), z + T.TZ[i] * st * (ABUT_D / 2 - 0.5), yaw, dh, ABUT_D / 2, gy - 1, gy + h));
     for (const [sg, a] of [[-1, aL], [1, aR]]) if (a > 0) T.solid.push(hitBox(x + T.NX[i] * sg * (dh + a / 2), z + T.NZ[i] * sg * (dh + a / 2), yaw, a / 2, 0.5, gy - 1, gy + h - a / 4));
   }
   // Start gantry with five lights
@@ -2838,6 +2958,7 @@ function* buildTrackMeshes(T) {   // a step (yield) before the scenery, the bigg
     for (let k = 0; k < 5; k++) { const lm = new THREE.Mesh(new THREE.SphereGeometry(0.42, 12, 8), mats.light.clone()); const o = (k - 2) * 1.4; lm.position.set(T.X[i] + T.NX[i] * o - T.TX[i] * 0.5, y0 + hgt, T.Z[i] + T.NZ[i] * o - T.TZ[i] * 0.5); const halo = new THREE.Sprite(glowMat); halo.scale.setScalar(3.2); halo.visible = false; lm.add(halo); details.add(lm); gantryLights.push(lm); } }
   yield; const scenery = yield* buildScenery(T, details);
   groundEdges(T, details, gravel);   // after the scenery: its pit lane, tunnel and lake set the ground's last shape
+  pillars.forEach(f => f());
   T.hits = solidIndex(T.solid);
   // Braking line chevrons (colours set live)
   const lp = [];
@@ -3795,18 +3916,23 @@ function* buildScenery(T, details) {   // yields between its biggest parts: a fr
   // shop awnings later (dress()). Their fronts are a whole number of the scanned 3 m bays wide, so the bays start at
   // each corner and no window is ever cut in half by one. A town house whose height is an odd number of decimetres has a
   // shop on its ground floor (the facade shader reads the same).
+  // Everything built onto a building rides with it (rides: [building, list, from, to], applied with the ground): roof
+  // plant, chimneys, cornices, balconies, awnings, a tower on its podium. Each was grounded on the slope under its own
+  // feet, so near a banked verge a roof unit hung 4 m over its roof and a corner 8 m over the grass (City, Dec 2026).
+  const rides = [], mark = lists => lists.map(l => [l, l.length]), ride = (b, m) => { for (const [l, n] of m) if (l.length > n) rides.push([b, l, n, l.length]); };
   const rd = rng(T.M * 131 + 53), fronts = [], tone = (col, k, to = 0xe4ded2) => new THREE.Color(col).lerp(_hc.set(to), k).getHex();
   const building = (list, x, z, yaw, sx, h, sz, col, y = 0, lvl = 0, nf = null) => {
     const kit = list !== 'tower';
     if (kit) { sx = Math.max(6, Math.round(sx / 3) * 3); sz = Math.max(6, Math.round(sz / 3) * 3); h = Math.round(h * 10) / 10; }
     if (!cellsOf(x, z, yaw, sx - 2.5, sz - 2.5, k => !occ.has(k)) || !free(x, z, 0) || !rectClear(x, z, yaw, sx, sz)) return false;
+    const b = { x, z, yaw, sx, sz, foot: y === 0 && (kit ? tone(col, 0.5, 0x6d675e) : 0x6d675e) }, m = mark([L[list], L.paint, L.hip, T.solid]);
     cellsOf(x, z, yaw, sx, sz, k => { occ.add(k); }); L[list].push(x, y, z, yaw, sx, h, sz, col); T.solid.push(hitBox(x, z, yaw, sx / 2, sz / 2, y, y + h));
     const c = Math.cos(yaw), s = Math.sin(yaw), on = (u, v) => [x + c * u * sx + s * v * sz, z - s * u * sx + c * v * sz];
     if (list === 'modern') for (let k = 1; 3 * k < h - 1; k++) L.paint.push(x, y + 3 * k - 0.18, z, yaw, sx + 1.4, 0.18, sz + 1.4, 0xe9e6de);   // balconies all round, every floor
     else if (kit) { const trim = tone(col, 0.55);
       if (list === 'town') L.paint.push(x, y + h - 0.45, z, yaw, sx + 0.4, 0.45, sz + 0.4, trim);   // cornice under the eaves
       if (y === 0) { L.paint.push(x, 0, z, yaw, sx + 0.14, 0.75, sz + 0.14, tone(col, 0.5, 0x6d675e)); L.paint.push(x, list === 'town' ? 3 : 4.1, z, yaw, sx + 0.2, 0.22, sz + 0.2, trim); }   // plinth, string course
-      if (lvl) fronts.push([list, x, z, yaw, sx, h, sz, col, lvl, nf]); }
+      if (lvl) fronts.push([list, x, z, yaw, sx, h, sz, col, lvl, nf, b]); }
     if (list === 'town') { const rh = 2 + Math.min(sx, sz) * 0.2, lng = sx >= sz;   // terracotta, hipped, the ridge along the longer side
       L.hip.push(x, y + h, z, lng ? yaw : yaw + Math.PI / 2, lng ? sx : sz, rh, lng ? sz : sx, [0xc8714a, 0xbb6643, 0xd27d53, 0xb05f40][Math.floor(r() * 4)]);   // sunlit Mediterranean terracotta, matched by eye to photos of Dubrovnik and Monaco
       const q = k => { const v = Math.sin(x * 12.9898 + z * 78.233 + k * 37.719) * 43758.5453; return v - Math.floor(v); };   // its own dice: the town's layout stays as it was
@@ -3816,7 +3942,7 @@ function* buildScenery(T, details) {   // yields between its biggest parts: a fr
       for (let k = 0; k < 1 + Math.floor(r() * 3); k++) { const [ux, uz] = on((r() - .5) * 0.7, (r() - .5) * 0.7), big = r() < 0.3; L.paint.push(ux, y + h, uz, yaw, big ? 4 : 1.6, big ? 3.2 : 1.1, big ? 4 : 1.1, big ? 0x9a958c : 0xb9bbbd); } }
     else for (let k = 0; k < 1 + Math.floor(r() * 3); k++) { const [ux, uz] = on((r() - .5) * 0.7, (r() - .5) * 0.7), big = r() < 0.3;   // air-con units, a water tank or lift room
       L.paint.push(ux, y + h, uz, yaw, big ? 4 : 1.6, big ? 3.2 : 1.1, big ? 4 : 1.1, big ? 0x9a958c : 0xb9bbbd); }
-    return true; };
+    ride(b, m); return b; };
   const style = VN.town ? 'town' : 'block', fh = VN.town ? 3.1 : 3.6, cols = VN.town ? TOWN_COLS : BLOCK_COLS;
   const zebras = [], streets = [];
   // A street circuit is the city's own roads closed for the weekend: side streets run off it, shut where they meet the
@@ -3937,10 +4063,10 @@ function* buildScenery(T, details) {   // yields between its biggest parts: a fr
       else if (zone === 'cbd') {   // downtown: a podium of shops filling the block, an office tower on it, a plaza at its foot
         const dd = Math.hypot(...W2(cu, cv).map((c, i) => c - dn[i])), hh = Math.min(300, logn(90, 0.55) * Math.exp(-dd / 700) + 30);
         const pu = Math.min(bu - 6, 110), pv = Math.min(bv - 6, 100);   // podiums fill their blocks: malls, hotels, stations
-        if (B('block', cu, cv, pu, fl(10, 0.2, 2, 4), pv, pick(BLOCK_COLS))) {
-          const tw = Math.min(pu, pv) * (0.5 + rd() * 0.25), [x, z] = at2(cu, cv);
+        const pod = B('block', cu, cv, pu, fl(10, 0.2, 2, 4), pv, pick(BLOCK_COLS));
+        if (pod) { const m = mark([L.tower, L.paint, T.solid]), tw = Math.min(pu, pv) * (0.5 + rd() * 0.25), [x, z] = at2(cu, cv);
           const ty = ga + (rd() < 0.3 ? Math.PI / 4 : 0), td = tw * (0.7 + rd() * 0.3); L.tower.push(x, 0, z, ty, tw, hh, td, pick([0x9fb4c4, 0xc4ccd2, 0x7f8f9c, 0xb7c3c9, 0x8fa3ad]));
-          T.solid.push(hitBox(x, z, ty, tw / 2, td / 2, 0, hh)); if (rd() < 0.5) L.tower.push(x, hh, z, ga, tw * 0.7, hh * 0.12, tw * 0.6, 0x9fb4c4); L.paint.push(x, hh, z, ga, tw * 0.4, 2.5, tw * 0.3, 0x8a8f95); }
+          T.solid.push(hitBox(x, z, ty, tw / 2, td / 2, 0, hh)); if (rd() < 0.5) L.tower.push(x, hh, z, ga, tw * 0.7, hh * 0.12, tw * 0.6, 0x9fb4c4); L.paint.push(x, hh, z, ga, tw * 0.4, 2.5, tw * 0.3, 0x8a8f95); ride(pod, m); }
         if (inner) paint(2, iu0, iu1, iv0, iv0 + 5); }
       else if (zone === 'towers') {   // blocks of flats in their gardens (Monaco's), balconies all round
         if (inner) paint(1, iu0, iu1, iv0, iv1);
@@ -3950,10 +4076,11 @@ function* buildScenery(T, details) {   // yields between its biggest parts: a fr
         if (live) for (let m = 0; m < 6; m++) tree(iu0 + 3 + rd() * (bu - 6), iv0 + 3 + rd() * (bv - 6)); }
       else if (zone === 'grand') {   // a grand hotel (or a casino): a long front, a taller domed pavilion, a colonnade, gardens before it
         const w = Math.min(Math.floor((bu - 6) / 3) * 3, 72), d = 21, h = fl(19, 0.15, 5, 8), col = pick([0xf2e6c8, 0xf0d8b0, 0xf4f0e6, 0xe8c48a]), v = iv1 - d / 2;
-        if (B('block', cu, v, w, h, d, col, N[3])) { const [x, z] = at2(cu, v - 1); L.block.push(x, 0, z, ga, 15, h + 6, d + 3, col);   // the pavilion rises through the middle
+        const gb = B('block', cu, v, w, h, d, col, N[3]);
+        if (gb) { const m = mark([L.block, L.disc, L.dome, L.paint]), [x, z] = at2(cu, v - 1); L.block.push(x, 0, z, ga, 15, h + 6, d + 3, col);   // the pavilion rises through the middle
           const [dx, dz] = at2(cu, v - 1); L.disc.push(dx, h + 6, dz, 0, 5.5, 2.2, 5.5, col); L.dome.push(dx, h + 8.2, dz, 0, 5.5, 5, 5.5, pick([0x5f8a7a, 0x6e7378, 0xb9a26a]));
           for (let t = -w / 2 + 3; t <= w / 2 - 3; t += 3) { const [px, pz] = at2(cu + t, v - d / 2 - 1.6); L.paint.push(px, 0, pz, ga, 0.6, 6.2, 0.6, 0xf4f0e6); }   // columns
-          { const [ex, ez] = at2(cu, v - d / 2 - 1.6); L.paint.push(ex, 6.2, ez, ga, w - 4, 0.8, 1.4, 0xf4f0e6); } }
+          { const [ex, ez] = at2(cu, v - d / 2 - 1.6); L.paint.push(ex, 6.2, ez, ga, w - 4, 0.8, 1.4, 0xf4f0e6); } ride(gb, m); }
         if (inner) { paint(1, iu0, iu1, iv0, v - d / 2 - 4); paint(3, cu - 3, cu + 3, iv0, v - d / 2 - 2.4); }
         fountain(cu, (iv0 + v - d / 2) / 2 - 2); if (live) for (let t = iu0 + 4; t < iu1 - 3; t += 8) { tree(t, iv0 + 3); } }
       else if (zone === 'works') {   // warehouses and yards, a car park
@@ -4057,7 +4184,7 @@ function* buildScenery(T, details) {   // yields between its biggest parts: a fr
   // terrace on the pavement. The pavement gets benches, bins, planters and people walking; the side streets parked
   // cars, lamps, signs and people. (What a street needs to look lived in, after Jan Gehl's Life Between Buildings: places
   // to sit, things to look at, people walking past at a stroll, cars parked along the kerb.)
-  const dress = ([list, x, z, yaw, sx, h, sz, col, lvl, nf]) => {
+  const dress = ([list, x, z, yaw, sx, h, sz, col, lvl, nf, b]) => {
     const c = Math.cos(yaw), s = Math.sin(yaw); let f = null;
     for (const [nx, nz, half, w] of [[s, c, sz / 2, sx], [-s, -c, sz / 2, sx], [c, -s, sx / 2, sz], [-c, s, sx / 2, sz]]) { const g = nf ? -(nx * nf[0] + nz * nf[1]) : T.gap(x + nx * half, z + nz * half, 120); if (!f || g < f.g) f = { g, nx, nz, half, w }; }   // the side facing the road (or the street it was built on)
     if (nf) f.g = 99; else if (f.g > 60) return;
@@ -4068,7 +4195,7 @@ function* buildScenery(T, details) {   // yields between its biggest parts: a fr
       if (!put('paint', cx, y - 0.16, cz, by, wb + 0.1, 0.16, dep, stone)) return;
       const [ax, az] = P(u, dep - 0.03); L.iron.push(ax, y, az, by, wb, 0.95, 0.03, 0x1c1e21); L.steel.push(ax, y + 0.95, az, by, wb + 0.06, 0.05, 0.07, 0x26282b);
       for (const e of [-1, 1]) { const [sx2, sz2] = P(u + e * (wb / 2 - 0.015), dep / 2); L.iron.push(sx2, y, sz2, by, 0.03, 0.95, dep, 0x1c1e21); } };
-    const pattern = rd(), every = rd() < 0.5 ? 1 : 2, ph = Math.floor(rd() * 2), k0 = town ? 1 : 2;
+    const m = mark([L.paint, L.iron, L.steel, T.solid]), pattern = rd(), every = rd() < 0.5 ? 1 : 2, ph = Math.floor(rd() * 2), k0 = town ? 1 : 2;
     for (let k = k0; 3 * k < h - 2.2; k++) {
       if (rd() > (k === k0 ? 0.85 : 0.5) * DENS) continue;
       if (pattern < (town ? 0.2 : 0.55) && nb >= 2) balcony(0, nb, 3 * k, 1.05);   // one long balcony across the front
@@ -4077,7 +4204,7 @@ function* buildScenery(T, details) {   // yields between its biggest parts: a fr
     if (shop) { const ac = AWN[Math.floor(rd() * AWN.length)];   // awnings over the shop windows, rolled out over the pavement
       for (let j = 0; j < nb; j++) { if (rd() < 0.25) continue; const u = -w / 2 + 1.5 + 3 * j, [ax, az] = P(u, 0.7), [vx, vz] = P(u, 1.38);
         if (put('paint', ax, 2.95, az, by, 2.7, 0.06, 1.4, ac)) L.paint.push(vx, 2.67, vz, by, 2.7, 0.3, 0.04, ac); } }
-    if (lvl !== 1 || f.g > 25) return;
+    ride(b, m); if (lvl !== 1 || f.g > 25) return;
     // The pavement in front: a cafe terrace outside some shops, otherwise a bench, a bin or a planter now and then.
     if (shop && rd() < 0.45) for (let u = -w / 2 + 2; u < w / 2 - 1.5; u += 2.6) { const [cx, cz] = P(u, 2.6);
       if (!put('paint', cx, 0, cz, by, 0.08, 0.72, 0.08, 0x2a2b2e)) continue; L.paint.push(cx, 0.72, cz, by, 0.7, 0.04, 0.7, 0xe8e4da);   // a table
@@ -4330,6 +4457,13 @@ function* buildScenery(T, details) {   // yields between its biggest parts: a fr
   yield;
   // Onto the ground: every prop and person stands on the land where it is put (the circuit's shelf beside the road,
   // the hillside further out), and so does everything solid placed here. Meshes already built in place keep theirs.
+  // Each piece moves to its building's ground (taken at its middle). Where the slope falls away under a corner, a stone
+  // footing fills the gap down to the ground, as under a real building on a hill, and the car meets it as solid.
+  for (const b of new Set(rides.map(q => q[0]))) { const c = Math.cos(b.yaw), s = Math.sin(b.yaw); b.g = T.groundAt(b.x, b.z); if (!b.foot) continue;
+    let lo = b.g; for (const [u, v] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) lo = Math.min(lo, T.groundAt(b.x + (c * u * b.sx + s * v * b.sz) / 2, b.z + (c * v * b.sz - s * u * b.sx) / 2));
+    if (b.g - lo > 0.2) { L.paint.push(b.x, lo - b.g, b.z, b.yaw, b.sx + 0.14, b.g - lo + 0.2, b.sz + 0.14, b.foot); T.solid.push(hitBox(b.x, b.z, b.yaw, b.sx / 2, b.sz / 2, lo - b.g, 0)); } }
+  for (const [b, l, n0, n1] of rides) if (l === T.solid) for (let k = n0; k < n1; k++) { const so = l[k], d = b.g - T.groundAt(so.x, so.z); so.y0 += d; so.y1 += d; }
+    else for (let o = n0; o < n1; o += 8) l[o + 1] += b.g - T.groundAt(l[o], l[o + 2]);   // onGround then adds the ground under each piece back
   const onGround = list => { for (let o = 0; o < list.length; o += 8) list[o + 1] += T.groundAt(list[o], list[o + 2]); return list; };   // at the last moment: impostorLists reads heights above the ground
   { const big = [], small = []; for (let o = 0; o < L.paint.length; o += 8) (L.paint[o + 4] * L.paint[o + 5] * L.paint[o + 6] < 0.6 ? small : big).push(...L.paint.slice(o, o + 8)); L.paint = big; props(PROP.box, M.built, onGround(small), g, false); }   // anything under 0.6 m3 (benches, bins, single balconies, awnings) is thinner than a shadow-map texel: it casts none
   yield;
@@ -5063,8 +5197,9 @@ function wxPlan(T) {
 }
 // ---------- CPU drivers ----------
 // Rivals drive the same car through the same physics with the same three inputs you have: steer, throttle, brake.
-// No extra grip, no catch-up. Settings measured on a headless test bench across six drops (see README).
-const AI = { brake: 1.12, look0: 9, lookV: 0.4, lead: 0.1, lim: W / 2 - 1.2, gap: 3.4, slide: 3, stop: 1, head: 0.02, tow: 0.25, towR: 40, trail: 0.8, press: 0.15 };   // brake share, steering look-ahead (m, s), speed look-ahead (s), widest line (m), side-by-side spacing (m), lane change (m/s), share of our own braking we count on behind a car, extra gap per m/s (s), tow: drag cut right behind a car and the distance it fades over (m), trail: share of braking we count on while turning hard (the tyres give a little more than a friction circle), press: how often pressure makes a driver overcook a corner (times 1 - cool)
+// No extra grip, no catch-up. Settings measured on a headless test bench across six drops (see README); race craft on
+// tools/race-bench.mjs: following, passing, defending and getting out of the way, scored by who touches whom.
+const AI = { brake: 1.12, look0: 9, lookV: 0.4, lead: 0.1, lim: W / 2 - 1.2, gap: 3.4, slide: 3, stop: 1, head: 0.02, tow: 0.25, towR: 40, trail: 0.8, press: 0.15, rt: 0.1, cover: 3 };   // brake share, steering look-ahead (m, s), speed look-ahead (s), widest line (m), side-by-side spacing (m), lane change (m/s), share of our own braking we count on behind a car, extra gap per m/s (s), tow: drag cut right behind a car and the distance it fades over (m), trail: share of braking we count on while turning hard (the tyres give a little more than a friction circle), press: how often pressure makes a driver overcook a corner (times 1 - cool), rt: reaction we allow ourselves behind a car (s), cover: how far inside of the middle a defending driver goes (m)
 // Measured: how much slower (%) a lap gets when a driver uses this share of the grip. Driver pace is set in % and turned into grip here.
 const PACE = [[0, 0.97], [1.48, 0.92], [3.39, 0.87], [5.63, 0.82], [8.16, 0.77], [11.03, 0.72]];   // 0.97: the braking line's plan, at 97% of the grip
 const gripFor = pct => { for (let i = 1; i < PACE.length; i++) if (pct <= PACE[i][0]) return lerp(PACE[i - 1][1], PACE[i][1], (pct - PACE[i - 1][0]) / (PACE[i][0] - PACE[i - 1][0])); return PACE[PACE.length - 1][1]; };
@@ -5104,6 +5239,8 @@ function newLap(T, d, cool) {
   const m = Float32Array.from({ length: M }, (_, i) => lerp(pts[(i / 25) | 0], pts[((i / 25) | 0) + 1], (i % 25) / 25));
   d.V = speedProfile(T, cool ? 0.7 : d.grip, AI.brake * (cool ? 0.7 : d.grip), cool ? null : m);
 }
+// How fast a car is crossing the road (m/s, + towards the left edge).
+const latV = (T, c) => { const ch = Math.cos(c.h), sh = Math.sin(c.h); return (c.vx * ch - c.vy * sh) * T.NX[c.idx] + (c.vx * sh + c.vy * ch) * T.NZ[c.idx]; };
 function aiInput(R, c, dt) {
   const T = R.T, d = c.drv, M = T.M, v = Math.max(c.vx, 2), lim = AI.lim, w = AI.gap;
   if (R.t < d.react) return { steer: 0, thr: 0, brk: 0 };
@@ -5113,25 +5250,34 @@ function aiInput(R, c, dt) {
   // cars ahead are gaps to go either side of. A car pinned to the edge there keeps its car's width: lanes never squeeze shut.
   const Ld = AI.look0 + AI.lookV * v;
   let j = c.idx, acc = -(c.along || 0); while (acc < Ld) { acc += T.ds; j = (j + 1) % M; }
-  const at = o => clamp(T.LO[j] + o.lat - T.LO[o.idx], -lim, lim) - T.LO[j];
+  const at = o => clamp(T.LO[j] + o.lat - T.LO[o.idx], -lim, lim) - T.LO[j], here = o => { const ol = o.lat + latV(T, o) * 0.4; return clamp(Math.abs(ol - c.lat) < Math.abs(o.lat - c.lat) ? ol : o.lat, -lim, lim) - T.LO[j]; };   // where a car ahead will be (its own offset from the line), and a car beside us (where it is, or soon will be if it's coming across at us)
   let bend = 0; for (let k = 0, i = c.idx; k < 40; k++, i = (i + 1) % M) bend += T.LK[i] * T.LS[i];   // how far the road turns in the next 160 m (rad)
   let lo = -lim - T.LO[j], hi = lim - T.LO[j], cap = 1e9, side = 1e9;   // side: speed of the slowest car alongside that's level or ahead
-  const block = [];
-  let hunted = false, blue = false;
+  const block = [], threat = [], aPlan = d.V[(c.idx + Math.round(v / T.ds)) % M] - c.vx;   // our planned speed change over the next second (m/s²)
+  let hunted = false, blue = false, attacker = false;
   for (const o of R.cars) {
     if (o === c) continue;
     let g = (o.dist - c.dist) % T.len; if (g > T.len / 2) g -= T.len; else if (g < -T.len / 2) g += T.len;
     if (g < -5.8 && g > -16 && (!o.drv || o.drv.grip > d.grip)) hunted = true;   // a faster car right on our gearbox
+    if (g < -9 && g > -6 - v * 0.6 && o.vx > c.vx - 1 && o.vx < c.vx + 3 && Math.abs(o.lat - c.lat) < 2 && !c.fin) attacker = true;   // in our wake within 0.6 s, keeping up but not flying past, not yet pulled out
     if (g < -5.8 && g > -60 && o.dist - c.dist > T.len / 2 && !c.fin) blue = true;   // blue flag: a car a lap up is coming through
-    if (g < -6.2 || g > 14 + v * 1.6) continue;
-    const oo = at(o), ov = o.vx * Math.cos(angDiff(o.h, c.h));
-    if (g < 6.2) { if (o.lat > c.lat) hi = Math.min(hi, oo - w); else lo = Math.max(lo, oo + w); if (g > -2.5) side = Math.min(side, ov); continue; }
-    const close = c.vx - ov, ttc = (g - 6) / Math.max(close, 0.01);   // go for it when we'll be on them within 3 s, or we're on them and could go faster
-    if ((close > 0.5 && ttc < 3) || (g < 8 + v * 0.25 && d.V[c.idx] > ov + 0.5)) block.push([oo - w, oo + w]);
-    if (Math.abs(o.lat - c.lat) < 2.4) {   // never into the back of anyone: slow enough to stop behind them, even as they brake; extra room on the bunched first lap
-      const room = g - 5.8 - (c.lapN <= 1 ? 1.8 : 0) - c.vx * AI.head, vo = Math.max(0, ov + Math.min(0, o.ax || 0) * 0.1), aB = brakeAccel(v, AI.brake * d.grip) * AI.stop;
-      cap = Math.min(cap, room > 0 ? Math.sqrt(vo * vo + 2 * aB * room) : vo + room * 3);
+    if (g < -6.2 && g > -40) {   // mirrors: a car closing faster than it is slowing, in our path, gets out of its way (a car's width beside it)
+      const cl = o.vx - c.vx, room = -g - 5.8, ra = aPlan - (o.ax || 0);   // the gap if we brake as we plan to and they keep doing what they're doing
+      const tc = ra > 0 ? clamp(cl / ra, 0, 1.5) : 1.5, dl = c.lat - o.lat, dlv = latV(T, c) - latV(T, o);
+      if (room - cl * tc + 0.5 * ra * tc * tc < 0.5 && Math.min(Math.abs(dl), Math.abs(dl + dlv * tc)) < 2.6) threat.push(at(o));
     }
+    if (g < -6.2 && g > -9 && Math.abs(o.lat - c.lat) > 1.8) { if (o.lat > c.lat) hi = Math.min(hi, here(o) - w); else lo = Math.max(lo, here(o) + w); }   // pulled out with its nose at our rear wheels: its room, not ours
+    if (g < -6.2 || g > 14 + v * 1.6) continue;
+    const oo = at(o), ov = o.vx * Math.cos(angDiff(o.h, c.h)), close = c.vx - ov, ttc = (g - 6) / Math.max(close, 0.01);
+    const dl = o.lat - c.lat, dlv = latV(T, o) - latV(T, c), tc = clamp(-dl / (dlv || 1e-6), 0, g < 6.2 ? 0.5 : Math.min(1.5, Math.max(0, ttc)));
+    if ((g >= 6.2 || g > 0 && ov > 5) && (Math.abs(dl) < 3 || Math.abs(dl + dlv * tc) < 3)) {   // ahead (half alongside counts, unless it's stopped: go round that), and in our path now or by the time we reach them: never into the back of anyone. Slow enough to stop behind them even if they brake as hard as they can (RSS); extra room on the bunched first lap
+      const room = g - 5.8 - (c.lapN <= 1 ? 1.8 : 0) - c.vx * AI.head, vo = Math.max(0, ov), aB = brakeAccel(v, AI.brake * d.grip) * AI.stop, aO = brakeAccel(vo, AI.brake * (o.drv ? o.drv.grip : 1));
+      const D = room + vo * vo / (2 * aO);   // where they could stop; we need to stop short of it after reacting
+      cap = Math.min(cap, D > 0 ? aB * (Math.sqrt(AI.rt * AI.rt + 2 * D / aB) - AI.rt) : vo + room * 3);
+    }
+    if (g < 6.2) { if (o.lat > c.lat) hi = Math.min(hi, here(o) - w); else lo = Math.max(lo, here(o) + w); if (g > -2.5) side = Math.min(side, ov); continue; }
+    // go for it when we'll be on them within 3 s, or we're on them and could go faster
+    if ((close > 0.5 && ttc < 3) || (g < 8 + v * 0.25 && d.V[c.idx] > ov + 0.5)) block.push([oo - w, oo + w]);
   }
   const my = d.off;
   if (side < 1e9 && (lo > hi || my < lo - 0.5 || my > hi + 0.5)) cap = Math.min(cap, side - 8);   // no room beside a car that's level or ahead: back out and tuck in behind
@@ -5147,13 +5293,23 @@ function aiInput(R, c, dt) {
       }
     } else { d.side = 0; if (blue) want = clamp(T.LO[j] > 0 ? -4 : 4, lo, hi); }   // let the leader through: off the line
   }
+  // Defend (FIA driving standards): with a car on our tail and a corner coming, one move to cover the inside, made before
+  // the braking zone, then held to the corner. Never a new move once braking, and never a squeeze on a car already alongside.
+  const turning = Math.abs(bend) > 0.25;
+  if (d.def && !turning) d.def = 0;
+  if (!d.def && attacker && turning && !blue && !d.braking && side === 1e9 && !block.length) d.def = Math.sign(bend);
+  if (d.def && !block.length && !threat.length) want = clamp(d.def * Math.max(0, AI.cover - d.def * T.LO[j]), lo, hi);   // our lane no wider than `cover` m from the middle on the inside
+  for (const oo of threat) if (Math.abs(want - oo) < w) {   // dodge to whichever side has room, nearer first
+    const a = oo - w, b = oo + w, s = d.off < oo ? (a >= lo ? -1 : 1) : (b <= hi ? 1 : -1);
+    want = clamp(s < 0 ? a : b, lo, hi);
+  }
   // Pressure: hunted by a faster car, a less cool driver may brake too late into a corner: they run wide, lose time and leave the inside open.
   const vt = d.V[(c.idx + Math.round(v * AI.lead / T.ds) + 1) % M];
   d.press = hunted ? (d.press || 0) + dt : Math.max(0, (d.press || 0) - dt);
   if (vt < c.vx - 2) { if (!d.braking) { d.braking = true; if (d.press > 1 && Math.abs(bend) > 0.25 && d.r() < (1 - d.cool) * AI.press) d.err = c.idx; } } else d.braking = false;
   if (d.err != null && (c.idx - d.err + M) % M > 40) d.err = null;
   if (d.err != null) want = clamp(-Math.sign(bend) * lim * 2, lo, hi);
-  d.off = clamp(d.off + clamp(want - d.off, -AI.slide * dt, AI.slide * dt), -2 * lim, 2 * lim);
+  const sl = AI.slide * (threat.length ? 2 : 1) * dt; d.off = clamp(d.off + clamp(want - d.off, -sl, sl), -2 * lim, 2 * lim);   // a dodge is quicker than a lane change
   // Steering: aim at a point on our lane ahead and ask for the turn rate that reaches it (pure pursuit).
   const lat = clamp(T.LO[j] + d.off, -lim, lim);
   const dx = T.X[j] + T.NX[j] * lat - c.x, dz = T.Z[j] + T.NZ[j] * lat - c.z, ch = Math.cos(c.h), sh = Math.sin(c.h);
@@ -5178,7 +5334,7 @@ const HIT = { at: [2.0, 0.2, -1.7], r: 1.0, e: 0.25 };
 function collide(R) {
   const cs = R.cars, T = R.T;
   for (let a = 0; a < cs.length; a++) for (let b = a + 1; b < cs.length; b++) {
-    const A = cs[a], B = cs[b]; if ((A.x - B.x) ** 2 + (A.z - B.z) ** 2 > 49 || Math.abs(A.y - B.y) > 3) continue;
+    const A = cs[a], B = cs[b], ds = Math.abs(T.s[A.idx] - T.s[B.idx]); if ((A.x - B.x) ** 2 + (A.z - B.z) ** 2 > 49 || Math.abs(A.y - B.y) > 3 || Math.min(ds, T.len - ds) > 30) continue;   // two stretches of the lap side by side are kept apart by their barrier
     const ca = Math.cos(A.h), sa = Math.sin(A.h), cb = Math.cos(B.h), sb = Math.sin(B.h);
     let best = null;
     for (const pa of HIT.at) for (const pb of HIT.at) {
@@ -6154,7 +6310,12 @@ function newBand(newSeed) {
   if (newSeed != null) seed = newSeed;
   prep = prepareBand(seed, SIZES[sizeKey]); seed = prep.seed; want(VENUE_TEX[prep.T.venue]);
   band = makeBand(seed, SIZES[sizeKey]);
-  { const P = prep; setTimeout(() => P === prep && phaseIs('pick', 'settings', 'featured', 'chase') && withLine(P), 500); }   // the racing line while you choose (a part of a frame), so the landing doesn't wait for it
+  { const P = prep, step = () => {   // the racing line while you choose, LAND_MS a frame, so the landing doesn't wait for it
+      if (P !== prep || P.T.VT || !phaseIs('pick', 'settings', 'featured', 'chase')) return;
+      const job = P.lineJob ||= lineSteps(P.T), t0 = performance.now();
+      while (performance.now() - t0 < LAND_MS) if (job.next().done) return;
+      requestAnimationFrame(step); };
+    setTimeout(step, 500); }
   disposeTrack(); setLand(band.land);
   drawBand(band);
   const c = bandCenter(band); overview.x = c.x; overview.z = c.z; overview.ext = c.ext; overview.y = c.y; overview.span = c.span; overview.a = band.yaw + Math.PI / 4;   // three-quarter view of the hanging loop
