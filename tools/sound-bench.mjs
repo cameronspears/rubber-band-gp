@@ -48,13 +48,19 @@ W = W.replace(/L\[n\] = (.*?);\s*R\[n\] = (.*?);/, (m) => m + ' __T.tick(this);'
 const tapBus = /(\bl = )(\w+)\(\((l \* this\.gain[^;]*?)\) \* ([\d.]+)\)/;   // l = sat((bus) * k) ...
 if (!tapBus.test(W)) throw new Error('worklet changed shape near the master bus');
 W = W.replace(tapBus, (m, a, f, bus, k) => `__T.bus = (${bus}) * ${k}; ${a}${f}((${bus}) * ${k})`);
-const __T = { sq: 0, bus: 0, tick: null };
-let Proc; const sr = 48000;
+const __T = { sq: 0, bus: 0, tick: null }, sr = 48000;
 class AWP { constructor() { this.port = { postMessage() {} }; } }
-new Function('sampleRate', 'AudioWorkletProcessor', 'registerProcessor', '__T', W + "\nregisterProcessor('car-audio', Car);")(sr, AWP, (n, c) => { Proc = c; }, __T);
+const build = src => { let P; new Function('sampleRate', 'AudioWorkletProcessor', 'registerProcessor', '__T', src + "\nregisterProcessor('car-audio', Car);")(sr, AWP, (n, c) => { P = c; }, __T); return P; };
+const Proc = build(W);
+// The same synth with only the road and wind left in the mix: what the wind sounds like on its own.
+const mixLine = /let l = ctr \+[^;]*;/; if (!mixLine.test(W)) throw new Error('worklet changed shape near the mix');
+const BedProc = build(W.replace(mixLine, 'let l = ctr + wl, r = ctr + wr;'));
+// The grid before lights out, as updateAudio drives the rivals (gridRev, if this version has one; else they sit at idle).
+const gridSrc = L.findIndex(l => l.startsWith('function gridRev('));
+const gridRev = gridSrc < 0 ? null : new Function(L.slice(gridSrc, L.findIndex((l, i) => i > gridSrc && l === '}') + 1).join('\n') + '\nreturn gridRev;')();
 
 function render(frames, opts = {}) {
-  const p = new Proc(), N = 128, perFrame = sr * dt, n = Math.floor(frames.length * perFrame / N) * N;
+  const p = new (opts.Proc || Proc)(), N = 128, perFrame = sr * dt, n = Math.floor(frames.length * perFrame / N) * N;
   const out = [new Float32Array(n), new Float32Array(n)], sq = new Float32Array(n), bus = new Float32Array(n), slip = new Float32Array(n / N);
   const tc = [0.02, 0.03, 0.05, 0.04];   // updateAudio's setTargetAtTime constants for rpm, load, speed, slip
   const P = { rpm: [4000], load: [0], cut: [0], on: [1], speed: [0], slip: [0], surf: [0] }; let s = 0;
@@ -64,6 +70,7 @@ function render(frames, opts = {}) {
     const f = frames[Math.min(frames.length - 1, Math.floor(b / perFrame))], k = N / sr;
     ['rpm', 'load', 'speed', 'slip'].forEach((key, i) => { P[key][0] += ([f[0], f[1], f[2], f[3]][i] - P[key][0]) * (1 - Math.exp(-k / tc[i])); });
     P.cut[0] = f[4]; P.surf[0] = f[5]; slip[b / N] = f[5] <= 1 && f[2] > 8 ? f[3] : 0; if (f[6]) p.port.onmessage({ data: f[6] });
+    if (opts.world && Math.floor(b / sr * 60) !== Math.floor((b - N) / sr * 60)) p.port.onmessage({ data: { on: 1, L: [0, 2, 0, 0, 0, 0, 1, 0], env: [0, 0, 0, 0, 0], tun: 0, amb: [0, 0], ...opts.world(b / sr, 1 / 60) } });
     const L = out[0].subarray(b, b + N), R = out[1].subarray(b, b + N); let j = 0;
     __T.tick = () => { sq[b + j] = __T.sq; bus[b + j] = __T.bus; j++; };
     p.process([], [[L, R]], P);
@@ -117,6 +124,38 @@ const at = kmh => { const r = render(Array(240 * 4).fill([9000, 0.6, kmh / 3.6, 
 const s75 = at(75), s150 = at(150), s300 = at(300);
 console.log(`  Speed you can hear       ${f(s150 - s75)} dB from 75 to 150 km/h, ${f(s300 - s150)} dB from 150 to 300 (same revs and throttle; ${f(s75)}, ${f(s150)}, ${f(s300)} LUFS)`);
 console.log(`  Audio thread             ${f(r.cpu * 100, 2)}% of real time (one car, Node)`);
+
+// Short-term loudness, K-weighted, in windows of w seconds, from t0 to t1 (dB)
+const kw = ch => ch.map(x => biquad(biquad(x, KW[0]), KW[1]));
+const level = (k, t0, t1) => { let e = 0; const a = Math.floor(t0 * sr), b = Math.floor(t1 * sr); for (const c of k) for (let i = a; i < b; i++) e += c[i] * c[i]; return -0.691 + 10 * Math.log10(e / (b - a)); };
+const lowpass = (x, f, q = 0.707) => { const w = 2 * Math.PI * f / sr, al = Math.sin(w) / (2 * q), a0 = 1 + al, c = Math.cos(w); return biquad(x, [(1 - c) / 2 / a0, (1 - c) / a0, (1 - c) / 2 / a0, -2 * c / a0, (1 - al) / a0]); };
+const highpass = (x, f, q = 0.707) => { const w = 2 * Math.PI * f / sr, al = Math.sin(w) / (2 * q), a0 = 1 + al, c = Math.cos(w); return biquad(x, [(1 + c) / 2 / a0, -(1 + c) / a0, (1 + c) / 2 / a0, -2 * c / a0, (1 - al) / a0]); };
+const energy = (x, t0, t1) => { let e = 0; for (let i = Math.floor(t0 * sr); i < Math.floor(t1 * sr); i++) e += x[i] * x[i]; return e; };
+const mono = r => Float32Array.from(r.out[0], (v, i) => (v + r.out[1][i]) / 2);
+
+// The grid: seven rivals in two columns ahead of you, you at idle, the five lights coming on a second apart.
+const gs = [];
+const grid = render(Array(240 * 6).fill([4000, 0, 0, 0.02, 0, 0, 0]).map((f, i) => [4000 + Math.sin(i / 240 * 1000 / 60) * 150, ...f.slice(1)]), { world: (t, dt) => {
+  const cars = new Float32Array(80);
+  for (let k = 0; k < 7; k++) { const [rpm, load] = gridRev ? gridRev(gs[k] ||= {}, dt, Math.min(5, Math.floor(t))) : [4000, 0]; cars.set([10 + 8 * k, 0.6, k % 2 ? -3 : 3, 0, 0, 1, 0, rpm, load, 0], k * 10); }
+  return { n: 7, cars };
+} });
+const gk = kw(grid.out), gl = []; for (let t = 0.5; t + 0.1 <= 6; t += 0.1) gl.push(level(gk, t, t + 0.1));
+const gm = gl.reduce((a, b) => a + b) / gl.length, gsd = Math.sqrt(gl.reduce((a, b) => a + (b - gm) ** 2, 0) / gl.length);
+console.log(`  Grid before lights out   loudness moves ${f(gsd, 2)} dB (SD of 100 ms), ${f(Math.max(...gl) - Math.min(...gl))} dB from quietest to loudest; by light ${[0, 1, 2, 3, 4, 5].map(k => f(level(gk, k + 0.05, k + 1))).join(' ')} LUFS`);
+
+// Revs: full throttle from 5,000 to 12,500 rpm over 3 s, then at 9,000 rpm: 1 s off the throttle, 1 s flat out.
+const rev = render(Array.from({ length: 240 * 5 }, (_, i) => { const t = i / 240; return t < 3 ? [5000 + 2500 * t, 1, 40, 0.02, 0, 0, 0] : [9000, t < 4 ? 0 : 1, 40, 0.02, 0, 0, 0]; }));
+const rk = kw(rev.out), rm = mono(rev);
+const lo = lowpass(lowpass(rm, 150), 150), env = lowpass(Float32Array.from(highpass(lowpass(rm, 4000), 500), Math.abs), 300), mod = bandpass(env, 70, 0.5);
+const rough = Math.sqrt(energy(mod, 4.3, 4.9) / energy(env, 4.3, 4.9));   // how much the rasp throbs 20-150 times a second (roughness's range)
+console.log(`  Revs you hear            ${f(level(rk, 2.5, 3) - level(rk, 0.3, 0.8))} dB from 5,500 to 12,000 rpm flat out; ${f(level(rk, 4.3, 4.9) - level(rk, 3.3, 3.9))} dB from lift to flat out at 9,000`);
+console.log(`  Gnarl and oomph          rasp throb ${f(rough * 100)}% at 9,000 flat out; ${f(100 * energy(lo, 4.3, 4.9) / energy(rm, 4.3, 4.9))}% of the sound below 150 Hz`);
+
+// Wind on its own at 300 km/h: low whoosh against high hiss
+const bed = mono(render(Array(240 * 3).fill([9000, 0.6, 300 / 3.6, 0.02, 0, 0, 0]), { Proc: BedProc }));
+const wl = lowpass(lowpass(bed, 700), 700), wh = highpass(highpass(bed, 2000), 2000);
+console.log(`  Wind at 300 km/h         whoosh (below 700 Hz) vs hiss (above 2 kHz): ${f(10 * Math.log10(energy(wl, 1, 3) / energy(wh, 1, 3)))} dB`);
 if (OUT) {   // 16-bit stereo WAV, to listen to
   const n = r.out[0].length, buf = Buffer.alloc(44 + n * 4), w = (s, o) => buf.write(s, o);
   w('RIFF', 0); buf.writeUInt32LE(36 + n * 4, 4); w('WAVEfmt ', 8); buf.writeUInt32LE(16, 16); buf.writeUInt16LE(1, 20); buf.writeUInt16LE(2, 22);

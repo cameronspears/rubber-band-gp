@@ -443,7 +443,22 @@ Racing studios agree that the mix matters more than any one sound: Need for Spee
 | Same revs, 150 to 300 km/h: whole car louder by | 0.5 dB | 5.6 dB |
 | Loudness of a lap (ASWG-R001 asks −18 ± 2 for portable) | −19.2 LUFS | −18.6 LUFS |
 
-Two changes. When the tyres slide, the engine and the wind step out of their band (1 to 1.9 kHz, up to 12 dB), the way a film mix ducks music under dialogue, and the squeal starts sooner (it follows the square root of the slide). Wind now grows as speed cubed, because aerodynamic noise power goes as the sixth power of speed, and tyre roar as speed to the 1.5, the 30 dB per decade of tyre/road noise. It's a band of rushing air rather than a low rumble, so it sits where the engine is thin. At top speed it's louder than the engine, as it is in an open cockpit, which is what it takes to pass the 5 dB that changes how fast drivers think they're going.
+Two changes. When the tyres slide, the engine and the wind step out of their band (1 to 1.9 kHz, up to 12 dB), the way a film mix ducks music under dialogue, and the squeal starts sooner (it follows the square root of the slide). Wind now grows as speed cubed, because aerodynamic noise power goes as the sixth power of speed, and tyre roar as speed to the 1.5, the 30 dB per decade of tyre/road noise. It's a low rush of air, rolling off above about 900 Hz at 300 km/h, so it whooshes rather than hisses. At top speed it's louder than the engine, as it is in an open cockpit, which is what it takes to pass the 5 dB that changes how fast drivers think they're going.
+
+### Revs you feel
+
+Sound-quality research finds that what makes an engine sound sporty is how much its level jumps when you open the throttle ([SAE 2006-01-0098](https://saemobilus.sae.org/papers/psychoacoustic-modelling-sound-attributes-2006-01-0098)), and that roughness, the rasp of a sound throbbing 20 to 150 times a second, reads as sporty ([HEAD acoustics](https://cdn.head-acoustics.com/fileadmin/data/global/Abstracts/Abstract-AAC-2009-Evaluation-of-a-perceptual-model-for-engine-roughness.pdf)). Measured with `node tools/sound-bench.mjs`:
+
+| Measure | Before | Now |
+|---|---|---|
+| Flat out, 5,500 to 12,000 rpm: louder by | −0.2 dB | 7.1 dB |
+| Lift to flat out at 9,000 rpm | 9.6 dB | 13.9 dB |
+| Rasp throb at 9,000 rpm flat out | 14.2% | 18.1% |
+| Share of the sound below 150 Hz | 1.1% | 13.3% |
+| Wind at 300 km/h, whoosh against hiss | −14.7 dB | +14.0 dB |
+| The grid: level as the lights come on | −28 dB, flat | −24 rising to −21 dB |
+
+The engine now gets louder as it revs and as you open the throttle, after its pipes, so the clipping that gives it its edge no longer pins its level. The clipping is lopsided, which adds the even harmonics of a raspy exhaust, and flat out each firing varies a little more. A chest-thump layer takes the low end of the two banks' uneven beat (about 40 to 160 Hz) and clips it, so its harmonics carry the thump even on laptop speakers, the trick Waves' MaxxBass uses. Every engine's idle hunts a little, so no two drone alike, and on the grid each rival revs in its own rhythm: a blip now and then while the cars roll up, quicker as the lights come on, and from the fourth light launch revs, hunting round the bite point. Those revs are sound only; the cars' physics never sees them.
 
 ### You hear the whole field, through real air
 
