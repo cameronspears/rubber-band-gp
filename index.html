@@ -4380,16 +4380,49 @@ const helmetGeo = (() => {
 // since 2022, inside a 720 mm tyre whose sidewall bulges and rolls into rounded shoulders. The sidewall carries the
 // compound band and maker's print (the circuit's own tyre sponsor), which smear into rings at speed, as on camera.
 const RIM_R = 0.2286;
-function sidewallTex(blur) {   // u runs round the tyre, v from the shoulder (canvas top) in to the rim; blur is the share of a turn the shutter smears
+// Tyres, after rFactor 2's tyre shader (Studio 397): rubber is sRGB 53, not black (darker reads brown in warm light),
+// satin on the sidewall, and a used tread is matte and scuffed where it meets the road, darker and stickier at the
+// shoulders, where marbles (balls of shed rubber) cling. The compound shows in the sidewall lettering, as Pirelli marks
+// it: yellow for the medium slick, green for intermediates, blue for full wets, which also carry grooves.
+const COMPOUND = [{ col: '#e8c21c', label: 'RACING SLICK   MEDIUM' }, { col: '#33b04f', label: 'INTERMEDIATE' }, { col: '#2f78d8', label: 'FULL WET' }];   // slick, inter, wet
+function sidewallTex(kind, blur) {   // u runs round the tyre, v from the shoulder (canvas top) in to the rim; blur is the share of a turn the shutter smears
   const W = 1024, H = 64, c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d');
-  const sharp = document.createElement('canvas'); sharp.width = W; sharp.height = H; const s = sharp.getContext('2d');
-  s.fillStyle = '#141518'; s.fillRect(0, 0, W, H);   // rubber is charcoal, about 4% reflectance
-  s.fillStyle = '#d9b21f'; s.fillRect(0, H * 0.28, W, H * 0.1);   // compound band, nearest the rim
-  s.fillStyle = '#cfd2d4'; s.font = '600 26px Arial, sans-serif'; s.textBaseline = 'middle';
-  for (const x0 of [0, W / 2]) { s.fillText('SNAPBACK', x0 + 60, H * 0.7); s.font = '600 14px Arial, sans-serif'; s.fillText('RACING SLICK  MEDIUM', x0 + 290, H * 0.7); s.font = '600 26px Arial, sans-serif'; }
+  const sharp = document.createElement('canvas'); sharp.width = W; sharp.height = H; const s = sharp.getContext('2d'), K = COMPOUND[kind];
+  s.fillStyle = '#2e2f32'; s.fillRect(0, 0, W, H);   // satin rubber, sRGB ~47
+  s.fillStyle = '#3a3b3f'; for (const y of [0.05, 0.12, 0.9, 0.95]) s.fillRect(0, H * y, W, 1);   // moulding rings at shoulder and bead
+  s.fillStyle = K.col; s.fillRect(0, H * 0.28, W, H * 0.08);   // compound ring
+  s.textBaseline = 'middle';
+  for (const x0 of [0, W / 2]) {
+    s.fillStyle = K.col; s.font = '800 34px Arial, sans-serif'; s.fillText('SNAPBACK', x0 + 40, H * 0.64);   // the maker's name in the compound's colour
+    s.fillStyle = '#d6d8da'; s.font = '700 16px Arial, sans-serif'; s.fillText(K.label, x0 + 260, H * 0.64);
+    s.fillStyle = '#45464a'; s.font = '600 9px Arial, sans-serif'; s.fillText('720 R18   F1 SPEC   ROTATION >', x0 + 410, H * 0.5);   // moulded small print, just lighter rubber
+  }
   const n = blur ? 24 : 1; g.globalAlpha = 1 / n;
   for (let i = 0; i < n; i++) { const dx = (i / n) * blur * W; g.drawImage(sharp, dx, 0); g.drawImage(sharp, dx - W, 0); }
   const t = new THREE.CanvasTexture(c); t.encoding = THREE.sRGBEncoding; t.wrapS = THREE.RepeatWrapping; t.anisotropy = renderer.capabilities.getMaxAnisotropy(); return t;
+}
+// The tread: albedo, plus one data texture with height in red (bump) and roughness in green, as three.js reads them.
+// u runs round the tyre (2.2 mm a pixel), v across it. Grooves on intermediates and wets sweep back from the centre.
+function treadTex(kind) {
+  const W = 1024, H = 128, A = new Float32Array(W * H), Hg = new Float32Array(W * H), R = new Float32Array(W * H);
+  let sd = 1234567 + kind; const rnd = () => (sd = (sd * 16807) % 2147483647) / 2147483647;
+  for (let y = 0; y < H; y++) { const v = (y + 0.5) / H, e = smooth(0, 0.14, Math.min(v, 1 - v));   // 0 at the shoulders, 1 across the contact patch
+    for (let x = 0; x < W; x++) { const k = y * W + x, n = rnd() - 0.5; A[k] = 44 + 10 * e + 4 * n; R[k] = 0.6 + 0.2 * e + 0.05 * n; Hg[k] = 0.5; } }   // grain lives in the colour: per-pixel bumps glint like glitter at a glancing angle
+  const dot = (x, y, r, a, h, ro) => { for (let dy = -Math.ceil(r); dy <= r; dy++) for (let dx = -Math.ceil(r); dx <= r; dx++) { if (dx * dx + dy * dy > r * r) continue; const yy = Math.round(y + dy); if (yy < 0 || yy >= H) continue;
+    const k = yy * W + ((Math.round(x + dx) % W) + W) % W; if (a != null) A[k] = a; if (h != null) Hg[k] = h; if (ro != null) R[k] = ro; } };
+  for (let i = 0; i < 70; i++) { const y = Math.floor(H * (0.14 + 0.72 * rnd())), x0 = rnd() * W, L = 80 + rnd() * 500, d = 4 + rnd() * 6;   // scuff lines running round the tyre
+    for (let x = 0; x < L; x++) { const k = y * W + Math.floor(x0 + x) % W; A[k] += d; R[k] = Math.min(1, R[k] + 0.06); } }
+  if (kind === 0) for (let i = 0; i < 300; i++) { const x = rnd() * W, y = H * (0.18 + 0.64 * rnd()), L = 3 + rnd() * 9;   // graining: little torn ridges across the tread
+    for (let t = 0; t < L; t++) { const k = Math.floor(y + t) * W + Math.floor(x); if (k < W * H) { Hg[k] = 0.6; A[k] += 3; } } }
+  for (let i = 0; i < 160; i++) { const sh = rnd() < 0.5, y = H * (sh ? 0.02 + 0.08 * rnd() : 0.9 + 0.08 * rnd()); dot(rnd() * W, y, 0.5 + rnd() * 0.7, 30, null, 0.45); }   // marbles at the shoulders
+  if (kind) { const N = kind === 1 ? 40 : 56, wd = kind === 1 ? 1.4 : 2.2;   // grooves: swept chevrons, and two straight channels on the full wet
+    for (let i = 0; i < N; i++) for (const sgn of [1, -1]) for (let t = 0; t <= 1; t += 0.004) { const v = 0.5 + sgn * (0.04 + 0.44 * t); dot(i * W / N + t * t * W / N * 1.4, v * H, wd, 22, 0.05, 0.85); }
+    if (kind === 2) for (const v of [0.3, 0.7]) for (let x = 0; x < W; x += 0.5) dot(x, v * H, 2.2, 22, 0.05, 0.85); }
+  const cv = (f) => { const c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d'), id = g.createImageData(W, H);
+    for (let k = 0; k < W * H; k++) { const o = f(k); id.data.set([o[0], o[1], o[2], 255], k * 4); } g.putImageData(id, 0, 0);
+    const t = new THREE.CanvasTexture(c); t.wrapS = THREE.RepeatWrapping; t.anisotropy = renderer.capabilities.getMaxAnisotropy(); return t; };
+  const map = cv(k => { const a = clamp(A[k], 0, 255); return [a, a + 1, a + 3]; }); map.encoding = THREE.sRGBEncoding;   // the faintest cool cast, as rubber dust has
+  return { map, data: cv(k => [clamp(Hg[k], 0, 1) * 255, clamp(R[k], 0, 1) * 255, 0]) };
 }
 const wheelGeo = new Map();
 function makeWheelGeo(w) {
@@ -4409,7 +4442,10 @@ function makeWheelGeo(w) {
   const lip = lathe([[RIM_R + 0.015, h - 0.013], [RIM_R + 0.013, h - 0.004], [RIM_R + 0.003, h - 0.004], [RIM_R - 0.004, h - 0.03]], 48);   // bead, over the lip, down to the cover: one outward-facing skin
   const cover = lathe([[RIM_R - 0.004, h - 0.03], [0.16, h - 0.036], [0.07, h - 0.042], [0.0001, h - 0.042]], 48);
   const nut = new THREE.CylinderGeometry(0.045, 0.05, 0.03, 6).rotateX(Math.PI / 2).translate(0, 0, h - 0.03);
-  const parts = [[lathe(crown, 48), 'tyre'], [sv(sideOut, false), 'sidewall'], [sv(sideIn, true), 'sidewall'], [lip, 'rim', true], [cover, 'cover', true], [nut, 'rim', true]];
+  const crownG = lathe(crown, 64), tu = crownG.attributes.uv, arc = [0];   // tread v by distance along the profile, so the flat crown gets its share and the shoulders don't stretch
+  for (let j = 1; j < crown.length; j++) arc.push(arc[j - 1] + Math.hypot(crown[j][0] - crown[j - 1][0], crown[j][1] - crown[j - 1][1]));
+  for (let i = 0; i < tu.count; i++) tu.setY(i, arc[Math.round(tu.getY(i) * (crown.length - 1))] / arc[arc.length - 1]);
+  const parts = [[crownG, 'tyre'], [sv(sideOut, false), 'sidewall'], [sv(sideIn, true), 'sidewall'], [lip, 'rim', true], [cover, 'cover', true], [nut, 'rim', true]];
   const b = bake(parts); wheelGeo.set(w, b); return b;
 }
 // Wheel-wake deflectors: the small carbon arcs over the front tyres (2022 rules). They steer with the wheel but don't spin.
@@ -4433,10 +4469,10 @@ bakeCarEnv();
 // faces, as three.js does by default, the floor cast nothing and the shadow under the car was a hollow outline.
 const carMat = m => { CAR_ENV.mats.add(m); m.shadowSide = THREE.DoubleSide; return m; };
 const carStd = (o, wheel) => carMat(lit(new THREE.MeshStandardMaterial({ roughness: 0.85, envMap: CAR_ENV.tex, ...o }), wheel ? 'wheel' : 'car', null, wheel ? 2 : 1));
-const SIDEWALL = [0, 0.04, 0.15, 1].map(sidewallTex);   // sharp, then smeared by more of a turn as the wheel spins faster
+const SIDEWALL = COMPOUND.map((_, k) => [0, 0.04, 0.15, 1].map(b => sidewallTex(k, b))), TREAD = COMPOUND.map((_, k) => treadTex(k));   // per compound: sharp, then smeared by more of a turn as the wheel spins faster
 // Bare carbon is satin: a soft sky sheen keeps it grey, not brown.
 const carMats = { carbon: carStd({ color: 0x141518, roughness: 0.6, envMapIntensity: 0.8 }), dark: carStd({ color: 0x08090a, roughness: 0.9 }),
-  tyre: carStd({ color: 0x121315, roughness: 0.88, envMapIntensity: 0.35 }, true), sidewall: carStd({ map: SIDEWALL[0], roughness: 0.9, envMapIntensity: 0.3 }, true),
+  tyre: carStd({ map: TREAD[0].map, roughnessMap: TREAD[0].data, bumpMap: TREAD[0].data, bumpScale: 0.15, roughness: 1, envMapIntensity: 0.6 }, true), sidewall: carStd({ map: SIDEWALL[0][0], roughness: 0.55, envMapIntensity: 0.5 }, true),
   rim: carStd({ color: 0x9a9fa5, roughness: 0.3, metalness: 0.9 }, true), cover: carStd({ color: 0x1b1d21, roughness: 0.45, metalness: 0.3 }, true),
   helmet: carStd({ color: 0xf4f4f2, roughness: 0.3 }), visor: carStd({ color: 0x101418, roughness: 0.1, metalness: 0.5 }),
   mirror: carStd({ color: 0xc8ccd0, roughness: 0.04, metalness: 1, envMapIntensity: 1.2 }) };   // mirror glass shows the sky
@@ -6753,7 +6789,8 @@ function placeCar(m, c0, dt) {
     ud.body.position.y = h * v[0]; ud.body.rotation.z += h * 0.25 * v[1]; ud.body.rotation.x += h * 0.15 * v[2];
   }
   const spin = c0.spin = (c0.spin || 0) + c0.vx * dt / CARDIM.r;
-  if (c0 === car) { const turn = Math.abs(c.vx) / CARDIM.r / 120 / TAU; carMats.sidewall.map = SIDEWALL[turn < 0.02 ? 0 : turn < 0.08 ? 1 : turn < 0.4 ? 2 : 3]; }   // share of a turn a 1/120 s shutter smears the print over (shared by every car, so set from yours)
+  if (c0 === car) { const turn = Math.abs(c.vx) / CARDIM.r / 120 / TAU; const k = !track.wx ? 0 : track.wx.tyre === TYRES.wet ? 2 : track.wx.tyre === TYRES.inter ? 1 : 0, T = TREAD[k], tm = carMats.tyre;
+    carMats.sidewall.map = SIDEWALL[k][turn < 0.02 ? 0 : turn < 0.08 ? 1 : turn < 0.4 ? 2 : 3]; if (tm.map !== T.map) { tm.map = T.map; tm.roughnessMap = tm.bumpMap = T.data; } }   // share of a turn a 1/120 s shutter smears the print over (shared by every car, so set from yours)
   const rainLight = track.wx && track.wx.W, flashing = (c.ax || 0) < -8 && (performance.now() / 125 | 0) % 2;   // rain light: on whenever on wet tyres (F1 rule), flashing while ERS harvests under braking
   ud.lamp.color.setHex(rainLight ? (flashing ? 0x4a0a06 : 0xff3020) : flashing ? 0xff3020 : 0x4a0a06);
   for (const w of ud.wheels) { w.wm.rotation.z = -spin; if (w.front) w.pivot.rotation.y = -c.steer; }
