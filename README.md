@@ -590,6 +590,24 @@ The drop is deterministic, so each band is simulated once before you see it. If 
 
 In testing, 150 of 180 drops were raceable on the first try (163 on flat ground), and the next variation fixed all of the rest. Most of the extra misses are stacked decks on a slope: one part of a high deck gets lifted over its neighbour until both reach the 26 m limit side by side.
 
+### Bridges stand on the ground
+
+`node tools/terrain-bench.mjs` drops bands through the game's own code and counts what goes wrong with the land: ground through the road, road edges over a drop, decks with air under them, pillars that miss the ground, lumps under bridges, slopes too steep for grass, and folds. The untouched hills score zero on every one, so every defect it finds comes from fitting the land to the road.
+
+Two fixes, over 100 large drops:
+
+| | Before | After |
+|---|---|---|
+| Pillars whose foot misses the ground | 687 | 0 |
+| Road samples with a deck over air and no pillar | 860 | 656 |
+| Ground squares steeper than 1 in 1.5 | 12,787 | 9,276 |
+| Ground squares with a fold | 20,394 | 13,458 |
+
+- **Pillars find the ground.** Each pillar's foot sits under the lowest ground beneath its square, so on a slope it's buried on the uphill side. It's placed again after the pit lane, lakes and tunnel have reshaped the ground, and wherever a deck stands 1.3 m or more clear of it, not only past 3 m.
+- **Abutments hold back a bank.** The ground behind each bridge's end wall was dug down to the road below for 16 m, so the wall stood alone with a hole behind it and the deck over air. Now the earth bank comes right up to the wall, as at a real overpass.
+
+Still to fix: where two parts of the lap at different heights run closer together than a grass slope can bridge, the land between them steps. Real roads put a retaining wall there.
+
 ### Nothing stands on the road, and everything beside it is solid
 
 Every grandstand, garage, tree, fan, lake and gravel trap is checked against every part of the lap before it's placed, bridges included. A probe that samples every surface in the scene found something on the road on 23 of 25 test tracks with the old placement: grandstand roofs through bridges, trees on the tarmac, gravel spilling across the next straight. Now it finds nothing on any of them.

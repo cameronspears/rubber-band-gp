@@ -2247,6 +2247,21 @@ function spansOf(T) {
   for (let i = 0; i < M; i++) if (sp[i] === 2 && !isFinite(low[i])) sp[i] = 0;
   T.span = sp; T.spanLow = low; T.abut = abut;
 }
+// Pillars under raised road, every 24 m on both sides, wherever its deck stands 1 m or more clear of the ground (a span, or
+// a bank another road's cutting has taken away): [x, z, foot, top]. The foot is just under the lowest ground beneath the
+// pillar's 1.6 m square, so on a slope it is buried on the uphill side and never stands in the air. Shared by the meshes
+// and tools/terrain-bench.mjs, so what is checked is what is built.
+function pillarsOf(T) {
+  const hw = W / 2, out = [], lapGap = (i, j) => Math.min(Math.abs(i - j), T.M - Math.abs(i - j));
+  for (let i = 0; i < T.M; i += 6) if (T.L[i] > 0.25) for (const sgn of [-1, 1]) {
+    const x = T.X[i] + T.NX[i] * sgn * (hw - 1), z = T.Z[i] + T.NZ[i] * sgn * (hw - 1);
+    if (T.gap(x, z, hw + 2.5, j => lapGap(i, j) > 12) < hw + 2.5) continue;   // never on the road it spans
+    const gy = pillarFoot(T, x, z), top = T.E[i] - 1.45; if (top - gy < 1.3) continue;   // from just below the ground up to the deck
+    out.push([x, z, gy, top]);
+  }
+  return out;
+}
+function pillarFoot(T, x, z) { let g = Infinity; for (const [a, b] of [[0, 0], [-0.8, -0.8], [0.8, -0.8], [-0.8, 0.8], [0.8, 0.8]]) g = Math.min(g, T.groundAt(x + a, z + b)); return g - 0.3; }
 // The ground round the circuit, as T.groundAt(x, z). The road sits on a graded shelf, level with it across out to
 // hw + 30 m (kerbs, gravel, barriers, pits and stands all stand on it) and easing into the natural hills by hw + 110 m.
 // Each spot takes the road's height weighted by distance^-8: exact at the road, a smooth bank between two parts of the
@@ -2263,7 +2278,7 @@ function* groundSteps(T) {   // groundOf in slices of 64 road samples, so the la
   // shelf, so a car that runs out of gravel meets the wall at its own height: the widest trap within 6 samples, each side.
   const trap = Float32Array.from({ length: T.M }, (_, i) => { let w = 0; for (let k = -6; k <= 6; k++) { const j = ((i + k) % T.M + T.M) % T.M; if (T.GS[j] === T.GS[i]) w = Math.max(w, T.GW[j]); } return w; });
   const key = [x0, z0, nx, nz].join(); if (T.gAcc && T.gAcc.key === key) { groundPass(T, T.gAcc, nat, pads); return; }   // the sea or a pad changed: only the last pass depends on them
-  spansOf(T); const SPN = T.span, deckW = hw + 10;   // the deck is hw + 2.2 across: level 8 m past it, one square of the drawn ground, so its slope stays out from under
+  spansOf(T); const SPN = T.span.map(v => v === 1), deckW = hw + 10;   // the deck is hw + 2.2 across: level 8 m past it, one square of the drawn ground, so its slope stays out from under
   const D = new Float64Array(nx * nz).fill(R1 * R1), CAP = new Float64Array(nx * nz).fill(Infinity), EMB = new Float64Array(nx * nz).fill(-Infinity), SW = new Float64Array(nx * nz), SG = new Float64Array(nx * nz);
   for (let i = 0; i < T.M; i++) { if ((i & 63) === 63) yield; const ci = Math.round((T.X[i] - x0) / c), cj = Math.round((T.Z[i] - z0) / c), j = (i + 1) % T.M;
     const ux = T.X[j] - T.X[i], uz = T.Z[j] - T.Z[i], ul = Math.hypot(ux, uz) || 1, tx = ux / ul, tz = uz / ul;   // this sample's stretch of road, to the next
@@ -2709,13 +2724,11 @@ function* buildTrackMeshes(T) {   // a step (yield) before the scenery, the bigg
   details.add(new THREE.Mesh(strip(T, () => [hw, o1], 0.06, 14, para), mats.tarmac));
   details.add(new THREE.Mesh(strip(T, () => [-o1 - 0.6, o1 + 0.6], -1.45, 14, para), mats.concrete));   // a deck under all of it: where the bank can't reach (it slopes down to a road below), it spans on pillars
   const pillarGeo = new THREE.BoxGeometry(1.6, 1, 1.6);
-  for (let i = 0; i < T.M; i += 6) if (T.L[i] > 3) for (const sgn of [-1, 1]) {
-    const x = T.X[i] + T.NX[i] * sgn * (hw - 1), z = T.Z[i] + T.NZ[i] * sgn * (hw - 1);
-    if (T.gap(x, z, hw + 2.5, j => Math.min(Math.abs(i - j), T.M - Math.abs(i - j)) > 12) < hw + 2.5) continue;   // never on the road it spans
-    const gy = T.groundAt(x, z) - 0.3, top = T.E[i] - 1.45; if (top - gy < 1) continue;   // from just below the ground up to the deck
-    const m = new THREE.Mesh(pillarGeo, mats.concrete); m.scale.y = top - gy; m.position.set(x, (top + gy) / 2, z); details.add(m);
-    T.solid.push(hitBox(x, z, 0, 0.8, 0.8, gy, top));
-  }
+  const pillars = pillarsOf(T).map(([x, z, gy, top]) => {
+    const m = new THREE.Mesh(pillarGeo, mats.concrete); details.add(m); T.solid.push(null);
+    const seat = gy => { m.visible = top - gy > 0.3; m.scale.y = Math.max(0.3, top - gy); m.position.set(x, (top + gy) / 2, z); T.solid[k] = hitBox(x, z, 0, 0.8, 0.8, gy, top); }, k = T.solid.length - 1;
+    seat(gy); return () => seat(pillarFoot(T, x, z));   // re-seated once the scenery's pit lane, tunnel and lakes have set the ground's last shape
+  });
   // Abutments (spansOf): where a span ends, a cast concrete wall from the ground up to the deck holds back the bank,
   // its wings falling 1 in 2 with the bank's sides, cut short of any road beside it. Solid: the bank behind is out of reach.
   const dh = o1 + 0.6, lapGap = (i, k) => Math.min(Math.abs(i - k), T.M - Math.abs(i - k));
@@ -2741,6 +2754,7 @@ function* buildTrackMeshes(T) {   // a step (yield) before the scenery, the bigg
     for (let k = 0; k < 5; k++) { const lm = new THREE.Mesh(new THREE.SphereGeometry(0.42, 12, 8), mats.light.clone()); const o = (k - 2) * 1.4; lm.position.set(T.X[i] + T.NX[i] * o - T.TX[i] * 0.5, y0 + hgt, T.Z[i] + T.NZ[i] * o - T.TZ[i] * 0.5); const halo = new THREE.Sprite(glowMat); halo.scale.setScalar(3.2); halo.visible = false; lm.add(halo); details.add(lm); gantryLights.push(lm); } }
   yield; const scenery = yield* buildScenery(T, details);
   groundEdges(T, details, gravel);   // after the scenery: its pit lane, tunnel and lake set the ground's last shape
+  pillars.forEach(f => f());
   T.hits = solidIndex(T.solid);
   // Braking line chevrons (colours set live)
   const lp = [];
