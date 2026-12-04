@@ -658,17 +658,17 @@ function bakeSkyLight(T) {
         vec3 a = floor(clamp(vAlb, 0., 1.) * 255. + .5); gl_FragColor = vec4(vD, (gl_FrontFacing ? 1. : -1.) * (1. + a.r + a.g * 256. + a.b * 65536.), o); }` });   // g's sign: the camera sees the front (+) or back (-) face
   // The scene merged into one world-space mesh with each surface's colour on its vertices, and the world's flat base
   // plane (under everything) in a second: a photo is 2 draw calls, not ~280, and the bake costs what the GPU draws.
-  const solid = [], flat = []; scene.traverseVisible(o => { if (!o.isMesh || o.isSky || [].concat(o.material).some(m => m.transparent)) return;
+  const dcamLayers = new THREE.Layers(), solid = [], flat = []; scene.traverseVisible(o => { if (!o.isMesh || o.isSky || !o.layers.test(dcamLayers) || [].concat(o.material).some(m => m.transparent || !m.visible)) return;
     const g = o.geometry; if (!g.boundingBox) g.computeBoundingBox(); const b = g.boundingBox;
     (!o.isInstancedMesh && b.max.y - b.min.y < 1 && Math.min(b.max.x - b.min.x, b.max.z - b.min.z) > 2 * R ? flat : solid).push(o); });
   const merge = list => { let nv = 0, ni = 0; for (const o of list) { const g = o.geometry, k = o.isInstancedMesh ? o.count : 1; nv += g.attributes.position.count * k; ni += (g.index ? g.index.count : g.attributes.position.count) * k; }
-    const P = new Float32Array(nv * 3), N = new Float32Array(nv * 3), A = new Uint8Array(nv * 3), I = new Uint32Array(ni), M = new THREE.Matrix4(), Mi = new THREE.Matrix4(), Nm = new THREE.Matrix3(), v = new THREE.Vector3(), col = new Uint8Array(3);
+    const P = new Float32Array(nv * 3), N = new Float32Array(nv * 3), A = new Uint8Array(nv * 3), I = new Uint32Array(ni), M = new THREE.Matrix4(), Mi = new THREE.Matrix4(), Nm = new THREE.Matrix3(), v = new THREE.Vector3();
     let ov = 0, oi = 0;
     for (const o of list) { const g = o.geometry, pos = g.attributes.position, nrm = g.attributes.normal, idx = g.index, nc = pos.count, mats = [].concat(o.material);
       const albs = mats.map(m => albedoOf(m).map(x => Math.round(Math.min(1, x) * 255))), grp = Array.isArray(o.material) && g.groups.length ? g.groups : [{ start: 0, count: Infinity, materialIndex: 0 }];
       for (let k = 0; k < (o.isInstancedMesh ? o.count : 1); k++) {
         M.copy(o.matrixWorld); if (o.isInstancedMesh) { o.getMatrixAt(k, Mi); M.multiply(Mi); } Nm.getNormalMatrix(M); const flip = M.determinant() < 0;
-        const e = M.elements, f = Nm.elements, pa = pos.array, na = nrm && nrm.array, ps = pos.itemSize, ns = nrm ? nrm.itemSize : 3, plain = !pos.isInterleavedBufferAttribute && (!nrm || !nrm.isInterleavedBufferAttribute);
+        const e = M.elements, f = Nm.elements, pa = pos.array, na = nrm && nrm.array, ps = pos.itemSize, ns = nrm ? nrm.itemSize : 3, plain = !pos.isInterleavedBufferAttribute && !pos.normalized && (!nrm || !nrm.isInterleavedBufferAttribute);
         for (let i = 0, o3 = ov * 3; i < nc; i++, o3 += 3) {
           if (plain) { const x = pa[i * ps], y = pa[i * ps + 1], z = pa[i * ps + 2], w = 1 / (e[3] * x + e[7] * y + e[11] * z + e[15]);
             P[o3] = (e[0] * x + e[4] * y + e[8] * z + e[12]) * w; P[o3 + 1] = (e[1] * x + e[5] * y + e[9] * z + e[13]) * w; P[o3 + 2] = (e[2] * x + e[6] * y + e[10] * z + e[14]) * w;
@@ -715,10 +715,10 @@ function bakeSkyLight(T) {
       uSun: { value: SUN_DIR }, uView: { value: new THREE.Vector3() }, uSkyUp: { value: skyUp }, uGndE: { value: openGround.clone().multiplyScalar(Math.PI) }, uGAlb: { value: alb }, uL: { value: new THREE.Vector3() }, uOpen: { value: openGround }, uOpenSun: { value: openSun }, uSunE: { value: sunE },
       uWin: { value: win }, uN: { value: new THREE.Vector2(nx, nz) }, uTX: { value: TX }, uLH: { value: LH }, uLay: { value: LAY }, uCell: { value: cell }, uEps: { value: 0.25 }, uW: { value: w4 }, uPass: { value: 0 }, uSkyOff: U.uSkyOff },
     vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }',
-    // Each photo is taken from above (an upward ray's own direction, or opposite a downward ray), so the junk under the
-    // ground (the world's base plane, the underside of the hills) never uses up the 4 layers. Whether a layer is in the
-    // ray's way is decided by the plane of the surface photographed there (its stored facing), which is exact on slopes
-    // where a depth allowance would let light through a deck or block it off sloping ground.
+    // Each photo is taken from where its ray is going (upward rays from above, downward ones from below, with the world's
+    // flat base plane left out of the bounce photos). Whether a layer is in the ray's way is decided by the plane of the
+    // surface photographed there (its stored facing), which is exact on slopes where a depth allowance would let light
+    // through a deck or block it off sloping ground.
     fragmentShader: `precision highp float; ${SKYV_GLSL}
       uniform sampler2D tP0, tP1, tP2, tP3, tSunD, tBase; uniform sampler3D tA1, tB1, tC1; uniform mat4 uVP, uSunVP; uniform vec3 uDir, uView, uCamP, uSunCamP, uSun, uL, uOpen, uOpenSun, uSunE, uSkyUp, uGndE, uGAlb;
       uniform vec4 uWin; uniform vec2 uN; uniform vec3 uPR, uPU, uSR, uSU; uniform float uPRes, uSRes, uTX, uLH, uLay, uCell, uEps, uW, uPass;
@@ -804,7 +804,7 @@ function bakeSkyLight(T) {
     [G.tA1.value, G.tB1.value, G.tC1.value] = (pass <= 1 ? out : inc[pass % 2]).map(r => r.texture);
     const acc = pass ? atlas : atlas0, ds = !pass ? dirs : pass === 1 ? bdirs : bdirs2;
     renderer.setRenderTarget(acc); if (pass === 1) blit.render(renderer); else renderer.clear(true, false, false);
-    const pl = pass > 1 ? peels2 : peels; G.uPass.value = pass; G.uW.value = 4 * Math.PI / ds.length; G.tP0.value = (pass ? pl[0] : vis).texture; [1, 2, 3].forEach(k => { G['tP' + k].value = pl[k].texture; });
+    const pl = pass > 1 ? peels2 : peels; G.uPass.value = pass; G.uW.value = 4 * Math.PI / ds.length; G.tP0.value = (pass ? pl[0] : vis).texture; [1, 2, 3].forEach(k => { G['tP' + k].value = pl[Math.min(k, PEEL - 1)].texture; });
     for (let n = 0; n < ds.length; n++) {
       const d = ds[n], up = d.y >= 0; if (!pass && !up) continue;   // the sky pass looks up only; what lies below is lit in the bounce passes
       // Photographed from where the ray is going: upward rays from above, downward ones from below, where only the
