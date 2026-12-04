@@ -28,6 +28,10 @@ cd rubber-band-gp && python3 -m http.server 8000
 
 Then open <http://localhost:8000>. Opening `index.html` straight from disk also works, without the photo-scanned textures (browsers block them from disk).
 
+### Medals
+
+Every circuit has four medals to earn with a clean lap: **bronze**, **silver**, **gold** and **limit**. Nobody has driven a new band before you, so the car sets the times. The game works out the fastest lap the car could do there, in that weather, and each medal sits a set amount above it. Bronze is a steady clean lap. Silver means following the braking line well. Gold means braking later than the line. Limit is the pace of the fastest rivals. The track screen shows all four and how far you are from the next one. Your medals and race wins are saved on every circuit you race, and the start screen counts them up.
+
 ### Controls
 
 | Action | Keyboard | Controller | Phone |

@@ -59,6 +59,29 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .status { display: flex; align-items: center; gap: 12px; color: var(--ink); }
 .spinner { width: 16px; height: 16px; border-radius: 50%; border: 2px solid var(--border-strong); border-top-color: var(--accent); animation: spin .8s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
+/* Medals: a band loop in the metal you earned; the top one is the band crossed over itself. Never colour alone: the name always shows. */
+.medal { flex: none; display: block; fill: none; stroke-width: 3; }
+.medal.none { stroke: var(--border-strong); stroke-dasharray: 3 3; stroke-width: 2; }
+.m1 { stroke: #d6996a; } .m2 { stroke: #c9d1da; } .m3 { stroke: var(--t-yellow); } .m4 { stroke: var(--t-purple); }
+.ladder { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; padding: 4px; margin: 0; list-style: none; background: #05070a; border: 1px solid var(--border); border-radius: var(--r-md); }
+.ladder li { display: grid; justify-items: center; gap: 2px; padding: 8px 4px; border-radius: 6px; color: var(--ink-muted); }
+.ladder li b { font-size: 14px; line-height: 20px; font-weight: 600; }
+.ladder li span { font-family: var(--mono); font-size: 12px; line-height: 16px; font-variant-numeric: tabular-nums; }
+.ladder li.got { background: #2a2f36; color: var(--ink); }
+.ladder li.next { box-shadow: inset 0 0 0 1px var(--border-strong); color: var(--ink); }
+.next-hint { font-size: 14px; line-height: 20px; color: var(--ink); text-wrap: pretty; margin: -8px 0 0; }
+.cabinet { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; min-height: 48px; padding: 8px 16px; box-sizing: border-box; width: 100%; border: 1px solid var(--border); border-radius: var(--r-md); background: #05070a; font-family: var(--mono); font-variant-numeric: tabular-nums; }
+.cabinet span { display: inline-flex; align-items: center; gap: 6px; } .cabinet .counts { gap: 12px; }
+.cabinet .lab { font-family: var(--font); font-weight: 600; margin-right: auto; }
+.cabinet:hover { background: #22272d; }
+#award { position: fixed; z-index: 6; pointer-events: none; left: 50%; top: max(88px, calc(env(safe-area-inset-top, 0px) + 88px)); transform: translateX(-50%); display: flex; align-items: center; gap: 16px; padding: 16px 24px 16px 16px; opacity: 0; transition: opacity 200ms; max-width: calc(100vw - 32px); box-sizing: border-box; }
+#award.show { opacity: 1; }
+#award.show .medal { animation: medalIn 300ms cubic-bezier(.2, 0, 0, 1); }
+@keyframes medalIn { from { transform: scale(.4) rotate(-90deg); } }
+#award b { display: block; font-size: 24px; line-height: 32px; letter-spacing: -.01em; }
+#award span { display: block; font-family: var(--mono); font-size: 14px; line-height: 20px; color: var(--ink-muted); }
+.feat svg.medal { width: 40px; height: 40px; background: none; border-radius: 0; stroke-width: 3; justify-self: center; } .feat svg.medal.none { stroke-width: 2; }
+.feat .tag svg.medal { display: inline-block; width: 16px; height: 16px; vertical-align: -3px; margin-right: 4px; }
 
 /* HUD */
 #hud { position: fixed; inset: 0; pointer-events: none; z-index: 3; }
@@ -165,7 +188,7 @@ body.touch #speedo { bottom: max(100px, calc(env(safe-area-inset-bottom, 0px) + 
 }
 @media (max-height: 600px) { #tower { display: none; } }
 @media (max-width: 359px) { .results .bl { display: none; } }
-@media (prefers-reduced-motion: reduce) { .spinner { animation-duration: 3s; } .btn, #msg { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .spinner { animation-duration: 3s; } .btn, #msg, #award { transition: none; } #award.show .medal { animation: none; } }
 </style>
 
 <canvas id="c" aria-label="3D view of the rubber band and racetrack"></canvas>
@@ -180,6 +203,7 @@ body.touch #speedo { bottom: max(100px, calc(env(safe-area-inset-bottom, 0px) + 
     <button id="sz-l" data-size="l" aria-pressed="false"><b>Large</b><span>~6.0 km</span></button>
   </div>
   <div class="code">Band <b id="pickCode"></b></div>
+  <button class="cabinet" id="cabinetBtn" hidden></button>
   <div class="actions">
     <button class="btn" id="featBtn">Featured tracks</button>
     <button class="btn" id="rerollBtn">New band</button>
@@ -192,6 +216,13 @@ body.touch #speedo { bottom: max(100px, calc(env(safe-area-inset-bottom, 0px) + 
   <h2 id="featTitle">Ten bands worth dropping</h2>
   <div class="feat" id="featList"></div>
   <div class="actions"><button class="btn" id="featBack">Back</button></div>
+</section>
+
+<section class="card panel" id="medalsCard" aria-labelledby="medalsTitle" hidden>
+  <div class="eyebrow">Your medals</div>
+  <h2 id="medalsTitle"></h2>
+  <div class="feat" id="medalsList"></div>
+  <div class="actions"><button class="btn" id="medalsBack">Back</button></div>
 </section>
 
 <section class="card panel" id="dropCard" hidden>
@@ -209,6 +240,9 @@ body.touch #speedo { bottom: max(100px, calc(env(safe-area-inset-bottom, 0px) + 
     <div><dt>Climb</dt><dd id="stClimb"></dd></div>
     <div><dt>Steepest</dt><dd id="stSteep"></dd></div>
   </dl>
+  <div class="eyebrow" id="ladderLabel">Medals</div>
+  <ol class="ladder" id="ladder" aria-labelledby="ladderLabel"></ol>
+  <p class="next-hint" id="nextHint"></p>
   <div class="code">Best lap <b id="stBest">none yet</b> · Band <b id="trackCode"></b></div>
   <div class="eyebrow" id="fieldLabel">Rivals</div>
   <div class="seg four" role="group" aria-labelledby="fieldLabel" id="fieldSeg">
@@ -266,6 +300,7 @@ body.touch #speedo { bottom: max(100px, calc(env(safe-area-inset-bottom, 0px) + 
 <section class="card panel" id="resultsCard" aria-labelledby="resultsTitle" hidden>
   <div class="eyebrow" id="resultsTrack"></div>
   <h2 id="resultsTitle" aria-live="polite"></h2>
+  <p id="resultsAward" hidden></p>
   <table class="results"><thead><tr><th class="n">Pos</th><th>Driver</th><th class="n">Time</th><th class="n bl">Best lap</th></tr></thead><tbody id="resultsBody"></tbody></table>
   <div class="actions">
     <button class="btn" id="resultsNewBtn">New band</button>
@@ -284,6 +319,7 @@ body.touch #speedo { bottom: max(100px, calc(env(safe-area-inset-bottom, 0px) + 
   </div>
 </section>
 <div id="msg" role="status" aria-live="polite"></div>
+<div id="award" class="panel" role="status" aria-live="polite"></div>
 <div id="hud" hidden>
   <div id="leftCol">
   <div id="timing" class="panel">
@@ -295,6 +331,7 @@ body.touch #speedo { bottom: max(100px, calc(env(safe-area-inset-bottom, 0px) + 
     <div class="row"><span class="lab">Delta</span><span id="hudDelta" class="num">–</span></div>
     <div class="row"><span class="lab">Last</span><span id="hudLast" class="num">–</span></div>
     <div class="row"><span class="lab">Best</span><span id="hudBest" class="num">–</span></div>
+    <div class="row"><span class="lab" id="hudGoalLab">Bronze</span><span id="hudGoal" class="num">–</span></div>
     <div class="row" id="wxRow" hidden><span class="lab">Track</span><span id="hudWx"></span></div>
   </div>
   <ol id="tower" class="panel" aria-label="Running order" hidden></ol>
@@ -2143,6 +2180,22 @@ function fastLine(T, o, lim) {
   });
   T.LK = keep.LK; T.LS = keep.LS;
   for (let i = 0; i < M; i++) o[i] = O[i];
+}
+// The limit lap: a perfect driver of the CPU drivers' full-pace plan, in the weather as it is now. Timed the way fastLine
+// times a trial (corner and braking caps, flat out between them on power or rear grip) and scaled by what it leaves out
+// (shifts, steering corrections). Measured on 30 tracks in three weathers against driving the lap in the car itself:
+// within 1.1% either way, in 0.6 ms instead of 140 ms.
+function planLap(T) {
+  const M = T.M, w = i => (i % M + M) % M, g = 9.81, ca = 0.5 * 1.225 * CP.ClA / CP.m, cd = 0.5 * 1.225 * CP.CdA / CP.m;
+  const V = speedProfile(T, FAST.grip, FAST.brake), F = new Float64Array(M), wg = i => T.wg ? T.wg[i] : 1;
+  let s0 = 0; for (let i = 0; i < M; i++) if (V[i] < V[s0]) s0 = i; F[s0] = V[s0];
+  for (let k = 0; k < M - 1; k++) {
+    const i = w(s0 + k), v = F[i], fz = Math.max(0.1, g + (ca + T.KV[i]) * v * v), u = Math.min(1, v * v * Math.abs(T.LK[i]) / (MU * FAST.grip * wg(i) * fz));
+    const a = Math.min(FAST.pow * CP.P / (CP.m * Math.max(v, 5)), FAST.trac * MU * wg(i) * CP.rear * fz) * Math.sqrt(1 - u * u) - cd * v * v - FAST.roll * fz - g * T.GR[i];
+    F[w(i + 1)] = Math.min(V[w(i + 1)], Math.sqrt(Math.max(1, v * v + 2 * a * T.LS[i])));
+  }
+  let t = 0; for (let i = 0; i < M; i++) t += 2 * T.LS[i] / (F[i] + F[w(i + 1)]);
+  return t * 1.02;   // the median gap to the driven lap, in every weather
 }
 // Fastest speed through every point of the racing line on its own, using `grip` of the tyres (`mult` scales it point by point).
 function cornerSpeeds(T, grip, mult) {
@@ -4785,7 +4838,7 @@ addEventListener('keydown', e => {
   keys[e.code] = true; setDevice('keys');
   if (phase === 'setup') { if (e.code === 'Escape') endSetup(false); return; }
   if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code) && phaseIs('racing', 'countdown', 'flyin')) e.preventDefault();
-  if (e.code === 'Escape' && phase === 'featured') return setPhase('pick');
+  if (e.code === 'Escape' && phaseIs('featured', 'medals')) return setPhase('pick');
   if (e.code === 'Escape' || e.code === 'KeyP') togglePause();
   if (e.code === 'KeyR' && phase === 'racing') respawn();
   if ((e.code === 'KeyE' || e.code === 'KeyQ') && !e.repeat) queueShift(e.code === 'KeyE' ? 1 : -1);
@@ -4922,7 +4975,7 @@ function padActions() {
   for (const a of pad.hits) {
     if (a === 'pause') togglePause();
     else if (a === 'back' && phase === 'paused') setPhase('racing');
-    else if (a === 'back' && phase === 'featured') setPhase('pick');
+    else if (a === 'back' && phaseIs('featured', 'medals')) setPhase('pick');
     else if (a === 'respawn' && phase === 'racing') respawn();
     else if (a === 'shiftUp' || a === 'shiftDown') queueShift(a === 'shiftUp' ? 1 : -1);
     else if (a === 'line' && phaseIs('racing', 'countdown', 'paused')) toggleLine();
@@ -5533,7 +5586,7 @@ function updateAudio(active) {
     const env = on && track ? soundEnv(track, c) : [0, 0, 0, 0, 0], tun = c && on ? tunnelAt(c.x, c.z) : 0;
     if (tun > 0.5) env[4] = 7.2 - c.y;   // the tunnel roof answers like a deck overhead
     e.port.postMessage({ on: on ? 1 : 0, crowd: st && [st[0], st[2], st[1], Math.min(1, audio.cheer)], L: [cp.x, cp.y, cp.z, ...lv, camFwd.x / fl, camFwd.z / fl], n, cars: A, env, tun,
-      amb: [track ? VENUE_KEYS.indexOf(track.venue) : -1, track && !phaseIs('pick', 'featured', 'dropping') ? (muted ? 0 : 1) : 0] });
+      amb: [track ? VENUE_KEYS.indexOf(track.venue) : -1, track && !phaseIs('pick', 'featured', 'medals', 'dropping') ? (muted ? 0 : 1) : 0] });
   }
   if (audio.basic) { const b = audio.basic, rpm = c ? c.rpm : 4000; b.o.frequency.setTargetAtTime((1800 + (rpm - 4000) * 0.82) / 15, t, 0.03); b.f.frequency.setTargetAtTime(600 + (c ? c.thr : 0) * 2000, t, 0.05); b.g.gain.setTargetAtTime(on && c.eng !== 'off' ? 0.05 + (c ? c.thr : 0) * 0.06 : 0, t, 0.08); }
 }
@@ -5548,8 +5601,8 @@ let aids = AIDS[store.get('rbgp-aids')] ? store.get('rbgp-aids') : 'full';   // 
 let field = ['solo', 'club', 'pro', 'elite'].includes(store.get('rbgp-field')) ? store.get('rbgp-field') : 'pro';   // who you race: solo (time trial), club, pro or elite
 let simAcc = 0, camMode = 0, overview = { x: 0, y: 0, z: 0, ext: 800, span: 0, a: 0.6 };
 let lap = null;  // per-race timing state
-const cards = { pick: '#pickCard', featured: '#featCard', dropping: '#dropCard', track: '#trackCard', paused: '#pauseCard', setup: '#setupCard', results: '#resultsCard' };
-const FOCUS = { pick: '#dropBtn', featured: '#featList [aria-current="true"]', track: '#raceBtn', paused: '#resumeBtn', setup: '#setupSkip', results: '#raceAgainBtn' };
+const cards = { pick: '#pickCard', featured: '#featCard', medals: '#medalsCard', dropping: '#dropCard', track: '#trackCard', paused: '#pauseCard', setup: '#setupCard', results: '#resultsCard' };
+const FOCUS = { pick: '#dropBtn', featured: '#featList [aria-current="true"]', medals: '#medalsList button', track: '#raceBtn', paused: '#resumeBtn', setup: '#setupSkip', results: '#raceAgainBtn' };
 function setPhase(p) {
   phase = p; phaseT = 0; wake();
   for (const [k, sel] of Object.entries(cards)) $(sel).hidden = k !== p;
@@ -5574,7 +5627,7 @@ function newBand(newSeed) {
   const f = featuredNow(); $('#pickCode').textContent = codeOf() + (f ? ' · ' + f.title : ''); camSnap = true;
   for (const b of $('#featList').children) b.setAttribute('aria-current', String(b.dataset.code === codeOf()));
   try { history.replaceState(null, '', '#' + linkOf()); } catch (e) {}
-  setPhase('pick');
+  syncCabinet(); setPhase('pick');
 }
 function venueGround(T, k) { const v = T && VENUES[T.venue]; GROUND.uSand.value = v && v.sand ? k : 0; GROUND.uSea.value = v && v.sea ? k : 0; GROUND.uUrban.value = v && v.street ? k : 0; }   // the ground belongs to the track on show
 function disposeTrack() {
@@ -5592,7 +5645,7 @@ function finishDrop() {
   trackGroup.userData.details.visible = trackGroup.userData.scenery.visible = false;
   for (const m of revealMeshes) m.visible = false;
   snapFrom(band, track);
-  wxInit(track, weather, seed); syncWeather();
+  wxInit(track, weather, seed); setGoals(); syncWeather();
   const saved = store.get(lapKey());
   $('#trackName').textContent = track.name; $('#hudName').textContent = track.name;
   $('#stLen').textContent = (track.len / 1000).toFixed(2) + ' km';
@@ -5618,8 +5671,8 @@ function startRace() {
   if (!ghostMesh) { ghostMesh = makeCar(0xffffff, true); scene.add(ghostMesh); }
   ghostMesh.visible = false; resetSkids(); hist = [];
   const saved = store.get(lapKey()) || {};
-  lap = { n: 0, started: false, t: 0, valid: true, sectors: [null, null, null], secIdx: 0, last: null, best: saved.best || null, bestSec: saved.bestSec || [null, null, null], bestAt: saved.bestAt ? Float32Array.from(saved.bestAt) : null, curAt: new Float32Array(track.M), ghost: race.laps ? null : saved.ghost || null, rec: [], recT: 0, lightsOut: 0 };
-  $('#hudBest').textContent = lap.best ? fmt(lap.best) : '–';
+  lap = { n: 0, started: false, t: 0, valid: true, sectors: [null, null, null], secIdx: 0, last: null, best: saved.best || null, bestSec: saved.bestSec || [null, null, null], bestAt: saved.bestAt ? Float32Array.from(saved.bestAt) : null, curAt: new Float32Array(track.M), ghost: race.laps ? null : saved.ghost || null, rec: [], recT: 0, lightsOut: 0, gain: 0 };
+  $('#hudBest').textContent = lap.best ? fmt(lap.best) : '–'; syncGoal();
   $('#hudLast').textContent = '–'; $('#hudLap').textContent = race.laps ? '1 / ' + race.laps : 'Out lap'; $('#hudDelta').textContent = '–';
   $('#posRow').hidden = $('#tower').hidden = !race.laps; towerT = 0;
   for (let k = 0; k < 3; k++) { $('#sec' + k).className = ''; $('#sec' + k).textContent = 'S' + (k + 1); }
@@ -5634,6 +5687,11 @@ function finishRace() {
   flash(pos === 1 ? 'You win!' : 'Chequered flag: P' + pos, false, 2500);
   $('#resultsTrack').textContent = track.name + ' · ' + race.laps + ' laps · ' + { club: 'Club', pro: 'Pro', elite: 'Elite' }[race.field];
   $('#resultsTitle').textContent = pos === 1 ? 'You won' : 'You finished P' + pos;
+  const won = pos === 1 && WINS.indexOf(race.field) > WINS.indexOf((store.get(lapKey()) || {}).win), notes = [];   // only a step up counts: a first win, or a first win against a faster field
+  if (won) keep({ win: race.field });
+  if (lap.gain) notes.push(MEDALS[lap.gain - 1][0] + ' medal on this circuit.');
+  if (won) notes.push('Your first ' + { club: 'Club', pro: 'Pro', elite: 'Elite' }[race.field] + ' win here.');
+  $('#resultsAward').textContent = notes.join(' '); $('#resultsAward').hidden = !notes.length;
   setPhase('results'); drawResults(); if (audio) audio.cheer = 1;
 }
 function respawn() {
@@ -5657,13 +5715,13 @@ function lapTick(dt, prevIdx) {
       const tLap = lap.t; lap.sectors[2] = tLap - (lap.sectors[0] + lap.sectors[1]); setSector(2);
       lap.last = tLap; $('#hudLast').textContent = fmt(tLap) + (lap.valid ? '' : ' (deleted)');
       if (lap.valid && (!lap.best || tLap < lap.best)) {
-        const first = !lap.best; lap.best = tLap; lap.bestAt = lap.curAt.slice(); lap.ghost = lap.rec.slice();
+        const first = !lap.best, had = medalOf(lap.best), m = medalOf(tLap); lap.best = tLap; lap.bestAt = lap.curAt.slice(); lap.ghost = lap.rec.slice();
         lap.bestSec = lap.bestSec.map((b, k) => b == null || lap.sectors[k] < b ? lap.sectors[k] : b);
         $('#hudBest').textContent = fmt(tLap);
-        flash(first ? 'Lap set: ' + fmt(tLap) : 'Fastest lap! ' + fmt(tLap), false, 2500);
-        store.set(lapKey(), { best: lap.best, bestSec: lap.bestSec, bestAt: Array.from(lap.bestAt, v => Math.round(v * 1000) / 1000), ghost: lap.ghost });
+        if (m > had) { award(m, tLap); lap.gain = m; } else flash((first ? 'Lap set: ' : 'Fastest lap! ') + fmt(tLap) + nearMiss(tLap), false, 2500);
+        keep({ best: lap.best, bestSec: lap.bestSec, bestAt: Array.from(lap.bestAt, v => Math.round(v * 1000) / 1000), ghost: lap.ghost, medal: m }); syncGoal();
       } else if (!lap.valid) flash('Lap deleted: track limits', true, 2200);
-      else flash('Lap ' + fmt(tLap) + '  (+' + (tLap - lap.best).toFixed(3) + ')', false, 2200);
+      else flash('Lap ' + fmt(tLap) + '  (+' + (tLap - lap.best).toFixed(3) + ')' + nearMiss(tLap), false, 2200);
     }
     lap.started = true; lap.n++; lap.t = 0; lap.valid = true; lap.secIdx = 0; lap.sectors = [null, null, null]; lap.curAt.fill(0); lap.rec = []; lap.recT = 0;
     $('#hudLap').textContent = String(lap.n);
@@ -5678,6 +5736,55 @@ function lapTick(dt, prevIdx) {
   }
   if (Math.abs(c.lat) > W / 2 + 5 && lap.valid) { lap.valid = false; flash('Track limits. Lap deleted.', true, 1800); }
   lap.recT += dt; if (lap.recT >= 0.05) { lap.recT -= 0.05; lap.rec.push([Math.round(c.x * 100) / 100, Math.round(c.z * 100) / 100, Math.round(c.h * 1000) / 1000, Math.round(c.y * 100) / 100]); }
+}
+// ---------- Medals ----------
+// Trackmania's ladder (bronze, silver, gold and the author's own time), with the car as the author: every band is new and
+// nobody has driven it, so each time is a share over the limit lap (planLap), pinned to something in this game.
+// Bronze: a clean lap at a steady pace. Silver: the braking line followed well (robot drivers that obey it exactly lap
+// 12.5% over the limit, tools/line-bench.mjs). Gold: braking later than the line, at Club pace. Limit: Elite pace.
+const MEDALS = [['Bronze', 1.25], ['Silver', 1.14], ['Gold', 1.06], ['Limit', 1.02]], WINS = ['club', 'pro', 'elite'];
+function setGoals() { const L = planLap(track); track.goals = MEDALS.map(([, k]) => Math.ceil(L * k * 10) / 10); }   // rounded up to a tenth: a time you can remember
+const medalOf = t => t ? track.goals.filter(g => t <= g).length : 0;   // 0 none, 1 bronze ... 4 limit
+function medalSvg(n, px, lit = true) {   // a band loop in the metal; the top medal is the band crossed over itself
+  const shape = n === 4 ? '<path d="M12 12C9 7 3 7 3 12C3 17 9 17 12 12C15 7 21 7 21 12C21 17 15 17 12 12Z"/>' : '<circle cx="12" cy="12" r="8"/>';
+  return `<svg class="medal ${lit && n ? 'm' + n : 'none'}" width="${px}" height="${px}" viewBox="0 0 24 24" aria-hidden="true">${shape}</svg>`;
+}
+function keep(o) { store.set(lapKey(), { ...store.get(lapKey()), ...o, name: track.name, at: Date.now() }); }   // this circuit's record, in this weather
+const nearMiss = t => { const m = medalOf(lap.best), g = track.goals[m]; return m < 4 && t - g < 1 ? ' · ' + (t - g).toFixed(2) + ' s off ' + MEDALS[m][0].toLowerCase() : ''; };   // so close is what brings you back
+function syncMedals() {   // the track card: what each medal takes, which you hold, and the gap to the next
+  const saved = store.get(lapKey()), best = saved && saved.best, m = medalOf(best), G = track.goals;
+  if (saved && saved.medal !== m) keep({ medal: m });   // laps set before medals existed earn theirs now
+  $('#ladder').innerHTML = MEDALS.map(([name], k) => `<li class="${k < m ? 'got' : k === m ? 'next' : ''}" aria-label="${name} ${fmt(G[k])}${k < m ? ', yours' : ''}">${medalSvg(k + 1, 24, k < m)}<b>${name}</b><span>${fmt(G[k])}</span></li>`).join('');
+  $('#nextHint').textContent = m === 4 ? 'Every medal here is yours. You drove the limit.' : !best ? 'A clean lap under ' + fmt(G[0]) + ' earns bronze.' : 'Your best is ' + fmt(best) + '. Find ' + (best - G[m]).toFixed(2) + ' s for ' + MEDALS[m][0].toLowerCase() + '.';
+}
+function syncGoal() { const m = medalOf(lap.best); $('#hudGoalLab').textContent = m === 4 ? 'Medal' : MEDALS[m][0]; $('#hudGoal').textContent = m === 4 ? 'Limit' : fmt(track.goals[m]); }
+let awardTimer = 0;
+function award(m, t) {   // the moment: medal, time, and the next one to chase
+  const el = $('#award'), next = m < 4 ? 'Next: ' + MEDALS[m][0].toLowerCase() + ' ' + fmt(track.goals[m]) : 'Every medal on this circuit';
+  el.innerHTML = medalSvg(m, 48) + `<div><b>${MEDALS[m - 1][0]} medal</b><span>${fmt(t)} · ${next}</span></div>`;
+  el.className = 'panel'; void el.offsetWidth; el.className = 'panel show'; awardTimer = 4; $('#msg').className = ''; msgTimer = 0;
+  if (!audio) return;   // one rising note per medal, like a coin: bronze one, limit four
+  const ac = audio.ac, t0 = ac.currentTime + 0.05;
+  [1047, 1319, 1568, 2093].slice(0, m).forEach((f, k) => { const o = ac.createOscillator(), g = ac.createGain(), at = t0 + k * 0.11;
+    o.type = 'triangle'; o.frequency.value = f; g.gain.setValueAtTime(0, at); g.gain.linearRampToValueAtTime(0.18, at + 0.01); g.gain.exponentialRampToValueAtTime(0.001, at + 0.6);
+    o.connect(g).connect(audio.master); o.start(at); o.stop(at + 0.65); });
+}
+function records() {   // every circuit you've set a lap on or won, newest first
+  const out = [];
+  try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i), m = /^rbgp-([sml]-\d+)(?:-(showers|storm))?$/.exec(k), r = m && store.get(k); if (r && (r.best || r.win)) out.push({ ...r, code: k.slice(5), wx: m[2] }); } } catch (e) {}
+  return out.sort((a, b) => (b.at || 0) - (a.at || 0));
+}
+function syncCabinet() {   // the start screen: your medal count, one glance
+  const R = records(), n = [1, 2, 3, 4].map(k => R.filter(r => r.medal === k).length), el = $('#cabinetBtn');
+  el.hidden = !R.length; if (!R.length) return;
+  el.innerHTML = '<span class="lab">Your medals</span><span class="counts">' + n.map((c, k) => `<span>${medalSvg(k + 1, 20)}${c}</span>`).join('') + '</span>';
+  el.setAttribute('aria-label', 'Your medals: ' + n.map((c, k) => c + ' ' + MEDALS[k][0].toLowerCase()).join(', '));
+}
+function drawMedals() {
+  const R = records(); $('#medalsTitle').textContent = R.length + (R.length === 1 ? ' circuit raced' : ' circuits raced');
+  $('#medalsList').innerHTML = R.map(r => `<button data-code="${r.code}">${medalSvg(r.medal || 0, 40)}<span><b>${r.name || 'Band ' + r.code}</b>`
+    + `<span class="note">${r.medal ? MEDALS[r.medal - 1][0] : 'No medal yet'}${r.best ? ' · ' + fmt(r.best) : ''}${r.win ? ' · Won at ' + { club: 'Club', pro: 'Pro', elite: 'Elite' }[r.win] : ''}</span>`
+    + `<span class="tag">${SIZE_NAMES[r.code[0]]} · ${r.code}</span></span></button>`).join('');
 }
 function setSector(k) {
   const v = lap.sectors[k], b = lap.bestSec[k], el = $('#sec' + k);
@@ -5987,9 +6094,10 @@ function frame(now) {
   requestAnimationFrame(frame);
   const t0 = performance.now(), rawDt = now - last, dt = clamp(rawDt / 1000, 0, 0.05); last = Math.max(last, now); phaseT += dt;   // time never runs backwards (a frame stamped before the last would undo the springs and blow them up)
   if (msgTimer > 0) { msgTimer -= dt; if (msgTimer <= 0) $('#msg').className = ''; }
+  if (awardTimer > 0) { awardTimer -= dt; if (awardTimer <= 0) $('#award').className = 'panel'; }
   pollPads(now); padActions();
   switch (phase) {
-    case 'pick': case 'featured': {
+    case 'pick': case 'featured': case 'medals': {
       
       applyPose(overviewPose(dt), camSnap ? 1 : follow(dt)); camSnap = false; break;
     }
@@ -6192,9 +6300,10 @@ document.querySelectorAll('#fieldSeg button').forEach(b => b.addEventListener('c
 function syncWeather() {
   document.querySelectorAll('#wxSeg button').forEach(x => x.setAttribute('aria-pressed', String(x.dataset.wx === weather)));
   const saved = store.get(lapKey()); $('#stBest').textContent = saved && saved.best ? fmt(saved.best) : 'none yet'; $('#trackCode').textContent = linkOf();
+  if (track && track.goals) syncMedals();
   try { history.replaceState(null, '', '#' + linkOf()); } catch (e) {}
 }
-document.querySelectorAll('#wxSeg button').forEach(b => b.addEventListener('click', () => { weather = b.dataset.wx; if (track) wxInit(track, weather, seed); syncWeather(); wake(); }));
+document.querySelectorAll('#wxSeg button').forEach(b => b.addEventListener('click', () => { weather = b.dataset.wx; if (track) { wxInit(track, weather, seed); setGoals(); } syncWeather(); wake(); }));
 syncField();
 function setAids(a) { aids = a; input.aids = a; store.set('rbgp-aids', a); document.querySelectorAll('#aidsSeg button').forEach(x => x.setAttribute('aria-pressed', String(x.dataset.aids === a))); $('#aidsBtn').textContent = 'Driving aids: ' + a; }
 document.querySelectorAll('#aidsSeg button').forEach(b => b.addEventListener('click', () => setAids(b.dataset.aids)));
@@ -6202,11 +6311,19 @@ $('#aidsBtn').addEventListener('click', () => setAids(AIDS_NEXT[aids]));
 setAids(aids);
 $('#raceAgainBtn').addEventListener('click', () => { flyFrom = null; startRace(); setPhase('countdown'); });
 $('#resultsNewBtn').addEventListener('click', () => newBand(Math.floor(Math.random() * 99999) + 1));
-$('#featList').innerHTML = FEATURED.map(f => `<button data-code="${f.code}"><svg viewBox="0 0 56 56" aria-hidden="true"><path class="rd" d="${f.map}"/><path class="gap" d="${f.up}"/><path class="up" d="${f.up}"/></svg>`
-  + `<span><b>${f.title}</b><span class="note">${f.note}</span><span class="tag">${SIZE_NAMES[f.code[0]]} · ${f.code}</span></span></button>`).join('');
+function drawFeatured() {   // each featured band shows the medal you hold on it, like a campaign map
+  $('#featList').innerHTML = FEATURED.map(f => { const m = (store.get('rbgp-' + f.code) || {}).medal || 0;
+    return `<button data-code="${f.code}" aria-current="${f.code === codeOf()}"><svg viewBox="0 0 56 56" aria-hidden="true"><path class="rd" d="${f.map}"/><path class="gap" d="${f.up}"/><path class="up" d="${f.up}"/></svg>`
+    + `<span><b>${f.title}</b><span class="note">${f.note}</span><span class="tag">${m ? medalSvg(m, 16) + MEDALS[m - 1][0] + ' · ' : ''}${SIZE_NAMES[f.code[0]]} · ${f.code}</span></span></button>`; }).join('');
+}
+drawFeatured();
 $('#featList').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { setSize(b.dataset.code[0]); newBand(+b.dataset.code.slice(2)); } });
 $('#featList').addEventListener('focusin', e => e.target.scrollIntoView({ block: 'nearest' }));
-$('#featBtn').addEventListener('click', () => setPhase('featured'));
+$('#featBtn').addEventListener('click', () => { drawFeatured(); setPhase('featured'); });
+$('#cabinetBtn').addEventListener('click', () => { drawMedals(); setPhase('medals'); });
+$('#medalsBack').addEventListener('click', () => setPhase('pick'));
+$('#medalsList').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; const [sz, sd, wx] = b.dataset.code.split('-'); setSize(sz); weather = wx || 'dry'; newBand(+sd); });
+$('#medalsList').addEventListener('focusin', e => e.target.scrollIntoView({ block: 'nearest' }));
 $('#featBack').addEventListener('click', () => setPhase('pick'));
 $('#rerollBtn').addEventListener('click', () => newBand(Math.floor(Math.random() * 99999) + 1));
 $('#dropBtn').addEventListener('click', drop);
