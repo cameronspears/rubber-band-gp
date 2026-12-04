@@ -8,7 +8,8 @@
 //   node tools/handling-bench.mjs              measure index.html
 //   node tools/handling-bench.mjs old.html     measure another version (e.g. git show HEAD~1:index.html > old.html)
 //
-// R n: n times a robot sat stuck for 3 s (beached in gravel) and pressed R to get back on track, as a player would.
+// R n: n times a robot sat stuck (beached in gravel), faced the wrong way or wandered off for 3 s and pressed R to get
+// back on track, as a player would.
 // ! n: n runs never finished 3 laps in 400 s. A spin is the car more than 45° from where it's going above 30 km/h.
 import { readFileSync } from 'node:fs';
 const GAME = process.argv[2] || new URL('../index.html', import.meta.url);
@@ -106,7 +107,8 @@ function drive(T, P, V, aids) {
       brk = brk > 0.02 ? ((t * 5) % 1 < brk ? 1 : 0) : 0;
     }
     if (c.vx < 3 && t > 3) { const back = E.angDiff(c.h, Math.atan2(T.TZ[c.idx], T.TX[c.idx])); steer = clamp(-back * 2, -1, 1); thr = 0.5; brk = 0; }   // spun: point it back down the road
-    stuck = c.vx < 3 && t > 3 ? stuck + DT : 0;
+    const lost = Math.abs(E.angDiff(c.h, Math.atan2(T.TZ[c.idx], T.TX[c.idx]))) > 2 || Math.abs(c.lat) > W / 2 + 30;   // facing the wrong way, or wandered far off the road
+    stuck = (c.vx < 3 || lost) && t > 3 ? stuck + DT : 0;
     if (stuck > 3) { const i = c.idx; Object.assign(c, { x: T.X[i], z: T.Z[i], h: Math.atan2(T.TZ[i], T.TX[i]), vx: 0, vy: 0, r: 0, steer: 0, gear: 1 }); E.locate(T, c); stuck = 0; resets++; }   // stuck (beached in gravel): press R, as a player would
     E.carStep(T, c, P.keys ? { steer, thr, thrKey: thr, brk, brkGrip: true, aids } : { steer, thr, brk, brkGrip: !P.pedals, rig: P.pedals, aids }, DT); t += DT; w.tick(c);
     if (c.idx < last - M / 2) { laps++; if (laps >= 1) times.push(t - t0); t0 = t; }
