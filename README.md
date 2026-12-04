@@ -72,7 +72,7 @@ Borrowed from the best: a timing strip at the top like F1 TV's, with your positi
 
 **Gearbox.** Pick it on the track screen or in the pause menu. **Automatic** shifts itself. **Manual** is a real F1 car: you shift, and the car works the clutch, blips your downshifts, refuses a downshift that would over-rev, and drops to a low gear before you stall. **Clutch** hands you all of it: hold the clutch to change gear, rev it up and let it out to launch, blip the throttle to match revs on the way down, or stall it. You start in neutral. In both manual modes the rev dial round the gear becomes an F1 wheel's shift lights: green, yellow and red as the revs climb, all blue to shift. They learn your reaction time, so the blue comes on early enough for you. Click your downshifts as early as you like: each one waits and goes in the moment the revs allow. The bumpers become paddles, so the braking line moves to the d-pad (up) and the camera to View.
 
-**Controllers.** Xbox, PlayStation, Switch Pro, 8BitDo and most other pads work as soon as you press a button. Menus work like a console racer's: the d-pad or stick moves, left and right change a setting, A picks, B goes back on every screen, and the bottom of each menu shows your controller's own buttons. Wheels move with their d-pad; a wheel without one moves by turning, any button picks, and your pause button goes back. On a keyboard the arrows, Enter and Esc do the same. On-screen hints switch to your controller's own button names. In Chrome and Edge you can feel the car through the pad (see below). Set rumble to full, soft or off in the pause menu.
+**Controllers.** Xbox, PlayStation, Switch Pro, 8BitDo and most other pads work as soon as you press a button. Menus work like a console racer's: up and down walk every item in order and wrap round, so nothing is ever off to one side; left and right change a setting, A picks, B goes back on every screen, and the bottom of each menu shows your controller's own buttons. Wheels move with their d-pad; a wheel without one moves by turning, any button picks, and your pause button goes back. On a keyboard the arrows, Enter and Esc do the same. On-screen hints switch to your controller's own button names. In Chrome and Edge you can feel the car through the pad (see below). Set rumble to full, soft or off in the pause menu, or in Settings on the start screen (Options or Menu opens it).
 
 **What you feel.** Copied from how Forza, Gran Turismo 7 and the F1 games use a pad, then tuned with a robot driver that laps the track and logs every rumble command. Clean driving is quiet, so the moments that matter stand out:
 
@@ -82,7 +82,7 @@ Borrowed from the best: a timing strip at the top like F1 TV's, with your positi
 - **Car:** a thump on every upshift, a blip on downshifts, the rev limiter bouncing, ABS pumping when you brake hard mid-corner, and impacts.
 - **The grid:** still while you rev, then one thump at lights out. A pulse that grew as you revved felt to a play tester like a warning, as if she was doing something wrong.
 
-**PS5 triggers.** Browsers can't reach the DualSense's adaptive triggers on their own. In Chrome or Edge, pause and press **PS5 triggers** once to connect the controller directly. The brake then firms up as you squeeze it and judders under ABS. The throttle gets a light spring and shakes with wheelspin, the rev limiter and each upshift. On Xbox controllers under Windows, the triggers buzz for ABS, wheelspin and upshifts instead.
+**PS5 triggers.** Browsers can't reach the DualSense's adaptive triggers on their own. In Chrome or Edge, turn on **PS5 triggers** once, in Settings on the start screen or in the pause menu, and pick your controller. After that they reconnect by themselves whenever the controller pairs or wakes, until you turn them off. The brake then firms up as you squeeze it and judders under ABS. The throttle gets a light spring and shakes with wheelspin, the rev limiter and each upshift. On Xbox controllers under Windows, the triggers buzz for ABS, wheelspin and upshifts instead.
 
 Big moments briefly quiet the background textures. Rumble motors don't turn at all below about 15% power, so every cue is lifted above that, and events start with a short kick.
 
@@ -90,9 +90,17 @@ Big moments briefly quiet the background textures. Rumble motors don't turn at a
 
 Every track has a code like `m-204` (size and seed) in the page address. Send someone the link and they get the exact same drop, the same circuit and the same physics. Your best lap and a ghost of it are saved in your browser per track.
 
-**Featured tracks.** Not sure which band to drop? The start screen has 11 featured tracks, each the standout of its kind from 4,000 simulated drops: the most bridges, roads stacked three high, the most hairpins, the biggest climb, the fastest lap, the longest straight and more. Each shows a map of its circuit before you pick it.
+**Featured tracks.** Not sure which band to drop? The start screen has 11 featured tracks from 7,500 simulated drops. Nine are shaped like real F1 circuits: every drop is measured against 20 real circuits from the [TUM racetrack database](https://github.com/TUMFTM/racetrack-database), driven by this game's own car (it laps Monza in 1:16.9, against a real pole of about 1:18.8). Those nine come from the 45 drops closest to the real range on lap length, corners, longest straight, average speed and braking, with at most one bridge, and each is the standout of its kind: the most like a real circuit, a power circuit, the most technical, the stop-and-go, a figure of eight like Suzuka and more. Each note names the real circuit it is closest to. The last two are the weird ones: the most bridges, and roads stacked three high. Each shows a map of its circuit before you pick it.
 
-The featured list belongs to the current drop physics: change the band and every track changes. After any change to the drop, run the check (about 5 seconds). If it reports changed tracks, run the hunt, which takes about half an hour on 10 cores and rewrites the list in `index.html`. Neither needs anything installed beyond Node.
+The featured list belongs to the current drop physics: change the band and every track changes. After any change to the drop, run the check (about 5 seconds). If it reports changed tracks, run the hunt, which rewrites the list in `index.html`. The first hunt after a physics change drops every band (about 13 minutes on 4 cores). Every drop it measures is kept in `tools/.seed-cache.json`, keyed by the exact game code that made it, so changing the picker and hunting again takes about 3 seconds. Neither needs anything installed beyond Node.
+
+| Featured tracks, measured against 20 real F1 circuits | Before | Now |
+|---|---|---|
+| Inside the real range on every measure | 0 of 11 | 1 of 11 |
+| Outside on one measure at most | 0 of 11 | 9 of 11 |
+| Measures missed, all 11 tracks together | 60 | 15 |
+| One bridge at most | 2 of 11 | 9 of 11 |
+| Average lap | 3.8 km | 5.1 km |
 
 ```bash
 node tools/seed-hunt.mjs check
