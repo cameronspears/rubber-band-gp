@@ -34,17 +34,30 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .card h1 { margin: 0; font-size: 36px; line-height: 44px; letter-spacing: -.02em; font-weight: 800; text-wrap: balance; }
 .card h2 { margin: 0; font-size: 24px; line-height: 32px; letter-spacing: -.01em; font-weight: 800; text-wrap: balance; }
 .card p { margin: 0; color: var(--ink-muted); text-wrap: pretty; }
-.seg { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; padding: 4px; background: #05070a; border: 1px solid var(--border); border-radius: var(--r-md); }
-.seg button { background: none; border: 0; border-radius: 6px; min-height: 48px; padding: 4px 8px; display: grid; gap: 0; color: var(--ink-muted); }
-.seg button b { color: var(--ink); font-weight: 600; font-size: 16px; line-height: 20px; }
-.seg button span { font-size: 12px; line-height: 16px; font-family: var(--mono); }
-.seg button[aria-pressed="true"] { background: #2a2f36; box-shadow: inset 0 0 0 1px var(--border-strong); }
-.seg button[aria-pressed="true"] span { color: var(--ink); }
+/* Settings rows, as Forza's value selectors and the F1 games' menus: one row per setting, up and down move between
+   rows, left and right change the value at once, A or a click steps to the next. The pips say how many there are. */
+.opts { display: grid; background: #05070a; border: 1px solid var(--border); border-radius: var(--r-md); overflow: hidden; }
+.opt { display: grid; grid-template-columns: minmax(0, 1fr) 40px minmax(13ch, auto) 40px; align-items: center; min-height: 56px; padding: 0 4px 0 16px; border-top: 1px solid var(--border); cursor: pointer; transition: background-color 100ms; }
+.opt:first-child { border-top: 0; }
+.opt:hover { background: #171b20; }
+.opt:focus { outline: none; } .opt:focus-visible, body.pad .opt.is-focus { background: #2a2f36; box-shadow: inset 0 0 0 2px var(--focus); }
+.opt .lab { font-weight: 600; }
+.opt .val { display: grid; justify-items: center; gap: 2px; text-align: center; line-height: 20px; }
+.opt .val b { font-weight: 600; }
+.opt .val small { font-family: var(--mono); font-size: 12px; line-height: 16px; color: var(--ink-muted); }
+.opt .arr { height: 44px; display: grid; place-items: center; color: var(--ink-muted); border-radius: 6px; }
+.opt .arr:hover { background: #2e343b; color: var(--ink); }
+.opt .arr.end { visibility: hidden; }
+body.touch .opt { grid-template-columns: minmax(0, 1fr) 44px minmax(11ch, auto) 44px; }   /* thumb-sized arrows */   /* nothing further this way */
+.pips { display: flex; gap: 4px; } .pips i { width: 6px; height: 6px; border-radius: 50%; background: var(--border-strong); } .pips i.on { background: var(--ink); }
+.pips.bar { width: 72px; height: 4px; border-radius: 2px; background: var(--border-strong); overflow: hidden; } .pips.bar i { width: auto; height: 100%; border-radius: 0; background: var(--ink); }
+.col { display: grid; gap: 16px; align-content: start; min-width: 0; }
+@media (min-width: 880px) { .card.wide { width: min(840px, calc(100vw - 48px)); grid-template-columns: 1fr 1fr; column-gap: 32px; } }   /* the circuit on the left, the race on the right, as GT7's race screen */
+/* Button hints, in your controller's own names, as every console racer shows them: the foot of whichever card is open */
+#hints { grid-column: 1 / -1; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px 16px; padding-top: 12px; border-top: 1px solid var(--border); font-size: 14px; line-height: 24px; color: var(--ink-muted); pointer-events: none; }
+#hints span { display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; }
+#hints kbd { color: var(--ink); font-family: var(--mono); font-size: 12px; min-width: 24px; height: 24px; box-sizing: border-box; padding: 0 6px; display: inline-grid; place-items: center; background: #262b31; border: 1px solid var(--border-strong); border-radius: var(--r-sm); }
 .actions { display: flex; gap: 12px; flex-wrap: wrap; }
-.vol { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
-.vol label { font-weight: 600; }
-.vol input { flex: 1 1 120px; min-height: 48px; margin: 0; accent-color: var(--ink); }
-.vol output { font-family: var(--mono); font-variant-numeric: tabular-nums; color: var(--ink-muted); min-width: 4ch; text-align: right; }
 .btn { min-height: 48px; padding: 0 20px; border-radius: var(--r-md); font-weight: 600; border: 1px solid var(--border-strong); background: transparent; flex: 1 1 auto; display: inline-flex; align-items: center; justify-content: center; gap: 8px; transition: background-color 100ms, transform 100ms; }
 .btn:hover { background: #22272d; }
 .btn:active { transform: scale(.98); }
@@ -103,7 +116,6 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .results td.muted { color: var(--ink-muted); }
 .results tr.me td { background: #2a2f36; font-weight: 700; }
 .results tr.me td:first-child { border-radius: var(--r-sm) 0 0 var(--r-sm); } .results tr.me td:last-child { border-radius: 0 var(--r-sm) var(--r-sm) 0; }
-.seg.four { grid-template-columns: repeat(4, 1fr); }
 /* Featured tracks: a scrolling list of maps; bridges and raised decks in the accent */
 .feat { display: grid; gap: 4px; max-height: min(480px, calc(100dvh - 300px)); overflow-y: auto; overscroll-behavior: contain; margin: 0 -8px; padding: 2px 8px; }
 .feat button { display: grid; grid-template-columns: 56px minmax(0, 1fr); gap: 12px; align-items: center; text-align: left; background: none; border: 1px solid transparent; border-radius: var(--r-md); padding: 8px; transition: background-color 100ms; }
@@ -155,7 +167,7 @@ body.box-paddles #tach path.on:nth-child(n+8), body.box-clutch #tach path.on:nth
 
 .meter { height: 8px; background: #05070a; border: 1px solid var(--border); border-radius: var(--r-sm); overflow: hidden; }
 .meter i { display: block; height: 100%; width: 0; background: var(--accent); }
-body.pad .card button:focus { outline: 2px solid var(--focus); outline-offset: 2px; }
+body.pad .card button.is-focus { outline: 3px solid var(--focus); outline-offset: 2px; }   /* seen from the sofa */
 /* Start lights */
 #lights { position: fixed; z-index: 4; top: max(24px, env(safe-area-inset-top, 0px)); left: 50%; transform: translateX(-50%); display: flex; gap: 8px; padding: 12px 16px; background: #050608; border-radius: var(--r-lg); border: 1px solid var(--border); }
 #lights span { width: 32px; height: 32px; border-radius: 50%; background: #241012; box-shadow: inset 0 0 0 2px #3a1a1d; transition: background-color 60ms; }
@@ -204,7 +216,7 @@ body.touch #help { display: none; }
   #strip { grid-template-columns: auto auto; } #posBox b, .clock .big { font-size: 21px; line-height: 28px; }
   .pill { grid-row: 2; grid-column: 2; justify-self: start; } .foot { grid-row: 2; grid-column: 1; justify-content: flex-start; }
 }
-@media (prefers-reduced-motion: reduce) { .spinner { animation-duration: 3s; } .btn, #msg, #award, #help, .sectors i, #tach path { transition: none; } #award.show .medal { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .spinner { animation-duration: 3s; } .btn, #msg, #award, #help, .sectors i, #tach path, .opt { transition: none; } #award.show .medal { animation: none; } }
 </style>
 
 <canvas id="c" aria-label="3D view of the rubber band and racetrack"></canvas>
@@ -213,7 +225,8 @@ body.touch #help { display: none; }
   <div class="eyebrow">Drop · Settle · Race</div>
   <h1 id="pickTitle">Rubber Band GP</h1>
   <p>Hold up a rubber band and let go. However it lands, that shape becomes your circuit.</p>
-  <div class="seg" role="group" aria-label="Band size" id="sizeSeg">
+  <div class="opts"><div class="opt" data-opt="size" data-label="Band size"></div></div>
+  <div class="seg" id="sizeSeg" hidden>
     <button id="sz-s" data-size="s" aria-pressed="false"><b>Small</b><span>~3.1 km</span></button>
     <button id="sz-m" data-size="m" aria-pressed="true"><b>Medium</b><span>~4.3 km</span></button>
     <button id="sz-l" data-size="l" aria-pressed="false"><b>Large</b><span>~6.0 km</span></button>
@@ -245,7 +258,8 @@ body.touch #help { display: none; }
   <div class="status"><div class="spinner" aria-hidden="true"></div><span id="dropStatus">Falling…</span></div>
 </section>
 
-<section class="card panel" id="trackCard" aria-labelledby="trackName" hidden>
+<section class="card panel wide" id="trackCard" aria-labelledby="trackName" hidden>
+  <div class="col">
   <div class="eyebrow" id="trackKind">Your circuit</div>
   <h2 id="trackName"></h2>
   <dl class="stats">
@@ -260,27 +274,33 @@ body.touch #help { display: none; }
   <ol class="ladder" id="ladder" aria-labelledby="ladderLabel"></ol>
   <p class="next-hint" id="nextHint"></p>
   <div class="code">Best lap <b id="stBest">none yet</b> · Band <b id="trackCode"></b></div>
-  <div class="eyebrow" id="fieldLabel">Rivals</div>
-  <div class="seg four" role="group" aria-labelledby="fieldLabel" id="fieldSeg">
+  </div>
+  <div class="col">
+  <div class="eyebrow" id="setupLabel">Race setup</div>
+  <div class="opts" role="group" aria-labelledby="setupLabel">
+    <div class="opt" data-opt="field" data-label="Rivals"></div>
+    <div class="opt" data-opt="wx" data-label="Weather"></div>
+    <div class="opt" data-opt="box" data-label="Gearbox"></div>
+    <div class="opt" data-opt="aids" data-label="Driving aids"></div>
+  </div>
+  <!-- The settings themselves: hidden buttons whose handlers set each one; the rows above show and step them -->
+  <div class="seg" id="fieldSeg" hidden>
     <button data-field="solo" aria-pressed="false"><b>Solo</b><span>Ghost</span></button>
     <button data-field="club" aria-pressed="false"><b>Club</b><span>Easy</span></button>
     <button data-field="pro" aria-pressed="true"><b>Pro</b><span>Hard</span></button>
     <button data-field="elite" aria-pressed="false"><b>Elite</b><span>Fastest</span></button>
   </div>
-  <div class="eyebrow" id="wxLabel">Weather</div>
-  <div class="seg" role="group" aria-labelledby="wxLabel" id="wxSeg">
+  <div class="seg" id="wxSeg" hidden>
     <button data-wx="dry" aria-pressed="true"><b>Dry</b><span>Slicks</span></button>
     <button data-wx="showers" aria-pressed="false"><b>Showers</b><span>Intermediates</span></button>
     <button data-wx="storm" aria-pressed="false"><b>Storm</b><span>Full wets</span></button>
   </div>
-  <div class="eyebrow" id="boxLabel">Gearbox</div>
-  <div class="seg" role="group" aria-labelledby="boxLabel" id="boxSeg">
+  <div class="seg" id="boxSeg" hidden>
     <button data-box="auto" aria-pressed="true"><b>Automatic</b><span>Shifts itself</span></button>
     <button data-box="paddles" aria-pressed="false"><b>Manual</b><span>You shift</span></button>
     <button data-box="clutch" aria-pressed="false"><b>Clutch</b><span>And the clutch</span></button>
   </div>
-  <div class="eyebrow" id="aidsLabel">Driving aids</div>
-  <div class="seg" role="group" aria-labelledby="aidsLabel" id="aidsSeg">
+  <div class="seg" id="aidsSeg" hidden>
     <button data-aids="full" aria-pressed="true"><b>Full</b><span>No spins</span></button>
     <button data-aids="some" aria-pressed="false"><b>Some</b><span>Slides</span></button>
     <button data-aids="off" aria-pressed="false"><b>Off</b><span>Like F1</span></button>
@@ -289,24 +309,22 @@ body.touch #help { display: none; }
     <button class="btn" id="againBtn">Drop again</button>
     <button class="btn primary" id="raceBtn">Race it</button>
   </div>
+  </div>
 </section>
 
 <section class="card panel" id="pauseCard" aria-labelledby="pauseTitle" hidden>
   <h2 id="pauseTitle">Paused</h2>
-  <div class="vol">
-    <label for="volRange">Volume</label>
-    <input type="range" id="volRange" min="0" max="100" step="5" value="100">
-    <output id="volOut" for="volRange">100%</output>
+  <div class="opts" role="group" aria-labelledby="pauseTitle">
+    <div class="opt" data-opt="vol" data-label="Volume"></div>
+    <div class="opt" data-opt="line" data-label="Braking line"></div>
+    <div class="opt" data-opt="box" data-label="Gearbox"></div>
+    <div class="opt" data-opt="aids" data-label="Driving aids"></div>
+    <div class="opt" data-opt="rumble" data-label="Rumble" id="rumbleOpt" hidden></div>
   </div>
   <div class="actions">
-    <button class="btn" id="soundBtn" aria-pressed="true">Sound: on</button>
-    <button class="btn" id="lineBtn" aria-pressed="true">Braking line: on</button>
-    <button class="btn" id="boxBtn">Gearbox: automatic</button>
-    <button class="btn" id="aidsBtn">Driving aids: full</button>
     <button class="btn" id="newBandBtn">New band</button>
     <button class="btn" id="restartBtn">Restart</button>
     <button class="btn" id="setupBtn" hidden>Set up controller</button>
-    <button class="btn" id="rumbleBtn" hidden>Rumble: full</button>
     <button class="btn" id="trigBtn" hidden>PS5 triggers: off</button>
     <button class="btn primary" id="resumeBtn">Resume</button>
   </div>
@@ -336,6 +354,7 @@ body.touch #help { display: none; }
 </section>
 <div id="msg" role="status" aria-live="polite"></div>
 <div id="award" class="panel" role="status" aria-live="polite"></div>
+<div id="hints" aria-hidden="true" hidden></div>
 <div id="hud" hidden>
   <ol id="tower" class="panel" aria-label="Running order" hidden></ol>
   <div id="strip" class="panel">
@@ -4326,7 +4345,7 @@ const STEER = { lim: 1, key: 7, kp: 2, kpB: 4, act: 30, align: 0.5, calm: 0.06, 
 // gains (0.6% on Some, 1.5% on Off), as in GT7 and Forza, since help that keeps merit is the help players accept
 // (Goncalves et al., CHI 2024). Tried and dropped: a hidden copy of Full under both (no difference
 // you could feel), and an Off that spins (a clumsy driver spun 6 times a lap).
-const AIDS = { full: { hold: 1, abs: 1, tc: 0.875, esc: 1, us: 1, brakeTo: 0.05 }, some: { abs: 1, tc: 1, us: 1, cat: 0.2, hand: { axle: 1, cat: 0.12, brakeTo: 0.05, tc: 0.94 } }, off: { hand: { abs: 1, us: 1, cat: 0.32, axle: 1 } } }, AIDS_NEXT = { full: 'some', some: 'off', off: 'full' };
+const AIDS = { full: { hold: 1, abs: 1, tc: 0.875, esc: 1, us: 1, brakeTo: 0.05 }, some: { abs: 1, tc: 1, us: 1, cat: 0.2, hand: { axle: 1, cat: 0.12, brakeTo: 0.05, tc: 0.94 } }, off: { hand: { abs: 1, us: 1, cat: 0.32, axle: 1 } } };
 const AIDS_HAND = Object.fromEntries(Object.entries(AIDS).map(([k, a]) => [k, { ...a, ...a.hand }]));   // what a pad, keys or touch drives
 // A throttle key is all or nothing, and with no aids a held key spun the car out of every slow corner: on the handling
 // bench a robot holding the keys couldn't finish a lap on any of 12 tracks. So with no traction control a key gets a
@@ -4887,8 +4906,13 @@ addEventListener('keydown', e => {
   if (e.target.closest && e.target.closest('button') && (e.key === 'Enter' || e.key === ' ')) return;
   keys[e.code] = true; setDevice('keys');
   if (phase === 'setup') { if (e.code === 'Escape') endSetup(false); return; }
+  if (cards[phase] && phase !== 'paused' || phase === 'paused' && e.code !== 'Escape' && e.code !== 'KeyP') {   // menus: the keys move like a d-pad
+    const dir = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right' }[e.code];
+    if (dir) { e.preventDefault(); return moveFocus(dir); }
+    if ((e.key === 'Enter' || e.key === ' ') && e.target.classList && e.target.classList.contains('opt')) { e.preventDefault(); return stepOpt(e.target, 1, true); }
+    if (e.code === 'Escape' && phase !== 'paused') return goBack();
+  }
   if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code) && phaseIs('racing', 'countdown', 'flyin')) e.preventDefault();
-  if (e.code === 'Escape' && phaseIs('featured', 'medals')) return setPhase('pick');
   if (e.code === 'Escape' || e.code === 'KeyP') togglePause();
   if (e.code === 'KeyR' && phase === 'racing') respawn();
   if ((e.code === 'KeyE' || e.code === 'KeyQ') && !e.repeat) queueShift(e.code === 'KeyE' ? 1 : -1);
@@ -4937,6 +4961,7 @@ const GLYPH = {
   nintendo: { a: 'B', b: 'A', x: 'Y', y: 'X', lb: 'L', rb: 'R', lt: 'ZL', rt: 'ZR', menu: '+', view: '−' },
 };
 const pad = { steer: 0, thr: 0, brk: 0, pedal: 0, rig: false, clutch: 0, clutchBtn: false, rew: false, list: [], hits: [], raw: [] };   // this frame's merged controller state
+let padHat = false;   // a wheel with a d-pad was seen
 let padBinds = store.get('rbgp-controls') || {};   // taught controls: { steer, gas, brake, clutch, pause, rewind, up, down } -> { id, axis, rest, peak } or { id, button }
 const padMem = new Map();   // pad.index -> { b: last frame's buttons, rest: axes at first sight, nav: repeat timers }
 const padAsked = new Set(); // device ids we already offered setup to this visit
@@ -4983,7 +5008,15 @@ function pollPads(now) {
       navHit(mem, 'up', down(12) || ay < -PAD.nav, now); navHit(mem, 'down', down(13) || ay > PAD.nav, now);
       navHit(mem, 'left', down(14) || ax < -PAD.nav, now); navHit(mem, 'right', down(15) || ax > PAD.nav, now);
       if (Math.abs(ax) > 0.3 || Math.abs(ay) > 0.3 || val(6) > 0.1 || val(7) > 0.1) busy = true;
-    } else if (!taught(p) && p.axes.some((v, i) => Math.abs(v - (mem.rest[i] || 0)) > 0.5)) busy = true;
+    } else {
+      if (!taught(p) && p.axes.some((v, i) => Math.abs(v - (mem.rest[i] || 0)) > 0.5 && !((mem.rest[i] || 0) > 1.2 && (mem.rest[i] || 0) < 1.4))) busy = true;
+      // A wheel's d-pad, as browsers report a hat switch: one axis resting near 1.29 that reads -1 (up) round to 1 (up-left) in eighths
+      const h = mem.rest.findIndex(v => v > 1.2 && v < 1.4), hv = h < 0 ? 9 : p.axes[h], d = Math.abs(hv) <= 1.05 ? Math.round((hv + 1) * 3.5) % 8 : -1;
+      if (h >= 0) padHat = true;
+      navHit(mem, 'up', d === 7 || d === 0 || d === 1, now); navHit(mem, 'right', d >= 1 && d <= 3, now);
+      navHit(mem, 'down', d >= 3 && d <= 5, now); navHit(mem, 'left', d >= 5 && d <= 7, now);
+      if (d >= 0) busy = true;
+    }
     // Taught controls, for this device
     let own = [];
     for (const [k, b] of Object.entries(padBinds)) {
@@ -4998,7 +5031,7 @@ function pollPads(now) {
         const t = clamp((v - 0.03) / 0.95, 0, 1);   // a hair of dead travel at the top and bottom, like a real pedal
         if (k === 'gas') pad.thr = Math.max(pad.thr, t); else if (k === 'brake') { pad.brk = pad.pedal = Math.max(pad.brk, t); pad.rig = true; } else pad.clutch = Math.max(pad.clutch, t);
         if (t > 0.1) busy = true;
-      } else if (k === 'pause' && down(b.button) && !mem.b[b.button]) pad.hits.push('pause');
+      } else if (k === 'pause' && down(b.button) && !mem.b[b.button]) pad.hits.push(phaseIs('racing', 'paused', 'countdown') ? 'pause' : 'back');   // a wheel has no B: its pause button backs out of menus
       else if ((k === 'up' || k === 'down') && hit(b.button)) pad.hits.push(k === 'up' ? 'shiftUp' : 'shiftDown');
       else if (k === 'rewind' && down(b.button)) pad.rew = true;
     }
@@ -5010,7 +5043,7 @@ function pollPads(now) {
   if (untaught && !padAsked.has(untaught.id) && phaseIs('pick', 'track', 'paused', 'racing')) {
     padAsked.add(untaught.id); if (phase === 'racing') setPhase('paused'); openSetup();
   }
-  $('#setupBtn').hidden = $('#rumbleBtn').hidden = !pad.list.length;
+  $('#setupBtn').hidden = $('#rumbleOpt').hidden = !pad.list.length;
   $('#trigBtn').hidden = !navigator.hid || !(ds.dev || pad.list.some(p => padKind(p) === 'ps'));
 }
 addEventListener('gamepadconnected', e => flash(PAD_NAME[padKind(e.gamepad)] + ' connected', false, 1600));
@@ -5019,30 +5052,40 @@ addEventListener('gamepaddisconnected', e => {
   if (phase === 'racing') setPhase('paused');
   flash(PAD_NAME[padKind(e.gamepad)] + ' disconnected', true, 2400);
 });
-// Menus: the d-pad or stick moves between buttons, A picks, B backs out. A wheel steers left and right through them.
+// Menus: the d-pad or stick moves between buttons and rows, left and right change a row, A picks, B backs out, on
+// every screen (Xbox Accessibility Guidelines 112-114: a visible focus that's always on screen, an order that matches the
+// layout and wraps, the same buttons doing the same thing everywhere). A wheel's d-pad moves like a pad's; without one,
+// turning the wheel steps through, any button picks (and steps a row), and its pause button backs out.
 function padActions() {
   if (phase === 'setup') return;   // setup listens to raw presses itself
   for (const a of pad.hits) {
     if (a === 'pause') togglePause();
-    else if (a === 'back' && phase === 'paused') setPhase('racing');
-    else if (a === 'back' && phaseIs('featured', 'medals')) setPhase('pick');
+    else if (a === 'back') goBack();
     else if (a === 'respawn' && phase === 'racing') respawn();
     else if (a === 'shiftUp' || a === 'shiftDown') queueShift(a === 'shiftUp' ? 1 : -1);
     else if (a === 'line' && phaseIs('racing', 'countdown', 'paused')) toggleLine();
     else if (a === 'camera' && phaseIs('racing', 'countdown')) camMode = (camMode + 1) % 3;
-    else if (cards[phase] && a === 'select') { const el = document.activeElement; if (menuButtons().includes(el)) el.click(); else moveFocus('next'); }
+    else if (cards[phase] && a === 'select') pick();
     else if (cards[phase] && ['up', 'down', 'left', 'right', 'prev', 'next'].includes(a)) moveFocus(a);
   }
 }
-const menuButtons = () => cards[phase] ? [...$(cards[phase]).querySelectorAll('button, input[type=range]')].filter(b => !b.hidden && b.offsetParent) : [];
+// Back, one meaning everywhere: B, Esc, or a wheel's pause button. The start screen is the root and has none.
+const BACK = { paused: () => setPhase('racing'), featured: () => setPhase('pick'), medals: () => setPhase('pick'), track: () => newBand(seed), results: () => setPhase('track') };
+function goBack() { if (BACK[phase]) BACK[phase](); }
+function pick() { const el = document.activeElement; if (el && el.classList.contains('opt')) stepOpt(el, 1, true); else if (menuButtons().includes(el)) el.click(); else moveFocus('next'); }
+const menuButtons = () => cards[phase] ? [...$(cards[phase]).querySelectorAll('button, .opt')].filter(b => !b.hidden && b.offsetParent) : [];
+function focusOn(el) {   // never off screen in a scrolling card, and marked even when the window itself isn't focused
+  el.focus({ preventScroll: true, focusVisible: true }); el.scrollIntoView({ block: 'nearest' });
+  for (const x of document.querySelectorAll('.is-focus')) x.classList.remove('is-focus'); el.classList.add('is-focus'); syncHints();
+}
 function moveFocus(dir) {
   const bs = menuButtons(), cur = document.activeElement, i = bs.indexOf(cur);
   if (!bs.length) return;
-  if (cur && cur.type === 'range' && (dir === 'left' || dir === 'right')) { cur.stepUp(dir === 'right' ? 1 : -1); cur.dispatchEvent(new Event('input')); return; }   // left and right turn a slider
+  if (cur && cur.classList.contains('opt') && (dir === 'left' || dir === 'right')) return stepOpt(cur, dir === 'right' ? 1 : -1);
   let to = null;
   if (i < 0) to = $(FOCUS[phase] || '') || bs[0];
   else if (dir === 'prev' || dir === 'next') to = bs[(i + (dir === 'next' ? 1 : -1) + bs.length) % bs.length];
-  else {   // nearest button in that direction, favouring ones in line with this one
+  else {   // nearest in that direction, favouring ones in line with this one
     const r = cur.getBoundingClientRect(), cx = r.x + r.width / 2, cy = r.y + r.height / 2, [ux, uy] = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] }[dir];
     let best = Infinity;
     for (const b of bs) {
@@ -5053,14 +5096,59 @@ function moveFocus(dir) {
       const score = ahead + side * 2;
       if (score < best) { best = score; to = b; }
     }
+    if (!to && uy) {   // off the top or bottom: wrap round to the far end, nearest in line
+      best = Infinity;
+      for (const b of bs) { const q = b.getBoundingClientRect(), score = (q.y + q.height / 2 - cy) * uy * 4 + Math.abs(q.x + q.width / 2 - cx); if (b !== cur && score < best) { best = score; to = b; } }
+    }
   }
-  if (to) to.focus({ preventScroll: true, focusVisible: true });
+  if (to) focusOn(to);
+}
+// ---------- Settings rows ----------
+// A setting is a row: its label, ‹ value ›, and pips for how many values there are. The race settings are the hidden
+// buttons of each .seg (their handlers do the setting); other rows say how to read and set themselves.
+const segOpt = sel => { const bs = () => [...$(sel).children]; return { n: () => bs().length, get: () => bs().findIndex(b => b.getAttribute('aria-pressed') === 'true'), set: i => bs()[i].click(), text: i => [bs()[i].querySelector('b').textContent, bs()[i].querySelector('span').textContent], wrap: true }; };
+const RUMBLES = ['full', 'soft', 'off'];
+const ICON = { dpad: '<svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M5 1h4v4h4v4H9v4H5V9H1V5h4z" fill="currentColor"/></svg>',
+  l: '<svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><path d="M7 1 2 5l5 4z" fill="currentColor"/></svg>', r: '<svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><path d="m3 1 5 4-5 4z" fill="currentColor"/></svg>' };
+const OPTS = {
+  size: segOpt('#sizeSeg'), field: segOpt('#fieldSeg'), wx: segOpt('#wxSeg'), box: segOpt('#boxSeg'), aids: segOpt('#aidsSeg'),
+  vol: { n: () => 11, get: () => muted ? 0 : Math.round(volume / 10), set: i => i ? setSound(i * 10, false) : setSound(volume, true), text: i => [i ? i * 10 + '%' : 'Off', ''] },
+  line: { n: () => 2, get: () => +showLine, set: i => { if (i !== +showLine) toggleLine(); }, text: i => i ? ['On', 'Where to brake'] : ['Off', 'Learn it yourself'], wrap: true },
+  rumble: { n: () => 3, get: () => RUMBLES.indexOf(rumble), set: i => { while (RUMBLES[i] !== rumble) cycleRumble(); }, text: i => [['Full', 'Soft', 'Off'][i], ''], wrap: true },
+};
+function stepOpt(el, d, wrapAlways) {   // A always wraps round; left and right stop at the ends of a long scale like volume
+  const o = OPTS[el.dataset.opt], n = o.n(), i = o.get(), j = o.wrap || wrapAlways ? (i + d + n) % n : clamp(i + d, 0, n - 1);
+  if (j !== i) o.set(j); syncOpts(); initAudio();
+}
+function syncOpts() {
+  for (const el of document.querySelectorAll('.opt')) {
+    const o = OPTS[el.dataset.opt], n = o.n(), i = o.get(), [main, sub] = o.text(i);
+    if (!el.firstChild) {   // built once
+      el.tabIndex = 0; el.setAttribute('role', 'slider'); el.setAttribute('aria-label', el.dataset.label);
+      el.innerHTML = `<span class="lab">${el.dataset.label}</span><span class="arr" data-d="-1"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3 5 8l5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span class="val"></span><span class="arr" data-d="1"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="m6 3 5 5-5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>`;
+      el.addEventListener('click', e => { const a = e.target.closest('.arr'); stepOpt(el, a ? +a.dataset.d : 1, !a); });
+    }
+    const pips = n > 5 ? `<span class="pips bar"><i style="width:${(i / (n - 1) * 100).toFixed(0)}%"></i></span>` : `<span class="pips">${Array.from({ length: n }, (_, k) => `<i${k === i ? ' class="on"' : ''}></i>`).join('')}</span>`;
+    el.querySelector('.val').innerHTML = `<b>${main}</b>${sub ? `<small>${sub}</small>` : ''}${pips}`;
+    el.setAttribute('aria-valuemin', 0); el.setAttribute('aria-valuemax', n - 1); el.setAttribute('aria-valuenow', i); el.setAttribute('aria-valuetext', main + (sub ? ', ' + sub : ''));
+    el.querySelector('.arr[data-d="-1"]').classList.toggle('end', !o.wrap && i === 0); el.querySelector('.arr[data-d="1"]').classList.toggle('end', !o.wrap && i === n - 1);
+  }
+}
+// Button hints, in the pad's own names (or a wheel's), for what this screen and this focus can do.
+function syncHints() {
+  const el = $('#hints'), on = device === 'pad' && !!cards[phase] && phase !== 'setup' && phase !== 'dropping'; el.hidden = !on; if (!on) return;
+  if (el.parentNode !== $(cards[phase])) $(cards[phase]).appendChild(el);
+  const g = GLYPH[padStyle], k = s => '<kbd>' + s + '</kbd>', row = document.activeElement && document.activeElement.classList.contains('opt');
+  const wheel = !g, out = [];
+  if (wheel) { out.push((padHat ? 'D-pad' : 'Turn') + ' to move', (row ? 'Any button changes' : 'Any button selects')); if (BACK[phase]) out.push('Pause button goes back'); }
+  else { out.push(`${k(ICON.dpad)} Move`); if (row) out.push(`${k(ICON.l)}${k(ICON.r)} Change`); out.push(`${k(g.a)} ${row ? 'Next' : 'Select'}`); if (BACK[phase]) out.push(`${k(g.b)} Back`); }
+  el.innerHTML = out.map(t => `<span>${t}</span>`).join('');
 }
 function setDevice(d, style) {
   if (d === device && (!style || style === padStyle)) return;
   device = d; if (style) padStyle = style;
   document.body.classList.toggle('pad', d === 'pad');
-  syncTouch(); syncHelp();
+  syncTouch(); syncHelp(); syncHints();
 }
 function syncHelp() {
   const d = device, g = GLYPH[padStyle], k = s => '<kbd>' + s + '</kbd>';
@@ -5215,7 +5303,7 @@ function playRumble(a, [S, W, LT, RT], ms = HAPTIC.durMs) {   // one call per pa
   else a.playEffect('dual-rumble', o).catch(() => {});
 }
 function cycleRumble() {
-  rumble = RUMBLE_NEXT[rumble]; store.set('rbgp-rumble', rumble); syncRumbleBtn();
+  rumble = RUMBLE_NEXT[rumble]; store.set('rbgp-rumble', rumble); syncOpts();
   const k = RUMBLE[rumble]; if (k) for (const a of padActuators()) playRumble(a, [0.6 * k, 0.6 * k, 0.6 * k, 0.6 * k], 180);   // a taste of the new strength
 }
 
@@ -5304,7 +5392,6 @@ if (navigator.hid) {
   addEventListener('pagehide', dsClose);
   document.addEventListener('visibilitychange', () => { if (document.hidden) dsWrite({ S: 0, W: 0, R: trigOff(), L: trigOff() }); });   // frames stop when hidden; motors hold their last value
 }
-function syncRumbleBtn() { $('#rumbleBtn').textContent = 'Rumble: ' + rumble; }
 
 // ---------- Audio ----------
 // The whole soundscape is one stereo synth on the audio thread, tuned against offline renders of scripted scenes
@@ -5559,8 +5646,7 @@ const soundGain = () => muted ? 0 : 0.5 * (volume / 100) ** 2;
 function setSound(v, m) {
   volume = clamp(Math.round(v), 0, 100); muted = m; store.set('rbgp-volume', volume);
   if (audio) audio.master.gain.setTargetAtTime(soundGain(), audio.ac.currentTime, 0.02);   // eased, so dragging never clicks
-  $('#volRange').value = volume; $('#volOut').textContent = volume + '%'; $('#volRange').setAttribute('aria-valuetext', muted ? volume + '%, sound off' : volume + '%');
-  $('#soundBtn').textContent = 'Sound: ' + (muted ? 'off' : 'on'); $('#soundBtn').setAttribute('aria-pressed', String(!muted));
+  syncOpts();
 }
 function initAudio() {
   if (audio) { if (audio.ac.state === 'suspended') audio.ac.resume(); return; }
@@ -5658,8 +5744,8 @@ function setPhase(p) {
   for (const [k, sel] of Object.entries(cards)) $(sel).hidden = k !== p;
   $('#hud').hidden = !phaseIs('countdown', 'racing', 'paused');
   $('#lights').hidden = !phaseIs('countdown'); $('#strip').hidden = phaseIs('countdown');   // the start lights own the top of the screen
-  syncTouch();
-  if (FOCUS[p] && (!isTouch || device === 'pad')) setTimeout(() => ($(FOCUS[p]) || $(cards[p] + ' button')).focus({ preventScroll: true, focusVisible: device !== 'touch' }), 30);
+  syncTouch(); syncOpts(); syncHints();
+  if (FOCUS[p] && (!isTouch || device === 'pad')) setTimeout(() => { if (phase !== p || $(cards[p]).contains(document.activeElement)) return; const el = $(FOCUS[p]) || $(cards[p] + ' button'); if (device === 'pad') focusOn(el); else el.focus({ preventScroll: true, focusVisible: device !== 'touch' }); }, 30);
 }
 function syncTouch() { $('#touch').hidden = !(isTouch && device !== 'pad' && phaseIs('countdown', 'racing')); }
 const codeOf = () => sizeKey + '-' + seed;
@@ -6373,9 +6459,8 @@ function syncWeather() {
 }
 document.querySelectorAll('#wxSeg button').forEach(b => b.addEventListener('click', () => { weather = b.dataset.wx; if (track) { wxInit(track, weather, seed); setGoals(); } syncWeather(); wake(); }));
 syncField();
-function setAids(a) { aids = a; input.aids = a; store.set('rbgp-aids', a); document.querySelectorAll('#aidsSeg button').forEach(x => x.setAttribute('aria-pressed', String(x.dataset.aids === a))); $('#aidsBtn').textContent = 'Driving aids: ' + a; }
+function setAids(a) { aids = a; input.aids = a; store.set('rbgp-aids', a); document.querySelectorAll('#aidsSeg button').forEach(x => x.setAttribute('aria-pressed', String(x.dataset.aids === a))); }
 document.querySelectorAll('#aidsSeg button').forEach(b => b.addEventListener('click', () => setAids(b.dataset.aids)));
-$('#aidsBtn').addEventListener('click', () => setAids(AIDS_NEXT[aids]));
 setAids(aids);
 $('#raceAgainBtn').addEventListener('click', () => { flyFrom = null; startRace(); setPhase('countdown'); });
 $('#resultsNewBtn').addEventListener('click', () => newBand(Math.floor(Math.random() * 99999) + 1));
@@ -6400,9 +6485,7 @@ $('#raceBtn').addEventListener('click', startRace);
 $('#resumeBtn').addEventListener('click', () => setPhase('racing'));
 $('#restartBtn').addEventListener('click', () => { flyFrom = null; startRace(); setPhase('countdown'); });
 $('#newBandBtn').addEventListener('click', () => newBand(Math.floor(Math.random() * 99999) + 1));
-function toggleLine() { showLine = !showLine; wake(); store.set('rbgp-line', showLine); syncLineBtn(); if (phase !== 'paused') flash(showLine ? 'Braking line on' : 'Braking line off', false, 900); }
-function syncLineBtn() { const b = $('#lineBtn'); b.textContent = 'Braking line: ' + (showLine ? 'on' : 'off'); b.setAttribute('aria-pressed', String(showLine)); }
-syncLineBtn(); $('#lineBtn').addEventListener('click', toggleLine);
+function toggleLine() { showLine = !showLine; wake(); store.set('rbgp-line', showLine); syncOpts(); if (phase !== 'paused') flash(showLine ? 'Braking line on' : 'Braking line off', false, 900); }
 function setGearbox(b) {
   gearbox = b; store.set('rbgp-gearbox', b); syncBox(); if (car && !car.drv) fitGearbox(car);
   if (b !== 'auto' && padBinds.steer && !padBinds.up && pad.list.length) flash('Set up controller to pick your shift paddles', false, 2400);
@@ -6413,18 +6496,16 @@ function fitGearbox(c) {   // the car takes on the chosen gearbox, mid-race too
 }
 function syncBox() {
   document.querySelectorAll('#boxSeg button').forEach(x => x.setAttribute('aria-pressed', String(x.dataset.box === gearbox)));
-  $('#boxBtn').textContent = 'Gearbox: ' + BOXES[gearbox];
   document.body.classList.toggle('box-paddles', gearbox === 'paddles'); document.body.classList.toggle('box-clutch', gearbox === 'clutch');
   syncHelp();
 }
-const BOX_NEXT = { auto: 'paddles', paddles: 'clutch', clutch: 'auto' };
 shiftCue.lead = clamp(store.get('rbgp-shiftlead') || 0.25, 0.05, 0.6);   // your reaction time, as the shift lights learned it
 document.querySelectorAll('#boxSeg button').forEach(b => b.addEventListener('click', () => setGearbox(b.dataset.box)));
-syncBox(); $('#boxBtn').addEventListener('click', () => setGearbox(BOX_NEXT[gearbox]));
-setSound(volume, muted); $('#volRange').addEventListener('input', e => setSound(+e.target.value, false)); $('#soundBtn').addEventListener('click', () => setSound(volume, !muted));
+syncBox();
+setSound(volume, muted);
 $('#pauseBtn').addEventListener('click', () => { if (phase === 'racing') setPhase('paused'); });
 $('#setupBtn').addEventListener('click', openSetup);
-syncRumbleBtn(); $('#rumbleBtn').addEventListener('click', cycleRumble); syncTrigBtn(); $('#trigBtn').addEventListener('click', toggleTriggers);
+syncTrigBtn(); $('#trigBtn').addEventListener('click', toggleTriggers);
 $('#setupSkip').addEventListener('click', nextStep);
 $('#setupCancel').addEventListener('click', () => endSetup(false));
 document.addEventListener('visibilitychange', () => { if (document.hidden && phase === 'racing') setPhase('paused'); });
