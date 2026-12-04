@@ -594,19 +594,21 @@ In testing, 150 of 180 drops were raceable on the first try (163 on flat ground)
 
 `node tools/terrain-bench.mjs` drops bands through the game's own code and counts what goes wrong with the land: ground through the road, road edges over a drop, decks with air under them, pillars that miss the ground, lumps under bridges, slopes too steep for grass, and folds. The untouched hills score zero on every one, so every defect it finds comes from fitting the land to the road.
 
-Two fixes, over 100 large drops:
+Over 100 large drops:
 
 | | Before | After |
 |---|---|---|
 | Pillars whose foot misses the ground | 687 | 0 |
-| Road samples with a deck over air and no pillar | 860 | 656 |
-| Ground squares steeper than 1 in 1.5 | 12,787 | 9,276 |
-| Ground squares with a fold | 20,394 | 13,458 |
+| Road samples with a deck over air and no pillar | 860 | 298 |
+| Ground squares steeper than 1 in 1.5 | 12,787 | 4,517 |
+| Ground squares with a fold | 20,394 | 5,328 |
 
+- **Spans are as long as a real overpass.** A bridge spans the road below, then room for the earth bank at each end to come down to it at 1 in 2, as bridge manuals draw a spill-through slope. It used to stop a fixed 22 m from the road below, so a tall deck's banks crashed into it. Under the span the land stays as it was, 2 m clear of the deck, and the road below cuts its own way through. Before, everything under a span was dug flat to the road below, leaving a trench with sheer sides.
 - **Pillars find the ground.** Each pillar's foot sits under the lowest ground beneath its square, so on a slope it's buried on the uphill side. It's placed again after the pit lane, lakes and tunnel have reshaped the ground, and wherever a deck stands 1.3 m or more clear of it, not only past 3 m.
-- **Abutments hold back a bank.** The ground behind each bridge's end wall was dug down to the road below for 16 m, so the wall stood alone with a hole behind it and the deck over air. Now the earth bank comes right up to the wall, as at a real overpass.
+- **Abutments hold back a bank.** The ground behind each bridge's end wall was dug down to the road below for 16 m, so the wall stood alone with a hole behind it. Now the earth bank comes right up to the wall.
+- **Cuttings run until they meet the hill.** A road's cutting slope stopped dead 38 m out, leaving a step back up to the hillside. Now it carries on, but never digs under another road's bank.
 
-Still to fix: where two parts of the lap at different heights run closer together than a grass slope can bridge, the land between them steps. Real roads put a retaining wall there.
+Still to fix: where two parts of the lap at different heights run too close for any grass slope between them. The cause is upstream: each road's height is smoothed along the lap without looking at the parts of the lap beside it.
 
 ### Nothing stands on the road, and everything beside it is solid
 

@@ -2231,13 +2231,15 @@ function indexTrack(T) {
 // level under the deck to an abutment wall at each end, and only then the earth bank. T.span[i] (1 on the span, 2 on the
 // 16 m behind each abutment, where the bank's edge hides) and T.spanLow[i] (the road below's level); T.abut lists the
 // walls: [i, outward step (+1 or -1)]. Built once, the first time the ground is.
-const SPAN_REACH = 22;   // m from the road below's centre to an abutment: its 8 m half-width plus room for kerbs, walls and fans
+const SPAN_REACH = 22;   // m from the road below's centre to an abutment's bank: its 8 m half-width plus room for kerbs, walls and fans
 function spansOf(T) {
   if (T.span) return;
   const M = T.M, w = i => (i % M + M) % M, sp = new Uint8Array(M), low = new Float32Array(M).fill(Infinity), lapGap = (i, k) => Math.min(Math.abs(i - k), M - Math.abs(i - k));
   for (let i = 0; i < M; i++) if (T.L[i] > 0.25) {
-    const d = T.gap(T.X[i], T.Z[i], SPAN_REACH, k => lapGap(i, k) > 12 && T.E[i] - T.E[k] > 3);
-    if (d < SPAN_REACH) { sp[i] = 1; T.gap(T.X[i], T.Z[i], SPAN_REACH, k => { if (lapGap(i, k) > 12 && T.E[i] - T.E[k] > 3) low[i] = Math.min(low[i], T.E[k]); return false; }); }
+    // As long as a real overpass: the road below and its verges, then room for the bank at each end to come down to it
+    // at 1 in 2 (a spill-through slope, as bridge manuals draw it). A fixed reach left tall decks' banks crashing
+    // into the road below.
+    T.gap(T.X[i], T.Z[i], SPAN_REACH + 2 * 30, k => { const h = T.E[i] - T.E[k]; if (lapGap(i, k) > 12 && h > 3 && Math.hypot(T.X[i] - T.X[k], T.Z[i] - T.Z[k]) < SPAN_REACH + 2 * (h - 1.45)) { sp[i] = 1; low[i] = Math.min(low[i], T.E[k]); } return false; });
   }
   const abut = [];
   for (let i = 0; i < M; i++) if (sp[i] === 1) for (const st of [-1, 1]) if (!sp[w(i + st)]) {
@@ -2279,7 +2281,7 @@ function* groundSteps(T) {   // groundOf in slices of 64 road samples, so the la
   const trap = Float32Array.from({ length: T.M }, (_, i) => { let w = 0; for (let k = -6; k <= 6; k++) { const j = ((i + k) % T.M + T.M) % T.M; if (T.GS[j] === T.GS[i]) w = Math.max(w, T.GW[j]); } return w; });
   const key = [x0, z0, nx, nz].join(); if (T.gAcc && T.gAcc.key === key) { groundPass(T, T.gAcc, nat, pads); return; }   // the sea or a pad changed: only the last pass depends on them
   spansOf(T); const SPN = T.span.map(v => v === 1), deckW = hw + 10;   // the deck is hw + 2.2 across: level 8 m past it, one square of the drawn ground, so its slope stays out from under
-  const D = new Float64Array(nx * nz).fill(R1 * R1), CAP = new Float64Array(nx * nz).fill(Infinity), EMB = new Float64Array(nx * nz).fill(-Infinity), SW = new Float64Array(nx * nz), SG = new Float64Array(nx * nz);
+  const D = new Float64Array(nx * nz).fill(R1 * R1), CAP = new Float64Array(nx * nz).fill(Infinity), EMB = new Float64Array(nx * nz).fill(-Infinity), SW = new Float64Array(nx * nz), SG = new Float64Array(nx * nz), CUT = new Float64Array(nx * nz).fill(Infinity);   // CUT: a cutting's slope past CAP's reach, up until it meets the hill
   for (let i = 0; i < T.M; i++) { if ((i & 63) === 63) yield; const ci = Math.round((T.X[i] - x0) / c), cj = Math.round((T.Z[i] - z0) / c), j = (i + 1) % T.M;
     const ux = T.X[j] - T.X[i], uz = T.Z[j] - T.Z[i], ul = Math.hypot(ux, uz) || 1, tx = ux / ul, tz = uz / ul;   // this sample's stretch of road, to the next
     const sink = VERGE + (130 * Math.abs(T.GR[i]) + 2) * Math.abs(T.K[i]) + 16 * Math.abs(T.GR[j] - T.GR[i]) / ul;   // a bend on a hill twists, and a dip curves, faster than the ground's 8 m squares can follow: sink the verge just enough there (measured)
@@ -2292,20 +2294,20 @@ function* groundSteps(T) {   // groundOf in slices of 64 road samples, so the la
       const side = dx * T.NX[i] + dz * T.NZ[i] > 0 ? 1 : -1, built = Math.max(1.5 + (trap[i] > 0 && side === T.GS[i] ? trap[i] + 5.5 : 0), T.reach ? T.reach[side > 0 ? 0 : 1][i] - hw : 0);
       const run = built + SHOULDER;   // everything built beside the road (kerbs, a trap and its tyre wall, the pit lane) stands on the level shelf, one square of the grid past its edge
       const ovc = Math.max(0, ov - lat * Math.max(Math.abs(T.K[i]), Math.abs(T.K[j])) * ul);   // on a bend's outside the stretches fan apart: a spot between two is past both their ends but beside the road all the same
-      if (d2 < R0 * R0 || lat < hw + run + 6) CAP[k] = Math.min(CAP[k], road + (ovc + Math.max(0, lat - hw - Math.max(10, run))) * 0.5);   // a wide trap's shelf reaches past R0
-      if (SPN[i]) { if (ov < 0.5 && lat < deckW) CAP[k] = Math.min(CAP[k], T.spanLow[i] - VERGE); }   // a span stands on pillars over open ground, level with the road below
+      { const cp = road + (ovc + Math.max(0, lat - hw - Math.max(10, run))) * 0.5; if (d2 < R0 * R0 || lat < hw + run + 6) CAP[k] = Math.min(CAP[k], cp); else CUT[k] = Math.min(CUT[k], cp); }   // a wide trap's shelf reaches past R0
+      if (SPN[i]) { if (ov < 0.5 && lat < deckW) CAP[k] = Math.min(CAP[k], road - 1.45 - 2); }   // a span stands on pillars over the land as it is, 2 m clear of the deck's underside; the road below cuts its own way through
       else EMB[k] = Math.max(EMB[k], road - Math.max(0, Math.hypot(ov, lat) - hw - run) * 0.5);   // elsewhere the road stands on earth graded up to it, 1 in 2 down to the land
       SW[k] += w; SG[k] += w * T.G[i]; } }
-  T.gAcc = { key, D, CAP, EMB, SW, SG, x0, z0, c, nx, nz }; groundPass(T, T.gAcc, nat, pads);
+  T.gAcc = { key, D, CAP, EMB, SW, SG, CUT, x0, z0, c, nx, nz }; groundPass(T, T.gAcc, nat, pads);
 }
-function groundPass(T, { D, CAP, EMB, SW, SG, x0, z0, c, nx, nz }, nat, pads) {
+function groundPass(T, { D, CAP, EMB, SW, SG, CUT, x0, z0, c, nx, nz }, nat, pads) {
   const hw = W / 2, R0 = hw + 30, R1 = hw + 110, sea = T.sea, H = new Float32Array(nx * nz);
   for (let b = 0; b < nz; b++) for (let a = 0; a < nx; a++) {
     const k = b * nx + a, x = x0 + a * c, z = z0 + b * c, d = Math.sqrt(D[k]), n0 = nat(x, z);
     let h = SW[k] > 0 ? lerp(SG[k] / SW[k], n0, smooth(R0, R1, d)) : n0;
     if (sea) h *= 1 - smooth(-40, 0, sea(x, z));   // and the shore itself is at the water
     for (const [px, pz, pr, lv, bl] of pads) { const pd = Math.hypot(x - px, z - pz); if (pd < pr + bl) h = lerp(h, lv, (1 - smooth(pr, pr + bl, pd)) * smooth(hw + 4, hw + 30, d)); }
-    h = Math.min(Math.max(h, EMB[k]), CAP[k]);   // never up through a road, under a bridge included: just under the lowest tarmac beside it, level 10 m past its edge for run-off, then banking up at most 1 in 2. After the pads, so a lake's bank never digs under a gravel trap
+    h = Math.min(Math.max(h, EMB[k]), CAP[k], Math.max(CUT[k], EMB[k]));   // a far cutting never digs under another road's bank   // never up through a road, under a bridge included: just under the lowest tarmac beside it, level 10 m past its edge for run-off, then banking up at most 1 in 2. After the pads, so a lake's bank never digs under a gravel trap
     H[k] = h;
   }
   T.gg = { H, x0, z0, c, nx, nz }; T.natAt = nat;

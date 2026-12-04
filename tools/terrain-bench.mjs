@@ -13,8 +13,8 @@
 //   deck     ground over a raised road's tarmac or parapet foot (land through a bridge; its slab is meant to sit in the bank)
 //   hang     raised road off a span with nothing under its deck: 1 m+ of air and no pillar within 12 m (a floating deck)
 //   pillar   a pillar whose foot stands 10 cm+ above the ground at any corner of its square
-//   underlump  under a span, ground more than 0.5 m off the road below's level (the weird land under bridges); the
-//            ground square holding each abutment wall, which the wall covers, is left out
+//   underlump  under a span, land within 1.5 m of the deck's underside (a bridge sitting on the ground), past the
+//            bank that tucks under each end
 //   cliff    ground squares within 150 m of the road steeper than 1 in 1.5 (34 degrees, past grass's angle of repose)
 //   crease   ground squares whose slope turns by more than 25% in one square (a fold: smooth land never does)
 //   cliff@N  cliffs by distance from the centre line (20 m bins): beside the road, or out where the grading meets the hills
@@ -60,7 +60,7 @@ export function lint(T) {
       for (let o = -(hw + 2.2); o <= hw + 2.2; o += 2) { const [x, z] = P(i, o); const gy = g(x, z); up = Math.max(up, gy - e); air = Math.max(air, bot - gy); }
       // a lower road under a span is not ground: only flag land, i.e. spots farther than hw + 1 from any other stretch
       if (up > 0.1) { const [x, z] = P(i, 0); if (T.gap(x, z, hw + 1, j => lapGap(i, j) > 12) >= hw + 1) at('deck', up, i, x, z); }
-      if (T.span[i] === 1) { if (T.abut.some(([a]) => lapGap(a, i) <= 2)) continue; const lo = T.spanLow[i]; let dev = 0; for (let o = -(hw + 2); o <= hw + 2; o += 2) { const [x, z] = P(i, o); dev = Math.max(dev, Math.abs(g(x, z) - lo)); } if (dev > 0.5) { const [x, z] = P(i, 0); at('underlump', dev, i, x, z); } }
+      if (T.span[i] === 1) { if (T.abut.some(([a]) => lapGap(a, i) <= 2)) continue; let up = 0; for (let o = -(hw + 2); o <= hw + 2; o += 2) { const [x, z] = P(i, o); up = Math.max(up, g(x, z) - (bot - 1.5)); } if (up > 0) { const [x, z] = P(i, 0); at('underlump', up, i, x, z); } }
       else if (air > 1 && !pillars.some(p => lapGap(p, i) <= 3)) { const [x, z] = P(i, 0); at('hang', air, i, x, z); }
     }
   }
@@ -69,7 +69,10 @@ export function lint(T) {
   for (let b = 1; b < nz - 1; b++) for (let a = 1; a < nx - 1; a++) { const k = b * nx + a; sl[k] = Math.hypot(H[k + 1] - H[k - 1], H[k + nx] - H[k - nx]) / (2 * c); }
   for (let b = 2; b < nz - 2; b++) for (let a = 2; a < nx - 2; a++) {
     const k = b * nx + a, x = x0 + a * c, z = z0 + b * c, d = T.gap(x, z, 150); if (d >= 150 || d < hw + 1) continue;
-    if (sl[k] > 1 / 1.5) { at('cliff', sl[k], -1, x, z); const bin = 'cliff@' + Math.min(120, Math.floor(d / 20) * 20); D[bin] = (D[bin] || 0) + 1; }
+    if (sl[k] > 1 / 1.5) { at('cliff', sl[k], -1, x, z); const bin = 'cliff@' + Math.min(120, Math.floor(d / 20) * 20); D[bin] = (D[bin] || 0) + 1;
+      let ni = -1, nd = Infinity; for (let j = 0; j < M; j++) { const q = (T.X[j] - x) ** 2 + (T.Z[j] - z) ** 2; if (q < nd) { nd = q; ni = j; } }
+      const other = T.gap(x, z, 150, j => lapGap(ni, j) > 25), raised = T.gap(x, z, 60, j => T.L[j] > 0.25) < 60;
+      const why = raised ? 'cliff:bridge' : other < 150 ? 'cliff:two-roads' : 'cliff:one-road'; D[why] = (D[why] || 0) + 1; }
     const turn = Math.max(Math.abs(sl[k + 1] - sl[k - 1]), Math.abs(sl[k + nx] - sl[k - nx])) / 2;
     if (turn > 0.25) at('crease', turn, -1, x, z);
     const n = (u, v) => T.natAt(x + u, z + v), ns = q => Math.hypot(n(q + c, 0) - n(q - c, 0), n(q, c) - n(q, -c)) / (2 * c), nsz = q => Math.hypot(n(c, q + c) - n(-c, q + c), n(0, q + 2 * c) - n(0, q)) / (2 * c);
