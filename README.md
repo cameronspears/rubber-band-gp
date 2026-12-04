@@ -46,7 +46,7 @@ Each one is a fixed look, tuned once, like the time presets in Forza Horizon and
 - **Dawn**: a low sun in clean air, so the sky goes pink and lilac, with mist lying in the valleys.
 - **Day**: the measured afternoon light from [The light is measured](#the-light-is-measured).
 - **Sunset**: a low 2,700 K sun in dusty air. Long shadows, orange clouds, and walls that glow.
-- **Night**: floodlit like Singapore's and Losail's night races. Poles 16 m tall stand behind the fences every 32 m, and their lamps glow and flare. The light falls in pools from those lamps, worked out once per track the way games bake lights into a lightmap, so it fades past the fences and up the walls. The world beyond goes dark, windows light up one by one, and above it all is a navy sky with stars, a moon, and the glow of the lights near the horizon.
+- **Night**: floodlit like Singapore's and Losail's night races. Poles 16 m tall stand behind the fences every 32 m, and their lamps glow and flare. The light falls in pools from those lamps, worked out once per track the way games bake lights into a lightmap, so it fades past the fences and up the walls. Where no pole fits, on a bridge or past the pits, lamps hang overhead instead, so no part of the lap is dark. Underpasses and the tunnel get their own bright lamps. The world beyond goes dark, windows light up one by one, and above it all is a navy sky with stars, a moon, and the glow of the lights near the horizon.
 
 The sun, the clouds' shadows, the haze, the light baked into each track, and what the paint reflects all move together. A low sun needs the camera to open up, as a real one would: about 1.5 stops at dawn and 1.7 at sunset.
 

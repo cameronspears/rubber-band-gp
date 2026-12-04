@@ -556,7 +556,7 @@ const TOD = { name: 'day', t: TODS.day, u: { uSunDir: { value: SUN_DIR }, uSunSl
 const FLOOD = { u: { tFlood: { value: new THREE.DataTexture(new Uint16Array(2), 1, 1, THREE.RGFormat, THREE.HalfFloatType) }, uFloodWin: { value: new THREE.Vector4(0, 0, 1, 1) }, uFloodC: { value: new THREE.Color() } },
   head: new THREE.MeshBasicMaterial({ color: new THREE.Color(36, 37, 40) }), group: null };   // cool-white LED, bright enough to flare
 FLOOD.u.tFlood.value.needsUpdate = true;
-// lamps: [x, y, z, aim x, aim z] for each head, aimed across the track. A lamp lights mostly what's in front of it,
+// lamps: [x, y, z, aim x, aim z] for each head, aimed across the track (no aim: overhead, lighting all round). A lamp lights mostly what's in front of it,
 // falling off with distance like a broad beam; the result is scaled so the median on the centreline is 1.
 function floodMap(T, lamps) {
   if (!lamps.length) return;
@@ -566,7 +566,7 @@ function floodMap(T, lamps) {
   for (const [lx, ly, lz, ax, az] of lamps) { const ci = Math.floor((lx - x0) / c), cj = Math.floor((lz - z0) / c);
     for (let b = Math.max(0, cj - r); b <= Math.min(nz - 1, cj + r); b++) for (let a = Math.max(0, ci - r); a <= Math.min(nx - 1, ci + r); a++) {
       const dx = x0 + (a + .5) * c - lx, dz = z0 + (b + .5) * c - lz, d = Math.hypot(dx, dz); if (d > R) continue;
-      const e = (0.1 + 0.9 * smooth(-0.35, 0.45, (dx * ax + dz * az) / (d || 1))) / (1 + (d / 17) ** 2) ** 1.5 * (1 - smooth(R * 0.6, R, d)), k = b * nx + a;
+      const e = (ax || az ? 0.1 + 0.9 * smooth(-0.35, 0.45, (dx * ax + dz * az) / (d || 1)) : 1) / (1 + (d / 17) ** 2) ** 1.5 * (1 - smooth(R * 0.6, R, d)), k = b * nx + a;
       E[k] += e; EY[k] += e * ly; } }
   const at = (x, z) => { const a = Math.floor((x - x0) / c), b = Math.floor((z - z0) / c); return a < 0 || b < 0 || a >= nx || b >= nz ? 0 : E[b * nx + a]; };
   const line = []; for (let i = 0; i < T.M; i += 4) line.push(at(T.X[i], T.Z[i])); line.sort((p, q) => p - q);
@@ -645,13 +645,17 @@ function aimSun(x, z, r, h = 60, y = 0) {
 }
 // Move to another time of day (TODS): sun, sky, haze and clouds at once; then the sky the paint reflects and the
 // track's sky light are baked again for it (the bake runs over a few frames, as it does when a circuit appears).
+// At night only the cars cast shadows from the overhead light: floodlights shine from many sides at once and every
+// underpass has its own lamps, so a bridge deck or a grandstand throws no hard shadow onto the road under it.
+function nightShadows() { if (trackGroup) trackGroup.traverse(o => { if (!o.isMesh) return; if (o.userData.cast === undefined) o.userData.cast = o.castShadow; o.castShadow = TOD.t.night ? false : o.userData.cast; }); }
 function setTimeOfDay(name) {
   const T = TODS[name], u = sky.material.uniforms, D = THREE.MathUtils.degToRad; TOD.name = name; TOD.t = T;
   SUN_DIR.setFromSphericalCoords(1, D(90 - T.el), D(T.az)); sunRight.crossVectors(SUN_DIR, new THREE.Vector3(0, 1, 0)).normalize(); sunUp.crossVectors(sunRight, SUN_DIR); sunR = 0;
   TOD.u.uSunSlope.value.set(SUN_DIR.x / SUN_DIR.y, SUN_DIR.z / SUN_DIR.y, 1 - T.night); TOD.u.uMist.value = T.mist; TOD.u.uFlood.value = T.night;
   [u.turbidity.value, u.rayleigh.value, u.mieCoefficient.value] = T.sky; u.sunPosition.value.copy(SUN_DIR); u.uNight.value = T.night; u.uCloudTint.value.set(...T.cloud);
   sun.color.set(T.sun); HAZE_FAIR.setRGB(...T.haze); if (FLOOD.group) FLOOD.group.visible = T.night > 0; HAZE_WET.copy(HAZE_RAIN).multiplyScalar(T.night ? 0.04 : Math.min(1, T.ev > 1 ? 0.75 : 1));
-  CLOUD.at.set(1e9, 1e9); look.baked = -1;
+  TUN.u.uLamp.value.set(0.95, 1, 1.08).multiplyScalar(T.night ? 1.8 : 1);   // at night the tunnel matches the floodlit road outside
+  CLOUD.at.set(1e9, 1e9); look.baked = -1; nightShadows();
   if (track) bakeSkyLight(track, true);
 }
 
@@ -3458,15 +3462,24 @@ function* buildScenery(T, details) {   // yields between its biggest parts: a fr
     return { o, ok, tyre: i => ok[i] && T.GW[i] > 0 && T.GS[i] === sg };
   });
   // Floodlight poles (FLOOD), for night: 16 m tall every 64 m each side, staggered so one stands every 32 m, as along
-  // Losail's lap, behind the debris fence with a bank of lamps on top leaning out over the track.
-  const FP = [], FH = [], lamps = [];
+  // Losail's lap, behind the debris fence with a bank of lamps on top leaning out over the track. Wherever that leaves
+  // a stretch with no lamp within 36 m (no barrier there: a bridge, the pits, another part of the lap close by), a
+  // pole goes wherever it fits nearer the road on either side, and failing that the lamps hang unseen overhead, as on
+  // a bridge's gantry: no part of the lap is raced in the dark.
+  const FP = [], FH = [], lamps = [], lampAt = [];
+  const pole = (i, sg, o) => { const [x, z] = at(i, 0, sg * o), [hx, hz] = at(i, 0, sg * (o - 0.8)), y = 16, yaw = yawAt(i);
+    FP.push(x, 0, z, yaw, 0.4, y, 0.4, 0x8a9096, hx, y - 0.9, hz, yaw, 3.2, 0.25, 0.25, 0x5a6066);   // the pole and the bar the lamps hang from
+    for (const k of [-1, 0, 1]) { const [lx, lz] = at(i, k * 1.05, sg * (o - 1)); FH.push(lx, y - 0.45, lz, yaw, 0.85, 0.6, 0.3, 0xffffff); }
+    lamps.push([x, T.groundAt(x, z) + y, z, -sg * T.NX[i], -sg * T.NZ[i]]); lampAt.push(i); };
+  const poleFits = (i, o) => { const [x, z] = at(i, 0, o); return clearOf(x, z, Math.abs(o) - 0.9); };
   bars.forEach((b, s) => { const sg = s ? 1 : -1;
-    for (let i = s * 8; i < T.M; i += 16) { if (!b.ok[i] || !b.ok[wi(i - 2)] || !b.ok[wi(i + 2)]) continue;
-      const [x, z] = at(i, 0, sg * (b.o[i] + 2.4)), [hx, hz] = at(i, 0, sg * (b.o[i] + 1.6)), y = 16, yaw = yawAt(i);
-      if (!clearOf(x, z, b.o[i] + 1.5)) continue;
-      FP.push(x, 0, z, yaw, 0.4, y, 0.4, 0x8a9096, hx, y - 0.9, hz, yaw, 3.2, 0.25, 0.25, 0x5a6066);   // the pole and the bar the lamps hang from
-      for (const k of [-1, 0, 1]) { const [lx, lz] = at(i, k * 1.05, sg * (b.o[i] + 1.4)); FH.push(lx, y - 0.45, lz, yaw, 0.85, 0.6, 0.3, 0xffffff); }
-      lamps.push([x, T.groundAt(x, z) + y, z, -sg * T.NX[i], -sg * T.NZ[i]]); } });
+    for (let i = s * 8; i < T.M; i += 16) if (b.ok[i] && b.ok[wi(i - 2)] && b.ok[wi(i + 2)] && poleFits(i, sg * (b.o[i] + 2.4))) pole(i, sg, b.o[i] + 2.4); });
+  { const near = new Uint8Array(T.M), mark = i => { for (let k = -9; k <= 9; k++) near[wi(i + k)] = 1; }; lampAt.forEach(mark);
+    for (let i = 0; i < T.M; i += 2) { if (near[i]) continue;
+      let done = false;
+      for (const o of [hw + 6, hw + 4.5, hw + 3]) { for (const sg of [-1, 1]) if (!done && !inTun[i] && T.L[i] < 0.3 && poleFits(i, sg * o) && poleFits(wi(i + 2), sg * o) && poleFits(wi(i - 2), sg * o)) { pole(i, sg, o); done = true; } if (done) break; }
+      if (!done) { lamps.push([T.X[i], T.E[i] + 12, T.Z[i], 0, 0]); lampAt.push(i); }
+      mark(i); } }
   bars.forEach((b, s) => { const sg = s ? 1 : -1, off = i => sg * b.o[i], back = i => sg * (b.o[i] + 0.15), ads = i => b.ok[i] && !b.tyre(i);
     g.add(new THREE.Mesh(trackFace(T, off, 0, 1, ads, 32, sg > 0), M.ads), new THREE.Mesh(trackFace(T, back, 0, 1, ads, 32, sg < 0), M.back));
     g.add(new THREE.Mesh(trackFace(T, off, 0, 1.1, b.tyre, 4, sg > 0), M.tyres), new THREE.Mesh(strip(T, i => b.tyre(i) ? [sg * b.o[i], sg * (b.o[i] + 1.2)].sort((p, q) => p - q) : null, 1.1, 4), M.tyres));
@@ -5904,7 +5917,7 @@ function drop() { initAudio(); band = makeBand(seed, SIZES[sizeKey]); setLand(ba
 function* landSteps() {
   const T = buildTrack(band); T.groundAt(T.X[0], T.Z[0]); yield;   // the ground grid is built when first asked for
   const g = yield* buildTrackMeshes(T); yield;
-  track = T; trackGroup = g; scene.add(trackGroup);
+  track = T; trackGroup = g; scene.add(trackGroup); nightShadows();
   setLand(band.land, track); bakeSkyLight(track, true); LAND_U.uGrade.value = 0;   // graded as the circuit appears (reveal)
   { const gg = track.gg, t = new THREE.DataTexture(gg.H, gg.nx, gg.nz, THREE.RedFormat, THREE.FloatType); t.needsUpdate = true; GROUND.tHgt.value.dispose(); GROUND.tHgt.value = t; GROUND.uHgtWin.value.set(gg.x0, gg.z0, gg.c, gg.nx); }
   trackGroup.userData.details.visible = trackGroup.userData.scenery.visible = false;
