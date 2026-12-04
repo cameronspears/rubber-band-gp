@@ -1400,7 +1400,6 @@ function gravelVarying(mat) {
 const gravelTex = canvasTex(128, 128, (g, w, h) => { g.fillStyle = '#cdb88a'; g.fillRect(0, 0, w, h); speckle(g, w, h, 3000, ['#b9a273', '#dcc99d', '#a99061'], 2); });
 const kerbTex = canvasTex(4, 64, (g, w, h) => { g.fillStyle = '#c0332b'; g.fillRect(0, 0, w, h / 2); g.fillStyle = '#e6e4df'; g.fillRect(0, h / 2, w, h / 2); });
 const glowMat = new THREE.SpriteMaterial({ map: canvasTex(64, 64, (g, w, h) => { const gr = g.createRadialGradient(32, 32, 0, 32, 32, 32); gr.addColorStop(0, '#fff'); gr.addColorStop(0.25, 'rgba(255,255,255,.5)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.fillRect(0, 0, w, h); }), color: 0xff3a24, blending: THREE.AdditiveBlending, depthWrite: false, fog: false });   // start-light halo
-const shadowTex = canvasTex(64, 64, (g, w, h) => { const gr = g.createRadialGradient(32, 32, 4, 32, 32, 32); gr.addColorStop(0, 'rgba(0,0,0,.55)'); gr.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = gr; g.fillRect(0, 0, w, h); });
 
 // ---------- Finishing pass ----------
 // Scene renders into a multisampled HDR target with depth, nudged a fraction of a pixel each frame. A temporal pass
@@ -1408,6 +1407,7 @@ const shadowTex = canvasTex(64, 64, (g, w, h) => { const gr = g.createRadialGrad
 // texture settle instead of crawling: 8 frames of supersampling for one frame's cost. A half-size pass works out
 // ambient occlusion from depth; then one shader does the rest: AO on the sky-fill share of each pixel, camera motion blur, depth of field, lens glare
 // (from the colour target's mip chain), exposure, filmic tone curve, vignette and grain.
+const OTHER_CARS = 7;   // the seven rivals on the grid with you
 const post = { dof: 1, dir: new THREE.Vector3(), blur: false, lastPos: new THREE.Vector3(), frame: 0, carPrev: new THREE.Matrix4(), inv: new THREE.Matrix4(), lastSpin: 0 };
 // 2x MSAA: with the temporal pass resolving edges, 4x measured the same shimmer for 1 ms more (1920x1080, M4).
 post.rt = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: LOW ? 0 : 2, depthTexture: new THREE.DepthTexture(1, 1, THREE.FloatType) });
@@ -1464,15 +1464,15 @@ post.aoMat = new THREE.ShaderMaterial({
 });
 post.aoQuad = new THREE.FullScreenQuad(post.aoMat);
 // Temporal resolve. Each pixel finds where it was last frame (the world holds still; the player's car moved by
-// carDelta), reads the history there with a sharp Catmull-Rom filter, and clips it to the spread of colours around it
+// carDelta, each rival by its own rivDelta), reads the history there with a sharp Catmull-Rom filter, and clips it to the spread of colours around it
 // now, so a disoccluded wall or a passing car can't leave a ghost. Blending happens in a tone-mapped space so one hot
 // pixel can't smear. The alpha channel (sky-light share, car and wheel flags) passes through from this frame.
 post.taaMat = new THREE.ShaderMaterial({
   uniforms: { tColor: { value: post.rt.texture }, tHist: { value: null }, tDepth: { value: post.rt.depthTexture }, logF: { value: DEPTH_K }, pInv: { value: new THREE.Vector2(1, 1) }, dRes: { value: new THREE.Vector2(1, 1) },
-    res: { value: new THREE.Vector2(1, 1) }, camWorld: { value: new THREE.Matrix4() }, prevVP: { value: new THREE.Matrix4() }, carDelta: { value: new THREE.Matrix4() }, carPos: { value: new THREE.Vector3(1e9, 0, 0) }, reset: { value: 1 }, jitN: { value: new THREE.Vector2() }, scale: { value: 1 } },
+    res: { value: new THREE.Vector2(1, 1) }, camWorld: { value: new THREE.Matrix4() }, prevVP: { value: new THREE.Matrix4() }, carDelta: { value: new THREE.Matrix4() }, carPos: { value: new THREE.Vector3(1e9, 0, 0) }, rivDelta: { value: Array.from({ length: OTHER_CARS }, () => new THREE.Matrix4()) }, rivPos: { value: Array.from({ length: OTHER_CARS }, () => new THREE.Vector3(1e9, 0, 0)) }, reset: { value: 1 }, jitN: { value: new THREE.Vector2() }, scale: { value: 1 } },
   vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }',
   fragmentShader: `precision highp float; varying vec2 vUv;
-    uniform sampler2D tColor, tHist; uniform vec2 res; uniform mat4 camWorld, prevVP, carDelta; uniform vec3 carPos; uniform float reset, scale; ${DEPTH_GLSL}
+    uniform sampler2D tColor, tHist; uniform vec2 res; uniform mat4 camWorld, prevVP, carDelta, rivDelta[${OTHER_CARS}]; uniform vec3 carPos, rivPos[${OTHER_CARS}]; uniform float reset, scale; ${DEPTH_GLSL}
     vec3 tm(vec3 c) { return c / (1. + max(c.r, max(c.g, c.b))); }          // Karis: bounded, so bright specks weigh less
     vec3 itm(vec3 c) { return c / max(1e-4, 1. - max(c.r, max(c.g, c.b))); }
     vec3 yc(vec3 c) { return vec3(.25 * c.r + .5 * c.g + .25 * c.b, .5 * c.r - .5 * c.b, -.25 * c.r + .5 * c.g - .25 * c.b); }
@@ -1494,12 +1494,13 @@ post.taaMat = new THREE.ShaderMaterial({
       for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) { vec3 t9 = texture2D(tColor, cuv + vec2(float(x), float(y)) / dRes).rgb, s = yc(tm(all(lessThan(t9, vec3(1e5))) ? t9 : vec3(0.))); m1 += s; m2 += s * s; }
       vec3 mu = m1 / 9., sd = sqrt(abs(m2 / 9. - mu * mu));
       float car = clamp(src.a - 1., 0., 1.), w0 = viewW(cuv);
-      vec3 P = (camWorld * vec4(up ? vec3((vUv * 2. - 1.) * pInv * w0, -w0) : viewPos(vUv), 1.)).xyz; bool mine = distance(P, carPos) < 4.;
-      vec4 q = prevVP * vec4(car > .5 && mine ? (carDelta * vec4(P, 1.)).xyz : P, 1.); vec2 puv = q.xy / q.w * .5 + .5;
+      vec3 P = (camWorld * vec4(up ? vec3((vUv * 2. - 1.) * pInv * w0, -w0) : viewPos(vUv), 1.)).xyz; mat4 D = carDelta; bool known = distance(P, carPos) < 4.;
+      if (car > .5 && !known) for (int i = 0; i < ${OTHER_CARS}; i++) if (distance(P, rivPos[i]) < 4.) { D = rivDelta[i]; known = true; }   // which car this pixel is on, and how it moved
+      vec4 q = prevVP * vec4(car > .5 && known ? (D * vec4(P, 1.)).xyz : P, 1.); vec2 puv = q.xy / q.w * .5 + .5;
       vec3 hh = hist(puv), h = yc(tm(all(lessThan(hh, vec3(1e5))) ? hh : src.rgb));   // nor, if one got in, survives in it
       vec3 d = h - mu, e = sd * 1.25 + 1e-4; float sc = max(abs(d.x) / e.x, max(abs(d.y) / e.y, abs(d.z) / e.z)); if (sc > 1.) h = mu + d / sc;   // variance clip
       float moving = clamp(length((vUv - puv) * res) / 16., 0., 1.);
-      float a = reset > .5 || puv.x < 0. || puv.y < 0. || puv.x > 1. || puv.y > 1. ? 1. : car > .5 && !mine ? .5 : mix(.1, .3, moving);
+      float a = reset > .5 || puv.x < 0. || puv.y < 0. || puv.x > 1. || puv.y > 1. ? 1. : car > .5 && !known ? .5 : mix(.1, .3, moving);   // a car we can't follow keeps half its history
       if (up) { vec2 dd = (qi - ti + jp) / scale;   // where this frame's sample fell, in output pixels from this pixel's centre
         if (a > .999) cur = yc(tm(texture2D(tColor, (qi + jp) / dRes).rgb));   // no history: a smooth upscale, not blocks
         else {   // still: trust near samples and let history do the rest. Moving: history is resampled every frame and
@@ -1596,8 +1597,10 @@ post.mat = new THREE.ShaderMaterial({
       float coc = min(12., abs(1. - focus / w0) * aperture) * res.y / 720.;
       if (coc > .25) {
         vec3 acc = c;
-        for (int i = 0; i < 16; i++) { float a = float(i) * 2.39996, r = sqrt(float(i) + .5) / 4.; acc += tex0(uv + vec2(cos(a), sin(a)) * r * coc / res).rgb; }
-        c = mix(c, acc / 17., smoothstep(.25, 1.25, coc));
+        // 48 taps on a golden-angle spiral: 16 left gaps of ~11 px across a 26 px circle, so a thin bright line came out as
+        // lumpy stepped copies instead of a soft smear. Against a 512-tap reference, blurred pixels: 2.49 -> 0.96 off (of 255).
+        for (int i = 0; i < 48; i++) { float a = float(i) * 2.39996, r = sqrt((float(i) + .5) / 48.); acc += tex0(uv + vec2(cos(a), sin(a)) * r * coc / res).rgb; }
+        c = mix(c, acc / 49., smoothstep(.25, 1.25, coc));
       }
       c *= 1. - (1. - share) * (1. - ao(uv, w0));   // occlude only the sky-fill share
       // Lens glare: every real lens spreads a few percent of the light in a wide soft halo, so the sun-lit sky
@@ -1638,8 +1641,14 @@ function drawFrame() {
     ud.wheels.forEach((w, i) => { U.wc.value[i].setFromMatrixPosition(w.wm.matrixWorld); U.wa.value[i].set(0, 0, 1).transformDirection(w.wm.matrixWorld); });
     U.spin.value = clamp((w0.rotation.z - post.lastSpin) * U.shutter.value, -1.4, 1.4); post.lastSpin = w0.rotation.z;   // past ~1.4 rad the sidewall is one smear anyway
   } else U.carPos.value.set(1e9, 0, 0);
+  // Every rival's own motion too: without it their pixels kept only half their history, and the sub-pixel nudges showed
+  // through as a speckle on every car ahead of you.
+  const T = post.taaMat.uniforms, riv = race ? race.cars.filter(c => c !== car && c.mesh) : [];
+  for (let i = 0; i < OTHER_CARS; i++) { const m = riv[i] && riv[i].mesh.userData.body, ud = riv[i] && riv[i].mesh.userData;
+    if (!m || !m.visible) { T.rivPos.value[i].set(1e9, 0, 0); continue; }
+    ud.prev ??= m.matrixWorld.clone(); T.rivDelta.value[i].copy(ud.prev).multiply(post.inv.copy(m.matrixWorld).invert()); ud.prev.copy(m.matrixWorld); T.rivPos.value[i].setFromMatrixPosition(m.matrixWorld); }
   // Temporal resolve into the next history target; the finishing pass reads it (and its mips, for the glare).
-  const T = post.taaMat.uniforms, src = post.taa[post.taaI], dst = post.taa[1 - post.taaI];
+  const src = post.taa[post.taaI], dst = post.taa[1 - post.taaI];
   T.camWorld.value.copy(U.camWorld.value); T.prevVP.value.copy(U.prevVP.value); T.carDelta.value.copy(U.carDelta.value); T.carPos.value.copy(U.carPos.value);
   T.tHist.value = src.texture; T.reset.value = post.taaReset || moved > 8 ? 1 : 0; post.taaReset = false;
   renderer.setRenderTarget(dst); post.taaQuad.render(renderer); post.taaI = 1 - post.taaI; U.tColor.value = dst.texture;
@@ -4304,7 +4313,9 @@ function bakeCarEnv() {
   CAR_ENV.mats.forEach(m => { m.envMap = CAR_ENV.tex; }); if (old) old.dispose();
 }
 bakeCarEnv();
-const carMat = m => { CAR_ENV.mats.add(m); return m; };
+// Car parts are open shells (wings, floor, bodywork panels), so both faces go into the sun's shadow map: with only back
+// faces, as three.js does by default, the floor cast nothing and the shadow under the car was a hollow outline.
+const carMat = m => { CAR_ENV.mats.add(m); m.shadowSide = THREE.DoubleSide; return m; };
 const carStd = (o, wheel) => carMat(lit(new THREE.MeshStandardMaterial({ roughness: 0.85, envMap: CAR_ENV.tex, ...o }), wheel ? 'wheel' : 'car', null, wheel ? 2 : 1));
 const SIDEWALL = [0, 0.04, 0.15, 1].map(sidewallTex);   // sharp, then smeared by more of a turn as the wheel spins faster
 // Bare carbon is satin: a soft sky sheen keeps it grey, not brown.
@@ -4352,6 +4363,28 @@ function livery(mat) {
   return mat;
 }
 const paintCache = new Map();
+// Ground occlusion under the car: the road under the floor sees almost no sky, and that dark patch is what sets a car
+// down on the road. Baked once from the car's own shape, looked at from below: each part darkens the ground by how low
+// it sits (exp(-height / 25 cm): floor and tyres nearly black, wings barely), then softened as sky occlusion is.
+const CAR_AO = { LX: 6.4, LZ: 2.8, CX: 0.25, mat: null };
+function bakeCarAO(color) {   // color: one already painted, so the bake adds no material
+  const PX = 40, W = CAR_AO.LX * PX, H = CAR_AO.LZ * PX, g = makeCar(color, true), s = new THREE.Scene();
+  const mat = new THREE.ShaderMaterial({ side: THREE.DoubleSide, vertexShader: 'varying float vY; void main() { vec4 w = modelMatrix * vec4(position, 1.); vY = w.y; gl_Position = projectionMatrix * viewMatrix * w; }',
+    fragmentShader: 'varying float vY; void main() { gl_FragColor = vec4(vec3(exp(-max(vY, 0.) / .25)), 1.); }' });
+  g.updateMatrixWorld(true); g.traverse(o => { if (o.isMesh) { const m = new THREE.Mesh(o.geometry, mat); m.matrixAutoUpdate = false; m.matrix.copy(o.matrixWorld); s.add(m); } });
+  const oc = new THREE.OrthographicCamera(-CAR_AO.LX / 2, CAR_AO.LX / 2, CAR_AO.LZ / 2, -CAR_AO.LZ / 2, 0.01, 10); oc.position.set(CAR_AO.CX, -1, 0); oc.up.set(0, 0, -1); oc.lookAt(CAR_AO.CX, 0, 0);   // from below, so the lowest part wins
+  const rt = new THREE.WebGLRenderTarget(W, H), was = renderer.getRenderTarget(), cc = renderer.getClearColor(new THREE.Color()), ca = renderer.getClearAlpha(), px = new Uint8Array(W * H * 4);
+  renderer.setRenderTarget(rt); renderer.setClearColor(0, 1); renderer.clear(); renderer.render(s, oc); renderer.readRenderTargetPixels(rt, 0, 0, W, H, px);
+  renderer.setRenderTarget(was); renderer.setClearColor(cc, ca); rt.dispose(); mat.dispose();
+  const src = document.createElement('canvas'); src.width = W; src.height = H; const id = src.getContext('2d').createImageData(W, H);
+  for (let i = 0; i < W * H; i++) id.data[i * 4 + 3] = px[i * 4];   // black, with the occlusion as alpha
+  src.getContext('2d').putImageData(id, 0, 0);
+  const out = document.createElement('canvas'); out.width = W; out.height = H; const o = out.getContext('2d');
+  o.translate(W, 0); o.scale(-1, 1);   // seen from below, so mirror it back to the top view
+  o.filter = `blur(${0.05 * PX}px)`; o.globalAlpha = 0.5; o.drawImage(src, 0, 0);   // a crisp contact edge...
+  o.filter = `blur(${0.25 * PX}px)`; o.drawImage(src, 0, 0);   // ...over a wide soft one
+  return CAR_AO.mat = new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(out), color: 0x000000, transparent: true, depthWrite: false });
+}
 function makeCar(color, ghost) {
   const g = new THREE.Group(), body = new THREE.Group(), ghostMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.32, depthWrite: false });
   if (!paintCache.has(color)) {   // race liveries are deep and saturated: the band's hue at paint depth, under a thin hard clearcoat
@@ -4367,9 +4400,9 @@ function makeCar(color, ghost) {
     if (front) { const d = new THREE.Mesh(deflectorGeo, ghost ? ghostMat : mats.carbon); d.castShadow = !ghost; d.position.z = -Math.sign(z) * 0.07; if (z < 0) d.scale.z = -1; pivot.add(d); }   // over the inner half of the tyre, fin inboard
   }
   g.add(body);
-  if (!ghost) { const sh = new THREE.Mesh(new THREE.PlaneGeometry(6.2, 2.6), new THREE.MeshBasicMaterial({ map: shadowTex, transparent: true, depthWrite: false })); sh.rotation.x = -Math.PI / 2; sh.position.y = 0.05; g.add(sh); }
+  if (!ghost) { const sh = new THREE.Mesh(new THREE.PlaneGeometry(CAR_AO.LX, CAR_AO.LZ), CAR_AO.mat || bakeCarAO(color)); sh.rotation.set(-Math.PI / 2, 0, 0, 'ZYX'); sh.position.set(CAR_AO.CX, 0.05, 0); g.add(sh); g.userData.ao = sh; }
   body.rotation.order = 'YZX';
-  g.userData = { body, wheels, lamp }; return g;
+  g.userData = { body, wheels, lamp, ao: g.userData.ao }; return g;
 }
 const MU = 1.75;  // tarmac grip
 // Car: 2024 F1 figures where they exist (798 kg minimum mass, ~1000 hp ICE + ERS), drag sized for ~345 km/h.
@@ -6584,6 +6617,7 @@ function placeCar(m, c0, dt) {
   m.position.set(c.x, c.y, c.z); m.rotation.y = -c.h;
   bodyFeel(ud, c, dt);
   ud.body.rotation.z = c.pitch + ud.dive; ud.body.rotation.x = ud.roll;
+  if (ud.ao) { ud.ao.rotation.z = c.pitch; ud.ao.position.y = 0.05 + CAR_AO.CX * Math.tan(c.pitch); }   // the patch lies on the slope, as the car does
   if (m === carMesh) {   // chassis chatter: heave and pitch, growing with speed squared, so the car smears with its own motion
     const sp = Math.min(1, Math.abs(c.vx) / 90), h = CAM_SHAKE.on && !reducedMotion ? CAM_SHAKE.chatter * sp * sp : 0, v = camShake(last / 1000 + 7.3);
     ud.body.position.y = h * v[0]; ud.body.rotation.z += h * 0.25 * v[1]; ud.body.rotation.x += h * 0.15 * v[2];
