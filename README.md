@@ -570,10 +570,12 @@ They get no help. Each one drives the same car through the same physics with the
 
 How they drive:
 - **Line and speed.** They follow the racing line and work out the fastest speed for every metre of it. Tyres can't brake and turn flat out at once, so braking that runs into a corner gets only the grip the turn leaves (plus a little: these tyres give more than a textbook friction circle). The fastest driver uses 97% of the grip, the same plan as the braking line, just inside full lock.
-- **Lanes.** Every car plans its lane at the point it's steering towards. A car alongside fences it in on that side, and a car pinned to the edge on a corner exit keeps a car's width.
-- **Following.** They never drive into the back of anyone. They leave just enough room to stop behind you, using their own braking ability, so they sit right on your gearbox through the corners and take the slipstream. On the bunched first lap they leave an extra car's length.
+- **Lanes.** Every car plans its lane at the point it's steering towards. A car alongside fences it in on that side, and a car pinned to the edge on a corner exit keeps a car's width. A car alongside is fenced where it actually is, not where the racing line would take it, so two cars go through a corner side by side instead of one turning in on the other. If it's coming across, they move away before it arrives.
+- **Following.** They never drive into the back of anyone. They leave just enough room to stop behind you even if you brake as hard as your car can, the safe-gap rule self-driving cars use ([Mobileye's RSS](https://arxiv.org/abs/1708.06374)), so they still sit right on your gearbox through the corners and take the slipstream. They watch where you're heading as well as where you are: a car drifting into their path counts before it gets there. On the bunched first lap they leave an extra car's length.
 - **Passing.** They wait in the slipstream and go for the inside of the next corner, or either side on a straight. They never stay out on the outside of a corner, where the longer path means they gain nothing.
 - **Yielding.** With no room beside a car that's level or ahead, they back out and tuck in behind. About to be lapped, they take the blue flag: off the line and a lift, so the leader gets by within about 15 seconds.
+- **Defending.** With a car tucked in behind and a corner coming, they make one move to cover the inside, before the braking zone, then hold it, as F1's [driving standards](https://www.formula1.com/en/latest/article/explained-everything-you-need-to-know-about-f1s-driving-standards-guidelines.6VnN5LyImVruJmzaq7kZbh.6VnN5LyImVruJmzaq7kZbh) allow. No moves under braking, none once your nose is alongside their rear wheels (that room is yours), and none against a car closing much faster.
+- **Mirrors.** A car coming up behind faster than it's slowing, that would hit them when they brake for the corner, gets out of the way: they move a car's width aside, quicker than a normal lane change.
 - **Pressure.** A driver with a faster car glued to their gearbox may brake too late into a corner, run wide and leave the inside open. Cool heads crack less often. On these twisty tracks the car in front usually holds the inside, so this is where most passes come from, as on tight street circuits.
 
 **The tow is new physics for everyone.** Right behind another car you get up to 25% less drag, fading out over 40 m. That works for you too.
@@ -595,7 +597,30 @@ Two cars alone, neither making mistakes, over 4 minutes on 6 drops × 2 starts: 
 
 What testing caught on the way: cars squeezed into the barrier on corner exits, cars reversing off the grid, faster cars sitting on the outside of corners where they gain nothing, faster cars hanging back because they assumed they braked worse than they do, cars braking too late into long corners once the circuits got twistier, mistakes that made a slow driver faster instead of wide, and bumper-to-bumper nudging in the first-lap pack. The first version had the pole sitter winning most races (rank correlation 0.22).
 
-Against a player who never gives room (drives their line and ignores cars beside them), there are about 3 touches per race.
+Against a player who never gives room (drives their line at near the limit and ignores everyone), there are about 6 touches per race, and in 5.5 of them the player hits a rival (see Race craft below).
+
+#### Race craft: following, passing, defending, getting out of the way
+
+The rivals used to cause most of their own crashes. A race bench (`node tools/race-bench.mjs`) runs whole races and counts every touch at 1 m/s or more, and whose fault it was: the car behind in a nose-to-tail, otherwise the car that moved across. Three fields, 60 races each (10 tracks, 6 grids):
+- **CPU only:** all 8 cars are CPU drivers.
+- **Fast blind car:** the player is a robot on the racing line at 97% grip that never looks at anyone, like a player who dive-bombs.
+- **Slow blind car:** the same robot at 80% grip, a slow car that won't move over.
+
+| Per 60 races | Before | After |
+|---|---|---|
+| Touches caused by rivals, CPU only | 134 | 25 (5.4× fewer) |
+| Touches caused by rivals, fast blind car | 120 | 35 (3.4× fewer) |
+| Touches caused by rivals, slow blind car | 289 | 37 (7.8× fewer) |
+| Rivals hit by the fast blind car | 530 | 330 (1.6× fewer) |
+| Every touch, all three fields | 1,246 | 568 |
+| Rival time off the road, all three fields | 97 s | 0 s |
+| Rival time stuck behind the slow car, per race | 259 s | 129 s |
+| Winning lap, CPU only | 78.4 s | 78.7 s |
+| Passes, CPU only | 641 | 473 |
+
+Passes fell because many of the old ones were cars bumping each other out of the way. Cars now get past the slow car twice as fast.
+
+Borrowed: the safe following gap from [Mobileye's RSS](https://arxiv.org/abs/1708.06374); one defensive move, no moves under braking and the overlap rule from F1's driving standards; and from [Gran Turismo Sophy](https://ai.sony/blog/dont-cross-that-line-how-our-ai-agent-learned-sportsmanship), the lesson that a driver punished for every touch turns timid, so only the touches that are your fault count (rear-ending, moving across into a car beside you). Fixing these also found a game bug: on one figure-eight track, cars on two stretches side by side touched through the barrier between them at up to 107 m/s. Cars now only touch when they're within 30 m of each other along the lap.
 
 ### Every device drops the same band
 
@@ -730,6 +755,7 @@ tools/corner-bench.mjs      Measures how harsh the circuits are: slow corners pe
 tools/line-bench.mjs        Measures the braking line: robot drivers that only read its colours drive 30 tracks
 tools/brake-bench.mjs       Measures braking: how fast it shows on screen, and how forgiving the trigger is
 tools/handling-bench.mjs    Measures each driving aids level: set moves, robot drivers of different skill, CPU races
+tools/race-bench.mjs        Measures race craft: whole races, who touches whom, passes, and time stuck behind a slow car
 tools/gearbox-bench.mjs     Measures the gearboxes: launches, shift points, downshifts, and robots that shift like people
 tools/frame-bench.mjs       Measures frame time: races in real Chrome at a MacBook Air's screen size and times every pass
 tools/sound-bench.mjs       Measures the sound: a robot's lap through the game's own synth, for loudness, squeal and speed you hear
@@ -1027,7 +1053,7 @@ All of it runs on the graphics card from your car's position, so it costs nothin
 - As a circuit appears, its scenery grows out of the ground at the circuit's average height, so on a big hill some of it rises from inside the slope for a third of a second.
 - Echoes come from the nearest wall each side and a deck overhead, not from every surface. Rivals don't echo.
 - With some or no aids, even the careful test robot runs wide on a few corners (about 11 s off the road per lap with some aids), because it floors the throttle wherever the plan says and a grippier rear then pushes the front wide. A person lifts. The robots don't yet, so these off-road figures are a ceiling, not what you'll see.
-- Rivals don't defend. They hold their line and give room, so a brave dive up the inside works.
+- Rivals still get hit by a driver who brakes 10 m later than them into a corner: they move aside when there's room, but on a narrow entry there often isn't.
 
 ## Credits
 
