@@ -74,7 +74,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .cabinet span { display: inline-flex; align-items: center; gap: 6px; } .cabinet .counts { gap: 12px; }
 .cabinet .lab { font-family: var(--font); font-weight: 600; margin-right: auto; }
 .cabinet:hover { background: #22272d; }
-#award { position: fixed; z-index: 6; pointer-events: none; left: 50%; top: max(88px, calc(env(safe-area-inset-top, 0px) + 88px)); transform: translateX(-50%); display: flex; align-items: center; gap: 16px; padding: 16px 24px 16px 16px; opacity: 0; transition: opacity 200ms; max-width: calc(100vw - 32px); box-sizing: border-box; }
+#award { position: fixed; z-index: 6; pointer-events: none; left: 50%; top: calc(max(16px, env(safe-area-inset-top, 0px)) + 128px); transform: translateX(-50%); display: flex; align-items: center; gap: 16px; padding: 16px 24px 16px 16px; opacity: 0; transition: opacity 200ms; max-width: calc(100vw - 32px); box-sizing: border-box; }
 #award.show { opacity: 1; }
 #award.show .medal { animation: medalIn 300ms cubic-bezier(.2, 0, 0, 1); }
 @keyframes medalIn { from { transform: scale(.4) rotate(-90deg); } }
@@ -83,16 +83,17 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .feat svg.medal { width: 40px; height: 40px; background: none; border-radius: 0; stroke-width: 3; justify-self: center; } .feat svg.medal.none { stroke-width: 2; }
 .feat .tag svg.medal { display: inline-block; width: 16px; height: 16px; vertical-align: -3px; margin-right: 4px; }
 
-/* HUD */
-#hud { position: fixed; inset: 0; pointer-events: none; z-index: 3; }
-#leftCol { position: absolute; left: max(16px, env(safe-area-inset-left, 0px)); top: max(16px, env(safe-area-inset-top, 0px)); display: grid; gap: 8px; justify-items: start; }
-#timing { padding: 12px 16px; min-width: 200px; display: grid; gap: 4px; }
-#tower { margin: 0; padding: 4px; list-style: none; min-width: 200px; box-sizing: border-box; display: grid; }
+/* HUD: borrowed from F1 TV (timing tower, mini-sector bars), Forza Horizon (one round rev dial, gear in the middle,
+   bottom right off the racing line) and Mario Kart (your position, big). It shows what matters now: splits pop in at
+   each sector, key hints leave once you're driving. */
+#hud { position: fixed; inset: 0; pointer-events: none; z-index: 3; --gut: 16px; }
+#tower { position: absolute; left: max(var(--gut), env(safe-area-inset-left, 0px)); top: max(var(--gut), env(safe-area-inset-top, 0px)); margin: 0; padding: 4px; list-style: none; width: 176px; box-sizing: border-box; display: grid; }
 #tower li, .results tr { font-family: var(--mono); font-variant-numeric: tabular-nums; }
 #tower li { display: grid; grid-template-columns: 2ch 4px 1fr auto; align-items: center; gap: 8px; padding: 0 8px; font-size: 14px; line-height: 24px; border-radius: var(--r-sm); }
 #tower li i, .results i { display: block; width: 4px; height: 14px; border-radius: 2px; box-shadow: 0 0 0 1px rgba(238, 240, 243, .45); }   /* the outline keeps dark team colours visible on the dark panel */
 #tower li .gap { color: var(--ink-muted); text-align: right; }
 #tower li.me { background: #2a2f36; font-weight: 700; }
+#tower:not(.full) li.far { display: none; }   /* battle view: the leader, the car ahead, you, the car behind; the whole field for a few seconds at each lap line, as F1 TV does */
 #tower li.me .gap { color: var(--ink); }
 .results { width: 100%; border-collapse: collapse; font-size: 14px; line-height: 20px; }
 .results th { font-family: var(--font); font-size: 12px; line-height: 16px; letter-spacing: .08em; text-transform: uppercase; color: var(--ink-muted); font-weight: 600; text-align: left; padding: 0 4px 4px; }
@@ -113,37 +114,43 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .feat b { display: block; font-weight: 600; }
 .feat .note { display: block; font-size: 14px; line-height: 20px; color: var(--ink-muted); text-wrap: pretty; }
 .feat .tag { display: block; font-family: var(--mono); font-size: 12px; line-height: 16px; color: var(--ink-muted); }
-#timing .name { font-size: 12px; line-height: 16px; letter-spacing: .08em; text-transform: uppercase; color: var(--ink-muted); font-weight: 600; }
-#timing .big { font-size: 36px; line-height: 44px; font-weight: 700; letter-spacing: -.02em; }
-.row { display: flex; justify-content: space-between; gap: 16px; font-size: 14px; line-height: 20px; }
-.row .lab { color: var(--ink-muted); }
+/* Timing strip, top centre: position, lap clock with three mini-sector bars, the live delta, and one quiet line */
+#strip { position: absolute; left: 50%; transform: translateX(-50%); top: max(var(--gut), env(safe-area-inset-top, 0px)); padding: 8px 16px; display: grid; grid-template-columns: auto auto auto; align-items: center; column-gap: 16px; row-gap: 4px; }
+#posBox { grid-row: 1; display: flex; align-items: baseline; gap: 2px; padding-right: 16px; border-right: 1px solid var(--border); }
+#posBox b { font-size: 36px; line-height: 44px; font-weight: 700; letter-spacing: -.03em; }
+#posBox span { font-size: 14px; color: var(--ink-muted); }
+.clock { display: grid; gap: 4px; }
+.clock .big { font-size: 36px; line-height: 44px; font-weight: 700; letter-spacing: -.02em; }
 .sectors { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; }
-.sectors span { height: 20px; border-radius: var(--r-sm); background: #262b31; font-family: var(--mono); font-size: 12px; line-height: 20px; text-align: center; color: var(--ink-muted); }
-.sectors span.purple { background: var(--t-purple); color: #1b0b2a; }
-.sectors span.green { background: var(--t-green); color: #062113; }
-.sectors span.yellow { background: var(--t-yellow); color: #251c00; }
-.d-pos { color: var(--danger); } .d-neg { color: var(--t-green); }
-#map { position: absolute; right: max(16px, env(safe-area-inset-right, 0px)); top: max(16px, env(safe-area-inset-top, 0px)); width: 180px; height: 180px; }
-#speedo { position: absolute; left: 50%; transform: translateX(-50%); bottom: max(16px, env(safe-area-inset-bottom, 0px)); padding: 8px 20px 12px; display: grid; grid-template-columns: auto auto; align-items: end; gap: 4px 20px; min-width: 220px; }
-#rev { grid-column: 1 / -1; height: 6px; background: #262b31; border-radius: 3px; overflow: hidden; }
-#rev i { display: block; height: 100%; width: 0; background: var(--t-green); }
-#rev i.hot { background: var(--danger); }
-/* Manual gearboxes swap the rev bar for an F1 wheel's shift lights: green, yellow, red as the revs climb, all blue to shift */
-#leds { grid-column: 1 / -1; display: none; grid-template-columns: repeat(10, 1fr); gap: 4px; }
-#leds i { height: 12px; border-radius: 3px; background: #262b31; }
-#leds i.on:nth-child(-n+4) { background: var(--t-green); } #leds i.on:nth-child(n+5) { background: var(--t-yellow); } #leds i.on:nth-child(n+8) { background: var(--danger); }
-#leds.now i:nth-child(n) { background: var(--focus); }   /* outranks the colour bands */
-body.box-paddles #leds, body.box-clutch #leds { display: grid; } body.box-paddles #rev, body.box-clutch #rev { display: none; }
+.sectors i { height: 4px; border-radius: 2px; background: #4a515a; transition: background-color 200ms; }
+.sectors i.purple { background: var(--t-purple); } .sectors i.green { background: var(--t-green); } .sectors i.yellow { background: var(--t-yellow); }
+.pill { min-width: 7ch; padding: 4px 8px; border-radius: var(--r-md); background: #262b31; font-size: 18px; line-height: 28px; font-weight: 700; text-align: center; white-space: nowrap; }
+.pill.idle { display: none; }   /* nothing to compare with yet */
+.d-pos { color: var(--danger); } .d-neg { color: var(--t-green); } .d-best { color: var(--t-purple); }
+.foot { grid-column: 1 / -1; display: flex; justify-content: center; flex-wrap: wrap; gap: 0 16px; font-size: 14px; line-height: 20px; color: var(--ink-muted); white-space: nowrap; }
+.foot b { color: var(--ink); font-weight: 500; font-family: var(--mono); font-variant-numeric: tabular-nums; }
+#map { position: absolute; right: max(var(--gut), env(safe-area-inset-right, 0px)); top: max(var(--gut), env(safe-area-inset-top, 0px)); width: 168px; height: 168px; }
+/* Rev dial, bottom right: ten segments round the gear. Automatic: white, red at the limiter. Manual: an F1 wheel's
+   shift lights wrapped round, green, yellow, red as the revs climb, all blue to shift. */
+#cluster { position: absolute; right: max(var(--gut), env(safe-area-inset-right, 0px)); bottom: max(var(--gut), env(safe-area-inset-bottom, 0px)); width: 176px; height: 176px; border-radius: 50%; display: grid; place-items: center; }
+#tach { position: absolute; inset: 8px; width: calc(100% - 16px); height: calc(100% - 16px); overflow: visible; }
+#tach path { fill: none; stroke: #2e343b; stroke-width: 10; transition: stroke 60ms; }
+#tach path.on { stroke: var(--ink); } #tach path.on:nth-child(n+9) { stroke: var(--danger); }
+body.box-paddles #tach path.on:nth-child(-n+4), body.box-clutch #tach path.on:nth-child(-n+4) { stroke: var(--t-green); }
+body.box-paddles #tach path.on:nth-child(n+5), body.box-clutch #tach path.on:nth-child(n+5) { stroke: var(--t-yellow); }
+body.box-paddles #tach path.on:nth-child(n+8), body.box-clutch #tach path.on:nth-child(n+8) { stroke: var(--danger); }
+#tach.now path:nth-child(n) { stroke: var(--focus); }   /* outranks the colour bands */
+.gear { position: relative; margin-top: -16px; font-size: 56px; line-height: 60px; font-weight: 700; color: var(--accent); text-align: center; min-width: 1.4ch; letter-spacing: -.03em; }
 .gear.free { color: var(--ink-muted); }   /* clutch in: the engine is off the road */
-.spd { display: flex; align-items: baseline; gap: 8px; }
-.spd b { font-size: 48px; line-height: 52px; font-weight: 700; min-width: 3ch; text-align: right; letter-spacing: -.03em; }
-.spd span { color: var(--ink-muted); font-size: 14px; }
-.gear { font-size: 36px; line-height: 44px; font-weight: 700; color: var(--accent); text-align: center; min-width: 1.4ch; }
-#msg { position: fixed; z-index: 6; pointer-events: none; left: 50%; top: max(96px, calc(env(safe-area-inset-top, 0px) + 96px)); transform: translateX(-50%); padding: 8px 16px; border-radius: var(--r-md); background: var(--panel); font-weight: 600; text-align: center; opacity: 0; transition: opacity 200ms; white-space: nowrap; }
+.spd { position: absolute; left: 0; right: 0; bottom: 20px; display: flex; justify-content: center; align-items: baseline; gap: 4px; }
+.spd b { font-size: 24px; line-height: 32px; font-weight: 700; }
+.spd span { color: var(--ink-muted); font-size: 12px; line-height: 16px; }
+#msg { position: fixed; z-index: 6; pointer-events: none; left: 50%; top: calc(max(16px, env(safe-area-inset-top, 0px)) + 136px); transform: translateX(-50%); padding: 8px 16px; border-radius: var(--r-md); background: var(--panel); font-weight: 600; text-align: center; opacity: 0; transition: opacity 200ms; white-space: nowrap; }
 #msg.show { opacity: 1; }
 #msg.warn { color: var(--danger); }
-#pauseBtn { pointer-events: auto; position: absolute; right: max(16px, env(safe-area-inset-right, 0px)); top: calc(max(16px, env(safe-area-inset-top, 0px)) + 192px); width: 44px; height: 44px; border-radius: var(--r-md); background: var(--panel); border: 1px solid var(--border-strong); display: grid; place-items: center; }
-#help { position: absolute; left: max(16px, env(safe-area-inset-left, 0px)); bottom: max(16px, env(safe-area-inset-bottom, 0px)); font-size: 12px; line-height: 16px; color: var(--ink); background: var(--panel); padding: 8px 12px; border-radius: var(--r-md); max-width: 260px; }
+#pauseBtn { pointer-events: auto; position: absolute; right: max(16px, env(safe-area-inset-right, 0px)); top: calc(max(16px, env(safe-area-inset-top, 0px)) + 176px); width: 44px; height: 44px; border-radius: var(--r-md); background: var(--panel); border: 1px solid var(--border-strong); display: grid; place-items: center; }
+#help { position: absolute; left: max(16px, env(safe-area-inset-left, 0px)); bottom: max(16px, env(safe-area-inset-bottom, 0px)); font-size: 12px; line-height: 16px; color: var(--ink); background: var(--panel); padding: 8px 12px; border-radius: var(--r-md); max-width: 260px; transition: opacity 300ms; }
+#help.gone { opacity: 0; }   /* taught, then out of the way: back for a while after every pause */
 #help kbd { font-family: var(--mono); background: #262b31; border: 1px solid var(--border-strong); border-radius: 3px; padding: 0 4px; }
 
 .meter { height: 8px; background: #05070a; border: 1px solid var(--border); border-radius: var(--r-sm); overflow: hidden; }
@@ -157,11 +164,13 @@ body.pad .card button:focus { outline: 2px solid var(--focus); outline-offset: 2
 /* Touch */
 #touch { position: fixed; inset: auto 0 0 0; z-index: 4; display: flex; justify-content: space-between; padding: 0 max(16px, env(safe-area-inset-right, 0px)) max(16px, env(safe-area-inset-bottom, 0px)) max(16px, env(safe-area-inset-left, 0px)); pointer-events: none; }
 #touch .grp { display: flex; gap: 12px; pointer-events: auto; align-items: flex-end; }
+#touch button { width: 72px; height: 72px; border-radius: 50%; background: rgba(13,15,18,.6); border: 2px solid rgba(238,240,243,.5); display: grid; place-items: center; touch-action: none; font-weight: 700; font-size: 14px; }   /* before the size overrides below, or it beats them */
 #touch #tRew, #touch .sh { width: 52px; height: 52px; }
 #touch .col { display: flex; flex-direction: column; align-items: center; gap: 8px; }   /* shift and clutch stack over rewind and steering */
 #touch .sh, #touch #tClutch { display: none; }
 #touch #tClutch { width: 72px; height: 52px; border-radius: 26px; font-size: 12px; }
-body.touch.box-paddles #speedo, body.touch.box-clutch #speedo { bottom: max(164px, calc(env(safe-area-inset-bottom, 0px) + 164px)); }
+body.touch #cluster { right: auto; left: 50%; transform: translateX(-50%); width: 120px; height: 120px; bottom: max(100px, calc(env(safe-area-inset-bottom, 0px) + 100px)); }   /* centred, above the thumbs */
+body.touch.box-paddles #cluster, body.touch.box-clutch #cluster { bottom: max(164px, calc(env(safe-area-inset-bottom, 0px) + 164px)); }
 @media (max-width: 400px) {   /* every control on screen down to 320 px wide */
   #touch { padding-left: max(12px, env(safe-area-inset-left, 0px)); padding-right: max(12px, env(safe-area-inset-right, 0px)); }
   #touch .grp { gap: 8px; } #touch button { width: 60px; height: 60px; } #touch #tRew, #touch .sh { width: 48px; height: 48px; } #touch #tClutch { width: 60px; height: 48px; }
@@ -169,26 +178,33 @@ body.touch.box-paddles #speedo, body.touch.box-clutch #speedo { bottom: max(164p
 @media (max-width: 340px) { #touch button { width: 54px; height: 54px; } #touch #tRew, #touch .sh { width: 44px; height: 44px; } #touch #tClutch { width: 54px; height: 44px; } }
 body.box-paddles #touch .sh, body.box-clutch #touch .sh, body.box-clutch #touch #tClutch { display: grid; }
 #touch .sh { font-size: 24px; }
-#touch button { width: 72px; height: 72px; border-radius: 50%; background: rgba(13,15,18,.6); border: 2px solid rgba(238,240,243,.5); display: grid; place-items: center; touch-action: none; font-weight: 700; font-size: 14px; }
 #touch button.on { background: rgba(255,143,63,.85); color: var(--on-accent); border-color: var(--accent); }
 body.touch #help { display: none; }
-body.touch #speedo { bottom: max(100px, calc(env(safe-area-inset-bottom, 0px) + 100px)); }
 
 @media (max-width: 640px) {
   #help { display: none; }
-  #map { width: 120px; height: 120px; }
-  #pauseBtn { top: calc(max(16px, env(safe-area-inset-top, 0px)) + 132px); }
-  #timing { min-width: 0; padding: 8px 12px; }
-  #tower { display: none; }
-  #timing .big { font-size: 24px; line-height: 32px; }
-  .spd b { font-size: 36px; line-height: 44px; }
+  #hud { --gut: 12px; }
+  #map { width: 96px; height: 96px; }
+  #pauseBtn { top: calc(max(12px, env(safe-area-inset-top, 0px)) + 104px); }
+  #strip { left: max(12px, env(safe-area-inset-left, 0px)); transform: none; padding: 4px 12px; column-gap: 12px; }
+  #posBox { padding-right: 12px; } #posBox b, .clock .big { font-size: 24px; line-height: 32px; }
+  .pill { font-size: 14px; line-height: 20px; min-width: 6ch; padding: 2px 6px; }
+  .foot .wide { display: none; }
+  #tower { top: calc(max(12px, env(safe-area-inset-top, 0px)) + 92px); width: 148px; }
+  #tower li.far { display: none; }
+  #cluster { width: 136px; height: 136px; } body.touch #cluster { width: 120px; height: 120px; } .gear { font-size: 44px; line-height: 48px; } .spd { bottom: 14px; } .spd b { font-size: 18px; line-height: 24px; }
+  #msg, #award { top: calc(max(12px, env(safe-area-inset-top, 0px)) + 208px); }   /* under the battle view */
   .card { left: 16px; right: 16px; bottom: max(16px, env(safe-area-inset-bottom, 0px)); width: auto; padding: 20px; max-height: calc(100dvh - 32px); }
   .card h1 { font-size: 30px; line-height: 36px; }
   #lights span { width: 24px; height: 24px; }
 }
-@media (max-height: 600px) { #tower { display: none; } }
 @media (max-width: 359px) { .results .bl { display: none; } }
-@media (prefers-reduced-motion: reduce) { .spinner { animation-duration: 3s; } .btn, #msg, #award { transition: none; } #award.show .medal { animation: none; } }
+@media (max-width: 400px) {   /* the strip folds: the delta sits beside the lap count, so the map keeps its corner at 320 px */
+  #map { width: 80px; height: 80px; } #pauseBtn { top: calc(max(12px, env(safe-area-inset-top, 0px)) + 88px); }
+  #strip { grid-template-columns: auto auto; } #posBox b, .clock .big { font-size: 21px; line-height: 28px; }
+  .pill { grid-row: 2; grid-column: 2; justify-self: start; } .foot { grid-row: 2; grid-column: 1; justify-content: flex-start; }
+}
+@media (prefers-reduced-motion: reduce) { .spinner { animation-duration: 3s; } .btn, #msg, #award, #help, .sectors i, #tach path { transition: none; } #award.show .medal { animation: none; } }
 </style>
 
 <canvas id="c" aria-label="3D view of the rubber band and racetrack"></canvas>
@@ -321,24 +337,16 @@ body.touch #speedo { bottom: max(100px, calc(env(safe-area-inset-bottom, 0px) + 
 <div id="msg" role="status" aria-live="polite"></div>
 <div id="award" class="panel" role="status" aria-live="polite"></div>
 <div id="hud" hidden>
-  <div id="leftCol">
-  <div id="timing" class="panel">
-    <div class="name" id="hudName"></div>
-    <div class="row" id="posRow" hidden><span class="lab">Position</span><span id="hudPos" class="num"></span></div>
-    <div class="row"><span class="lab">Lap</span><span id="hudLap" class="num">Out lap</span></div>
-    <div class="big num" id="hudTime">0:00.000</div>
-    <div class="sectors"><span id="sec0">S1</span><span id="sec1">S2</span><span id="sec2">S3</span></div>
-    <div class="row"><span class="lab">Delta</span><span id="hudDelta" class="num">–</span></div>
-    <div class="row"><span class="lab">Last</span><span id="hudLast" class="num">–</span></div>
-    <div class="row"><span class="lab">Best</span><span id="hudBest" class="num">–</span></div>
-    <div class="row"><span class="lab" id="hudGoalLab">Bronze</span><span id="hudGoal" class="num">–</span></div>
-    <div class="row" id="wxRow" hidden><span class="lab">Track</span><span id="hudWx"></span></div>
-  </div>
   <ol id="tower" class="panel" aria-label="Running order" hidden></ol>
+  <div id="strip" class="panel">
+    <div id="posBox" hidden><b id="hudPos" class="num">P1</b><span id="hudOf" class="num">/1</span></div>
+    <div class="clock"><div class="big num" id="hudTime">0:00.000</div><div class="sectors" aria-hidden="true"><i id="sec0"></i><i id="sec1"></i><i id="sec2"></i></div></div>
+    <span id="hudDelta" class="pill num idle">–</span>
+    <div class="foot"><span id="hudLap">Out lap</span><span class="wide">Best <b id="hudBest">–</b></span><span class="wide"><span id="hudGoalLab">Bronze</span> <b id="hudGoal">–</b></span><span id="hudWx" hidden></span></div>
   </div>
   <canvas id="map" class="panel" aria-hidden="true"></canvas>
   <button id="pauseBtn" aria-label="Pause"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><rect x="3" y="2" width="3.5" height="12" rx="1" fill="currentColor"/><rect x="9.5" y="2" width="3.5" height="12" rx="1" fill="currentColor"/></svg></button>
-  <div id="speedo" class="panel"><div id="rev"><i id="revBar"></i></div><div id="leds" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div><div class="spd"><b id="hudSpd" class="num">0</b><span>km/h</span></div><div class="gear num" id="hudGear">N</div></div>
+  <div id="cluster" class="panel"><svg id="tach" viewBox="0 0 160 160" aria-hidden="true"></svg><div class="gear num" id="hudGear">N</div><div class="spd"><b id="hudSpd" class="num">0</b><span>km/h</span></div></div>
   <div id="help"><kbd>↑</kbd> <kbd>↓</kbd> <kbd>←</kbd> <kbd>→</kbd> or <kbd>WASD</kbd> drive · hold <kbd>⌫</kbd> rewind · <kbd>L</kbd> braking line · <kbd>R</kbd> back on track · <kbd>C</kbd> camera · <kbd>M</kbd> sound · <kbd>Esc</kbd> pause</div>
 </div>
 <div id="lights" hidden aria-hidden="true"><span></span><span></span><span></span><span></span><span></span></div>
@@ -5649,7 +5657,7 @@ function setPhase(p) {
   phase = p; phaseT = 0; landJob = null; wake();
   for (const [k, sel] of Object.entries(cards)) $(sel).hidden = k !== p;
   $('#hud').hidden = !phaseIs('countdown', 'racing', 'paused');
-  $('#lights').hidden = !phaseIs('countdown');
+  $('#lights').hidden = !phaseIs('countdown'); $('#strip').hidden = phaseIs('countdown');   // the start lights own the top of the screen
   syncTouch();
   if (FOCUS[p] && (!isTouch || device === 'pad')) setTimeout(() => ($(FOCUS[p]) || $(cards[p] + ' button')).focus({ preventScroll: true, focusVisible: device !== 'touch' }), 30);
 }
@@ -5692,7 +5700,7 @@ function* landSteps() {
   snapFrom(band, track);
   wxInit(track, weather, seed); setGoals(); syncWeather();
   const saved = store.get(lapKey());
-  $('#trackName').textContent = track.name; $('#hudName').textContent = track.name;
+  $('#trackName').textContent = track.name;
   $('#stLen').textContent = (track.len / 1000).toFixed(2) + ' km';
   $('#stTurns').textContent = track.turns;
   $('#stStraight').textContent = Math.round(track.longest) + ' m';
@@ -5718,9 +5726,9 @@ function startRace() {
   const saved = store.get(lapKey()) || {};
   lap = { n: 0, started: false, t: 0, valid: true, sectors: [null, null, null], secIdx: 0, last: null, best: saved.best || null, bestSec: saved.bestSec || [null, null, null], bestAt: saved.bestAt ? Float32Array.from(saved.bestAt) : null, curAt: new Float32Array(track.M), ghost: race.laps ? null : saved.ghost || null, rec: [], recT: 0, lightsOut: 0, gain: 0 };
   $('#hudBest').textContent = lap.best ? fmt(lap.best) : '–'; syncGoal();
-  $('#hudLast').textContent = '–'; $('#hudLap').textContent = race.laps ? '1 / ' + race.laps : 'Out lap'; $('#hudDelta').textContent = '–';
-  $('#posRow').hidden = $('#tower').hidden = !race.laps; towerT = 0;
-  for (let k = 0; k < 3; k++) { $('#sec' + k).className = ''; $('#sec' + k).textContent = 'S' + (k + 1); }
+  $('#hudLap').textContent = race.laps ? 'Lap 1 / ' + race.laps : 'Out lap'; $('#hudDelta').textContent = '–'; $('#hudDelta').className = 'pill num idle'; splitT = 0;
+  $('#posBox').hidden = $('#tower').hidden = !race.laps; towerT = 0; towerLap = 0;
+  for (let k = 0; k < 3; k++) $('#sec' + k).className = '';
   flyFrom = { pos: cam.position.clone(), look: camLook.clone() };
   setPhase(reducedMotion ? 'countdown' : 'flyin');
 }
@@ -5758,7 +5766,7 @@ function lapTick(dt, prevIdx) {
   if (crossed) {
     if (lap.started && lap.secIdx === 2) {
       const tLap = lap.t; lap.sectors[2] = tLap - (lap.sectors[0] + lap.sectors[1]); setSector(2);
-      lap.last = tLap; $('#hudLast').textContent = fmt(tLap) + (lap.valid ? '' : ' (deleted)');
+      lap.last = tLap;
       if (lap.valid && (!lap.best || tLap < lap.best)) {
         const first = !lap.best, had = medalOf(lap.best), m = medalOf(tLap); lap.best = tLap; lap.bestAt = lap.curAt.slice(); lap.ghost = lap.rec.slice();
         lap.bestSec = lap.bestSec.map((b, k) => b == null || lap.sectors[k] < b ? lap.sectors[k] : b);
@@ -5769,8 +5777,8 @@ function lapTick(dt, prevIdx) {
       else flash('Lap ' + fmt(tLap) + '  (+' + (tLap - lap.best).toFixed(3) + ')' + nearMiss(tLap), false, 2200);
     }
     lap.started = true; lap.n++; lap.t = 0; lap.valid = true; lap.secIdx = 0; lap.sectors = [null, null, null]; lap.curAt.fill(0); lap.rec = []; lap.recT = 0;
-    $('#hudLap').textContent = String(lap.n);
-    if (lap.n > 1) setTimeout(() => { for (let k = 0; k < 3; k++) if (lap.secIdx === 0 || k > 0) { $('#sec' + k).className = ''; $('#sec' + k).textContent = 'S' + (k + 1); } }, 2500);
+    if (!race.laps) $('#hudLap').textContent = 'Lap ' + lap.n;
+    if (lap.n > 1) setTimeout(() => { for (let k = 0; k < 3; k++) if (lap.secIdx === 0 || k > 0) $('#sec' + k).className = ''; }, 2500);
   }
   if (!lap.started) return;
   lap.t += dt;
@@ -5831,10 +5839,14 @@ function drawMedals() {
     + `<span class="note">${r.medal ? MEDALS[r.medal - 1][0] : 'No medal yet'}${r.best ? ' · ' + fmt(r.best) : ''}${r.win ? ' · Won at ' + { club: 'Club', pro: 'Pro', elite: 'Elite' }[r.win] : ''}</span>`
     + `<span class="tag">${SIZE_NAMES[r.code[0]]} · ${r.code}</span></span></button>`).join('');
 }
+// A sector split, as F1 TV shows it: the bar takes the colour, and the delta pill says it in words for 3 s.
+let splitT = 0;
 function setSector(k) {
-  const v = lap.sectors[k], b = lap.bestSec[k], el = $('#sec' + k);
-  el.textContent = v.toFixed(2);
-  el.className = !lap.valid ? '' : (b == null || v < b) ? 'purple' : (v - b < 0.1 ? 'green' : 'yellow');
+  const v = lap.sectors[k], b = lap.bestSec[k], best = b == null || v < b, el = $('#sec' + k), pill = $('#hudDelta');
+  el.className = !lap.valid ? '' : best ? 'purple' : (v - b < 0.1 ? 'green' : 'yellow');
+  if (!lap.valid) return;
+  pill.textContent = 'S' + (k + 1) + ' ' + (b == null ? v.toFixed(2) : (v < b ? '−' : '+') + Math.abs(v - b).toFixed(2));
+  pill.className = 'pill num ' + (best ? 'd-best' : v - b < 0.1 ? 'd-neg' : 'd-pos'); splitT = 3;
 }
 
 // ---------- Minimap ----------
@@ -6129,7 +6141,7 @@ function rewindStep() {
   if (!car.drv) fitGearbox(car);
   lap.n = sn.l.n; lap.t = sn.l.t; lap.valid = sn.l.valid; lap.secIdx = sn.l.secIdx; lap.sectors = sn.l.sectors.slice(); lap.started = sn.l.started; lap.rec.length = Math.min(lap.rec.length, sn.l.recLen);
   for (let k = 0; k < lap.curAt.length; k++) if (lap.curAt[k] > lap.t) lap.curAt[k] = 0;
-  $('#hudLap').textContent = lap.started ? String(lap.n) : 'Out lap'; skidLast = [null, null];
+  if (!race.laps) $('#hudLap').textContent = lap.started ? 'Lap ' + lap.n : 'Out lap'; skidLast = [null, null];
   return true;
 }
 
@@ -6288,26 +6300,36 @@ function updateHud() {
   const gearEl = $('#hudGear');
   gearEl.textContent = phase === 'racing' || c.box === 'clutch' ? (c.vx < -0.5 ? 'R' : c.eng === 'off' ? 'Off' : (c.gear - (c.pend || 0)) || 'N') : 'N';
   gearEl.classList.toggle('free', (c.box === 'clutch' && input.clutch > 0.6) || c.pend > 0);   // muted: clutch in, or a downshift on its way
-  const rv = (c.rpm - 4000) / 8000, bar = $('#revBar'); bar.style.width = (clamp(rv, 0, 1) * 100).toFixed(1) + '%'; bar.className = rv > 0.9 ? 'hot' : '';
+  let n = Math.round(clamp((c.rpm - 4000) / 8000, 0, 1) * 10), now = false;   // automatic: plain revs
   if (c.box !== 'auto') {   // shift lights, a reaction time early (learned)
-    const f = phase === 'racing' ? shiftLight(c, race.t) : 0, n = f >= 1 ? 10 : Math.floor(f * 10), leds = $('#leds');
-    leds.classList.toggle('now', f >= 1); [...leds.children].forEach((x, k) => x.classList.toggle('on', k < n));
+    const f = phase === 'racing' ? shiftLight(c, race.t) : 0; n = f >= 1 ? 10 : Math.floor(f * 10); now = f >= 1;
     if (Math.abs(shiftCue.lead - (store.get('rbgp-shiftlead') || 0)) > 0.01) store.set('rbgp-shiftlead', shiftCue.lead);
   }
+  tach.classList.toggle('now', now); for (let k = 0; k < 10; k++) tachSeg[k].classList.toggle('on', k < n);
+  $('#help').classList.toggle('gone', phase === 'racing' && phaseT > 10);
   if (lap && lap.started) {
     $('#hudTime').textContent = fmt(lap.t);
-    if (lap.bestAt && lap.bestAt[c.idx] && lap.valid) { const d = lap.t - lap.bestAt[c.idx], el = $('#hudDelta'); el.textContent = (d >= 0 ? '+' : '−') + Math.abs(d).toFixed(2); el.className = 'num ' + (d >= 0 ? 'd-pos' : 'd-neg'); }
-    else { $('#hudDelta').textContent = lap.valid ? '–' : 'Deleted'; $('#hudDelta').className = 'num' + (lap.valid ? '' : ' d-pos'); }
+    const el = $('#hudDelta');
+    if (splitT > 0 && lap.valid) splitT -= 1 / 60;   // a sector split holds the pill for a moment
+    else if (lap.bestAt && lap.bestAt[c.idx] && lap.valid) { const d = lap.t - lap.bestAt[c.idx]; el.textContent = (d >= 0 ? '+' : '−') + Math.abs(d).toFixed(2); el.className = 'pill num ' + (d >= 0 ? 'd-pos' : 'd-neg'); }
+    else { el.textContent = lap.valid ? '–' : 'Deleted'; el.className = 'pill num' + (lap.valid ? ' idle' : ' d-pos'); }
   } else $('#hudTime').textContent = fmt(0);
   if (race && race.laps) {
-    $('#hudLap').textContent = clamp(car.lapN, 1, race.laps) + ' / ' + race.laps;
+    $('#hudLap').textContent = 'Lap ' + clamp(car.lapN, 1, race.laps) + ' / ' + race.laps;
     if ((towerT -= 1 / 60) <= 0) { towerT = 0.25; drawTower(); }
+    if (car.lapN !== towerLap) { towerLap = car.lapN; towerFullT = 8; }
+    $('#tower').classList.toggle('full', (towerFullT -= 1 / 60) > 0);
   }
-  const wx = track.wx; $('#wxRow').hidden = !(wx && wx.W);
+  const wx = track.wx; $('#hudWx').hidden = !(wx && wx.W);
   if (wx && wx.W && (hudWxT -= 1 / 60) <= 0) { hudWxT = 0.5; $('#hudWx').textContent = trackWords(wx, c); }
   drawMinimap();
 }
-let towerT = 0, hudWxT = 0;
+let towerT = 0, hudWxT = 0, towerLap = 0, towerFullT = 0;
+// The rev dial's ten segments: a 270° arc open at the bottom, where the speed sits.
+const tach = $('#tach'), tachSeg = Array.from({ length: 10 }, (_, k) => {
+  const r = 70, a0 = (135 + k * 27 + 1.5) * Math.PI / 180, a1 = (135 + (k + 1) * 27 - 1.5) * Math.PI / 180, pt = a => (80 + r * Math.cos(a)).toFixed(2) + ' ' + (80 + r * Math.sin(a)).toFixed(2);
+  const p = document.createElementNS('http://www.w3.org/2000/svg', 'path'); p.setAttribute('d', 'M' + pt(a0) + 'A' + r + ' ' + r + ' 0 0 1 ' + pt(a1)); tach.appendChild(p); return p;
+});
 // The track in a few words, as a race engineer would say it: rain (Met Office bands: light under 2 mm/h, heavy over
 // 10) and the water under your car. A sharp word for aquaplaning, so you know why the car stopped turning.
 function trackWords(wx, c) {
@@ -6320,8 +6342,9 @@ const hex = c => '#' + new THREE.Color(c).getHexString(), carCol = c => hex(c.dr
 // Running order: interval to the car ahead, like a TV timing tower.
 function drawTower() {
   const st = standings(race), me = st.indexOf(car);
-  $('#hudPos').textContent = 'P' + (me + 1) + ' / ' + st.length;
-  $('#tower').innerHTML = st.map((c, i) => `<li${c === car ? ' class="me"' : ''}><span>${i + 1}</span><i style="background:${carCol(c)}"></i><span>${c === car ? 'You' : c.drv.code}</span><span class="gap">${i ? gapTo(race, st[i - 1], c) : 'Lap ' + clamp(c.lapN, 1, race.laps)}</span></li>`).join('');
+  $('#hudPos').textContent = 'P' + (me + 1); $('#hudOf').textContent = '/' + st.length;
+  const near = i => i === 0 || Math.abs(i - me) <= 1;   // small screens keep only these: the battle view
+  $('#tower').innerHTML = st.map((c, i) => `<li class="${c === car ? 'me' : near(i) ? '' : 'far'}"><span>${i + 1}</span><i style="background:${carCol(c)}"></i><span>${c === car ? 'You' : c.drv.code}</span><span class="gap">${i ? gapTo(race, st[i - 1], c) : 'Lap ' + clamp(c.lapN, 1, race.laps)}</span></li>`).join('');
 }
 function drawResults() {
   const st = standings(race), win = st[0];

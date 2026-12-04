@@ -32,6 +32,10 @@ Then open <http://localhost:8000>. Opening `index.html` straight from disk also 
 
 Every circuit has four medals to earn with a clean lap: **bronze**, **silver**, **gold** and **limit**. Nobody has driven a new band before you, so the car sets the times. The game works out the fastest lap the car could do there, in that weather, and each medal sits a set amount above it. Bronze is a steady clean lap. Silver means following the braking line well. Gold means braking later than the line. Limit is the pace of the fastest rivals. The track screen shows all four and how far you are from the next one. Your medals and race wins are saved on every circuit you race, and the start screen counts them up.
 
+### The screen while you race
+
+Borrowed from the best: a timing strip at the top like F1 TV's, with your position big (as Mario Kart does), the lap clock, three mini-sector bars and your gap to your best lap. Each sector flashes its split in words for 3 seconds: purple for a personal best, green for close, yellow for slower. The running order shows the leader and the cars either side of you, and the whole field for 8 seconds each time you start a lap. Speed and gear sit in a round rev dial in the bottom corner, out of the car's way, like Forza Horizon's. The key hints leave after 10 seconds of driving and come back for a while after you pause.
+
 ### Controls
 
 | Action | Keyboard | Controller | Phone |
@@ -48,7 +52,7 @@ Every circuit has four medals to earn with a clean lap: **bronze**, **silver**, 
 | Sound on or off (volume in the pause menu) | M | | Pause menu |
 | Pause | Esc or P | Menu | Pause button |
 
-**Gearbox.** Pick it on the track screen or in the pause menu. **Automatic** shifts itself. **Manual** is a real F1 car: you shift, and the car works the clutch, blips your downshifts, refuses a downshift that would over-rev, and drops to a low gear before you stall. **Clutch** hands you all of it: hold the clutch to change gear, rev it up and let it out to launch, blip the throttle to match revs on the way down, or stall it. You start in neutral. In both manual modes the rev bar becomes an F1 wheel's shift lights: green, yellow and red as the revs climb, all blue to shift. They learn your reaction time, so the blue comes on early enough for you. Click your downshifts as early as you like: each one waits and goes in the moment the revs allow. The bumpers become paddles, so the braking line moves to the d-pad (up) and the camera to View.
+**Gearbox.** Pick it on the track screen or in the pause menu. **Automatic** shifts itself. **Manual** is a real F1 car: you shift, and the car works the clutch, blips your downshifts, refuses a downshift that would over-rev, and drops to a low gear before you stall. **Clutch** hands you all of it: hold the clutch to change gear, rev it up and let it out to launch, blip the throttle to match revs on the way down, or stall it. You start in neutral. In both manual modes the rev dial round the gear becomes an F1 wheel's shift lights: green, yellow and red as the revs climb, all blue to shift. They learn your reaction time, so the blue comes on early enough for you. Click your downshifts as early as you like: each one waits and goes in the moment the revs allow. The bumpers become paddles, so the braking line moves to the d-pad (up) and the camera to View.
 
 **Controllers.** Xbox, PlayStation, Switch Pro, 8BitDo and most other pads work as soon as you press a button. Menus work with the d-pad or stick, A picks and B goes back. On-screen hints switch to your controller's own button names. In Chrome and Edge you can feel the car through the pad (see below). Set rumble to full, soft or off in the pause menu.
 
