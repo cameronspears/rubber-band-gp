@@ -11,7 +11,8 @@
 //   ledge    road on the ground whose edge stands 0.5 m+ over the land with no other road within 40 m: it gets a retaining
 //            wall (groundEdges), but only because the grading failed, not because another road needs the room
 //   deck     ground over a raised road's tarmac or parapet foot (land through a bridge; its slab is meant to sit in the bank)
-//   hang     raised road off a span with nothing under its deck: 1 m+ of air and no pillar within 12 m (a floating deck)
+//   hang     raised road off a span with nothing under its deck: 1 m+ of air and no pillar within 12 m (a floating deck);
+//            the first sample behind an abutment stands on its 5 m block
 //   pillar   a pillar whose foot stands 10 cm+ above the ground at any corner of its square
 //   underlump  under a span, land within 1.5 m of the deck's underside (a bridge sitting on the ground), past the
 //            bank that tucks under each end
@@ -61,7 +62,7 @@ export function lint(T) {
       // a lower road under a span is not ground: only flag land, i.e. spots farther than hw + 1 from any other stretch
       if (up > 0.1) { const [x, z] = P(i, 0); if (T.gap(x, z, hw + 1, j => lapGap(i, j) > 12) >= hw + 1) at('deck', up, i, x, z); }
       if (T.span[i] === 1) { if (T.abut.some(([a]) => lapGap(a, i) <= 2)) continue; let up = 0; for (let o = -(hw + 2); o <= hw + 2; o += 2) { const [x, z] = P(i, o); up = Math.max(up, g(x, z) - (bot - 1.5)); } if (up > 0) { const [x, z] = P(i, 0); at('underlump', up, i, x, z); } }
-      else if (air > 1 && !pillars.some(p => lapGap(p, i) <= 3)) { const [x, z] = P(i, 0); at('hang', air, i, x, z); }
+      else if (air > 1 && !pillars.some(p => lapGap(p, i) <= 3) && !T.abut.some(([a, st]) => w(a + st) === i)) { const [x, z] = P(i, 0); at('hang', air, i, x, z); }
     }
   }
   // Land shape: every ground square within 150 m of the road.

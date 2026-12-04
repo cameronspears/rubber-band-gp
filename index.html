@@ -2257,6 +2257,7 @@ function indexTrack(T) {
 // level under the deck to an abutment wall at each end, and only then the earth bank. T.span[i] (1 on the span, 2 on the
 // 16 m behind each abutment, where the bank's edge hides) and T.spanLow[i] (the road below's level); T.abut lists the
 // walls: [i, outward step (+1 or -1)]. Built once, the first time the ground is.
+const ABUT_D = 5;        // m deep, an abutment's concrete block: one square of the ground grid, so the bank rises to the deck inside it, never under air
 const SPAN_REACH = 22;   // m from the road below's centre to an abutment's bank: its 8 m half-width plus room for kerbs, walls and fans
 function spansOf(T) {
   if (T.span) return;
@@ -2799,9 +2800,9 @@ function* buildTrackMeshes(T) {   // a step (yield) before the scenery, the bigg
     const wing = sg => { let a = 0; while (a < 2 * h && T.gap(x + T.NX[i] * sg * (dh + a + 1), z + T.NZ[i] * sg * (dh + a + 1), hw + 1, k => lapGap(i, k) > 12) >= hw + 1) a += 1; return a; };
     const aL = wing(-1), aR = wing(1), sh = new THREE.Shape();
     sh.moveTo(-dh - aL, 0); sh.lineTo(dh + aR, 0); if (aR < 2 * h) sh.lineTo(dh + aR, h - aR / 2); sh.lineTo(dh, h); sh.lineTo(-dh, h); if (aL < 2 * h) sh.lineTo(-dh - aL, h - aL / 2); sh.closePath();
-    const geo = new THREE.ExtrudeGeometry(sh, { depth: 1, bevelEnabled: false }).translate(0, 0, -0.5), yaw = Math.atan2(-T.NZ[i], T.NX[i]);
+    const geo = new THREE.ExtrudeGeometry(sh, { depth: ABUT_D, bevelEnabled: false }).translate(0, 0, st > 0 ? 0.5 - ABUT_D : -0.5), yaw = Math.atan2(-T.NZ[i], T.NX[i]);   // local +z runs back along the span: the block reaches ABUT_D - 0.5 m into the bank
     const m = new THREE.Mesh(geo, mats.concrete); m.position.set(x, gy, z); m.rotation.y = yaw; details.add(m);
-    T.solid.push(hitBox(x, z, yaw, dh, 0.5, gy - 1, gy + h));
+    T.solid.push(hitBox(x + T.TX[i] * st * (ABUT_D / 2 - 0.5), z + T.TZ[i] * st * (ABUT_D / 2 - 0.5), yaw, dh, ABUT_D / 2, gy - 1, gy + h));
     for (const [sg, a] of [[-1, aL], [1, aR]]) if (a > 0) T.solid.push(hitBox(x + T.NX[i] * sg * (dh + a / 2), z + T.NZ[i] * sg * (dh + a / 2), yaw, a / 2, 0.5, gy - 1, gy + h - a / 4));
   }
   // Start gantry with five lights
