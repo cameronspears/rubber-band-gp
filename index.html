@@ -48,7 +48,8 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .opt .arr { height: 44px; display: grid; place-items: center; color: var(--ink-muted); border-radius: 6px; }
 .opt .arr:hover { background: #2e343b; color: var(--ink); }
 .opt .arr.end { visibility: hidden; }
-body.touch .opt { grid-template-columns: minmax(0, 1fr) 44px minmax(11ch, auto) 44px; }   /* thumb-sized arrows */   /* nothing further this way */
+body.touch .opt { grid-template-columns: minmax(0, 1fr) 44px minmax(11ch, auto) 44px; }   /* thumb-sized arrows */
+@media (max-width: 400px) { body .opt, body.touch .opt { grid-template-columns: 44px minmax(0, 1fr) 44px; padding: 8px 4px; } .opt .lab { grid-column: 1 / -1; padding-left: 12px; } }   /* a phone: the label on its own line, so it never runs under the arrows */   /* nothing further this way */
 .pips { display: flex; gap: 4px; } .pips i { width: 6px; height: 6px; border-radius: 50%; background: var(--border-strong); } .pips i.on { background: var(--ink); }
 .pips.bar { width: 72px; height: 4px; border-radius: 2px; background: var(--border-strong); overflow: hidden; } .pips.bar i { width: auto; height: 100%; border-radius: 0; background: var(--ink); }
 .col { display: grid; gap: 16px; align-content: start; min-width: 0; }
@@ -57,6 +58,7 @@ body.touch .opt { grid-template-columns: minmax(0, 1fr) 44px minmax(11ch, auto) 
 #hints { grid-column: 1 / -1; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px 16px; padding-top: 12px; border-top: 1px solid var(--border); font-size: 14px; line-height: 24px; color: var(--ink-muted); pointer-events: none; }
 #hints span { display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; }
 #hints kbd { color: var(--ink); font-family: var(--mono); font-size: 12px; min-width: 24px; height: 24px; box-sizing: border-box; padding: 0 6px; display: inline-grid; place-items: center; background: #262b31; border: 1px solid var(--border-strong); border-radius: var(--r-sm); }
+.stack { display: grid; gap: 8px; }   /* a vertical list of buttons: up and down walk it */
 .actions { display: flex; gap: 12px; flex-wrap: wrap; }
 .btn { min-height: 48px; padding: 0 20px; border-radius: var(--r-md); font-weight: 600; border: 1px solid var(--border-strong); background: transparent; flex: 1 1 auto; display: inline-flex; align-items: center; justify-content: center; gap: 8px; transition: background-color 100ms, transform 100ms; }
 .btn:hover { background: #22272d; }
@@ -238,6 +240,7 @@ body.touch #help { display: none; }
     <button class="btn" id="featBtn">Featured tracks</button>
     <button class="btn" id="dailyBtn">Today's band</button>
     <button class="btn" id="rerollBtn">New band</button>
+    <button class="btn" id="settingsBtn">Settings</button>
     <button class="btn primary" id="dropBtn">Let go</button>
   </div>
 </section>
@@ -323,22 +326,39 @@ body.touch #help { display: none; }
 
 <section class="card panel" id="pauseCard" aria-labelledby="pauseTitle" hidden>
   <h2 id="pauseTitle">Paused</h2>
-  <div class="opts" role="group" aria-labelledby="pauseTitle">
+  <!-- One column, as GT7's and F1's pause menus: up and down reach everything, Resume first -->
+  <div class="stack">
+    <button class="btn primary" id="resumeBtn">Resume</button>
+    <button class="btn" id="restartBtn">Restart race</button>
+    <button class="btn" id="newBandBtn">New band</button>
+  </div>
+  <div class="opts" role="group" aria-label="Settings">
     <div class="opt" data-opt="vol" data-label="Volume"></div>
     <div class="opt" data-opt="line" data-label="Braking line"></div>
     <div class="opt" data-opt="box" data-label="Gearbox"></div>
     <div class="opt" data-opt="aids" data-label="Driving aids"></div>
-    <div class="opt" data-opt="rumble" data-label="Rumble" id="rumbleOpt" hidden></div>
+    <div class="opt pad-only" data-opt="rumble" data-label="Rumble" hidden></div>
+    <div class="opt ps-only" data-opt="trig" data-label="PS5 triggers" hidden></div>
   </div>
-  <div class="actions">
-    <button class="btn" id="newBandBtn">New band</button>
-    <button class="btn" id="restartBtn">Restart</button>
-    <button class="btn" id="setupBtn" hidden>Set up controller</button>
-    <button class="btn" id="trigBtn" hidden>PS5 triggers: off</button>
+  <div class="stack">
+    <button class="btn pad-only setupBtn" hidden>Set up controller</button>
     <button class="btn shareBtn" hidden>Share today's result</button>
-    <button class="btn primary" id="resumeBtn">Resume</button>
   </div>
-  <p class="code">Car built to the 2024 F1 rule book. Engine sound is synthesised live.</p>
+</section>
+
+<section class="card panel" id="settingsCard" aria-labelledby="settingsTitle" hidden>
+  <h2 id="settingsTitle">Settings</h2>
+  <div class="opts" role="group" aria-labelledby="settingsTitle">
+    <div class="opt" data-opt="vol" data-label="Volume"></div>
+    <div class="opt" data-opt="line" data-label="Braking line"></div>
+    <div class="opt pad-only" data-opt="rumble" data-label="Rumble" hidden></div>
+    <div class="opt ps-only" data-opt="trig" data-label="PS5 triggers" hidden></div>
+  </div>
+  <p id="settingsPad">Connect a controller to set up rumble, PS5 triggers and your buttons.</p>
+  <div class="stack">
+    <button class="btn pad-only setupBtn" hidden>Set up controller</button>
+    <button class="btn" id="settingsBack">Done</button>
+  </div>
 </section>
 
 <section class="card panel" id="resultsCard" aria-labelledby="resultsTitle" hidden>
@@ -2415,15 +2435,18 @@ function* groundPass(T, { D, LO, HI, x0, z0, c, nx, nz }, nat, pads) {
     return fu + fv <= 1 ? H[k] + fu * (H[k + 1] - H[k]) + fv * (H[k + nx] - H[k]) : H[k + nx + 1] + (1 - fu) * (H[k + nx] - H[k + nx + 1]) + (1 - fv) * (H[k + 1] - H[k + nx + 1]);
   };
 }
-// Racing line (least curvature inside the white lines, then practised for lap time: fastLine) and the fastest safe speed at every point on it.
-function racingLine(T) {
-  const M = T.M, lim = W / 2 - 1.8, o = new Float32Array(M), w = i => (i % M + M) % M;
-  for (const k of [24, 12, 6, 3, 1]) for (let it = 0; it < 40; it++) for (let i = 0; i < M; i++) {
+// Racing line (least curvature inside the white lines, then practised for lap time: fastSteps) and the fastest safe speed at every point on it.
+// lim: the car's centre stays 1.2 m inside the white line, the CPU drivers' own widest line (AI.lim); any closer and a
+// perfect robot driver starts putting it over the line. lineSteps is the same work in slices of a few ms, for the pick screen.
+function racingLine(T) { for (const _ of lineSteps(T)); }
+function* lineSteps(T) {
+  const M = T.M, lim = AI.lim, o = new Float32Array(M), w = i => (i % M + M) % M;
+  for (const k of [24, 12, 6, 3, 1]) for (let it = 0; it < 40; it++, yield) for (let i = 0; i < M; i++) {
     const a = w(i - k), b = w(i + k);
     const mx = (T.X[a] + T.NX[a] * o[a] + T.X[b] + T.NX[b] * o[b]) / 2, mz = (T.Z[a] + T.NZ[a] * o[a] + T.Z[b] + T.NZ[b] * o[b]) / 2;
     o[i] = clamp(o[i] + (((mx - T.X[i]) * T.NX[i] + (mz - T.Z[i]) * T.NZ[i]) - o[i]) * 0.5, -lim, lim);
   }
-  fastLine(T, o, lim);
+  yield* fastSteps(T, o, lim);
   const LX = Float32Array.from({ length: M }, (_, i) => T.X[i] + T.NX[i] * o[i]), LZ = Float32Array.from({ length: M }, (_, i) => T.Z[i] + T.NZ[i] * o[i]);
   const LS = Float32Array.from({ length: M }, (_, i) => Math.hypot(LX[w(i + 1)] - LX[i], LZ[w(i + 1)] - LZ[i]) || T.ds), LK = new Float32Array(M);   // segment lengths, signed curvature (+ = bends towards +lat)
   for (let i = 0; i < M; i++) {
@@ -2438,8 +2461,11 @@ function racingLine(T) {
 // time the lap, keep it if it was quicker. Laps are timed on the car's own limits (grip, braking, power, drag, tyres
 // shared between turning and driving), so a slow corner onto a long straight gets a late apex and early power, and a
 // quick bend stays smooth. Starts from the least-curvature line `o` and moves it in place, inside `lim` of the centre.
-const FAST = { grip: 0.97, brake: 1.12, pow: 0.97, trac: 0.55, roll: 0.012, widths: [16, 8, 4], step: [1.6, 0.8, 0.4], sweeps: 4 };   // the CPU drivers' full-pace plan; share of peak power the gearbox holds; rear-tyre drive grip per g of load; rolling drag; nudge half-widths (samples) and sizes (m)
-function fastLine(T, o, lim) {
+// Long sweeps (64 samples, 256 m each side) come first, then shorter ones. Finer nudges find wiggles the lap timer likes
+// and a car can't use: without the long sweeps first the driven lap gets slower; after them a perfect robot gains 0.5%
+// but players' stand-ins in tools/handling-bench.mjs run off the road far more, so the line stops at 0.4 m nudges.
+const FAST = { grip: 0.97, brake: 1.12, pow: 0.97, trac: 0.55, roll: 0.012, widths: [64, 32, 16, 8, 4], step: [1.6, 1.6, 1.6, 0.8, 0.4], sweeps: 12 };   // the CPU drivers' full-pace plan; share of peak power the gearbox holds; rear-tyre drive grip per g of load; rolling drag; nudge half-widths (samples) and sizes (m)
+function* fastSteps(T, o, lim) {
   const M = T.M, w = i => (i % M + M) % M, g = 9.81, ca = 0.5 * 1.225 * CP.ClA / CP.m, cd = 0.5 * 1.225 * CP.CdA / CP.m, mu = MU * FAST.grip, KV = T.KV, GR = T.GR;
   const LS = new Float64Array(M), LK = new Float64Array(M), VC = new Float64Array(M), F = new Float64Array(M), B = new Float64Array(M), DT = new Float64Array(M), O = Float64Array.from(o);
   const keep = { LK: T.LK, LS: T.LS }; T.LK = LK; T.LS = LS;   // brakeBack reads the line under trial
@@ -2463,6 +2489,7 @@ function fastLine(T, o, lim) {
   for (let k = 0; k < 2 * M; k++) { const i = w(s0 + k); F[w(i + 1)] = fwd(i); }
   for (let k = 0; k < 2 * M; k++) { const j = w(s0 - k); B[j] = bwd(j); }
   for (let i = 0; i < M; i++) DT[i] = dt(i);
+  yield;
   // One trial: a smooth nudge of `d` m over `r` samples either side of c. Only the stretch whose speeds change is re-timed.
   const jO = [];   // undo journal: [array, index, old value]
   const changed = new Int32Array(M), tried = new Int32Array(M).fill(-1); let won = 0;   // nudges kept so far; when each sample last changed, and each nudge last failed
@@ -2482,21 +2509,22 @@ function fastLine(T, o, lim) {
     for (let q = jO.length - 3; q >= 0; q -= 3) jO[q][jO[q + 1]] = jO[q + 2];   // slower: put it all back
     return false;
   };
-  FAST.widths.forEach((r, s) => {
-    tried.fill(-1);
+  for (let s = 0, n = 0; s < FAST.widths.length; s++) {
+    const r = FAST.widths[s]; tried.fill(-1);
     for (let sweep = 0; sweep < FAST.sweeps; sweep++) {
       let better = 0;
       for (let c = 0; c < M; c += Math.max(1, r >> 1)) {
+        if ((++n & 1) === 0) yield;
         if (sweep) { let fresh = false; for (let k = -r - 2; k <= r + 2 && !fresh; k++) fresh = changed[w(c + k)] > tried[c]; if (!fresh) continue; }   // nothing near it changed since it last failed: it would fail again
         if (trial(c, r, FAST.step[s]) || trial(c, r, -FAST.step[s])) better++; else tried[c] = won;
       }
       if (!better) break;
     }
-  });
+  }
   T.LK = keep.LK; T.LS = keep.LS;
   for (let i = 0; i < M; i++) o[i] = O[i];
 }
-// The limit lap: a perfect driver of the CPU drivers' full-pace plan, in the weather as it is now. Timed the way fastLine
+// The limit lap: a perfect driver of the CPU drivers' full-pace plan, in the weather as it is now. Timed the way fastSteps
 // times a trial (corner and braking caps, flat out between them on power or rear grip) and scaled by what it leaves out
 // (shifts, steering corrections). Measured on 30 tracks in three weathers against driving the lap in the car itself:
 // within 1.1% either way, in 0.6 ms instead of 140 ms.
@@ -2559,7 +2587,7 @@ function prepareBand(seed, n) {
   }
   return first;
 }
-const withLine = P => { if (!P.T.VT) racingLine(P.T); return P.T; };   // buildTrack(B, true), finished
+const withLine = P => { if (!P.T.VT) for (const _ of (P.lineJob ||= lineSteps(P.T))); return P.T; };   // buildTrack(B, true), finished (what the pick screen started, if anything)
 function replayStep() {   // the drop, one 1/120 s step: the recorded band, then the real one once it has settled
   const f = prep.rec[prep.k++], n = band.n; band.x.set(f.subarray(0, n)); band.y.set(f.subarray(n, 2 * n)); band.z.set(f.subarray(2 * n, 3 * n)); band.q.set(f.subarray(3 * n)); band.t = prep.k / 120;
   if (prep.k === prep.rec.length) band = prep.B;
@@ -3810,18 +3838,23 @@ function* buildScenery(T, details) {   // yields between its biggest parts: a fr
   // shop awnings later (dress()). Their fronts are a whole number of the scanned 3 m bays wide, so the bays start at
   // each corner and no window is ever cut in half by one. A town house whose height is an odd number of decimetres has a
   // shop on its ground floor (the facade shader reads the same).
+  // Everything built onto a building rides with it (rides: [building, list, from, to], applied with the ground): roof
+  // plant, chimneys, cornices, balconies, awnings, a tower on its podium. Each was grounded on the slope under its own
+  // feet, so near a banked verge a roof unit hung 4 m over its roof and a corner 8 m over the grass (City, Dec 2026).
+  const rides = [], mark = lists => lists.map(l => [l, l.length]), ride = (b, m) => { for (const [l, n] of m) if (l.length > n) rides.push([b, l, n, l.length]); };
   const rd = rng(T.M * 131 + 53), fronts = [], tone = (col, k, to = 0xe4ded2) => new THREE.Color(col).lerp(_hc.set(to), k).getHex();
   const building = (list, x, z, yaw, sx, h, sz, col, y = 0, lvl = 0, nf = null) => {
     const kit = list !== 'tower';
     if (kit) { sx = Math.max(6, Math.round(sx / 3) * 3); sz = Math.max(6, Math.round(sz / 3) * 3); h = Math.round(h * 10) / 10; }
     if (!cellsOf(x, z, yaw, sx - 2.5, sz - 2.5, k => !occ.has(k)) || !free(x, z, 0) || !rectClear(x, z, yaw, sx, sz)) return false;
+    const b = { x, z, yaw, sx, sz, foot: y === 0 && (kit ? tone(col, 0.5, 0x6d675e) : 0x6d675e) }, m = mark([L[list], L.paint, L.hip, T.solid]);
     cellsOf(x, z, yaw, sx, sz, k => { occ.add(k); }); L[list].push(x, y, z, yaw, sx, h, sz, col); T.solid.push(hitBox(x, z, yaw, sx / 2, sz / 2, y, y + h));
     const c = Math.cos(yaw), s = Math.sin(yaw), on = (u, v) => [x + c * u * sx + s * v * sz, z - s * u * sx + c * v * sz];
     if (list === 'modern') for (let k = 1; 3 * k < h - 1; k++) L.paint.push(x, y + 3 * k - 0.18, z, yaw, sx + 1.4, 0.18, sz + 1.4, 0xe9e6de);   // balconies all round, every floor
     else if (kit) { const trim = tone(col, 0.55);
       if (list === 'town') L.paint.push(x, y + h - 0.45, z, yaw, sx + 0.4, 0.45, sz + 0.4, trim);   // cornice under the eaves
       if (y === 0) { L.paint.push(x, 0, z, yaw, sx + 0.14, 0.75, sz + 0.14, tone(col, 0.5, 0x6d675e)); L.paint.push(x, list === 'town' ? 3 : 4.1, z, yaw, sx + 0.2, 0.22, sz + 0.2, trim); }   // plinth, string course
-      if (lvl) fronts.push([list, x, z, yaw, sx, h, sz, col, lvl, nf]); }
+      if (lvl) fronts.push([list, x, z, yaw, sx, h, sz, col, lvl, nf, b]); }
     if (list === 'town') { const rh = 2 + Math.min(sx, sz) * 0.2, lng = sx >= sz;   // terracotta, hipped, the ridge along the longer side
       L.hip.push(x, y + h, z, lng ? yaw : yaw + Math.PI / 2, lng ? sx : sz, rh, lng ? sz : sx, [0xc8714a, 0xbb6643, 0xd27d53, 0xb05f40][Math.floor(r() * 4)]);   // sunlit Mediterranean terracotta, matched by eye to photos of Dubrovnik and Monaco
       const q = k => { const v = Math.sin(x * 12.9898 + z * 78.233 + k * 37.719) * 43758.5453; return v - Math.floor(v); };   // its own dice: the town's layout stays as it was
@@ -3831,7 +3864,7 @@ function* buildScenery(T, details) {   // yields between its biggest parts: a fr
       for (let k = 0; k < 1 + Math.floor(r() * 3); k++) { const [ux, uz] = on((r() - .5) * 0.7, (r() - .5) * 0.7), big = r() < 0.3; L.paint.push(ux, y + h, uz, yaw, big ? 4 : 1.6, big ? 3.2 : 1.1, big ? 4 : 1.1, big ? 0x9a958c : 0xb9bbbd); } }
     else for (let k = 0; k < 1 + Math.floor(r() * 3); k++) { const [ux, uz] = on((r() - .5) * 0.7, (r() - .5) * 0.7), big = r() < 0.3;   // air-con units, a water tank or lift room
       L.paint.push(ux, y + h, uz, yaw, big ? 4 : 1.6, big ? 3.2 : 1.1, big ? 4 : 1.1, big ? 0x9a958c : 0xb9bbbd); }
-    return true; };
+    ride(b, m); return b; };
   const style = VN.town ? 'town' : 'block', fh = VN.town ? 3.1 : 3.6, cols = VN.town ? TOWN_COLS : BLOCK_COLS;
   const zebras = [], streets = [];
   // A street circuit is the city's own roads closed for the weekend: side streets run off it, shut where they meet the
@@ -3952,10 +3985,10 @@ function* buildScenery(T, details) {   // yields between its biggest parts: a fr
       else if (zone === 'cbd') {   // downtown: a podium of shops filling the block, an office tower on it, a plaza at its foot
         const dd = Math.hypot(...W2(cu, cv).map((c, i) => c - dn[i])), hh = Math.min(300, logn(90, 0.55) * Math.exp(-dd / 700) + 30);
         const pu = Math.min(bu - 6, 110), pv = Math.min(bv - 6, 100);   // podiums fill their blocks: malls, hotels, stations
-        if (B('block', cu, cv, pu, fl(10, 0.2, 2, 4), pv, pick(BLOCK_COLS))) {
-          const tw = Math.min(pu, pv) * (0.5 + rd() * 0.25), [x, z] = at2(cu, cv);
+        const pod = B('block', cu, cv, pu, fl(10, 0.2, 2, 4), pv, pick(BLOCK_COLS));
+        if (pod) { const m = mark([L.tower, L.paint, T.solid]), tw = Math.min(pu, pv) * (0.5 + rd() * 0.25), [x, z] = at2(cu, cv);
           const ty = ga + (rd() < 0.3 ? Math.PI / 4 : 0), td = tw * (0.7 + rd() * 0.3); L.tower.push(x, 0, z, ty, tw, hh, td, pick([0x9fb4c4, 0xc4ccd2, 0x7f8f9c, 0xb7c3c9, 0x8fa3ad]));
-          T.solid.push(hitBox(x, z, ty, tw / 2, td / 2, 0, hh)); if (rd() < 0.5) L.tower.push(x, hh, z, ga, tw * 0.7, hh * 0.12, tw * 0.6, 0x9fb4c4); L.paint.push(x, hh, z, ga, tw * 0.4, 2.5, tw * 0.3, 0x8a8f95); }
+          T.solid.push(hitBox(x, z, ty, tw / 2, td / 2, 0, hh)); if (rd() < 0.5) L.tower.push(x, hh, z, ga, tw * 0.7, hh * 0.12, tw * 0.6, 0x9fb4c4); L.paint.push(x, hh, z, ga, tw * 0.4, 2.5, tw * 0.3, 0x8a8f95); ride(pod, m); }
         if (inner) paint(2, iu0, iu1, iv0, iv0 + 5); }
       else if (zone === 'towers') {   // blocks of flats in their gardens (Monaco's), balconies all round
         if (inner) paint(1, iu0, iu1, iv0, iv1);
@@ -3965,10 +3998,11 @@ function* buildScenery(T, details) {   // yields between its biggest parts: a fr
         if (live) for (let m = 0; m < 6; m++) tree(iu0 + 3 + rd() * (bu - 6), iv0 + 3 + rd() * (bv - 6)); }
       else if (zone === 'grand') {   // a grand hotel (or a casino): a long front, a taller domed pavilion, a colonnade, gardens before it
         const w = Math.min(Math.floor((bu - 6) / 3) * 3, 72), d = 21, h = fl(19, 0.15, 5, 8), col = pick([0xf2e6c8, 0xf0d8b0, 0xf4f0e6, 0xe8c48a]), v = iv1 - d / 2;
-        if (B('block', cu, v, w, h, d, col, N[3])) { const [x, z] = at2(cu, v - 1); L.block.push(x, 0, z, ga, 15, h + 6, d + 3, col);   // the pavilion rises through the middle
+        const gb = B('block', cu, v, w, h, d, col, N[3]);
+        if (gb) { const m = mark([L.block, L.disc, L.dome, L.paint]), [x, z] = at2(cu, v - 1); L.block.push(x, 0, z, ga, 15, h + 6, d + 3, col);   // the pavilion rises through the middle
           const [dx, dz] = at2(cu, v - 1); L.disc.push(dx, h + 6, dz, 0, 5.5, 2.2, 5.5, col); L.dome.push(dx, h + 8.2, dz, 0, 5.5, 5, 5.5, pick([0x5f8a7a, 0x6e7378, 0xb9a26a]));
           for (let t = -w / 2 + 3; t <= w / 2 - 3; t += 3) { const [px, pz] = at2(cu + t, v - d / 2 - 1.6); L.paint.push(px, 0, pz, ga, 0.6, 6.2, 0.6, 0xf4f0e6); }   // columns
-          { const [ex, ez] = at2(cu, v - d / 2 - 1.6); L.paint.push(ex, 6.2, ez, ga, w - 4, 0.8, 1.4, 0xf4f0e6); } }
+          { const [ex, ez] = at2(cu, v - d / 2 - 1.6); L.paint.push(ex, 6.2, ez, ga, w - 4, 0.8, 1.4, 0xf4f0e6); } ride(gb, m); }
         if (inner) { paint(1, iu0, iu1, iv0, v - d / 2 - 4); paint(3, cu - 3, cu + 3, iv0, v - d / 2 - 2.4); }
         fountain(cu, (iv0 + v - d / 2) / 2 - 2); if (live) for (let t = iu0 + 4; t < iu1 - 3; t += 8) { tree(t, iv0 + 3); } }
       else if (zone === 'works') {   // warehouses and yards, a car park
@@ -4072,7 +4106,7 @@ function* buildScenery(T, details) {   // yields between its biggest parts: a fr
   // terrace on the pavement. The pavement gets benches, bins, planters and people walking; the side streets parked
   // cars, lamps, signs and people. (What a street needs to look lived in, after Jan Gehl's Life Between Buildings: places
   // to sit, things to look at, people walking past at a stroll, cars parked along the kerb.)
-  const dress = ([list, x, z, yaw, sx, h, sz, col, lvl, nf]) => {
+  const dress = ([list, x, z, yaw, sx, h, sz, col, lvl, nf, b]) => {
     const c = Math.cos(yaw), s = Math.sin(yaw); let f = null;
     for (const [nx, nz, half, w] of [[s, c, sz / 2, sx], [-s, -c, sz / 2, sx], [c, -s, sx / 2, sz], [-c, s, sx / 2, sz]]) { const g = nf ? -(nx * nf[0] + nz * nf[1]) : T.gap(x + nx * half, z + nz * half, 120); if (!f || g < f.g) f = { g, nx, nz, half, w }; }   // the side facing the road (or the street it was built on)
     if (nf) f.g = 99; else if (f.g > 60) return;
@@ -4083,7 +4117,7 @@ function* buildScenery(T, details) {   // yields between its biggest parts: a fr
       if (!put('paint', cx, y - 0.16, cz, by, wb + 0.1, 0.16, dep, stone)) return;
       const [ax, az] = P(u, dep - 0.03); L.iron.push(ax, y, az, by, wb, 0.95, 0.03, 0x1c1e21); L.steel.push(ax, y + 0.95, az, by, wb + 0.06, 0.05, 0.07, 0x26282b);
       for (const e of [-1, 1]) { const [sx2, sz2] = P(u + e * (wb / 2 - 0.015), dep / 2); L.iron.push(sx2, y, sz2, by, 0.03, 0.95, dep, 0x1c1e21); } };
-    const pattern = rd(), every = rd() < 0.5 ? 1 : 2, ph = Math.floor(rd() * 2), k0 = town ? 1 : 2;
+    const m = mark([L.paint, L.iron, L.steel, T.solid]), pattern = rd(), every = rd() < 0.5 ? 1 : 2, ph = Math.floor(rd() * 2), k0 = town ? 1 : 2;
     for (let k = k0; 3 * k < h - 2.2; k++) {
       if (rd() > (k === k0 ? 0.85 : 0.5) * DENS) continue;
       if (pattern < (town ? 0.2 : 0.55) && nb >= 2) balcony(0, nb, 3 * k, 1.05);   // one long balcony across the front
@@ -4092,7 +4126,7 @@ function* buildScenery(T, details) {   // yields between its biggest parts: a fr
     if (shop) { const ac = AWN[Math.floor(rd() * AWN.length)];   // awnings over the shop windows, rolled out over the pavement
       for (let j = 0; j < nb; j++) { if (rd() < 0.25) continue; const u = -w / 2 + 1.5 + 3 * j, [ax, az] = P(u, 0.7), [vx, vz] = P(u, 1.38);
         if (put('paint', ax, 2.95, az, by, 2.7, 0.06, 1.4, ac)) L.paint.push(vx, 2.67, vz, by, 2.7, 0.3, 0.04, ac); } }
-    if (lvl !== 1 || f.g > 25) return;
+    ride(b, m); if (lvl !== 1 || f.g > 25) return;
     // The pavement in front: a cafe terrace outside some shops, otherwise a bench, a bin or a planter now and then.
     if (shop && rd() < 0.45) for (let u = -w / 2 + 2; u < w / 2 - 1.5; u += 2.6) { const [cx, cz] = P(u, 2.6);
       if (!put('paint', cx, 0, cz, by, 0.08, 0.72, 0.08, 0x2a2b2e)) continue; L.paint.push(cx, 0.72, cz, by, 0.7, 0.04, 0.7, 0xe8e4da);   // a table
@@ -4345,6 +4379,13 @@ function* buildScenery(T, details) {   // yields between its biggest parts: a fr
   yield;
   // Onto the ground: every prop and person stands on the land where it is put (the circuit's shelf beside the road,
   // the hillside further out), and so does everything solid placed here. Meshes already built in place keep theirs.
+  // Each piece moves to its building's ground (taken at its middle). Where the slope falls away under a corner, a stone
+  // footing fills the gap down to the ground, as under a real building on a hill, and the car meets it as solid.
+  for (const b of new Set(rides.map(q => q[0]))) { const c = Math.cos(b.yaw), s = Math.sin(b.yaw); b.g = T.groundAt(b.x, b.z); if (!b.foot) continue;
+    let lo = b.g; for (const [u, v] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) lo = Math.min(lo, T.groundAt(b.x + (c * u * b.sx + s * v * b.sz) / 2, b.z + (c * v * b.sz - s * u * b.sx) / 2));
+    if (b.g - lo > 0.2) { L.paint.push(b.x, lo - b.g, b.z, b.yaw, b.sx + 0.14, b.g - lo + 0.2, b.sz + 0.14, b.foot); T.solid.push(hitBox(b.x, b.z, b.yaw, b.sx / 2, b.sz / 2, lo - b.g, 0)); } }
+  for (const [b, l, n0, n1] of rides) if (l === T.solid) for (let k = n0; k < n1; k++) { const so = l[k], d = b.g - T.groundAt(so.x, so.z); so.y0 += d; so.y1 += d; }
+    else for (let o = n0; o < n1; o += 8) l[o + 1] += b.g - T.groundAt(l[o], l[o + 2]);   // onGround then adds the ground under each piece back
   const onGround = list => { for (let o = 0; o < list.length; o += 8) list[o + 1] += T.groundAt(list[o], list[o + 2]); return list; };   // at the last moment: impostorLists reads heights above the ground
   { const big = [], small = []; for (let o = 0; o < L.paint.length; o += 8) (L.paint[o + 4] * L.paint[o + 5] * L.paint[o + 6] < 0.6 ? small : big).push(...L.paint.slice(o, o + 8)); L.paint = big; props(PROP.box, M.built, onGround(small), g, false); }   // anything under 0.6 m3 (benches, bins, single balconies, awnings) is thinner than a shadow-map texel: it casts none
   yield;
@@ -5078,8 +5119,9 @@ function wxPlan(T) {
 }
 // ---------- CPU drivers ----------
 // Rivals drive the same car through the same physics with the same three inputs you have: steer, throttle, brake.
-// No extra grip, no catch-up. Settings measured on a headless test bench across six drops (see README).
-const AI = { brake: 1.12, look0: 9, lookV: 0.4, lead: 0.1, lim: W / 2 - 1.2, gap: 3.4, slide: 3, stop: 1, head: 0.02, tow: 0.25, towR: 40, trail: 0.8, press: 0.15 };   // brake share, steering look-ahead (m, s), speed look-ahead (s), widest line (m), side-by-side spacing (m), lane change (m/s), share of our own braking we count on behind a car, extra gap per m/s (s), tow: drag cut right behind a car and the distance it fades over (m), trail: share of braking we count on while turning hard (the tyres give a little more than a friction circle), press: how often pressure makes a driver overcook a corner (times 1 - cool)
+// No extra grip, no catch-up. Settings measured on a headless test bench across six drops (see README); race craft on
+// tools/race-bench.mjs: following, passing, defending and getting out of the way, scored by who touches whom.
+const AI = { brake: 1.12, look0: 9, lookV: 0.4, lead: 0.1, lim: W / 2 - 1.2, gap: 3.4, slide: 3, stop: 1, head: 0.02, tow: 0.25, towR: 40, trail: 0.8, press: 0.15, rt: 0.1, cover: 3 };   // brake share, steering look-ahead (m, s), speed look-ahead (s), widest line (m), side-by-side spacing (m), lane change (m/s), share of our own braking we count on behind a car, extra gap per m/s (s), tow: drag cut right behind a car and the distance it fades over (m), trail: share of braking we count on while turning hard (the tyres give a little more than a friction circle), press: how often pressure makes a driver overcook a corner (times 1 - cool), rt: reaction we allow ourselves behind a car (s), cover: how far inside of the middle a defending driver goes (m)
 // Measured: how much slower (%) a lap gets when a driver uses this share of the grip. Driver pace is set in % and turned into grip here.
 const PACE = [[0, 0.97], [1.48, 0.92], [3.39, 0.87], [5.63, 0.82], [8.16, 0.77], [11.03, 0.72]];   // 0.97: the braking line's plan, at 97% of the grip
 const gripFor = pct => { for (let i = 1; i < PACE.length; i++) if (pct <= PACE[i][0]) return lerp(PACE[i - 1][1], PACE[i][1], (pct - PACE[i - 1][0]) / (PACE[i][0] - PACE[i - 1][0])); return PACE[PACE.length - 1][1]; };
@@ -5119,6 +5161,8 @@ function newLap(T, d, cool) {
   const m = Float32Array.from({ length: M }, (_, i) => lerp(pts[(i / 25) | 0], pts[((i / 25) | 0) + 1], (i % 25) / 25));
   d.V = speedProfile(T, cool ? 0.7 : d.grip, AI.brake * (cool ? 0.7 : d.grip), cool ? null : m);
 }
+// How fast a car is crossing the road (m/s, + towards the left edge).
+const latV = (T, c) => { const ch = Math.cos(c.h), sh = Math.sin(c.h); return (c.vx * ch - c.vy * sh) * T.NX[c.idx] + (c.vx * sh + c.vy * ch) * T.NZ[c.idx]; };
 function aiInput(R, c, dt) {
   const T = R.T, d = c.drv, M = T.M, v = Math.max(c.vx, 2), lim = AI.lim, w = AI.gap;
   if (R.t < d.react) return { steer: 0, thr: 0, brk: 0 };
@@ -5128,25 +5172,34 @@ function aiInput(R, c, dt) {
   // cars ahead are gaps to go either side of. A car pinned to the edge there keeps its car's width: lanes never squeeze shut.
   const Ld = AI.look0 + AI.lookV * v;
   let j = c.idx, acc = -(c.along || 0); while (acc < Ld) { acc += T.ds; j = (j + 1) % M; }
-  const at = o => clamp(T.LO[j] + o.lat - T.LO[o.idx], -lim, lim) - T.LO[j];
+  const at = o => clamp(T.LO[j] + o.lat - T.LO[o.idx], -lim, lim) - T.LO[j], here = o => { const ol = o.lat + latV(T, o) * 0.4; return clamp(Math.abs(ol - c.lat) < Math.abs(o.lat - c.lat) ? ol : o.lat, -lim, lim) - T.LO[j]; };   // where a car ahead will be (its own offset from the line), and a car beside us (where it is, or soon will be if it's coming across at us)
   let bend = 0; for (let k = 0, i = c.idx; k < 40; k++, i = (i + 1) % M) bend += T.LK[i] * T.LS[i];   // how far the road turns in the next 160 m (rad)
   let lo = -lim - T.LO[j], hi = lim - T.LO[j], cap = 1e9, side = 1e9;   // side: speed of the slowest car alongside that's level or ahead
-  const block = [];
-  let hunted = false, blue = false;
+  const block = [], threat = [], aPlan = d.V[(c.idx + Math.round(v / T.ds)) % M] - c.vx;   // our planned speed change over the next second (m/s²)
+  let hunted = false, blue = false, attacker = false;
   for (const o of R.cars) {
     if (o === c) continue;
     let g = (o.dist - c.dist) % T.len; if (g > T.len / 2) g -= T.len; else if (g < -T.len / 2) g += T.len;
     if (g < -5.8 && g > -16 && (!o.drv || o.drv.grip > d.grip)) hunted = true;   // a faster car right on our gearbox
+    if (g < -9 && g > -6 - v * 0.6 && o.vx > c.vx - 1 && o.vx < c.vx + 3 && Math.abs(o.lat - c.lat) < 2 && !c.fin) attacker = true;   // in our wake within 0.6 s, keeping up but not flying past, not yet pulled out
     if (g < -5.8 && g > -60 && o.dist - c.dist > T.len / 2 && !c.fin) blue = true;   // blue flag: a car a lap up is coming through
-    if (g < -6.2 || g > 14 + v * 1.6) continue;
-    const oo = at(o), ov = o.vx * Math.cos(angDiff(o.h, c.h));
-    if (g < 6.2) { if (o.lat > c.lat) hi = Math.min(hi, oo - w); else lo = Math.max(lo, oo + w); if (g > -2.5) side = Math.min(side, ov); continue; }
-    const close = c.vx - ov, ttc = (g - 6) / Math.max(close, 0.01);   // go for it when we'll be on them within 3 s, or we're on them and could go faster
-    if ((close > 0.5 && ttc < 3) || (g < 8 + v * 0.25 && d.V[c.idx] > ov + 0.5)) block.push([oo - w, oo + w]);
-    if (Math.abs(o.lat - c.lat) < 2.4) {   // never into the back of anyone: slow enough to stop behind them, even as they brake; extra room on the bunched first lap
-      const room = g - 5.8 - (c.lapN <= 1 ? 1.8 : 0) - c.vx * AI.head, vo = Math.max(0, ov + Math.min(0, o.ax || 0) * 0.1), aB = brakeAccel(v, AI.brake * d.grip) * AI.stop;
-      cap = Math.min(cap, room > 0 ? Math.sqrt(vo * vo + 2 * aB * room) : vo + room * 3);
+    if (g < -6.2 && g > -40) {   // mirrors: a car closing faster than it is slowing, in our path, gets out of its way (a car's width beside it)
+      const cl = o.vx - c.vx, room = -g - 5.8, ra = aPlan - (o.ax || 0);   // the gap if we brake as we plan to and they keep doing what they're doing
+      const tc = ra > 0 ? clamp(cl / ra, 0, 1.5) : 1.5, dl = c.lat - o.lat, dlv = latV(T, c) - latV(T, o);
+      if (room - cl * tc + 0.5 * ra * tc * tc < 0.5 && Math.min(Math.abs(dl), Math.abs(dl + dlv * tc)) < 2.6) threat.push(at(o));
     }
+    if (g < -6.2 && g > -9 && Math.abs(o.lat - c.lat) > 1.8) { if (o.lat > c.lat) hi = Math.min(hi, here(o) - w); else lo = Math.max(lo, here(o) + w); }   // pulled out with its nose at our rear wheels: its room, not ours
+    if (g < -6.2 || g > 14 + v * 1.6) continue;
+    const oo = at(o), ov = o.vx * Math.cos(angDiff(o.h, c.h)), close = c.vx - ov, ttc = (g - 6) / Math.max(close, 0.01);
+    const dl = o.lat - c.lat, dlv = latV(T, o) - latV(T, c), tc = clamp(-dl / (dlv || 1e-6), 0, g < 6.2 ? 0.5 : Math.min(1.5, Math.max(0, ttc)));
+    if ((g >= 6.2 || g > 0 && ov > 5) && (Math.abs(dl) < 3 || Math.abs(dl + dlv * tc) < 3)) {   // ahead (half alongside counts, unless it's stopped: go round that), and in our path now or by the time we reach them: never into the back of anyone. Slow enough to stop behind them even if they brake as hard as they can (RSS); extra room on the bunched first lap
+      const room = g - 5.8 - (c.lapN <= 1 ? 1.8 : 0) - c.vx * AI.head, vo = Math.max(0, ov), aB = brakeAccel(v, AI.brake * d.grip) * AI.stop, aO = brakeAccel(vo, AI.brake * (o.drv ? o.drv.grip : 1));
+      const D = room + vo * vo / (2 * aO);   // where they could stop; we need to stop short of it after reacting
+      cap = Math.min(cap, D > 0 ? aB * (Math.sqrt(AI.rt * AI.rt + 2 * D / aB) - AI.rt) : vo + room * 3);
+    }
+    if (g < 6.2) { if (o.lat > c.lat) hi = Math.min(hi, here(o) - w); else lo = Math.max(lo, here(o) + w); if (g > -2.5) side = Math.min(side, ov); continue; }
+    // go for it when we'll be on them within 3 s, or we're on them and could go faster
+    if ((close > 0.5 && ttc < 3) || (g < 8 + v * 0.25 && d.V[c.idx] > ov + 0.5)) block.push([oo - w, oo + w]);
   }
   const my = d.off;
   if (side < 1e9 && (lo > hi || my < lo - 0.5 || my > hi + 0.5)) cap = Math.min(cap, side - 8);   // no room beside a car that's level or ahead: back out and tuck in behind
@@ -5162,13 +5215,23 @@ function aiInput(R, c, dt) {
       }
     } else { d.side = 0; if (blue) want = clamp(T.LO[j] > 0 ? -4 : 4, lo, hi); }   // let the leader through: off the line
   }
+  // Defend (FIA driving standards): with a car on our tail and a corner coming, one move to cover the inside, made before
+  // the braking zone, then held to the corner. Never a new move once braking, and never a squeeze on a car already alongside.
+  const turning = Math.abs(bend) > 0.25;
+  if (d.def && !turning) d.def = 0;
+  if (!d.def && attacker && turning && !blue && !d.braking && side === 1e9 && !block.length) d.def = Math.sign(bend);
+  if (d.def && !block.length && !threat.length) want = clamp(d.def * Math.max(0, AI.cover - d.def * T.LO[j]), lo, hi);   // our lane no wider than `cover` m from the middle on the inside
+  for (const oo of threat) if (Math.abs(want - oo) < w) {   // dodge to whichever side has room, nearer first
+    const a = oo - w, b = oo + w, s = d.off < oo ? (a >= lo ? -1 : 1) : (b <= hi ? 1 : -1);
+    want = clamp(s < 0 ? a : b, lo, hi);
+  }
   // Pressure: hunted by a faster car, a less cool driver may brake too late into a corner: they run wide, lose time and leave the inside open.
   const vt = d.V[(c.idx + Math.round(v * AI.lead / T.ds) + 1) % M];
   d.press = hunted ? (d.press || 0) + dt : Math.max(0, (d.press || 0) - dt);
   if (vt < c.vx - 2) { if (!d.braking) { d.braking = true; if (d.press > 1 && Math.abs(bend) > 0.25 && d.r() < (1 - d.cool) * AI.press) d.err = c.idx; } } else d.braking = false;
   if (d.err != null && (c.idx - d.err + M) % M > 40) d.err = null;
   if (d.err != null) want = clamp(-Math.sign(bend) * lim * 2, lo, hi);
-  d.off = clamp(d.off + clamp(want - d.off, -AI.slide * dt, AI.slide * dt), -2 * lim, 2 * lim);
+  const sl = AI.slide * (threat.length ? 2 : 1) * dt; d.off = clamp(d.off + clamp(want - d.off, -sl, sl), -2 * lim, 2 * lim);   // a dodge is quicker than a lane change
   // Steering: aim at a point on our lane ahead and ask for the turn rate that reaches it (pure pursuit).
   const lat = clamp(T.LO[j] + d.off, -lim, lim);
   const dx = T.X[j] + T.NX[j] * lat - c.x, dz = T.Z[j] + T.NZ[j] * lat - c.z, ch = Math.cos(c.h), sh = Math.sin(c.h);
@@ -5193,7 +5256,7 @@ const HIT = { at: [2.0, 0.2, -1.7], r: 1.0, e: 0.25 };
 function collide(R) {
   const cs = R.cars, T = R.T;
   for (let a = 0; a < cs.length; a++) for (let b = a + 1; b < cs.length; b++) {
-    const A = cs[a], B = cs[b]; if ((A.x - B.x) ** 2 + (A.z - B.z) ** 2 > 49 || Math.abs(A.y - B.y) > 3) continue;
+    const A = cs[a], B = cs[b], ds = Math.abs(T.s[A.idx] - T.s[B.idx]); if ((A.x - B.x) ** 2 + (A.z - B.z) ** 2 > 49 || Math.abs(A.y - B.y) > 3 || Math.min(ds, T.len - ds) > 30) continue;   // two stretches of the lap side by side are kept apart by their barrier
     const ca = Math.cos(A.h), sa = Math.sin(A.h), cb = Math.cos(B.h), sb = Math.sin(B.h);
     let best = null;
     for (const pa of HIT.at) for (const pb of HIT.at) {
@@ -5339,6 +5402,7 @@ const pad = { steer: 0, thr: 0, brk: 0, pedal: 0, rig: false, clutch: 0, clutchB
 let padHat = false;   // a wheel with a d-pad was seen
 let padBinds = store.get('rbgp-controls') || {};   // taught controls: { steer, gas, brake, clutch, pause, rewind, up, down } -> { id, axis, rest, peak } or { id, button }
 const padMem = new Map();   // pad.index -> { b: last frame's buttons, rest: axes at first sight, nav: repeat timers }
+const padShown = { any: null, ps: null };   // which controller-only rows are on show
 const padAsked = new Set(); // device ids we already offered setup to this visit
 function padKind(p) {
   const id = p.id.toLowerCase();
@@ -5415,13 +5479,17 @@ function pollPads(now) {
     if (busy) { used = p; if (p.mapping !== 'standard' && !taught(p)) untaught = p; }
   }
   if (used) { setDevice('pad', padKind(used)); if (pad.raw.length) initAudio(); }
-  if (untaught && !padAsked.has(untaught.id) && phaseIs('pick', 'track', 'paused', 'racing')) {
+  if (untaught && !padAsked.has(untaught.id) && phaseIs('pick', 'settings', 'track', 'paused', 'racing')) {
     padAsked.add(untaught.id); if (phase === 'racing') setPhase('paused'); openSetup();
   }
-  $('#setupBtn').hidden = $('#rumbleOpt').hidden = !pad.list.length;
-  $('#trigBtn').hidden = !navigator.hid || !(ds.dev || pad.list.some(p => padKind(p) === 'ps'));
+  const anyPad = !!pad.list.length, ps = !!navigator.hid && (!!ds.dev || pad.list.some(p => padKind(p) === 'ps'));
+  if (anyPad !== padShown.any || ps !== padShown.ps) {   // only when it changes: a row vanishing under the focus would lose it
+    padShown.any = anyPad; padShown.ps = ps;
+    document.querySelectorAll('.pad-only').forEach(el => el.hidden = !anyPad); document.querySelectorAll('.ps-only').forEach(el => el.hidden = !ps);
+    $('#settingsPad').hidden = anyPad;
+  }
 }
-addEventListener('gamepadconnected', e => flash(PAD_NAME[padKind(e.gamepad)] + ' connected', false, 1600));
+addEventListener('gamepadconnected', e => { flash(PAD_NAME[padKind(e.gamepad)] + ' connected', false, 1600); if (padKind(e.gamepad) === 'ps') armTriggers(); });
 addEventListener('gamepaddisconnected', e => {
   padMem.delete(e.gamepad.index);
   if (phase === 'racing') setPhase('paused');
@@ -5434,7 +5502,7 @@ addEventListener('gamepaddisconnected', e => {
 function padActions() {
   if (phase === 'setup') return;   // setup listens to raw presses itself
   for (const a of pad.hits) {
-    if (a === 'pause') togglePause();
+    if (a === 'pause') phase === 'pick' ? setPhase('settings') : togglePause();   // on the start screen, Options or Menu opens settings
     else if (a === 'back') goBack();
     else if (a === 'respawn' && phase === 'racing') respawn();
     else if (a === 'shiftUp' || a === 'shiftDown') queueShift(a === 'shiftUp' ? 1 : -1);
@@ -5445,7 +5513,7 @@ function padActions() {
   }
 }
 // Back, one meaning everywhere: B, Esc, or a wheel's pause button. The start screen is the root and has none.
-const BACK = { paused: () => setPhase('racing'), featured: () => setPhase('pick'), chase: () => setPhase('pick'), track: () => newBand(seed), results: () => setPhase('track') };
+const BACK = { paused: () => setPhase('racing'), settings: () => setPhase('pick'), featured: () => setPhase('pick'), chase: () => setPhase('pick'), track: () => newBand(seed), results: () => setPhase('track') };
 function goBack() { if (BACK[phase]) BACK[phase](); }
 function pick() { const el = document.activeElement; if (el && el.classList.contains('opt')) stepOpt(el, 1, true); else if (menuButtons().includes(el)) el.click(); else moveFocus('next'); }
 const menuButtons = () => cards[phase] ? [...$(cards[phase]).querySelectorAll('button, .opt')].filter(b => !b.hidden && b.offsetParent) : [];
@@ -5459,8 +5527,8 @@ function moveFocus(dir) {
   if (cur && cur.classList.contains('opt') && (dir === 'left' || dir === 'right')) return stepOpt(cur, dir === 'right' ? 1 : -1);
   let to = null;
   if (i < 0) to = $(FOCUS[phase] || '') || bs[0];
-  else if (dir === 'prev' || dir === 'next') to = bs[(i + (dir === 'next' ? 1 : -1) + bs.length) % bs.length];
-  else {   // nearest in that direction, favouring ones in line with this one
+  else if (dir !== 'left' && dir !== 'right') to = bs[(i + (dir === 'next' || dir === 'down' ? 1 : -1) + bs.length) % bs.length];   // up and down walk the list in reading order and wrap (Xbox Accessibility Guideline 112), so nothing sits off to one side
+  else {   // left and right: nearest that way, favouring ones in line with this one
     const r = cur.getBoundingClientRect(), cx = r.x + r.width / 2, cy = r.y + r.height / 2, [ux, uy] = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] }[dir];
     let best = Infinity;
     for (const b of bs) {
@@ -5470,10 +5538,6 @@ function moveFocus(dir) {
       if (ahead < 4 || side > ahead * 2) continue;
       const score = ahead + side * 2;
       if (score < best) { best = score; to = b; }
-    }
-    if (!to && uy) {   // off the top or bottom: wrap round to the far end, nearest in line
-      best = Infinity;
-      for (const b of bs) { const q = b.getBoundingClientRect(), score = (q.y + q.height / 2 - cy) * uy * 4 + Math.abs(q.x + q.width / 2 - cx); if (b !== cur && score < best) { best = score; to = b; } }
     }
   }
   if (to) focusOn(to);
@@ -5489,6 +5553,7 @@ const OPTS = {
   size: segOpt('#sizeSeg'), field: segOpt('#fieldSeg'), wx: segOpt('#wxSeg'), tod: { ...segOpt('#todSeg'), wrap: true }, box: segOpt('#boxSeg'), aids: segOpt('#aidsSeg'),
   vol: { n: () => 11, get: () => muted ? 0 : Math.round(volume / 10), set: i => i ? setSound(i * 10, false) : setSound(volume, true), text: i => [i ? i * 10 + '%' : 'Off', ''] },
   line: { n: () => 2, get: () => +showLine, set: i => { if (i !== +showLine) toggleLine(); }, text: i => i ? ['On', 'Where to brake'] : ['Off', 'Learn it yourself'], wrap: true },
+  trig: { n: () => 2, get: () => +!!ds.dev, set: i => { if (i !== +!!ds.dev) toggleTriggers(); }, text: i => i ? ['On', 'Brake firms up'] : ['Off', 'Plain triggers'], wrap: true },
   rumble: { n: () => 3, get: () => RUMBLES.indexOf(rumble), set: i => { while (RUMBLES[i] !== rumble) cycleRumble(); }, text: i => [['Full', 'Soft', 'Off'][i], ''], wrap: true },
 };
 function stepOpt(el, d, wrapAlways) {   // A always wraps round; left and right stop at the ends of a long scale like volume
@@ -5744,26 +5809,32 @@ async function dsOpen(dev) {
   Object.assign(ds, { dev, bt: outs.some(r => r.reportId === 0x31), key: '', out: null, pad: null });
   if (r2) ds.len = r2.items.reduce((n, it) => n + it.reportSize * it.reportCount, 0) / 8 || 47;
   dev.addEventListener('inputreport', dsInput);
-  dsTriggers(null); syncTrigBtn();
+  dsTriggers(null); syncOpts();
 }
 function dsClose() {
   if (!ds.dev) return;
   const dev = ds.dev; dsWrite({ S: 0, W: 0, R: trigOff(), L: trigOff() });
   setTimeout(() => { dev.removeEventListener('inputreport', dsInput); dev.close().catch(() => {}); }, 100);
-  ds.dev = ds.pad = null; syncTrigBtn();
+  ds.dev = ds.pad = null; syncOpts();
 }
+// Asked once, then automatic: Chrome remembers the permission, so the triggers reconnect by themselves on load, whenever
+// the controller wakes or pairs (WebHID's connect event, and the Gamepad API's as a backstop), until you turn them off.
+const isDS = d => d.vendorId === 0x054c && DS_PRODUCTS.includes(d.productId);
+const granted = async () => navigator.hid ? (await navigator.hid.getDevices()).find(isDS) : null;
+async function armTriggers() { if (!ds.dev && store.get('rbgp-triggers') !== 'off') { const d = await granted(); if (d && !ds.dev) dsOpen(d); } }
 async function toggleTriggers() {
   if (ds.dev) { dsClose(); store.set('rbgp-triggers', 'off'); return; }
-  let dev;
-  try { [dev] = await navigator.hid.requestDevice({ filters: DS_PRODUCTS.map(productId => ({ vendorId: 0x054c, productId })) }); } catch (e) {}
+  let dev = await granted();   // allowed before: no prompt
+  if (!dev && navigator.userActivation && !navigator.userActivation.isActive) return flash('Chrome asks once. Click PS5 triggers or press Enter, then pick your controller.', true, 3600);   // a controller press can't open Chrome's prompt
+  if (!dev) try { [dev] = await navigator.hid.requestDevice({ filters: DS_PRODUCTS.map(productId => ({ vendorId: 0x054c, productId })) }); } catch (e) {}
   if (!dev) return;
   store.set('rbgp-triggers', 'on'); await dsOpen(dev);
-  if (ds.dev) flash('Triggers connected. Feel the brake firm up.', false, 2200);
+  if (ds.dev) flash('Triggers on. They reconnect by themselves from now on.', false, 2600);
 }
-function syncTrigBtn() { $('#trigBtn').textContent = 'PS5 triggers: ' + (ds.dev ? 'on' : 'off'); }
 if (navigator.hid) {
-  navigator.hid.addEventListener('disconnect', e => { if (e.device === ds.dev) { ds.dev = ds.pad = null; syncTrigBtn(); } });
-  if (store.get('rbgp-triggers') === 'on') navigator.hid.getDevices().then(list => { const d = list.find(x => x.vendorId === 0x054c && DS_PRODUCTS.includes(x.productId)); if (d) dsOpen(d); });
+  navigator.hid.addEventListener('disconnect', e => { if (e.device === ds.dev) { ds.dev = ds.pad = null; syncOpts(); } });
+  navigator.hid.addEventListener('connect', e => { if (isDS(e.device)) armTriggers(); });
+  armTriggers();
   addEventListener('pagehide', dsClose);
   document.addEventListener('visibilitychange', () => { if (document.hidden) dsWrite({ S: 0, W: 0, R: trigOff(), L: trigOff() }); });   // frames stop when hidden; motors hold their last value
 }
@@ -6123,7 +6194,7 @@ function updateAudio(active) {
     const env = on && track ? soundEnv(track, c) : [0, 0, 0, 0, 0], tun = c && on ? tunnelAt(c.x, c.z) : 0;
     if (tun > 0.5) env[4] = 7.2 - c.y;   // the tunnel roof answers like a deck overhead
     e.port.postMessage({ on: on ? 1 : 0, crowd: st && [st[0], st[2], st[1], Math.min(1, audio.cheer)], L: [cp.x, cp.y, cp.z, ...lv, camFwd.x / fl, camFwd.z / fl], n, cars: A, env, tun,
-      amb: [track ? VENUE_KEYS.indexOf(track.venue) : -1, track && !phaseIs('pick', 'featured', 'chase', 'dropping') ? (muted ? 0 : 1) : 0] });
+      amb: [track ? VENUE_KEYS.indexOf(track.venue) : -1, track && !phaseIs('pick', 'settings', 'featured', 'chase', 'dropping') ? (muted ? 0 : 1) : 0] });
   }
   if (audio.basic) { const b = audio.basic, rpm = c ? c.rpm : 4000; b.o.frequency.setTargetAtTime((1800 + (rpm - 4000) * 0.82) / 15, t, 0.03); b.f.frequency.setTargetAtTime(600 + (c ? c.thr : 0) * 2000, t, 0.05); b.g.gain.setTargetAtTime(on && c.eng !== 'off' ? 0.05 + (c ? c.thr : 0) * 0.06 : 0, t, 0.08); }
 }
@@ -6139,8 +6210,8 @@ let aids = AIDS[store.get('rbgp-aids')] ? store.get('rbgp-aids') : 'full';   // 
 let field = ['solo', 'club', 'pro', 'elite'].includes(store.get('rbgp-field')) ? store.get('rbgp-field') : 'pro';   // who you race: solo (time trial), club, pro or elite
 let simAcc = 0, camMode = 0, overview = { x: 0, y: 0, z: 0, ext: 800, span: 0, a: 0.6 };
 let lap = null;  // per-race timing state
-const cards = { pick: '#pickCard', featured: '#featCard', chase: '#chaseCard', dropping: '#dropCard', track: '#trackCard', paused: '#pauseCard', setup: '#setupCard', results: '#resultsCard' };
-const FOCUS = { pick: '#dropBtn', featured: '#featList [aria-current="true"]', chase: '#chaseList button', track: '#raceBtn', paused: '#resumeBtn', setup: '#setupSkip', results: '#raceAgainBtn' };
+const cards = { pick: '#pickCard', settings: '#settingsCard', featured: '#featCard', chase: '#chaseCard', dropping: '#dropCard', track: '#trackCard', paused: '#pauseCard', setup: '#setupCard', results: '#resultsCard' };
+const FOCUS = { pick: '#dropBtn', settings: '#settingsCard .opt', featured: '#featList [aria-current="true"]', chase: '#chaseList button', track: '#raceBtn', paused: '#resumeBtn', setup: '#setupSkip', results: '#raceAgainBtn' };
 function setPhase(p) {
   phase = p; phaseT = 0; landJob = null; wake(); shadersReady();   // reports any shader that failed since
   for (const [k, sel] of Object.entries(cards)) $(sel).hidden = k !== p;
@@ -6159,7 +6230,12 @@ function newBand(newSeed) {
   if (newSeed != null) seed = newSeed;
   prep = prepareBand(seed, SIZES[sizeKey]); seed = prep.seed; want(VENUE_TEX[prep.T.venue]);
   band = makeBand(seed, SIZES[sizeKey]);
-  { const P = prep; setTimeout(() => P === prep && phaseIs('pick', 'featured', 'chase') && withLine(P), 500); }   // the racing line while you choose (a part of a frame), so the landing doesn't wait for it
+  { const P = prep, step = () => {   // the racing line while you choose, LAND_MS a frame, so the landing doesn't wait for it
+      if (P !== prep || P.T.VT || !phaseIs('pick', 'settings', 'featured', 'chase')) return;
+      const job = P.lineJob ||= lineSteps(P.T), t0 = performance.now();
+      while (performance.now() - t0 < LAND_MS) if (job.next().done) return;
+      requestAnimationFrame(step); };
+    setTimeout(step, 500); }
   disposeTrack(); setLand(band.land);
   drawBand(band);
   const c = bandCenter(band); overview.x = c.x; overview.z = c.z; overview.ext = c.ext; overview.y = c.y; overview.span = c.span; overview.a = band.yaw + Math.PI / 4;   // three-quarter view of the hanging loop
@@ -6731,7 +6807,7 @@ function frame(now) {
   if (awardTimer > 0) { awardTimer -= dt; if (awardTimer <= 0) $('#award').className = 'panel'; }
   pollPads(now); padActions();
   switch (phase) {
-    case 'pick': case 'featured': case 'chase': {
+    case 'pick': case 'settings': case 'featured': case 'chase': {
       
       applyPose(overviewPose(dt), camSnap ? 1 : follow(dt)); camSnap = false; break;
     }
@@ -7005,8 +7081,8 @@ document.querySelectorAll('#boxSeg button').forEach(b => b.addEventListener('cli
 syncBox();
 setSound(volume, muted);
 $('#pauseBtn').addEventListener('click', () => { if (phase === 'racing') setPhase('paused'); });
-$('#setupBtn').addEventListener('click', openSetup);
-syncTrigBtn(); $('#trigBtn').addEventListener('click', toggleTriggers);
+document.querySelectorAll('.setupBtn').forEach(b => b.addEventListener('click', openSetup));
+$('#settingsBtn').addEventListener('click', () => setPhase('settings')); $('#settingsBack').addEventListener('click', () => setPhase('pick'));
 $('#setupSkip').addEventListener('click', nextStep);
 $('#setupCancel').addEventListener('click', () => endSetup(false));
 document.addEventListener('visibilitychange', () => { if (document.hidden && phase === 'racing') setPhase('paused'); });

@@ -72,7 +72,7 @@ Borrowed from the best: a timing strip at the top like F1 TV's, with your positi
 
 **Gearbox.** Pick it on the track screen or in the pause menu. **Automatic** shifts itself. **Manual** is a real F1 car: you shift, and the car works the clutch, blips your downshifts, refuses a downshift that would over-rev, and drops to a low gear before you stall. **Clutch** hands you all of it: hold the clutch to change gear, rev it up and let it out to launch, blip the throttle to match revs on the way down, or stall it. You start in neutral. In both manual modes the rev dial round the gear becomes an F1 wheel's shift lights: green, yellow and red as the revs climb, all blue to shift. They learn your reaction time, so the blue comes on early enough for you. Click your downshifts as early as you like: each one waits and goes in the moment the revs allow. The bumpers become paddles, so the braking line moves to the d-pad (up) and the camera to View.
 
-**Controllers.** Xbox, PlayStation, Switch Pro, 8BitDo and most other pads work as soon as you press a button. Menus work like a console racer's: the d-pad or stick moves, left and right change a setting, A picks, B goes back on every screen, and the bottom of each menu shows your controller's own buttons. Wheels move with their d-pad; a wheel without one moves by turning, any button picks, and your pause button goes back. On a keyboard the arrows, Enter and Esc do the same. On-screen hints switch to your controller's own button names. In Chrome and Edge you can feel the car through the pad (see below). Set rumble to full, soft or off in the pause menu.
+**Controllers.** Xbox, PlayStation, Switch Pro, 8BitDo and most other pads work as soon as you press a button. Menus work like a console racer's: up and down walk every item in order and wrap round, so nothing is ever off to one side; left and right change a setting, A picks, B goes back on every screen, and the bottom of each menu shows your controller's own buttons. Wheels move with their d-pad; a wheel without one moves by turning, any button picks, and your pause button goes back. On a keyboard the arrows, Enter and Esc do the same. On-screen hints switch to your controller's own button names. In Chrome and Edge you can feel the car through the pad (see below). Set rumble to full, soft or off in the pause menu, or in Settings on the start screen (Options or Menu opens it).
 
 **What you feel.** Copied from how Forza, Gran Turismo 7 and the F1 games use a pad, then tuned with a robot driver that laps the track and logs every rumble command. Clean driving is quiet, so the moments that matter stand out:
 
@@ -82,7 +82,7 @@ Borrowed from the best: a timing strip at the top like F1 TV's, with your positi
 - **Car:** a thump on every upshift, a blip on downshifts, the rev limiter bouncing, ABS pumping when you brake hard mid-corner, and impacts.
 - **The grid:** still while you rev, then one thump at lights out. A pulse that grew as you revved felt to a play tester like a warning, as if she was doing something wrong.
 
-**PS5 triggers.** Browsers can't reach the DualSense's adaptive triggers on their own. In Chrome or Edge, pause and press **PS5 triggers** once to connect the controller directly. The brake then firms up as you squeeze it and judders under ABS. The throttle gets a light spring and shakes with wheelspin, the rev limiter and each upshift. On Xbox controllers under Windows, the triggers buzz for ABS, wheelspin and upshifts instead.
+**PS5 triggers.** Browsers can't reach the DualSense's adaptive triggers on their own. In Chrome or Edge, turn on **PS5 triggers** once, in Settings on the start screen or in the pause menu, and pick your controller. After that they reconnect by themselves whenever the controller pairs or wakes, until you turn them off. The brake then firms up as you squeeze it and judders under ABS. The throttle gets a light spring and shakes with wheelspin, the rev limiter and each upshift. On Xbox controllers under Windows, the triggers buzz for ABS, wheelspin and upshifts instead.
 
 Big moments briefly quiet the background textures. Rumble motors don't turn at all below about 15% power, so every cue is lifted above that, and events start with a short kick.
 
@@ -274,7 +274,26 @@ Measured with the game's own car and physics:
 | CPU races, 10 tracks, 8 cars: winner's average lap | 86.6 s | 81.1 s |
 | Same races: wall hits, and car-seconds off the track | 1,546, 71 s | 584, 18 s |
 
-Every one of the 30 tracks got quicker. Letting the line use more of the track's width, or practising longer, gained under 0.1% and made the line harder to follow, so it doesn't. Building the line takes about 0.1 to 0.2 s per track, once, when the band lands (it used to take 20 ms). Tracks that are only built to check they can be raced skip the line.
+Every one of the 30 tracks got quicker. Tracks that are only built to check they can be raced skip the line.
+
+**Practised longer, and wider.** The practice now starts with much longer sweeps (up to 256 m each side of a point) before the short ones. The line may also come to 1.2 m from the white line instead of 1.8 m, the same widest line the CPU drivers already allow themselves. The tyres grip right to the line, so the old margin left road unused. A perfect robot driving the CPU plan on the same 30 tracks, 2 laps each, averaged:
+
+| | Before | Now |
+|---|---|---|
+| Driven lap, 30 tracks summed | 2,215.9 s | 2,195.5 s (0.9% faster) |
+| Its time with the car's centre past the white line, per lap, summed | 0.0 s | 2.6 s |
+| CPU races (6, Pro field): spins, off road | 0, 0.0 s | 0, 0.1 s |
+| Corners the braking-line drivers reach too fast, per lap, all 30 tracks | 1 | 1 |
+
+What didn't make it, measured the same way:
+- **Finer nudges (0.15 m) after the long sweeps.** The perfect robot gains another 0.5%, but the stand-ins for players in `tools/handling-bench.mjs` run off the road far more (with no aids, a wheel driver spun 61 times instead of 16). That's speed only a robot can use.
+- **Fine nudges without the long sweeps first, or a second round after them.** The lap timer finds wiggles it likes that the car can't follow: the planned lap gets quicker and the driven lap slower.
+- **Closer to the edge than 1.2 m.** The robot starts putting the car over the white line, and the driven lap stops improving.
+- **A limit on how fast the car can build cornering force.** It didn't stop the wiggles and made the line slower.
+
+The modern F1 lesson is the reason this works by lap time and not by rule. Late apexes, V-shaped corners in the 2022 to 2025 ground-effect cars, and slower sweeps in the energy-limited 2026 cars all follow from what each car can do ([Autosport](https://www.autosport.com/f1/news/the-v-shaped-driving-demand-that-has-hurt-magnussen-in-f1-2023/10519612/), [The Race](https://www.the-race.com/formula-1/what-weve-learned-about-f1-2026-driving-styles-so-far/)). A line timed on this game's own car finds whichever style suits this car.
+
+Building the line takes about 0.15 s per track, in slices of under 3 ms, one slice per frame while you pick a track, so the screen never stops. It used to run in one go, a 0.1 s freeze. If you drop before it's done, the landing finishes it.
 
 ### A braking line that's hard to get wrong
 
@@ -551,10 +570,12 @@ They get no help. Each one drives the same car through the same physics with the
 
 How they drive:
 - **Line and speed.** They follow the racing line and work out the fastest speed for every metre of it. Tyres can't brake and turn flat out at once, so braking that runs into a corner gets only the grip the turn leaves (plus a little: these tyres give more than a textbook friction circle). The fastest driver uses 97% of the grip, the same plan as the braking line, just inside full lock.
-- **Lanes.** Every car plans its lane at the point it's steering towards. A car alongside fences it in on that side, and a car pinned to the edge on a corner exit keeps a car's width.
-- **Following.** They never drive into the back of anyone. They leave just enough room to stop behind you, using their own braking ability, so they sit right on your gearbox through the corners and take the slipstream. On the bunched first lap they leave an extra car's length.
+- **Lanes.** Every car plans its lane at the point it's steering towards. A car alongside fences it in on that side, and a car pinned to the edge on a corner exit keeps a car's width. A car alongside is fenced where it actually is, not where the racing line would take it, so two cars go through a corner side by side instead of one turning in on the other. If it's coming across, they move away before it arrives.
+- **Following.** They never drive into the back of anyone. They leave just enough room to stop behind you even if you brake as hard as your car can, the safe-gap rule self-driving cars use ([Mobileye's RSS](https://arxiv.org/abs/1708.06374)), so they still sit right on your gearbox through the corners and take the slipstream. They watch where you're heading as well as where you are: a car drifting into their path counts before it gets there. On the bunched first lap they leave an extra car's length.
 - **Passing.** They wait in the slipstream and go for the inside of the next corner, or either side on a straight. They never stay out on the outside of a corner, where the longer path means they gain nothing.
 - **Yielding.** With no room beside a car that's level or ahead, they back out and tuck in behind. About to be lapped, they take the blue flag: off the line and a lift, so the leader gets by within about 15 seconds.
+- **Defending.** With a car tucked in behind and a corner coming, they make one move to cover the inside, before the braking zone, then hold it, as F1's [driving standards](https://www.formula1.com/en/latest/article/explained-everything-you-need-to-know-about-f1s-driving-standards-guidelines.6VnN5LyImVruJmzaq7kZbh.6VnN5LyImVruJmzaq7kZbh) allow. No moves under braking, none once your nose is alongside their rear wheels (that room is yours), and none against a car closing much faster.
+- **Mirrors.** A car coming up behind faster than it's slowing, that would hit them when they brake for the corner, gets out of the way: they move a car's width aside, quicker than a normal lane change.
 - **Pressure.** A driver with a faster car glued to their gearbox may brake too late into a corner, run wide and leave the inside open. Cool heads crack less often. On these twisty tracks the car in front usually holds the inside, so this is where most passes come from, as on tight street circuits.
 
 **The tow is new physics for everyone.** Right behind another car you get up to 25% less drag, fading out over 40 m. That works for you too.
@@ -576,7 +597,30 @@ Two cars alone, neither making mistakes, over 4 minutes on 6 drops × 2 starts: 
 
 What testing caught on the way: cars squeezed into the barrier on corner exits, cars reversing off the grid, faster cars sitting on the outside of corners where they gain nothing, faster cars hanging back because they assumed they braked worse than they do, cars braking too late into long corners once the circuits got twistier, mistakes that made a slow driver faster instead of wide, and bumper-to-bumper nudging in the first-lap pack. The first version had the pole sitter winning most races (rank correlation 0.22).
 
-Against a player who never gives room (drives their line and ignores cars beside them), there are about 3 touches per race.
+Against a player who never gives room (drives their line at near the limit and ignores everyone), there are about 6 touches per race, and in 5.5 of them the player hits a rival (see Race craft below).
+
+#### Race craft: following, passing, defending, getting out of the way
+
+The rivals used to cause most of their own crashes. A race bench (`node tools/race-bench.mjs`) runs whole races and counts every touch at 1 m/s or more, and whose fault it was: the car behind in a nose-to-tail, otherwise the car that moved across. Three fields, 60 races each (10 tracks, 6 grids):
+- **CPU only:** all 8 cars are CPU drivers.
+- **Fast blind car:** the player is a robot on the racing line at 97% grip that never looks at anyone, like a player who dive-bombs.
+- **Slow blind car:** the same robot at 80% grip, a slow car that won't move over.
+
+| Per 60 races | Before | After |
+|---|---|---|
+| Touches caused by rivals, CPU only | 134 | 25 (5.4× fewer) |
+| Touches caused by rivals, fast blind car | 120 | 35 (3.4× fewer) |
+| Touches caused by rivals, slow blind car | 289 | 37 (7.8× fewer) |
+| Rivals hit by the fast blind car | 530 | 330 (1.6× fewer) |
+| Every touch, all three fields | 1,246 | 568 |
+| Rival time off the road, all three fields | 97 s | 0 s |
+| Rival time stuck behind the slow car, per race | 259 s | 129 s |
+| Winning lap, CPU only | 78.4 s | 78.7 s |
+| Passes, CPU only | 641 | 473 |
+
+Passes fell because many of the old ones were cars bumping each other out of the way. Cars now get past the slow car twice as fast.
+
+Borrowed: the safe following gap from [Mobileye's RSS](https://arxiv.org/abs/1708.06374); one defensive move, no moves under braking and the overlap rule from F1's driving standards; and from [Gran Turismo Sophy](https://ai.sony/blog/dont-cross-that-line-how-our-ai-agent-learned-sportsmanship), the lesson that a driver punished for every touch turns timid, so only the touches that are your fault count (rear-ending, moving across into a car beside you). Fixing these also found a game bug: on one figure-eight track, cars on two stretches side by side touched through the barrier between them at up to 107 m/s. Cars now only touch when they're within 30 m of each other along the lap.
 
 ### Every device drops the same band
 
@@ -736,6 +780,7 @@ tools/corner-bench.mjs      Measures how harsh the circuits are: slow corners pe
 tools/line-bench.mjs        Measures the braking line: robot drivers that only read its colours drive 30 tracks
 tools/brake-bench.mjs       Measures braking: how fast it shows on screen, and how forgiving the trigger is
 tools/handling-bench.mjs    Measures each driving aids level: set moves, robot drivers of different skill, CPU races
+tools/race-bench.mjs        Measures race craft: whole races, who touches whom, passes, and time stuck behind a slow car
 tools/gearbox-bench.mjs     Measures the gearboxes: launches, shift points, downshifts, and robots that shift like people
 tools/frame-bench.mjs       Measures frame time: races in real Chrome at a MacBook Air's screen size and times every pass
 tools/sound-bench.mjs       Measures the sound: a robot's lap through the game's own synth, for loudness, squeal and speed you hear
@@ -1033,7 +1078,7 @@ All of it runs on the graphics card from your car's position, so it costs nothin
 - As a circuit appears, its scenery grows out of the ground at the circuit's average height, so on a big hill some of it rises from inside the slope for a third of a second.
 - Echoes come from the nearest wall each side and a deck overhead, not from every surface. Rivals don't echo.
 - With some or no aids, even the careful test robot runs wide on a few corners (about 11 s off the road per lap with some aids), because it floors the throttle wherever the plan says and a grippier rear then pushes the front wide. A person lifts. The robots don't yet, so these off-road figures are a ceiling, not what you'll see.
-- Rivals don't defend. They hold their line and give room, so a brave dive up the inside works.
+- Rivals still get hit by a driver who brakes 10 m later than them into a corner: they move aside when there's room, but on a narrow entry there often isn't.
 
 ## Credits
 
