@@ -11,6 +11,7 @@
 //
 //   node tools/race-bench.mjs              measure index.html
 //   node tools/race-bench.mjs old.html     measure another version (git show HEAD~1:index.html > old.html)
+//   MODE=cpu SEEDS=6 DETAIL=1 ...           one field, 6 grids per track, a line per rival-caused touch (DETAIL=bot: robot-caused)
 import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 const GAME = process.argv[2] || new URL('../index.html', import.meta.url);
@@ -70,7 +71,7 @@ for (const mode of MODES) {
         const b = Math.abs(beta(c)), fast = Math.hypot(c.vx, c.vy) > 30 / KMH;
         if (fast && b > Math.PI / 4) { if (!spin[i]) tot.spins++; spin[i] = true; } else if (b < 0.2) spin[i] = false;
         if (mode !== 'cpu' && !player.fin) { let g = (player.dist - c.dist) % T.len; if (g < 0) g += T.len; if (g > 5 && g < 20) tot.held += DT; }   // stuck behind the robot
-        if (Math.abs(c.lat) > W / 2 + 1.5) { tot.off += DT; if (process.env.OFF && !c.offT) console.log('off', mode, k, R.t.toFixed(1), 'idx', c.idx, 'lat', c.lat.toFixed(1), c.drv.err != null ? 'ERR' : '', 'vx', c.vx.toFixed(0), 'off', c.drv.off.toFixed(1), 'fin', c.fin, 'lap', c.lapN, 'stuck', c.drv.stuck, 'car', i, 'hd', Math.cos(E.angDiff(c.h, Math.atan2(T.TZ[c.idx], T.TX[c.idx]))).toFixed(2)); c.offT = 1; } else c.offT = 0;
+        if (Math.abs(c.lat) > W / 2 + 1.5) tot.off += DT;
       });
       for (let a = 0; a < R.cars.length; a++) for (let b = 0; b < R.cars.length; b++) if (a !== b && R.t > 2 && !R.cars[a].fin && !R.cars[b].fin) {   // a passes b on track
         const d0 = before[a] - before[b], d1 = R.cars[a].dist - R.cars[b].dist;
