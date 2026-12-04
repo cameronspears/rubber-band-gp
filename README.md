@@ -331,21 +331,23 @@ Measured with `node tools/handling-bench.mjs`, 12 tracks, 3 laps each (36 laps).
 
 A held gas key on Off also launches cleanly: 0 to 100 km/h in 2.19 s instead of 3.34 s spent spinning the rears. Full aids and the CPU drivers are unchanged (the steering bench gives identical output, CPU races 0 spins). The bench's keyboard robots now brake like the game's keys (a share of the grip, not a pedal's force), so the "before" column was re-measured that way.
 
-**A helping hand on controllers, keys and touch.** On a controller, keyboard or touch screen, Some and Off now quietly add most of Full underneath: the steering holds your line, stability control steps in past a slide of about 3.4° (Full: 3°), and ABS works on each axle. Nothing on screen says so. You just find you can drive. A wheel with pedals still gets the levels raw, so the real thing is there for anyone with the gear. The harder level still pays: Off lets the engine use all the rear grip and drops the brake help, so it laps about 1% faster than Full.
+**Harder levels with real consequences.** On a controller, keyboard or touch screen, Some and Off get a little help underneath that a wheel with pedals doesn't, so a mistake costs time without being hopeless. Neither holds your line the way Full does.
 
-- **Hidden layers.** Forza's default "Normal" steering [stacks several systems](https://support.forza.net/hc/en-us/articles/4409761195923-FH5-Wheel-Setup-and-Tuning) under its assists, and Gran Turismo 7 keeps its [countersteer help](https://gran-turismo.com/us/gt7/manual/drivingoption/03) apart from its aids. Assetto Corsa Competizione, a hard sim, still [smooths a controller's steering](https://coachdaveacademy.com/tutorials/ultimate-assetto-corsa-competizione-controller-settings) by speed.
-- **Why hide it.** Players who got help they didn't know about felt more immersed ([Denisova & Cairns, CHI PLAY 2015](https://www-users.york.ac.uk/~pc530/pubs/Denisova_CHIPLAY15.pdf)). Players accept help that keeps the sense of earning it ([Gonçalves et al., CHI 2024](https://techandpeople.github.io/downloads/2024_chi_balancing.pdf)), so the harder level stays the faster one.
-- **Tried and dropped:** letting Off slide to about 4° or more. A keyboard driver at full lock ran wide, and on one track lost a whole lap in the gravel.
+- **Some:** ABS brakes each axle to its own grip, so you stop where you meant to. Come in too fast and you run wide and lose time, but you never spin.
+- **Off:** the same ABS, traction control that lets the rears run a quarter past their grip, and understeer control's lift. Brake or lift clumsily mid-corner and you spin.
+- **The careful driver is rewarded.** On both, a careful driver laps faster than on Full, since players accept help that keeps the sense of earning it ([Gonçalves et al., CHI 2024](https://techandpeople.github.io/downloads/2024_chi_balancing.pdf)). DiRT Rally 2.0 grades its assists the same way, [from 0 to 5](https://racinggames.gg/article/dirt-rally-20-driving-assists-guide-which-driving-assists-should-you-turn-off-first) instead of on or off.
+- **Tried and dropped:** a hidden copy of Full under both, after Forza's [Normal steering](https://support.forza.net/hc/en-us/articles/4409761195923-FH5-Wheel-Setup-and-Tuning). Nobody spun, but nothing you did had a consequence, so the levels felt the same.
 
-Measured with `node tools/handling-bench.mjs`, four controller and keyboard robots, 36 laps each:
+Measured with `node tools/handling-bench.mjs`, 36 laps per robot, lap time against Full:
 
-| | Before | Now |
+| Robot | Some | Off |
 |---|---|---|
-| Some: time off the road | 2,757 s, 9 runs unfinished | 103 s, all finish |
-| Off: spins | 1,191 | 0 |
-| Off: time off the road | 6,008 s, 19 runs unfinished | 84 s, all finish |
+| Careful, controller | no spins, 1.2% faster | 3 spins, 1.5% faster |
+| Careful, keyboard | no spins, 0.4% faster | 13 spins, 0.4% faster |
+| Clumsy, controller | no spins, 354 s off the road, 3.7% slower | 181 spins, 8.3% slower |
+| Clumsy, keyboard | no spins, 453 s off the road, 10% slower | 169 spins, 15% slower |
 
-Wheel-and-pedal results and CPU races are unchanged. The bench's controller robots now brake like a trigger (a share of the grip, as in the game), and a wheel robot was added.
+Before, a clumsy controller driver on Some ran off the road for 990 s and failed to finish 3 of 12 tracks, and on Off spun 1,255 times and finished none. When a robot sits stuck in gravel for 3 s it presses R, as you would. Wheel-and-pedal results and CPU races are unchanged.
 
 **A brake trigger you can't fumble.** A controller trigger has a few millimetres of travel. When it pushed a fixed brake force, a soft squeeze with aids off locked the wheels: the best stop was at 65% of the trigger and a lock came at 70%. Once locked, the wheels only caught again if you let off to 15%. Now a trigger or key asks each axle for a share of the grip it has right now, so the same squeeze works at any speed and in the rain. The last quarter of travel eases up to just short of the tyres' limit, and the rears ask for less than the fronts, so if a wheel does lock it's a front (the car runs wide) rather than a rear (it spins). Pedals you set up still push a real force. Taken from Forza players' fix for twitchy controller brakes (a deadzone and linearity setting) and F1 games' braking assist, but done without a setting to find. Measured with `node tools/brake-bench.mjs` (a squeeze held with a little hand tremor, aids off):
 
