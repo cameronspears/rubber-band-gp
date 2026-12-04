@@ -2236,7 +2236,7 @@ function buildTrack(B, line = true) {   // line: false skips the racing line, fo
   // across its tarmac, and short of room for a grass bank to one higher or lower.
   const room = (x, z, i) => { let hit = false; T.gap(x, z, W / 2 + 22 + 2 * 30, j => { if (!hit && idxGap(i, j) > 4) { const dh = Math.abs(E[j] - E[i]); hit = Math.hypot(X[j] - x, Z[j] - z) < (dh < 1 ? W / 2 + 3 : W / 2 + 22 + 2 * dh); } return false; }); return !hit; };   // at a similar height, 3 m short of another part of the lap; otherwise room for this trap's wall and shelf (13 m), that road's own shelf (9 m) and a 1 in 2 bank between them
   const cap = Float32Array.from(GW, (g, i) => { for (let d = 0; d < g; d += 1) { const o = GS[i] * (W / 2 + 1.5 + d); if (!room(X[i] + NX[i] * o, Z[i] + NZ[i] * o, i)) return Math.max(0, d - 1); } return g; });
-  for (let i = 0; i < M; i++) { let m = Infinity; for (let k = -4; k <= 4; k++) m = Math.min(m, cap[w(i + k)] + Math.abs(k) * 2); GW[i] = m < 4 || GS[w(i + 1)] !== GS[i] ? 0 : m; }   // eased in and out, no slivers, and never bridged across the road where it changes sides
+  for (let i = 0; i < M; i++) { let m = Infinity; for (let k = -6; k <= 6; k++) m = Math.min(m, cap[w(i + k)] + (Math.abs(k) > 4 ? 0 : Math.abs(k) * 2), GS[w(i + k)] === GS[i] ? cap[w(i + k)] : Infinity); GW[i] = m < 4 || GS[w(i + 1)] !== GS[i] ? 0 : m; }   // never wider than the room 6 samples either side (the ground's shelf behind the tyre wall takes the widest trap that near: groundSteps); eased in and out, no slivers, and never bridged across the road where it changes sides
   if (line) racingLine(T);
   return T;
 }
@@ -2259,9 +2259,10 @@ function indexTrack(T) {
 // walls: [i, outward step (+1 or -1)]. Built once, the first time the ground is.
 const ABUT_D = 5;        // m deep, an abutment's concrete block: one square of the ground grid, so the bank rises to the deck inside it, never under air
 const SPAN_REACH = 22;   // m from the road below's centre to an abutment's bank: its 8 m half-width plus room for kerbs, walls and fans
-function spansOf(T) {
-  if (T.span) return;
-  const M = T.M, w = i => (i % M + M) % M, sp = new Uint8Array(M), low = new Float32Array(M).fill(Infinity), lapGap = (i, k) => Math.min(Math.abs(i - k), M - Math.abs(i - k));
+function spansOf(T, add) {   // add: [[i, level below], ...] raised road whose bank the ground found no room for (groundSteps)
+  if (T.span && !add) return;
+  const M = T.M, w = i => (i % M + M) % M, lapGap = (i, k) => Math.min(Math.abs(i - k), M - Math.abs(i - k));
+  if (!T.spanBase) { const sp = new Uint8Array(M), low = new Float32Array(M).fill(Infinity); T.spanBase = [sp, low];
   for (let i = 0; i < M; i++) if (T.L[i] > 0.25) {
     // As long as a real overpass: the road below and its verges, then room for the bank at each end to come down to it
     // at 1 in 2 (a spill-through slope, as bridge manuals draw it). A fixed reach left tall decks' banks crashing
@@ -2269,7 +2270,10 @@ function spansOf(T) {
     const dw = W / 2 + 10;   // the deck and the level ground beside it: on a skew crossing its edge comes nearer the road below than its middle does
     T.gap(T.X[i], T.Z[i], SPAN_REACH + dw + 2 * 30, k => { const h = T.E[i] - T.E[k]; if (lapGap(i, k) > 12 && h > 3) { const dx = T.X[k] - T.X[i], dz = T.Z[k] - T.Z[i], o = clamp(dx * T.NX[i] + dz * T.NZ[i], -dw, dw);
       if (Math.hypot(dx - T.NX[i] * o, dz - T.NZ[i] * o) < SPAN_REACH + 2 * (h - 1.45)) { sp[i] = 1; low[i] = Math.min(low[i], T.E[k]); } } return false; });
-  }
+  } }
+  const sp = T.spanBase[0].slice(), low = T.spanBase[1].slice();
+  for (const [i, lv] of add || []) { T.spanBase[0][i] = sp[i] = 1; T.spanBase[1][i] = low[i] = Math.min(low[i], lv); }
+  for (let i = 0; i < M; i++) if (sp[i] === 1) for (let k = 2; k <= 6; k++) if (sp[w(i + k)] === 1) { for (let q = 1; q < k; q++) if (T.L[w(i + q)] > 0.25) { sp[w(i + q)] = 1; low[w(i + q)] = Math.min(low[i], low[w(i + k)]); } break; }   // no bank islands a few metres long between two spans
   const abut = [];
   for (let i = 0; i < M; i++) if (sp[i] === 1) for (const st of [-1, 1]) if (!sp[w(i + st)]) {
     abut.push([i, st]);
@@ -2315,8 +2319,10 @@ function* groundSteps(T) {   // groundOf in slices of 64 road samples, so the la
   // shelf, so a car that runs out of gravel meets the wall at its own height: the widest trap within 6 samples, each side.
   const trap = Float32Array.from({ length: T.M }, (_, i) => { let w = 0; for (let k = -6; k <= 6; k++) { const j = ((i + k) % T.M + T.M) % T.M; if (T.GS[j] === T.GS[i]) w = Math.max(w, T.GW[j]); } return w; });
   const key = [x0, z0, nx, nz].join(); if (T.gAcc && T.gAcc.key === key) { groundPass(T, T.gAcc, nat, pads); return; }   // the sea or a pad changed: only the last pass depends on them
+  const n = nx * nz, D = new Float32Array(n), CAP = new Float64Array(n), EMB = new Float64Array(n), CUT = new Float64Array(n), EI = new Int32Array(n);   // CUT: a cutting's slope past CAP's reach, up until it meets the hill; EI: the road whose bank set EMB
+  for (let round = 0; ; round++) {
   spansOf(T); const SPN = T.span.map(v => v === 1), deckW = hw + 10;   // the deck is hw + 2.2 across: level 8 m past it, one square of the drawn ground, so its slope stays out from under
-  const n = nx * nz, D = new Float32Array(n).fill(R1 * R1), CAP = new Float64Array(n).fill(Infinity), EMB = new Float64Array(n).fill(-Infinity), CUT = new Float64Array(n).fill(Infinity);   // CUT: a cutting's slope past CAP's reach, up until it meets the hill
+  D.fill(R1 * R1); CAP.fill(Infinity); EMB.fill(-Infinity); CUT.fill(Infinity);
   for (let i = 0; i < T.M; i++) { if ((i & 63) === 63) yield; const ci = Math.round((T.X[i] - x0) / c), cj = Math.round((T.Z[i] - z0) / c), j = (i + 1) % T.M;
     const ux = T.X[j] - T.X[i], uz = T.Z[j] - T.Z[i], ul = Math.hypot(ux, uz) || 1, tx = ux / ul, tz = uz / ul;   // this sample's stretch of road, to the next
     const sink = VERGE + (130 * Math.abs(T.GR[i]) + 2) * Math.abs(T.K[i]) + 16 * Math.abs(T.GR[j] - T.GR[i]) / ul;   // a bend on a hill twists, and a dip curves, faster than the ground's 8 m squares can follow: sink the verge just enough there (measured)
@@ -2331,7 +2337,12 @@ function* groundSteps(T) {   // groundOf in slices of 64 road samples, so the la
       const ovc = Math.max(0, ov - lat * Math.max(Math.abs(T.K[i]), Math.abs(T.K[j])) * ul);   // on a bend's outside the stretches fan apart: a spot between two is past both their ends but beside the road all the same
       { const cp = road + (ovc + Math.max(0, lat - hw - Math.max(10, run))) * 0.5; if (d2 < R0 * R0 || lat < hw + run + 6) { if (globalThis.GDBG && cp < CAP[k]) GDBG[k] = [i, cp, lat, run, ovc]; CAP[k] = Math.min(CAP[k], cp); } else CUT[k] = Math.min(CUT[k], cp); }   // a wide trap's shelf reaches past R0
       if (SPN[i]) { if (ov < 0.5 && lat < deckW) CAP[k] = Math.min(CAP[k], road - 1.45 - 2); }   // a span stands on pillars over the land as it is, 2 m clear of the deck's underside; the road below cuts its own way through
-      else EMB[k] = Math.max(EMB[k], road - Math.max(0, Math.hypot(ov, lat) - hw - run) * 0.5); } }   // elsewhere the road stands on earth graded up to it, 1 in 2 down to the land
+      else { const em = road - Math.max(0, Math.hypot(ov, lat) - hw - run) * 0.5; if (em > EMB[k]) { EMB[k] = em; EI[k] = i; } } } }   // elsewhere the road stands on earth graded up to it, 1 in 2 down to the land
+  // Bridge or bank, decided by whether the bank fits (as Galin et al. 2010 decide per sample): raised road whose bank
+  // another road's cutting takes away stands on a span instead, over the land as it is. Then the ground again.
+  const add = new Map(); for (let k = 0; k < n; k++) if (EMB[k] > CAP[k] + 0.3) { const i = EI[k]; if (T.L[i] > 4 && T.span[i] !== 1) add.set(i, Math.min(add.get(i) ?? Infinity, CAP[k])); }
+  if (!add.size || round === 3) break;
+  spansOf(T, [...add]); }
   const LO = new Float64Array(n), HI = new Float64Array(n);   // the limits, as one pair: a far cutting never digs under another road's bank, and where a bank and a cutting meet, the cutting wins (never land over a road)
   for (let k = 0; k < n; k++) { HI[k] = Math.min(CAP[k], Math.max(CUT[k], EMB[k])); LO[k] = Math.min(EMB[k], HI[k]); }
   T.gAcc = { key, D, LO, HI, x0, z0, c, nx, nz }; groundPass(T, T.gAcc, nat, pads);
