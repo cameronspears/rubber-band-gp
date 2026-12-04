@@ -537,7 +537,7 @@ const TODS = {
   dawn: { el: 7, az: 80, sun: 0xffbe96, I: 3.2, sky: [2, 3.4, 0.003], haze: [0.8, 0.76, 0.88], mist: 0.5, cloud: [1.15, 0.86, 0.9], ev: 2.9, night: 0 },
   day: { el: 28, az: 215, sun: 0xffdebc, I: 5.6, sky: [3, 2.4, 0.004], haze: [0.95, 1.05, 1.13], mist: 1, cloud: [1, 1, 1], ev: 1, night: 0 },
   sunset: { el: 9, az: 255, sun: 0xffa362, I: 3.4, sky: [6, 2, 0.006], haze: [0.78, 0.56, 0.44], mist: 1, cloud: [1.35, 0.74, 0.5], ev: 3.2, night: 0 },
-  night: { el: 64, az: 200, sun: 0xffeee2, I: 2.4, sky: [3, 2.4, 0.004], haze: [0.022, 0.024, 0.036], mist: 0.7, cloud: [0.045, 0.04, 0.045], ev: 1.3, night: 1 },
+  night: { el: 84, az: 200, sun: 0xf2f4ff, I: 2, sky: [3, 2.4, 0.004], haze: [0.05, 0.045, 0.05], mist: 0.7, cloud: [0.035, 0.04, 0.06], ev: 1.3, night: 1 },
 };
 // Aerial perspective: a typical fair day's air, about 18 km visibility at ground level (35 km tested less
 // photographic in blind A/B: 16 better, 0 worse, 20 ties), veils everything in the sky's own horizon
@@ -549,6 +549,32 @@ const COVER = { value: 0 };   // cloud cover the weather sets: 0 fair cumulus, 1
 // The time of day's shader inputs (setTimeOfDay): the sun's direction; its slope to the cloud deck (xy) and how much
 // cloud shadow it takes (z: none from floodlights); haze distance; floodlights (0 or 1) and the track-distance map they fade by.
 const TOD = { name: 'day', t: TODS.day, u: { uSunDir: { value: SUN_DIR }, uSunSlope: { value: new THREE.Vector3() }, uMist: { value: 1 }, uFlood: { value: 0 } } };
+// Floodlights, for night races: poles along both sides of the circuit (buildScenery), shown only at night. Their light
+// is worked out once per circuit on a 3 m grid, the way games bake fixed lights into a lightmap: R is how much falls
+// on each cell (1 on the racing line), G that times the height of the lamps it comes from, so the shader can fade it
+// out above them. The sun light carries it (shadows, the sheen on tarmac); uFloodC is its bounce off the ground.
+const FLOOD = { u: { tFlood: { value: new THREE.DataTexture(new Uint16Array(2), 1, 1, THREE.RGFormat, THREE.HalfFloatType) }, uFloodWin: { value: new THREE.Vector4(0, 0, 1, 1) }, uFloodC: { value: new THREE.Color() } },
+  head: new THREE.MeshBasicMaterial({ color: new THREE.Color(36, 37, 40) }), group: null };   // cool-white LED, bright enough to flare
+FLOOD.u.tFlood.value.needsUpdate = true;
+// lamps: [x, y, z, aim x, aim z] for each head, aimed across the track. A lamp lights mostly what's in front of it,
+// falling off with distance like a broad beam; the result is scaled so the median on the centreline is 1.
+function floodMap(T, lamps) {
+  if (!lamps.length) return;
+  let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+  for (const l of lamps) { x0 = Math.min(x0, l[0]); x1 = Math.max(x1, l[0]); z0 = Math.min(z0, l[2]); z1 = Math.max(z1, l[2]); }
+  const R = 90, c = 3; x0 -= R; z0 -= R; const nx = Math.ceil((x1 + R - x0) / c), nz = Math.ceil((z1 + R - z0) / c), r = Math.ceil(R / c), E = new Float32Array(nx * nz), EY = new Float32Array(nx * nz);
+  for (const [lx, ly, lz, ax, az] of lamps) { const ci = Math.floor((lx - x0) / c), cj = Math.floor((lz - z0) / c);
+    for (let b = Math.max(0, cj - r); b <= Math.min(nz - 1, cj + r); b++) for (let a = Math.max(0, ci - r); a <= Math.min(nx - 1, ci + r); a++) {
+      const dx = x0 + (a + .5) * c - lx, dz = z0 + (b + .5) * c - lz, d = Math.hypot(dx, dz); if (d > R) continue;
+      const e = (0.1 + 0.9 * smooth(-0.35, 0.45, (dx * ax + dz * az) / (d || 1))) / (1 + (d / 17) ** 2) ** 1.5 * (1 - smooth(R * 0.6, R, d)), k = b * nx + a;
+      E[k] += e; EY[k] += e * ly; } }
+  const at = (x, z) => { const a = Math.floor((x - x0) / c), b = Math.floor((z - z0) / c); return a < 0 || b < 0 || a >= nx || b >= nz ? 0 : E[b * nx + a]; };
+  const line = []; for (let i = 0; i < T.M; i += 4) line.push(at(T.X[i], T.Z[i])); line.sort((p, q) => p - q);
+  const s = 1 / Math.max(line[line.length >> 1], 1e-6), h = new Uint16Array(nx * nz * 2);
+  for (let k = 0; k < E.length; k++) { const v = E[k] * s, cap = Math.min(1, 1.3 / Math.max(v, 1e-6)); h[2 * k] = THREE.DataUtils.toHalfFloat(v * cap); h[2 * k + 1] = THREE.DataUtils.toHalfFloat(EY[k] * s * cap); }
+  const t = new THREE.DataTexture(h, nx, nz, THREE.RGFormat, THREE.HalfFloatType); t.magFilter = t.minFilter = THREE.LinearFilter; t.needsUpdate = true;
+  FLOOD.u.tFlood.value.dispose(); FLOOD.u.tFlood.value = t; FLOOD.u.uFloodWin.value.set(x0, z0, 1 / (nx * c), 1 / (nz * c));
+}
 // Fair-weather cumulus on a deck 1.8 km up, drifting with the wind. The sky draws them and every lit surface below
 // takes its sun shadow from the same field, traced back along the sun ray, so each shadow belongs to a cloud you can see.
 const worldTime = { value: 0 };
@@ -568,9 +594,9 @@ if (REVZ) sky.material.vertexShader = sky.material.vertexShader.replace('gl_Posi
   // white LED), a moon, and stars, one per cell of a fine grid on the sphere, fading out into the glow.
   const NIGHT_GLSL = `uniform float uNight; uniform vec3 uCloudTint;
     vec3 nightSky(vec3 d) { float h = max(d.y, 0.);
-      vec3 c = mix(vec3(.045, .034, .03), vec3(.004, .007, .018), smoothstep(0., .4, h));
+      vec3 c = mix(mix(vec3(.11, .085, .07), vec3(.018, .026, .055), smoothstep(0., .12, h)), vec3(.003, .006, .02), smoothstep(.08, .6, h));   // skyglow low down, navy, near black overhead
       vec3 p = d * 260., i = floor(p); float r = fract(sin(dot(i, vec3(127.1, 311.7, 74.7))) * 43758.5453);
-      c += vec3(.85, .9, 1.) * step(r, .006) * (1. - smoothstep(.12, .3, length(fract(p) - .5))) * (.15 + 40. * r) * smoothstep(.06, .35, h);
+      c += vec3(.85, .9, 1.) * step(r, .012) * (1. - smoothstep(.12, .3, length(fract(p) - .5))) * (.2 + 30. * r) * smoothstep(.08, .4, h);
       float m = dot(d, normalize(vec3(-.55, .42, .72)));
       return c + vec3(1.5, 1.45, 1.3) * smoothstep(.99988, .99993, m) + vec3(.03, .035, .05) * pow(max(m, 0.), 300.); }
   `;
@@ -624,7 +650,7 @@ function setTimeOfDay(name) {
   SUN_DIR.setFromSphericalCoords(1, D(90 - T.el), D(T.az)); sunRight.crossVectors(SUN_DIR, new THREE.Vector3(0, 1, 0)).normalize(); sunUp.crossVectors(sunRight, SUN_DIR); sunR = 0;
   TOD.u.uSunSlope.value.set(SUN_DIR.x / SUN_DIR.y, SUN_DIR.z / SUN_DIR.y, 1 - T.night); TOD.u.uMist.value = T.mist; TOD.u.uFlood.value = T.night;
   [u.turbidity.value, u.rayleigh.value, u.mieCoefficient.value] = T.sky; u.sunPosition.value.copy(SUN_DIR); u.uNight.value = T.night; u.uCloudTint.value.set(...T.cloud);
-  sun.color.set(T.sun); HAZE_FAIR.setRGB(...T.haze); HAZE_WET.copy(HAZE_RAIN).multiplyScalar(T.night ? 0.04 : Math.min(1, T.ev > 1 ? 0.75 : 1));
+  sun.color.set(T.sun); HAZE_FAIR.setRGB(...T.haze); if (FLOOD.group) FLOOD.group.visible = T.night > 0; HAZE_WET.copy(HAZE_RAIN).multiplyScalar(T.night ? 0.04 : Math.min(1, T.ev > 1 ? 0.75 : 1));
   CLOUD.at.set(1e9, 1e9); look.baked = -1;
   if (track) bakeSkyLight(track, true);
 }
@@ -640,7 +666,7 @@ vec3 skyIrr(sampler3D A, sampler3D B, sampler3D C, vec3 t, vec3 n, float sunK) {
   float e = q.x * (n.x > 0. ? a.x : a.y) + q.y * (n.y > 0. ? a.z : a.w) + q.z * (n.z > 0. ? b.x : b.y), l0 = max(dot(c.rgb, vec3(.2126, .7152, .0722)), 1e-6), f = clamp(c.a / l0, 0., 1.);
   return max(e, 0.) * c.rgb / l0 * (1. - f + f * sunK); }
 `;
-const WORLD_GLSL = NOISE_GLSL + SKYV_GLSL + `uniform vec3 uFill, uHaze, uSunDir, uSunSlope; uniform float uHazeD, uMist, uFlood; uniform sampler2D tFloodD; uniform vec4 uFloodWin; varying vec3 vWorld;
+const WORLD_GLSL = NOISE_GLSL + SKYV_GLSL + `uniform vec3 uFill, uHaze, uSunDir, uSunSlope; uniform float uHazeD, uMist, uFlood; uniform sampler2D tFlood; uniform vec4 uFloodWin; uniform vec3 uFloodC; varying vec3 vWorld;
 // Haze thins with height (aerosol scale height ~1.2 km): integrate it along the view ray, so a look down from the
 // drop height crosses far less of it than a look along the ground. Rain (uCover) shortens it. uHazeD is the venue's air:
 // 4.5 km (about 18 km visibility, a hazy lowland summer day); clear mountain air 10 km (about 40 km visibility).
@@ -679,11 +705,11 @@ float tunnelAt() { vec2 t = (vWorld.xz - uTunWin.xy) * uTunWin.zw;
   return t.x > 0. && t.y > 0. && t.x < 1. && t.y < 1. ? texture2D(tTun, t).r * (1. - smoothstep(7.6, 8.2, vWorld.y)) : 0.; }   // the ceiling (7.2 m) is in, the roof (8.6 m) out
 float cloudShade() { vec2 deck = vWorld.xz + uSunSlope.xy * (${CLOUD_H}. - vWorld.y);   // up the sun ray to the deck
   return 1. - .58 * uSunSlope.z * smoothstep(.5 - .5 * uCover, .72 - .4 * uCover, cloudField(cloudUV(deck))); }   // floodlights sit under the clouds (z = 0)
-// Floodlights at night (uFlood): full on the circuit and its run-off, fading from 20 to 70 m out to a little spill,
-// by the track-distance map the ground uses (GROUND.tDist).
-float floodAt() { if (uFlood == 0.) return 1.; vec2 t = (vWorld.xz - uFloodWin.xy) * uFloodWin.zw;
-  float d = t.x > 0. && t.y > 0. && t.x < 1. && t.y < 1. ? texture2D(tFloodD, t).r * 320. : 320.;
-  return mix(1., .03 + .97 * (1. - smoothstep(20., 70., d)), uFlood); }
+// Floodlights at night (uFlood): the light the circuit's lamps put here (FLOOD, about 1 on the racing line), fading
+// out above the lamps' own height, so a tower's upper floors stay dark while the pavement under it is lit.
+float floodAt() { if (uFlood == 0.) return 0.; vec2 t = (vWorld.xz - uFloodWin.xy) * uFloodWin.zw;
+  if (t.x < 0. || t.y < 0. || t.x > 1. || t.y > 1.) return 0.; vec2 f = texture2D(tFlood, t).rg;
+  return f.r * (1. - smoothstep(f.g / max(f.r, 1e-3) - 10., f.g / max(f.r, 1e-3) + 2., vWorld.y)); }
 `;
 // Cloud field bake: fbm in cloud space over a 26 km window, sampled per texel centre by the same GLSL the sky draws
 // its clouds with, so every shadow still sits under its cloud (measured within 1/255 of working it out per pixel).
@@ -773,7 +799,7 @@ function* skyBake(T) {
   const fill = LIGHT.fill.value, skyRad = skyL.map((L, n) => dirs[n].y > 0 && L[3] > 0 ? new THREE.Vector3(L[0], L[1], L[2]).divideScalar(L[3]).multiply(fill) : new THREE.Vector3());
   // Open ground beyond the bake, for directions that look down and meet nothing: sunlit, under the whole sky.
   const alb = STREET_VENUES.includes(T.venue) ? new THREE.Vector3(0.13, 0.13, 0.13) : (c => new THREE.Vector3(c.r, c.g, c.b).divideScalar(2.9))(new THREE.Color(0x9aa66a));   // asphalt and paving; or lawn in visible light (the hemisphere light's calibration)
-  const sunE = new THREE.Vector3(sun.color.r, sun.color.g, sun.color.b).multiplyScalar(Math.PI * sun.intensity), skyUp = new THREE.Vector3();
+  const sunE = new THREE.Vector3(sun.color.r, sun.color.g, sun.color.b).multiplyScalar(Math.PI * sun.intensity * (1 - TOD.t.night)), skyUp = new THREE.Vector3();   // at night the "sun" is the floodlights: their bounce is FLOOD's, near the track only
   skyRad.forEach((L, n) => skyUp.addScaledVector(L, Math.max(0, dirs[n].y) * w4));
   const openSun = alb.clone().multiply(sunE).multiplyScalar(Math.max(0, SUN_DIR.y) / Math.PI), openGround = alb.clone().multiply(skyUp).divideScalar(Math.PI).add(openSun);
   // Depth photographs: distance from an orthographic camera far out along d, looking back at the circuit (0 = nothing),
@@ -980,7 +1006,7 @@ function lit(mat, key, frag, moving, rough) {   // moving: 1 the car body, 2 its
   mat.onBeforeCompile = sh => {
     sh.uniforms.uFlat = LIGHT.flat; sh.uniforms.uFlatC = mat.userData.flat;
     sh.fragmentShader = 'uniform float uFlat; uniform vec4 uFlatC;\n' + sh.fragmentShader.replace('#include <lights_physical_fragment>', 'diffuseColor.rgb = mix(diffuseColor.rgb, uFlatC.rgb, uFlat); metalnessFactor *= 1. - uFlat; roughnessFactor = mix(roughnessFactor, uFlatC.a, uFlat);\n#include <lights_physical_fragment>');
-    sh.uniforms.uTime = worldTime; sh.uniforms.uCover = COVER; sh.uniforms.uFill = LIGHT.fill; sh.uniforms.uHaze = HAZE; sh.uniforms.uHazeD = HAZE_D; sh.uniforms.tCloud = CLOUD.tex; sh.uniforms.uCloudWin = CLOUD.win; sh.uniforms.tFloodD = GROUND.tDist; sh.uniforms.uFloodWin = GROUND.uDistWin; Object.assign(sh.uniforms, TUN.u, SKYV.u, TOD.u);
+    sh.uniforms.uTime = worldTime; sh.uniforms.uCover = COVER; sh.uniforms.uFill = LIGHT.fill; sh.uniforms.uHaze = HAZE; sh.uniforms.uHazeD = HAZE_D; sh.uniforms.tCloud = CLOUD.tex; sh.uniforms.uCloudWin = CLOUD.win; Object.assign(sh.uniforms, TUN.u, SKYV.u, TOD.u, FLOOD.u);
     sh.vertexShader = 'varying vec3 vWorld;\n' + sh.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>
       vec4 wp = vec4(transformed, 1.0);
       #ifdef USE_INSTANCING
@@ -988,13 +1014,13 @@ function lit(mat, key, frag, moving, rough) {   // moving: 1 the car body, 2 its
       #endif
       vWorld = (modelMatrix * wp).xyz;`);
     sh.fragmentShader = WORLD_GLSL + sh.fragmentShader.replace('#include <lights_fragment_begin>',
-      'float tunM = tunnelAt();\n' + THREE.ShaderChunk.lights_fragment_begin.split('RE_Direct( directLight').join('directLight.color *= cloudShade() * floodAt() * (1. - tunM); RE_Direct( directLight'))
+      'float tunM = tunnelAt(), fldE = floodAt();\n' + THREE.ShaderChunk.lights_fragment_begin.split('RE_Direct( directLight').join('directLight.color *= cloudShade() * mix(1., .03 + fldE, uFlood) * (1. - tunM); RE_Direct( directLight'))
       .replace('#include <lights_fragment_end>', 'vec3 skyE, iblOpen = iblIrradiance * uFill; float skyW = skyVolume(inverseTransformDirection(geometry.normal, viewMatrix), skyE);\n'
         // Where the track's sky light is baked it replaces both the open-sky fill and the hemisphere light's grass bounce,
         // and dims sky reflections by as much as the sky is hidden.
         + '#if NUM_HEMI_LIGHTS > 0\n for (int i = 0; i < NUM_HEMI_LIGHTS; i++) irradiance -= skyW * getHemisphereLightIrradiance(hemisphereLights[i], geometry.normal);\n#endif\n'
         + 'radiance *= mix(1., clamp(dot(skyE, vec3(.2126, .7152, .0722)) / max(dot(iblOpen, vec3(.2126, .7152, .0722)), 1e-4), 0., 1.), skyW);\n'
-        + 'iblIrradiance = mix(iblOpen, skyE, skyW) * (1. - .97 * tunM); radiance = radiance * (1. - .85 * tunM) + tunM * uLamp * .35; irradiance = irradiance * (1. - .97 * tunM) + tunM * uLamp;   // one dial for sky fill; tunnel lamps\n#include <lights_fragment_end>');
+        + 'iblIrradiance = mix(iblOpen, skyE, skyW) * (1. - .97 * tunM); radiance = radiance * (1. - .85 * tunM) + tunM * uLamp * .35; irradiance = irradiance * (1. - .97 * tunM) + tunM * uLamp + uFlood * fldE * uFloodC * (1. - tunM);   // one dial for sky fill; tunnel lamps; floodlight bounce\n#include <lights_fragment_end>');
     // Opaque surfaces tell the finishing pass how much of their light is sky fill (alpha = 1 - share), so ambient
     // occlusion darkens only that part: a sunlit wall stays sunlit right down to its foot, its shady side does not.
     if (!mat.transparent) sh.fragmentShader = sh.fragmentShader.replace('#include <output_fragment>', `float skyShare = dot(reflectedLight.indirectDiffuse + reflectedLight.indirectSpecular, vec3(.2126, .7152, .0722)) / max(1e-5, dot(outgoingLight, vec3(.2126, .7152, .0722)));
@@ -3000,15 +3026,15 @@ vec3 facRoom(vec2 p, vec2 sz, vec3 d, vec2 cell, float sd, float office, float a
     if (d.y < 0.) c = office > .5 ? vec3(.3, .31, .33) : vec3(.34, .22, .13) * (.85 + .15 * step(.5, fract(h.x * 5.)) * aa);   // carpet tiles or floorboards
     else { c = vec3(.85); isCeil = 1.; } }
   else { e = min(min(h.y, sz.y - h.y), D - h.z); c = wc * .82; }
-  float lit = step(office > .5 ? .45 : .8, r3);
-  vec3 day = uFill * .5 * exp(-h.z * (office > .5 ? .18 : .32)), lamp = lit * vec3(1., .8, .58) * (office > .5 ? .3 : .4);
+  float lit = step(office > .5 ? .45 - .15 * uFlood : .8 - .32 * uFlood, r3);   // after dark more rooms have a lamp on, and nothing else lights them
+  vec3 day = uFill * (.5 - .5 * uFlood) * exp(-h.z * (office > .5 ? .18 : .32)), lamp = lit * vec3(1., .8, .58) * (office > .5 ? .3 : .4) * (1. + 2.5 * uFlood);
   vec3 L = c * (.4 + .6 * smoothstep(0., .8, e)) * (day + lamp);
   if (office > .5) L += isCeil * lit * vec3(2.2, 2.25, 2.3) * step(.8, fract(h.z / 2.4)) * step(.35, fract(h.x / 1.5)) * aa;   // light panels
   else {   // curtains drawn to the sides, or a blind part way down, just behind the glass
     float cw = r2 > .55 ? .16 + .16 * r1 : 0., cur = min(step(p.x, sz.x * cw) + step(sz.x * (1. - cw), p.x), 1.);
-    L = mix(L, (r1 > .5 ? vec3(.82, .78, .7) : vec3(.55, .4, .28)) * (uFill * .55 + lamp) * (1. - .15 * aa * (.5 + .5 * sin(p.x * 30.))), cur);
+    L = mix(L, (r1 > .5 ? vec3(.82, .78, .7) : vec3(.55, .4, .28)) * (uFill * .55 * (1. - uFlood) + lamp) * (1. - .15 * aa * (.5 + .5 * sin(p.x * 30.))), cur);
     float bl = r3 < .35 && r2 < .55 ? sz.y * (.85 - .35 * r1) : 1e3;
-    L = mix(L, vec3(.78, .76, .7) * (uFill * .6 + lamp) * (1. - .12 * aa * step(.5, fract(p.y * 10.))), step(bl, p.y));
+    L = mix(L, vec3(.78, .76, .7) * (uFill * .6 * (1. - uFlood) + lamp) * (1. - .12 * aa * step(.5, fract(p.y * 10.))), step(bl, p.y));
   }
   return L;
 }
@@ -3035,7 +3061,7 @@ const FACADE_GLSL = `vec2 F = vFac.xy; float roof = vFac.z, sd = vSeed, top = vF
   float gF = fpulse(cg.x - .5 + wsz.x * .5, wsz.x, fwc.x) * fpulse(cg.y - wc + wsz.y * .5, wsz.y, fwc.y) * (1. - crown) * (1. - roof);
   vec3 col = mix(wall0 * mix(1., 1.2, crown), vec3(.015), gF);
   float glassAmt = STYLE == 0 ? .9 * (1. - roof) : gF;
-  facEm = (STYLE == 0 ? vec3(.3, .32, .34) : vec3(.15, .13, .11)) * uFill * gF * trans;   // an average room
+  facEm = (STYLE == 0 ? vec3(.3, .32, .34) : vec3(.15, .13, .11)) * mix(uFill, vec3(1.4, 1.15, .8), uFlood) * gF * trans;   // an average room
   if (aa > 0.) {
     float hp = hashp(id + sd * 917.), hq = hashp(id.yx * 1.7 + sd * 331.);
     vec2 d = abs(f - vec2(.5, wc)) - wsz * .5;
@@ -3095,7 +3121,7 @@ const FACADE_GLSL = `vec2 F = vFac.xy; float roof = vFac.z, sd = vSeed, top = vF
     vec3 wallT = wall0 * (1. + grit(vec2(vWorld.x + vWorld.z, vWorld.y), 3.2, .05) * aa);
     vec3 sc = mix(sA.rgb * grime, wallT * dot(sA.rgb, vec3(.2126, .7152, .0722)) / ${FAC_PLASTER.toFixed(3)}, pl) / bake;
     col = mix(sc, vec3(.015), gl); glassAmt = gl;
-    facEm = (aa > 0. && gl > 0. ? mix(vec3(.15, .13, .11) * uFill, facRoom(bp * 3., vec2(3.), dr, bid, sd, 0., aa), aa) : vec3(.15, .13, .11) * uFill) * gl * trans;
+    facEm = (aa > 0. && gl > 0. ? mix(vec3(.15, .13, .11) * mix(uFill, vec3(1.4, 1.15, .8), uFlood), facRoom(bp * 3., vec2(3.), dr, bid, sd, 0., aa), aa) : vec3(.15, .13, .11) * mix(uFill, vec3(1.4, 1.15, .8), uFlood)) * gl * trans;
     vec2 tn = n4.xy * 2. - 1.; facN = normalize(Tw * tn.x + vec3(0., 1., 0.) * tn.y + Nw * sqrt(max(0., 1. - dot(tn, tn)))); facAO = n4.a;
     #if NUM_DIR_LIGHTS > 0
     if (aa > 0. && gl < 1.) {
@@ -3431,6 +3457,16 @@ function* buildScenery(T, details) {   // yields between its biggest parts: a fr
     const ok = o.map((d, i) => { const [x, z] = at(i, 0, sg * d), [bx, bz] = at(i, 0, sg * (d + 1.5)); return T.L[i] < 0.3 && !inTun[i] && !(sg === ps && pitWin(i)) && clearOf(x, z, d - 0.5) && clearOf(bx, bz, d + 1); });   // front and back both closer to this road than any other
     return { o, ok, tyre: i => ok[i] && T.GW[i] > 0 && T.GS[i] === sg };
   });
+  // Floodlight poles (FLOOD), for night: 16 m tall every 64 m each side, staggered so one stands every 32 m, as along
+  // Losail's lap, behind the debris fence with a bank of lamps on top leaning out over the track.
+  const FP = [], FH = [], lamps = [];
+  bars.forEach((b, s) => { const sg = s ? 1 : -1;
+    for (let i = s * 8; i < T.M; i += 16) { if (!b.ok[i] || !b.ok[wi(i - 2)] || !b.ok[wi(i + 2)]) continue;
+      const [x, z] = at(i, 0, sg * (b.o[i] + 2.4)), [hx, hz] = at(i, 0, sg * (b.o[i] + 1.6)), y = 16, yaw = yawAt(i);
+      if (!clearOf(x, z, b.o[i] + 1.5)) continue;
+      FP.push(x, 0, z, yaw, 0.4, y, 0.4, 0x8a9096, hx, y - 0.9, hz, yaw, 3.2, 0.25, 0.25, 0x5a6066);   // the pole and the bar the lamps hang from
+      for (const k of [-1, 0, 1]) { const [lx, lz] = at(i, k * 1.05, sg * (b.o[i] + 1.4)); FH.push(lx, y - 0.45, lz, yaw, 0.85, 0.6, 0.3, 0xffffff); }
+      lamps.push([x, T.groundAt(x, z) + y, z, -sg * T.NX[i], -sg * T.NZ[i]]); } });
   bars.forEach((b, s) => { const sg = s ? 1 : -1, off = i => sg * b.o[i], back = i => sg * (b.o[i] + 0.15), ads = i => b.ok[i] && !b.tyre(i);
     g.add(new THREE.Mesh(trackFace(T, off, 0, 1, ads, 32, sg > 0), M.ads), new THREE.Mesh(trackFace(T, back, 0, 1, ads, 32, sg < 0), M.back));
     g.add(new THREE.Mesh(trackFace(T, off, 0, 1.1, b.tyre, 4, sg > 0), M.tyres), new THREE.Mesh(strip(T, i => b.tyre(i) ? [sg * b.o[i], sg * (b.o[i] + 1.2)].sort((p, q) => p - q) : null, 1.1, 4), M.tyres));
@@ -4086,6 +4122,8 @@ function* buildScenery(T, details) {   // yields between its biggest parts: a fr
   // the hillside further out), and so does everything solid placed here. Meshes already built in place keep theirs.
   const onGround = list => { for (let o = 0; o < list.length; o += 8) list[o + 1] += T.groundAt(list[o], list[o + 2]); return list; };   // at the last moment: impostorLists reads heights above the ground
   { const big = [], small = []; for (let o = 0; o < L.paint.length; o += 8) (L.paint[o + 4] * L.paint[o + 5] * L.paint[o + 6] < 0.6 ? small : big).push(...L.paint.slice(o, o + 8)); L.paint = big; props(PROP.box, M.built, onGround(small), g, false); }   // anything under 0.6 m3 (benches, bins, single balconies, awnings) is thinner than a shadow-map texel: it casts none
+  { const fl = new THREE.Group(); props(PROP.box, M.steel, onGround(FP), fl); props(PROP.box, FLOOD.head, onGround(FH), fl, false);
+    fl.visible = TOD.t.night > 0; g.add(fl); FLOOD.group = fl; floodMap(T, lamps); }
   props(PROP.box, M.lamp, onGround(L.lamp), g, false); props(PROP.box, M.iron, onGround(L.iron), g, false); props(BIRD_GEO, M.bird, onGround(L.bird), g, false); props(PROP.box, M.pool, onGround(L.pool), g, false); props(PROP.disc, M.pool, onGround(L.basin), g, false);
   NEAR.list = null; NEAR.at.x = 1e9; NEAR.g = g; if (NEAR.wood) g.add(NEAR.wood, NEAR.leaf);   // the near trees live with the rest of the scenery
   for (const [geo, mat, list] of [[PROP.box, M.built, L.paint], [PROP.box, M.door, L.door], [PROP.box, M.glaze, L.glaze], [PROP.box, M.steel, L.steel], [M.fanGeo, M.fan, L.fan], [M.fanGeo, M.crew, L.crew], [M.fanSitGeo, M.fanSit, L.fanSit], [M.fanGeo, M.walk, L.walk], [ROOF_GEO, M.roof, L.hip], [PROP.car, M.paint, L.car], [PROP.tent, M.paint, L.tent], ...(IMPOSTOR.imp_shrub1 ? [] : [[PROP.lump, mats.bush, L.lump]]),
@@ -6346,7 +6384,7 @@ function weatherLook(dt) {
   look.rain += ((wet ? Math.min(1, I / 40) : 0) - look.rain) * Math.min(1, dt * 2);
   const k = look.cover;
   const T = TOD.t; COVER.value = k; HAZE.value.lerpColors(HAZE_FAIR, HAZE_WET, k);
-  const dim = 1 - 0.85 * k * (1 - T.night); sun.intensity = T.I * dim; SKYV.u.uSunK.value = dim;   // the sky light's bounced sunlight dims with the sun (not the floodlights)
+  const dim = 1 - 0.85 * k * (1 - T.night); sun.intensity = T.I * dim; SKYV.u.uSunK.value = dim; FLOOD.u.uFloodC.value.copy(sun.color).multiplyScalar(sun.intensity * 0.35);   // the sky light's bounced sunlight dims with the sun (not the floodlights)
   bounce.intensity = T.I * Math.max(0, SUN_DIR.y) / (5.6 * Math.sin(28 * Math.PI / 180)) * (1 - 0.9 * T.night) * (1 - 0.85 * k);   // grass bounce follows the sunlight on it (floodlights only light the circuit)
   post.mat.uniforms.exposure.value = LIGHT.exposure * T.ev * (1 + 1.1 * k * (1 - T.night));   // open up for the hour, and about a stop under cloud
   if (Math.abs(k - look.baked) > 0.08 || (k === 0) !== (look.baked === 0)) {   // the sky the paint and puddles reflect
