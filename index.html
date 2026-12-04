@@ -4335,12 +4335,29 @@ const carGeo = (() => {
   P.push([plate([[-2.05, 0.42], [-2.05, 0.86], [-2.15, 0.95], [-2.49, 0.95], [-2.55, 0.88], [-2.47, 0.42]], 0.02).translate(0, 0, 0.51), 'paint', true]);
   P.push([wing(0.22, 0.014, 0.9, 0.2).translate(-2.15, 0.38, 0), 'carbon'], [plate([[-2.25, 0.32], [-2.3, 0.84], [-2.4, 0.84], [-2.38, 0.32]], 0.03), 'carbon']);
   P.push([new THREE.CylinderGeometry(0.05, 0.055, 0.14, 12).rotateZ(Math.PI / 2).translate(-2.3, 0.44, 0), 'carbon'], [new THREE.CircleGeometry(0.042, 12).rotateY(-Math.PI / 2).translate(-2.3715, 0.44, 0), 'dark']);   // exhaust: a solid pipe with a sooty opening
+  const drs = loft([[-2.12, 0.012, 0.8, 0.83, 2, 0], [-2.2, 0.026, 0.78, 0.88, 2.4, 0], [-2.42, 0.026, 0.79, 0.9, 2.4, 0], [-2.5, 0.012, 0.86, 0.9, 2, 0]], 12, 2);   // DRS actuator pod, joining mainplane to flap on the centreline
+  P.push([drs.skin, 'carbon'], [drs.back, 'carbon']);
+  P.push([new THREE.BoxGeometry(0.012, 0.28, 0.026).rotateZ(0.17).translate(-2.522, 0.68, 0.51), 'lamp', true]);   // endplate LED strips along the trailing edge, facing back, lit with the rain light
+  // Rear brake ducts: tall carbon fences inboard of the rear tyres, topped with the little winglets every car stacks there.
+  P.push([plate([[-1.42, 0.16], [-1.42, 0.48], [-1.55, 0.6], [-1.98, 0.64], [-2.02, 0.16]], 0.012).translate(0, 0, D.trackR - D.tyreR / 2 - 0.02), 'carbon', true]);
+  for (const [y, x] of [[0.6, -1.8], [0.68, -1.86]]) P.push([wing(0.16, 0.008, 0.12, 0.3).translate(x, y, D.trackR - D.tyreR / 2 - 0.08), 'carbon', true]);
   // Engine-cover fin, halo, mirrors, cockpit opening and suspension.
   P.push([plate([[-0.35, 0.9], [-1.95, 0.6], [-2.05, 0.6], [-2.0, 0.66], [-0.4, 0.95]], 0.012), 'paint']);
   const halo = new THREE.CatmullRomCurve3([[-0.12, 0.42, 0.3], [-0.06, 0.62, 0.31], [0.2, 0.8, 0.3], [0.55, 0.87, 0.2], [0.76, 0.88, 0], [0.55, 0.87, -0.2], [0.2, 0.8, -0.3], [-0.06, 0.62, -0.31], [-0.12, 0.42, -0.3]].map(p => new THREE.Vector3(...p)));
   P.push([new THREE.TubeGeometry(halo, 40, 0.03, 8), 'carbon'], [rod([0.76, 0.88, 0], [0.98, 0.63, 0], 0.03), 'carbon']);
   P.push([new THREE.ExtrudeGeometry(new THREE.Shape().absellipse(0, 0, 0.38, 0.22, 0, TAU), { depth: 0.05, bevelEnabled: false, curveSegments: 24 }).rotateX(Math.PI / 2).translate(0.42, 0.617, 0), 'dark']);   // cockpit opening: a solid inset, not a paper disc
-  P.push([new THREE.BoxGeometry(0.1, 0.06, 0.14).translate(0.98, 0.7, 0.5), 'paint', true], [rod([0.98, 0.66, 0.43], [0.95, 0.6, 0.3], 0.012), 'carbon', true]);
+  // Mirrors: an aerofoil-shaped housing round a 150 x 50 mm glass (the rule-book minimum) facing back, so from the chase
+  // camera you see the sky in them. Two stalks, one to the cockpit side and one down to the sidepod with its vane.
+  const mir = loft([[1.08, 0.025, 0.695, 0.712, 2, 0], [1.05, 0.072, 0.674, 0.73, 2.6, 0], [1.0, 0.092, 0.664, 0.737, 3.4, 0], [0.965, 0.092, 0.664, 0.737, 3.6, 0]], 24, 3);
+  for (const g of [mir.skin, mir.front, mir.back]) g.translate(0, 0, 0.52);
+  P.push([mir.skin, 'paint', true], [mir.front, 'paint', true], [mir.back, 'carbon', true]);
+  P.push([new THREE.PlaneGeometry(0.16, 0.054).rotateY(-Math.PI / 2).translate(0.962, 0.7005, 0.52), 'mirror', true]);
+  P.push([rod([1.0, 0.68, 0.44], [0.97, 0.62, 0.3], 0.011), 'carbon', true], [plate([[1.04, 0.665], [0.96, 0.665], [0.9, 0.5], [1.0, 0.5]], 0.012).translate(0, 0, 0.58), 'carbon', true]);
+  // T-camera on top of the airbox, the FIA's own onboard, and the antenna behind it.
+  P.push([loft([[0.09, 0.01, 0.93, 0.95, 2, 0], [0.05, 0.05, 0.93, 1.0, 3, 0], [-0.1, 0.05, 0.93, 1.0, 3, 0], [-0.13, 0.03, 0.93, 0.97, 2, 0]], 16, 2).skin, 'dark'], [rod([-0.3, 0.9, 0], [-0.33, 1.02, 0], 0.005), 'dark']);
+  // Headrest: padded wings either side of the helmet and a cushion behind it, as the rules require round the cockpit.
+  for (const z of [0.17, -0.17]) P.push([loft([[0.62, 0.015, 0.6, 0.64, 2, 0], [0.5, 0.045, 0.6, 0.7, 3, 0], [0.12, 0.05, 0.6, 0.72, 3, 0], [0.05, 0.04, 0.6, 0.7, 3, 0]], 16, 2).skin.translate(0, 0, z), 'dark']);
+  P.push([new THREE.BoxGeometry(0.08, 0.13, 0.3).translate(0.08, 0.66, 0), 'dark']);
   for (const [ax, t, inX, len, w] of [[D.front, D.trackF, 0.16, 0.2, D.tyreF], [D.rear, D.trackR, 0.22, 0.2, D.tyreR]]) {
     const hub = t - w / 2;   // arms end at the tyre's inner face; the upright hides inside the wheel
     P.push([rod([ax - len, 0.2, inX], [ax, 0.22, hub]), 'carbon', true], [rod([ax + len, 0.2, inX], [ax, 0.22, hub]), 'carbon', true]);
@@ -4348,10 +4365,16 @@ const carGeo = (() => {
     P.push([rod([ax, 0.25, hub - 0.06], [ax - 0.05, 0.55, inX], 0.012), 'carbon', true]);
   }
   P.push([rod([D.rear, D.r, 0.22], [D.rear, D.r, D.trackR - D.tyreR / 2], 0.02), 'carbon', true]);
-  // Driver: white helmet, dark visor.
-  P.push([new THREE.SphereGeometry(0.14, 20, 14).translate(0.36, 0.72, 0), 'helmet'], [new THREE.SphereGeometry(0.143, 20, 4, Math.PI - 0.95, 1.9, 1.2, 0.42).translate(0.36, 0.72, 0), 'visor']);
   P.push([new THREE.BoxGeometry(0.03, 0.06, 0.12).translate(-2.33, 0.31, 0), 'lamp']);
   return bake(P);
+})();
+// The driver's helmet, built round the neck so it can move: white shell, a stripe over the top in the team's colour,
+// dark visor. The head leans out in corners, nods under braking and looks where the wheel points (placeCar).
+const HEAD = { x: 0.36, y: 0.6, lean: 0.004, nod: 0.003, look: 0.5 };   // neck pivot (m); lean, nod: rad per m/s²; look: share of steering angle
+const helmetGeo = (() => {
+  const c = 0.12, S = (r, ...a) => new THREE.SphereGeometry(r, ...a).translate(0, c, 0);
+  return bake([[S(0.14, 20, 14), 'helmet'], [S(0.143, 20, 4, Math.PI - 0.95, 1.9, 1.2, 0.42), 'visor'],
+    [S(0.1415, 3, 12, -0.22, 0.44, 0, 1.25), 'helm'], [S(0.1415, 3, 12, Math.PI - 0.22, 0.44, 0, 1.05), 'helm']]);   // the stripe, front and back of the crown
 })();
 // Wheel, built like the real thing: an 18-inch rim (457 mm) with a thin metal lip and the flat aero cover F1 has run
 // since 2022, inside a 720 mm tyre whose sidewall bulges and rolls into rounded shoulders. The sidewall carries the
@@ -4415,7 +4438,8 @@ const SIDEWALL = [0, 0.04, 0.15, 1].map(sidewallTex);   // sharp, then smeared b
 const carMats = { carbon: carStd({ color: 0x141518, roughness: 0.6, envMapIntensity: 0.8 }), dark: carStd({ color: 0x08090a, roughness: 0.9 }),
   tyre: carStd({ color: 0x121315, roughness: 0.88, envMapIntensity: 0.35 }, true), sidewall: carStd({ map: SIDEWALL[0], roughness: 0.9, envMapIntensity: 0.3 }, true),
   rim: carStd({ color: 0x9a9fa5, roughness: 0.3, metalness: 0.9 }, true), cover: carStd({ color: 0x1b1d21, roughness: 0.45, metalness: 0.3 }, true),
-  helmet: carStd({ color: 0xf4f4f2, roughness: 0.3 }), visor: carStd({ color: 0x101418, roughness: 0.1, metalness: 0.5 }) };
+  helmet: carStd({ color: 0xf4f4f2, roughness: 0.3 }), visor: carStd({ color: 0x101418, roughness: 0.1, metalness: 0.5 }),
+  mirror: carStd({ color: 0xc8ccd0, roughness: 0.04, metalness: 1, envMapIntensity: 1.2 }) };   // mirror glass shows the sky
 // Livery, painted by the shader in the car's own frame (x forward, y up, z across): a contrasting nose, a pinstriped
 // sweep rising along the sidepods, a spine stripe over the engine cover, and sponsor names and the race number as
 // decals projected from the side and from above, like every real F1 car's wrap. Accent: white on dark paint, black on light.
@@ -4441,6 +4465,8 @@ const LIVERY_GLSL = `
   float pin = band(sweep - .035, .012) * step(-1.8, o.x) * step(o.x, 1.2);      // pinstripe, 24 mm
   m = max(m, band(o.z, .03) * step(.6, o.y) * step(-2., o.x) * step(o.x, .1) * topF);   // spine stripe, 6 cm
   vec3 col = mix(diffuseColor.rgb, acc, m); col = mix(col, vec3(.85, .62, .1), pin * .9);
+  float az = abs(o.z), lv = band(fract(o.x / .04) * .04 - .02, .006) * topF * step(.3, az) * step(az, .46) * step(-.95, o.x) * step(o.x, -.3) * step(.36, o.y);
+  col = mix(col, col * .25, lv * .7);   // cooling louvres cut into the sidepod tops
   vec2 duv = vec2(-1.); vec3 dcol = acc;
   if (side > .5 && o.x > -.45 && o.x < .75 && o.y > .3 && o.y < .5) duv = vec2(rd((o.x + .45) / 1.2), .66 + (o.y - .3) / .2 * .32);   // pods
   if (side > .5 && o.x > -1.5 && o.x < -.45 && o.y > .55 && o.y < .82) duv = vec2(rd((o.x + 1.5) / 1.05), .34 + (o.y - .55) / .27 * .3);   // engine cover
@@ -4482,11 +4508,13 @@ function makeCar(color, ghost) {
   const g = new THREE.Group(), body = new THREE.Group(), ghostMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.32, depthWrite: false });
   if (!paintCache.has(color)) {   // race liveries are deep and saturated: the band's hue at paint depth, under a thin hard clearcoat
     const hsl = new THREE.Color(color).getHSL({}), base = hsl.s < 0.2 ? new THREE.Color(color) : new THREE.Color().setHSL(hsl.h, Math.max(hsl.s, 0.8), Math.min(hsl.l, 0.42));   // white, silver and black stay as they are
-    paintCache.set(color, carMat(livery(lit(new THREE.MeshPhysicalMaterial({ color: base, vertexColors: true, roughness: 0.42, clearcoat: 1, clearcoatRoughness: 0.04, envMap: CAR_ENV.tex, envMapIntensity: 0.8 }), 'paint', null, 1))));
+    paintCache.set(color, { paint: carMat(livery(lit(new THREE.MeshPhysicalMaterial({ color: base, vertexColors: true, roughness: 0.42, clearcoat: 1, clearcoatRoughness: 0.04, envMap: CAR_ENV.tex, envMapIntensity: 0.8 }), 'paint', null, 1))),
+      helm: carStd({ color: hsl.l > 0.85 ? 0x15171a : base, roughness: 0.3 }) });   // the helmet stripe in team colours (black on a white car)
   }
-  const lamp = new THREE.MeshBasicMaterial({ color: 0x3a0806 }), mats = { ...carMats, paint: paintCache.get(color), lamp };
+  const lamp = new THREE.MeshBasicMaterial({ color: 0x3a0806 }), mats = { ...carMats, ...paintCache.get(color), lamp };
   const mesh = (b) => { const m = new THREE.Mesh(b.geo, ghost ? ghostMat : b.keys.map(k => mats[k])); m.castShadow = !ghost; return m; };
   body.add(mesh(carGeo));
+  const head = mesh(helmetGeo); head.position.set(HEAD.x, HEAD.y, 0); head.rotation.order = 'YXZ'; body.add(head);
   const wheels = [];
   for (const [x, z, front] of [[CARDIM.front, CARDIM.trackF, 1], [CARDIM.front, -CARDIM.trackF, 1], [CARDIM.rear, CARDIM.trackR, 0], [CARDIM.rear, -CARDIM.trackR, 0]]) {
     const pivot = new THREE.Group(), wm = mesh(makeWheelGeo(front ? CARDIM.tyreF : CARDIM.tyreR)); pivot.position.set(x, CARDIM.r, z); pivot.add(wm); body.add(pivot); wheels.push({ pivot, wm, front });
@@ -4495,7 +4523,7 @@ function makeCar(color, ghost) {
   g.add(body);
   if (!ghost) { const sh = new THREE.Mesh(new THREE.PlaneGeometry(CAR_AO.LX, CAR_AO.LZ), CAR_AO.mat || bakeCarAO(color)); sh.rotation.set(-Math.PI / 2, 0, 0, 'ZYX'); sh.position.set(CAR_AO.CX, 0.05, 0); g.add(sh); g.userData.ao = sh; }
   body.rotation.order = 'YZX';
-  g.userData = { body, wheels, lamp, ao: g.userData.ao }; return g;
+  g.userData = { body, wheels, lamp, head, ao: g.userData.ao }; return g;
 }
 const MU = 1.75;  // tarmac grip
 // Car: 2024 F1 figures where they exist (798 kg minimum mass, ~1000 hp ICE + ERS), drag sized for ~345 km/h.
@@ -6729,6 +6757,8 @@ function placeCar(m, c0, dt) {
   const rainLight = track.wx && track.wx.W, flashing = (c.ax || 0) < -8 && (performance.now() / 125 | 0) % 2;   // rain light: on whenever on wet tyres (F1 rule), flashing while ERS harvests under braking
   ud.lamp.color.setHex(rainLight ? (flashing ? 0x4a0a06 : 0xff3020) : flashing ? 0xff3020 : 0x4a0a06);
   for (const w of ud.wheels) { w.wm.rotation.z = -spin; if (w.front) w.pivot.rotation.y = -c.steer; }
+  const hk = 1 - Math.exp(-dt * 8), hr = ud.head.rotation;   // the driver's neck takes the g, a beat behind the car
+  hr.x = lerp(hr.x, clamp(-(c.ay || 0) * HEAD.lean, -0.2, 0.2), hk); hr.z = lerp(hr.z, clamp((c.axr ?? c.ax ?? 0) * HEAD.nod, -0.14, 0.08), hk); hr.y = lerp(hr.y, -(c.steer || 0) * HEAD.look, hk);
 }
 function poseGhost(m, gh, f) {   // a recorded lap at 20 Hz, f samples in
   const i = Math.floor(f); m.visible = !!gh && f >= 0 && i < gh.length - 1; if (!m.visible) return;
