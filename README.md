@@ -307,8 +307,8 @@ Tried and dropped: brake discs that glow when hot. The heat model worked (discs 
 Pick **Full**, **Some** or **Off** on the track screen, or change it from the pause menu mid-race.
 
 - **Full** (the default) can't spin. The steering holds the turn you ask for, ABS stops the wheels locking, traction control stops wheelspin, and stability control catches any slide. It also cuts power in a corner so the car never pushes wide on the throttle, and if you're at full lock and still running wide, it lifts and dabs the brake until the car makes the turn. And the brakes ease off by themselves as you reach the speed the corner ahead allows, so holding the trigger down from the red line gets you to the corner at the right speed. A play tester squeezed at the red line and held on, and stopped in the middle of the road almost every time: F1 brakes shed 150 km/h a second. A robot driving that way stopped at 12 of 16 corners; now it stops at none and reaches the apex at 85% of the ideal speed. Below 54 km/h the brakes are all yours again.
-- **Some** keeps ABS and traction control, and lets the car slide. Brake or lift too sharply into a corner and the rear steps out. You can catch it with opposite lock, and if you don't, the car holds the slide at about 11° and eases it back instead of spinning. Understeer control lifts the throttle when you're at full lock and running wide.
-- **Off** is how an F1 car really drives: no aids at all. On pedals, hold full brake as the car slows and the wheels lock. Get greedy with the throttle out of a slow corner and the rears spin and swing round. Squeeze the gas on, bleed the brake off, and catch the slides. On a keyboard or touch screen the gas key gets a foot (below).
+- **Some** on a wheel and pedals keeps ABS and traction control, and lets the car slide. Brake or lift too sharply into a corner and the rear steps out. You can catch it with opposite lock, and if you don't, the car holds the slide at about 11° and eases it back instead of spinning. Understeer control lifts the throttle when you're at full lock and running wide.
+- **Off** on a wheel and pedals is how an F1 car really drives: no aids at all. On pedals, hold full brake as the car slows and the wheels lock. Get greedy with the throttle out of a slow corner and the rears spin and swing round. Squeeze the gas on, bleed the brake off, and catch the slides. On a keyboard or touch screen the gas key gets a foot (below).
 
 **Harder levels that forgive.** The robot drivers showed the harder levels punished the wrong things. On Some, a skilled driver spent 12 s a lap off the road, mostly running wide on the throttle. A keyboard driver spun 4 times a lap. On Off, a keyboard driver who holds the keys couldn't finish a single lap on any of 12 tracks: a gas key is all or nothing, and all spins the rears. Three changes, each borrowed:
 
@@ -326,6 +326,22 @@ Measured with `node tools/handling-bench.mjs`, 12 tracks, 3 laps each (36 laps).
 | Keyboard, tapping | 1 spin, 544 s | 0 spins, 265 s | 62 spins, 216 s | 71 spins, 99 s |
 
 A held gas key on Off also launches cleanly: 0 to 100 km/h in 2.19 s instead of 3.34 s spent spinning the rears. Full aids and the CPU drivers are unchanged (the steering bench gives identical output, CPU races 0 spins). The bench's keyboard robots now brake like the game's keys (a share of the grip, not a pedal's force), so the "before" column was re-measured that way.
+
+**A helping hand on controllers, keys and touch.** On a controller, keyboard or touch screen, Some and Off now quietly add most of Full underneath: the steering holds your line, stability control steps in past a slide of about 3.4° (Full: 3°), and ABS works on each axle. Nothing on screen says so. You just find you can drive. A wheel with pedals still gets the levels raw, so the real thing is there for anyone with the gear. The harder level still pays: Off lets the engine use all the rear grip and drops the brake help, so it laps about 1% faster than Full.
+
+- **Hidden layers.** Forza's default "Normal" steering [stacks several systems](https://support.forza.net/hc/en-us/articles/4409761195923-FH5-Wheel-Setup-and-Tuning) under its assists, and Gran Turismo 7 keeps its [countersteer help](https://gran-turismo.com/us/gt7/manual/drivingoption/03) apart from its aids. Assetto Corsa Competizione, a hard sim, still [smooths a controller's steering](https://coachdaveacademy.com/tutorials/ultimate-assetto-corsa-competizione-controller-settings) by speed.
+- **Why hide it.** Players who got help they didn't know about felt more immersed ([Denisova & Cairns, CHI PLAY 2015](https://www-users.york.ac.uk/~pc530/pubs/Denisova_CHIPLAY15.pdf)). Players accept help that keeps the sense of earning it ([Gonçalves et al., CHI 2024](https://techandpeople.github.io/downloads/2024_chi_balancing.pdf)), so the harder level stays the faster one.
+- **Tried and dropped:** letting Off slide to about 4° or more. A keyboard driver at full lock ran wide, and on one track lost a whole lap in the gravel.
+
+Measured with `node tools/handling-bench.mjs`, four controller and keyboard robots, 36 laps each:
+
+| | Before | Now |
+|---|---|---|
+| Some: time off the road | 2,757 s, 9 runs unfinished | 103 s, all finish |
+| Off: spins | 1,191 | 0 |
+| Off: time off the road | 6,008 s, 19 runs unfinished | 84 s, all finish |
+
+Wheel-and-pedal results and CPU races are unchanged. The bench's controller robots now brake like a trigger (a share of the grip, as in the game), and a wheel robot was added.
 
 **A brake trigger you can't fumble.** A controller trigger has a few millimetres of travel. When it pushed a fixed brake force, a soft squeeze with aids off locked the wheels: the best stop was at 65% of the trigger and a lock came at 70%. Once locked, the wheels only caught again if you let off to 15%. Now a trigger or key asks each axle for a share of the grip it has right now, so the same squeeze works at any speed and in the rain. The last quarter of travel eases up to just short of the tyres' limit, and the rears ask for less than the fronts, so if a wheel does lock it's a front (the car runs wide) rather than a rear (it spins). Pedals you set up still push a real force. Taken from Forza players' fix for twitchy controller brakes (a deadzone and linearity setting) and F1 games' braking assist, but done without a setting to find. Measured with `node tools/brake-bench.mjs` (a squeeze held with a little hand tremor, aids off):
 
