@@ -360,7 +360,7 @@ A held gas key on Off also launches cleanly: 0 to 100 km/h in 2.19 s instead of 
 **Harder levels with real consequences.** On a controller, keyboard or touch screen, Some and Off get a little help underneath that a wheel with pedals doesn't, so a mistake costs time without being hopeless. Neither holds your line the way Full does: come in too fast and you run wide. Both brake each axle to its own grip, so you stop where you meant to.
 
 - **Some:** slides are held at about 7°, the brakes ease off as you reach the corner's speed, as on Full, and traction control holds back a little power.
-- **Off:** slides are held at about 18° and there's no traction control. You never spin, but a slide costs more, you brake for yourself, and all the power is yours to use.
+- **Off:** slides are held at about 18° and there's no traction control. You never spin, but a slide costs more, you brake for yourself, and on a controller too much throttle spins the rear tyres (see "Brakes you can trust, exits you have to earn" below).
 - **The more you turn off, the more a good driver gains.** A careful driver laps about 0.6% faster than Full on Some and 1.5% faster on Off; a clumsy one loses the most on Off. Gran Turismo 7's [manual](https://gran-turismo.com/us/gt7/manual/drivingoption/03) warns that its aids cost speed, and Forza pays a bonus for each one you switch off. On both levels a careful driver beats Full, since players accept help that keeps the sense of earning it ([Gonçalves et al., CHI 2024](https://techandpeople.github.io/downloads/2024_chi_balancing.pdf)). DiRT Rally 2.0 grades its assists the same way, [from 0 to 5](https://racinggames.gg/article/dirt-rally-20-driving-assists-guide-which-driving-assists-should-you-turn-off-first) instead of on or off.
 - **Tried and dropped:** a hidden copy of Full under both, after Forza's [Normal steering](https://support.forza.net/hc/en-us/articles/4409761195923-FH5-Wheel-Setup-and-Tuning): nobody spun, but nothing you did had a consequence. And an Off that spins: a clumsy controller driver spun about 6 times a lap, a step too far above Some.
 
@@ -374,6 +374,42 @@ Measured with `node tools/handling-bench.mjs`, 36 laps per robot, lap time again
 | Clumsy, keyboard | 397 s off the road, 4.4% slower, 3 runs unfinished | 425 s off the road, 8.0% slower |
 
 No robot spins on either. When a robot sits stuck in gravel, faces the wrong way or wanders off for 3 s, it presses R, as you would. Unfinished runs are robots that lose their way on a track and run out of time, without spinning. Wheel-and-pedal results and CPU races are unchanged.
+
+**Brakes you can trust, exits you have to earn.** A play tester on a controller with aids off spun on the brakes however gently they squeezed. The bench agreed: of 229 slides past 10° a clumsy controller driver had on Off, 213 started on the brakes, and capping the trigger at 20% still left 40. Two causes, two fixes:
+
+- **The rear was too light under braking.** Braking shifts weight to the front. The car worked out that shift from its whole deceleration, but the tyres only counted the cornering downforce, not the extra the car brakes on. So a hard stop took 57% of the load off the rear tyres and the rear swapped ends in any turn. Now the shift is measured against the load the car actually brakes on. This is physics, so it helps every car and every setting: a wheel-and-pedals driver on Off spins 21 times in 36 laps instead of 48.
+- **The front wheels help you catch it.** On a controller, keyboard or touch screen, the front wheels already turn a little toward a slide by themselves. Under braking they now do it up to 7 times harder, the way Forza's [Normal steering](https://support.forza.net/hc/en-us/articles/4409761195923-FH5-Wheel-Setup-and-Tuning) catches a controller driver. A thumb can't countersteer as fast as a rear steps out under brakes. Real road cars do the same job with [cornering brake control](https://en.wikipedia.org/wiki/Cornering_brake_control). We tried that too (easing the rear brake in a slide), and it made no difference here, since the rear brake wasn't the cause.
+
+Easier brakes would make Off too easy, so the challenge moves to the exit. With traction control off in Gran Turismo 7 or the F1 games, the throttle out of a slow corner is the skill. Now it is here too: on a controller, Off lets the throttle ask 45% of the way past what the rear tyres have left, so a thumb that floors it spins the rears and the car slides (still caught at 18°). The trigger rumbles and the tyres squeal as they spin. Squeeze it on and you're fine. Keys keep their foot (above), since a key can't feather. A first try let the throttle ask for everything: a clumsy driver went twice as slow and failed 7 of 12 tracks, which is awful, not balanced.
+
+Measured with `node tools/handling-bench.mjs`, 36 laps per robot, aids off on a controller:
+
+| | Before | Now |
+|---|---|---|
+| Clumsy driver: slides that start on the brakes | 213 | 15 (14x fewer) |
+| Clumsy driver: slides that start on the throttle | 16 | 99 |
+| Clumsy driver: time off the road | 368 s | 166 s |
+| Clumsy driver: lap time against Full | 2.3% slower | 2.5% slower |
+| Careful driver: lap time against Full | 1.5% faster | 1.4% faster |
+| Stamp the brakes mid-corner, 200 km/h: peak slide | 8.3° | 5.2° |
+| Trail the brakes in, 200 km/h: peak slide | 9.7° | 5.7° |
+
+A clumsy driver loses as much time as before, so Off is just as hard overall. The difference is where you lose it. On Some, the clumsy driver's time off the road falls from 390 s to 53 s. Full aids barely change (peak slides move by 0.1 to 0.2°) and the CPU drivers still have 0 spins in races.
+
+**Steering that goes where your thumb goes.** A play tester felt the car understeer. The car itself was fine: its front wheels turn up to 22°, against [17° to 21°](https://www.gtplanet.net/forum/threads/debate-about-real-f1-steering-rotation-angle.305406) on a real F1 car, it answers a flick of the stick in 40 to 150 ms, and it's balanced close to neutral (real teams aim for a [touch of understeer](https://f1chronicle.com/understeer-vs-oversteer-in-f1-explained)). The stick was the problem, three ways:
+
+- **A thumb pushes up and out, not straight out.** The game read only the stick's left-right part, so full tilt at 45° gave 57% of the turn. Now the stick is read as a push and a direction, the "2D steering" from [Inversus](https://www.gamedeveloper.com/design/interpreting-analog-sticks-in-inversus): how far you push sets the turn, at full strength up to 55° above sideways, fading to nothing straight up. Straight sideways reads as before.
+- **The middle was numb.** A 12% dead zone and a steep curve gave 31% of the turn at half stick. Now a round 5% dead zone ([Doing thumbstick dead zones right](https://www.gamedeveloper.com/disciplines/doing-thumbstick-dead-zones-right)) and a near-straight curve give 44%.
+- **Full stick had nothing more to give.** It asked for exactly the tyres' grip, and corners at the braking line's speed need 97% of it, so you drove with the stick against its stop. A real F1 wheel has more angle than any corner needs. Now full stick asks 110% of the grip, so those corners sit near 88% of the stick, and pushing past the grip makes the front slide wide, which you can feel and back out of. Keys still stop at the grip: a key is all or nothing, so a held key would always ask too much.
+
+| Thumb on the stick | Before | Now |
+|---|---|---|
+| Full tilt, straight sideways | 100% of the turn | 100% |
+| Full tilt, 45° up | 57% | 100% |
+| Full tilt, 60° up | 31% | 83% |
+| Half tilt, 45° up | 16% | 44% |
+
+Measured with `node tools/steer-bench.mjs` (a driver at the braking line's speed with a 0.12 s reaction, full aids, 24 laps): corner time with the stick pinned at its stop fell from 17% to 4%, and time 2 m or more wide of the line from 28 s to 24 s. The handling bench's careful driver now spends 0 s off the road on Full (12 s before). Keys are unchanged (50% pinned against 51%). The clumsy keyboard robot on Off reads 13.7% slower against 5.2%, but its key steering is untouched and this robot swings by several points between runs with identical key physics, so treat that as noise rather than proof.
 
 **A brake trigger you can't fumble.** A controller trigger has a few millimetres of travel. When it pushed a fixed brake force, a soft squeeze with aids off locked the wheels: the best stop was at 65% of the trigger and a lock came at 70%. Once locked, the wheels only caught again if you let off to 15%. Now a trigger or key asks each axle for a share of the grip it has right now, so the same squeeze works at any speed and in the rain. The last quarter of travel eases up to just short of the tyres' limit, and the rears ask for less than the fronts, so if a wheel does lock it's a front (the car runs wide) rather than a rear (it spins). Pedals you set up still push a real force. Taken from Forza players' fix for twitchy controller brakes (a deadzone and linearity setting) and F1 games' braking assist, but done without a setting to find. Measured with `node tools/brake-bench.mjs` (a squeeze held with a little hand tremor, aids off):
 
