@@ -4318,15 +4318,13 @@ const STEER = { lim: 1, key: 7, kp: 2, kpB: 4, act: 30, align: 0.5, calm: 0.06, 
 // Off: as in F1, nothing, except that a throttle key or button gets a foot (keyFoot, below).
 // The CPU drivers always drive with full aids.
 // The helping hand (`hand`): on a pad, keys or touch, Some and Off add a little underneath that a wheel rig (a taught
-// brake pedal, `rig`) doesn't get, so mistakes cost time without being hopeless. Some: ABS that brakes each axle to its
-// own grip (`axle`), so you stop where you meant to. Off: that ABS (which also keeps drive inside the tyres' grip; its
-// `tc` only turns off the key foot and keeps the rumble to launches) and understeer control's lift. Neither holds your line: run in too fast and you run wide (Some) or
-// spin (Off). The harder level stays the faster one for a careful driver, since help that keeps merit is the help
-// players accept (Goncalves et al., CHI 2024). On the handling bench (tools/handling-bench.mjs), against Full:
-// Some, no spins for anyone; a careful pad driver 1.2% faster, clumsy ones about 4% slower. Off, a careful pad
-// driver 3 spins in 36 laps and 1.5% faster; a clumsy one about 6 spins a lap and 9% slower. A full hidden Full under both
-// (tried first) left no difference you could feel.
-const AIDS = { full: { hold: 1, abs: 1, tc: 0.875, esc: 1, us: 1, brakeTo: 0.05 }, some: { abs: 1, tc: 1, us: 1, cat: 0.2, hand: { axle: 1 } }, off: { hand: { tc: 1.25, abs: 1, axle: 1, us: 1 } } }, AIDS_NEXT = { full: 'some', some: 'off', off: 'full' };
+// brake pedal, `rig`) doesn't get, so mistakes cost time without being hopeless. Neither holds your line: run in too
+// fast and you run wide. Both get ABS that brakes each axle to its own grip (`axle`), so you stop where you meant to.
+// Some: slides held at 7° (`cat`) and Full's brake assist. Off: Some's own aids with slides held at 18°, so it never
+// spins but a slide costs more. A careful driver is faster on both than on Full, since help that keeps merit is the
+// help players accept (Goncalves et al., CHI 2024). Tried and dropped: a hidden copy of Full under both (no difference
+// you could feel), and an Off that spins (a clumsy driver spun 6 times a lap).
+const AIDS = { full: { hold: 1, abs: 1, tc: 0.875, esc: 1, us: 1, brakeTo: 0.05 }, some: { abs: 1, tc: 1, us: 1, cat: 0.2, hand: { axle: 1, cat: 0.12, brakeTo: 0.05 } }, off: { hand: { abs: 1, tc: 1, us: 1, cat: 0.32, axle: 1 } } }, AIDS_NEXT = { full: 'some', some: 'off', off: 'full' };
 const AIDS_HAND = Object.fromEntries(Object.entries(AIDS).map(([k, a]) => [k, { ...a, ...a.hand }]));   // what a pad, keys or touch drives
 // A throttle key is all or nothing, and with no aids a held key spun the car out of every slow corner: on the handling
 // bench a robot holding the keys couldn't finish a lap on any of 12 tracks. So with no traction control a key gets a

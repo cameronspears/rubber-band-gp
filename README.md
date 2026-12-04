@@ -312,7 +312,7 @@ Pick **Full**, **Some** or **Off** on the track screen, or change it from the pa
 
 - **Full** (the default) can't spin. The steering holds the turn you ask for, ABS stops the wheels locking, traction control stops wheelspin, and stability control catches any slide. It also cuts power in a corner so the car never pushes wide on the throttle, and if you're at full lock and still running wide, it lifts and dabs the brake until the car makes the turn. And the brakes ease off by themselves as you reach the speed the corner ahead allows, so holding the trigger down from the red line gets you to the corner at the right speed. A play tester squeezed at the red line and held on, and stopped in the middle of the road almost every time: F1 brakes shed 150 km/h a second. A robot driving that way stopped at 12 of 16 corners; now it stops at none and reaches the apex at 85% of the ideal speed. Below 54 km/h the brakes are all yours again.
 - **Some** on a wheel and pedals keeps ABS and traction control, and lets the car slide. Brake or lift too sharply into a corner and the rear steps out. You can catch it with opposite lock, and if you don't, the car holds the slide at about 11° and eases it back instead of spinning. Understeer control lifts the throttle when you're at full lock and running wide.
-- **Off** on a wheel and pedals is how an F1 car really drives: no aids at all. On pedals, hold full brake as the car slows and the wheels lock. Get greedy with the throttle out of a slow corner and the rears spin and swing round. Squeeze the gas on, bleed the brake off, and catch the slides. On a controller, keyboard or touch screen, Off gets a little help underneath (see "Harder levels with real consequences" below).
+- **Off** on a wheel and pedals is how an F1 car really drives: no aids at all. On pedals, hold full brake as the car slows and the wheels lock. Get greedy with the throttle out of a slow corner and the rears spin and swing round. Squeeze the gas on, bleed the brake off, and catch the slides. On a controller, keyboard or touch screen, Off gets help underneath that stops spins (see "Harder levels with real consequences" below).
 
 **Harder levels that forgive.** The robot drivers showed the harder levels punished the wrong things. On Some, a skilled driver spent 12 s a lap off the road, mostly running wide on the throttle. A keyboard driver spun 4 times a lap. On Off, a keyboard driver who holds the keys couldn't finish a single lap on any of 12 tracks: a gas key is all or nothing, and all spins the rears. Three changes, each borrowed:
 
@@ -331,23 +331,23 @@ Measured with `node tools/handling-bench.mjs`, 12 tracks, 3 laps each (36 laps).
 
 A held gas key on Off also launches cleanly: 0 to 100 km/h in 2.19 s instead of 3.34 s spent spinning the rears. Full aids and the CPU drivers are unchanged (the steering bench gives identical output, CPU races 0 spins). The bench's keyboard robots now brake like the game's keys (a share of the grip, not a pedal's force), so the "before" column was re-measured that way.
 
-**Harder levels with real consequences.** On a controller, keyboard or touch screen, Some and Off get a little help underneath that a wheel with pedals doesn't, so a mistake costs time without being hopeless. Neither holds your line the way Full does.
+**Harder levels with real consequences.** On a controller, keyboard or touch screen, Some and Off get a little help underneath that a wheel with pedals doesn't, so a mistake costs time without being hopeless. Neither holds your line the way Full does: come in too fast and you run wide. Both brake each axle to its own grip, so you stop where you meant to.
 
-- **Some:** ABS brakes each axle to its own grip, so you stop where you meant to. Come in too fast and you run wide and lose time, but you never spin.
-- **Off:** the same ABS, traction control that lets the rears run a quarter past their grip, and understeer control's lift. Brake or lift clumsily mid-corner and you spin.
+- **Some:** slides are held at about 7°, and the brakes ease off as you reach the corner's speed, as on Full.
+- **Off:** Some's own aids with slides held at about 18°. You never spin, but a slide costs more and you brake for yourself.
 - **The careful driver is rewarded.** On both, a careful driver laps faster than on Full, since players accept help that keeps the sense of earning it ([Gonçalves et al., CHI 2024](https://techandpeople.github.io/downloads/2024_chi_balancing.pdf)). DiRT Rally 2.0 grades its assists the same way, [from 0 to 5](https://racinggames.gg/article/dirt-rally-20-driving-assists-guide-which-driving-assists-should-you-turn-off-first) instead of on or off.
-- **Tried and dropped:** a hidden copy of Full under both, after Forza's [Normal steering](https://support.forza.net/hc/en-us/articles/4409761195923-FH5-Wheel-Setup-and-Tuning). Nobody spun, but nothing you did had a consequence, so the levels felt the same.
+- **Tried and dropped:** a hidden copy of Full under both, after Forza's [Normal steering](https://support.forza.net/hc/en-us/articles/4409761195923-FH5-Wheel-Setup-and-Tuning): nobody spun, but nothing you did had a consequence. And an Off that spins: a clumsy controller driver spun about 6 times a lap, a step too far above Some.
 
 Measured with `node tools/handling-bench.mjs`, 36 laps per robot, lap time against Full:
 
 | Robot | Some | Off |
 |---|---|---|
-| Careful, controller | no spins, 1.2% faster | 3 spins, 1.5% faster |
-| Careful, keyboard | no spins, 0.4% faster | 13 spins, 0.4% faster |
-| Clumsy, controller | no spins, 342 s off the road, 3.7% slower | 212 spins, 8.9% slower |
-| Clumsy, keyboard | no spins, 300 s off the road, 3.9% slower | 195 spins, 16.7% slower |
+| Careful, controller | 15 s off the road, 1.3% faster | 26 s off the road, 1.2% faster |
+| Careful, keyboard | 18 s off the road, 0.5% faster | 62 s off the road, level |
+| Clumsy, controller | 250 s off the road, 0.9% faster, 1 run unfinished | 366 s off the road, 2.5% slower |
+| Clumsy, keyboard | 274 s off the road, 2.9% slower | 371 s off the road, 8.9% slower |
 
-Before, a clumsy controller driver on Some ran off the road for 990 s and failed to finish 3 of 12 tracks, and on Off spun 1,255 times and finished none. When a robot sits stuck in gravel, faces the wrong way or wanders off for 3 s, it presses R, as you would. Two runs still don't finish: on Off the clumsy controller robot spins at the same corner of one track every time, and on Some the clumsy keyboard robot is still on its last lap at the 400 s limit. Wheel-and-pedal results and CPU races are unchanged.
+No robot spins on either. When a robot sits stuck in gravel, faces the wrong way or wanders off for 3 s, it presses R, as you would. The unfinished run is the clumsy controller robot on one track, which never spins or resets but loses its way and finishes only 1 lap in 400 s. Wheel-and-pedal results and CPU races are unchanged.
 
 **A brake trigger you can't fumble.** A controller trigger has a few millimetres of travel. When it pushed a fixed brake force, a soft squeeze with aids off locked the wheels: the best stop was at 65% of the trigger and a lock came at 70%. Once locked, the wheels only caught again if you let off to 15%. Now a trigger or key asks each axle for a share of the grip it has right now, so the same squeeze works at any speed and in the rain. The last quarter of travel eases up to just short of the tyres' limit, and the rears ask for less than the fronts, so if a wheel does lock it's a front (the car runs wide) rather than a rear (it spins). Pedals you set up still push a real force. Taken from Forza players' fix for twitchy controller brakes (a deadzone and linearity setting) and F1 games' braking assist, but done without a setting to find. Measured with `node tools/brake-bench.mjs` (a squeeze held with a little hand tremor, aids off):
 
