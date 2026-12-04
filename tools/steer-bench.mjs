@@ -22,7 +22,7 @@ function turnIn(aids, kmh, lock, keys) {
   for (let t = 0; t < 2.5; t += DT) {
     s = keys ? Math.min(lock, s + (E.STEER.key || 4.5) * DT) : lock;    // the game's key ramp
     thr = clamp(thr + (kmh / KMH - c.vx) * 0.05, 0, 1);  // hold speed
-    E.carStep(flat, c, { steer: s, thr, brk: 0, aids }, DT); c.lat = 0; c.idx = 0; rs.push(c.r);
+    E.carStep(flat, c, { steer: keys ? s / (E.STEER.lim || 1) : s, thr, brk: 0, aids }, DT); c.lat = 0; c.idx = 0; rs.push(c.r);
   }
   const rEnd = rs.at(-1), t90 = rs.findIndex(r => r >= 0.9 * rEnd) * DT;
   return { t90, use: Math.abs(rEnd * c.vx) / aLat(c.vx) };
@@ -49,7 +49,7 @@ function lap(T, keys, aids) {
     const fx = dx * ch + dz * sh, fy = -dx * sh + dz * ch, aL = aLat(v), rMax = Math.min(aL * E.STEER.lim / v, v * Math.tan(0.38) / (CP.a + CP.b));
     q.push(clamp(v * 2 * fy / (fx * fx + fy * fy) / rMax, -1.5, 1.5));
     let want = q.length > delay ? q.shift() : 0;
-    if (keys) { const k = (t * 5) % 1 < Math.abs(want) ? Math.sign(want) : 0, rate = k === 0 ? 7 : Math.sign(k) !== Math.sign(ks) ? 9 : (E.STEER.key || 4.5); ks += clamp(k - ks, -rate * DT, rate * DT); want = ks; }
+    if (keys) { const k = (t * 5) % 1 < Math.abs(want) * (E.STEER.lim || 1) ? Math.sign(want) : 0, rate = k === 0 ? 7 : Math.sign(k) !== Math.sign(ks) ? 9 : (E.STEER.key || 4.5); ks += clamp(k - ks, -rate * DT, rate * DT); want = ks / (E.STEER.lim || 1); }   // keys reach the grip, as in the game
     const steer = clamp(want, -1, 1), e = V[(c.idx + Math.round(v * 0.1 / T.ds) + 1) % M] - c.vx;
     E.carStep(T, c, { steer, thr: e > 0 ? clamp(e * 2, 0, 1) : 0, brk: e < -0.3 && c.vx > 1.5 ? clamp(-e * 0.6, 0, 1) : 0, aids }, DT); t += DT;
     if (laps >= 0) { if (Math.abs(T.LK[c.idx]) > 0.004) { turn += DT; if (Math.abs(steer) >= 0.995) pin += DT; } if (Math.abs(c.lat - T.LO[c.idx]) > 2) wide += DT; }

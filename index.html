@@ -4464,7 +4464,11 @@ const brakeAccel = (v, grip, share = 1, gN = 9.81) => (share * Math.sqrt(BRAKE.a
 // How much more grip the tyres give braking than turning at speed v: the extra downforce braking feels (BRAKE.cl).
 const brakeGrip = v => (CP.m * 9.81 + 0.5 * 1.225 * BRAKE.cl * v * v) / (CP.m * 9.81 + 0.5 * 1.225 * CP.ClA * v * v);
 // Steering asks for a turn rate (full lock = `lim` of the grip) and the rack finds the angle, at `act` per second.
-// Full lock asks for all the grip; the braking line plans corners at 97% of it, so there is always a little more to give.
+// Full lock asks for 10% more than the grip (a real F1's wheel has more angle than any corner needs). The braking line
+// plans corners at 97% of the grip, so they sit near 88% of the stick, not at its stop: with full lock at exactly the grip,
+// a stick driver on the steering bench sat pinned at the stop for 17% of corner time (5% now), and asking past the grip
+// is honest understeer you can feel and back out of. Keys reach only the grip (readInput): all or nothing, a held key
+// would always ask too much.
 // Keys turn the wheel `key` per second (full lock in 0.14 s). With full aids the wheel also holds the car to the turn you
 // asked for (`kp`, more on the brakes). Without, the front wheels trail `align` of the way towards where the car is
 // really going once it slides past a normal `calm` rad, as a castored wheel does when the rear steps out: the
@@ -4476,7 +4480,7 @@ const brakeGrip = v => (CP.m * 9.81 + 0.5 * 1.225 * BRAKE.cl * v * v) / (CP.m * 
 // slows into the turn it can make. On the steering bench (tools/steer-bench.mjs), with the quicker keys, time running wide
 // at the braking line's speed fell from 261 s to 3 s on a stick and from 317 s to 14 s on keys.
 const TYRE = { b0: Math.tan(Math.PI / 2 / CP.C), tau: 0.03, max: 8 };   // b0: puts peak grip at slip share 1; tau: wheel response (s); max: slip share of a fully locked or spinning wheel
-const STEER = { lim: 1, key: 7, kp: 2, kpB: 4, act: 30, align: 0.5, alignB: 6, calm: 0.06, us: 0.9, usOut: 0.05, usB: 0.1 };
+const STEER = { lim: 1.1, key: 7, kp: 2, kpB: 4, act: 30, align: 0.5, alignB: 6, calm: 0.06, us: 0.9, usOut: 0.05, usB: 0.1 };
 // Driving aids, one setting. Full: steering that holds your line, ABS, traction control and stability control (no spins).
 // tc: share of the rear tyres' grip traction control lets the engine use; full aids hold back more, so the car never
 // pushes wide under power.
@@ -4871,7 +4875,7 @@ function wxPlan(T) {
 // No extra grip, no catch-up. Settings measured on a headless test bench across six drops (see README).
 const AI = { brake: 1.12, look0: 9, lookV: 0.4, lead: 0.1, lim: W / 2 - 1.2, gap: 3.4, slide: 3, stop: 1, head: 0.02, tow: 0.25, towR: 40, trail: 0.8, press: 0.15 };   // brake share, steering look-ahead (m, s), speed look-ahead (s), widest line (m), side-by-side spacing (m), lane change (m/s), share of our own braking we count on behind a car, extra gap per m/s (s), tow: drag cut right behind a car and the distance it fades over (m), trail: share of braking we count on while turning hard (the tyres give a little more than a friction circle), press: how often pressure makes a driver overcook a corner (times 1 - cool)
 // Measured: how much slower (%) a lap gets when a driver uses this share of the grip. Driver pace is set in % and turned into grip here.
-const PACE = [[0, 0.97], [1.48, 0.92], [3.39, 0.87], [5.63, 0.82], [8.16, 0.77], [11.03, 0.72]];   // 0.97: the braking line's plan, just inside full lock (STEER.lim)
+const PACE = [[0, 0.97], [1.48, 0.92], [3.39, 0.87], [5.63, 0.82], [8.16, 0.77], [11.03, 0.72]];   // 0.97: the braking line's plan, at 97% of the grip
 const gripFor = pct => { for (let i = 1; i < PACE.length; i++) if (pct <= PACE[i][0]) return lerp(PACE[i - 1][1], PACE[i][1], (pct - PACE[i - 1][0]) / (PACE[i][0] - PACE[i - 1][0])); return PACE[PACE.length - 1][1]; };
 // The field: pace range (% off the limit) for each level, fastest to slowest.
 const FIELDS = { club: [4, 8.5], pro: [1.2, 4.5], elite: [0, 2] };
@@ -5086,7 +5090,7 @@ function readInput(dt) {
   if (keys.ArrowDown || keys.KeyS || keys.Space || touchIn.b) brk = 1;
   const rate = steerT === 0 ? 7 : (Math.sign(steerT) !== Math.sign(kbSteer) ? 9 : STEER.key);   // keys ramp like a quick thumb on a stick
   kbSteer += clamp(steerT - kbSteer, -rate * dt, rate * dt);
-  input.steer = Math.abs(pad.steer) > Math.abs(kbSteer) ? pad.steer : kbSteer;
+  input.steer = Math.abs(pad.steer) > Math.abs(kbSteer / STEER.lim) ? pad.steer : kbSteer / STEER.lim;   // keys reach the grip, not past it
   input.thrKey = thr; input.thrPad = pad.thr; input.thr = Math.max(thr, pad.thr); input.brk = Math.max(brk, pad.brk); input.brkGrip = !(pad.pedal > 0 && pad.pedal >= input.brk); input.rig = pad.rig;   // only set-up pedals push newtons; a taught brake pedal drives the aids raw
   input.rew = !!(keys.Backspace || touchIn.w || pad.rew);
   const held = gearbox === 'clutch' && !!(keys.ShiftLeft || keys.ShiftRight || touchIn.c || pad.clutchBtn);
@@ -5107,7 +5111,18 @@ for (const [id, k] of [['tLeft', 'l'], ['tRight', 'r'], ['tGas', 'g'], ['tBrake'
 // Pads the browser knows (Xbox, PlayStation, Switch Pro, 8BitDo and most clones) work out of the box with the standard
 // layout. Wheels, pedal boxes and odd pads have no standard layout, so the first time one is used a 20-second setup
 // learns which axis is which by watching you turn and press. It is saved per device, and the pedals may be a separate box.
-const PAD = { dead: 0.12, curve: 1.4, wheelDead: 0.02, nav: 0.6, navFirst: 400, navRepeat: 120 };
+// The steering stick is read as a direction and a push, not only its left-right part ("2D steering", Game Developer,
+// "Interpreting analog sticks in Inversus"; a round dead zone, after "Doing thumbstick dead zones right"). A thumb pushes
+// up and out, not straight out: read left-right only, full tilt at 45 deg gave 57% of the turn (0.71 of the axis, then the
+// dead zone and curve). Now how far the stick is pushed sets the turn, at full strength up to `full` rad above
+// sideways, fading to none at `none` (straight up or down steers nothing, so the stick still moves through menus).
+// Straight sideways reads exactly as an axis would.
+const PAD = { dead: 0.05, curve: 1.1, full: 0.96, none: 1.48, wheelDead: 0.02, nav: 0.6, navFirst: 400, navRepeat: 120 };
+function stickSteer(x, y) {
+  const m = Math.min(1, Math.hypot(x, y)), up = Math.atan2(Math.abs(y), Math.abs(x));   // push, and angle above sideways
+  if (m <= PAD.dead) return 0;
+  return Math.sign(x) * ((m - PAD.dead) / (1 - PAD.dead)) ** PAD.curve * clamp((PAD.none - up) / (PAD.none - PAD.full), 0, 1);
+}
 const PAD_NAME = { xbox: 'Xbox controller', ps: 'PlayStation controller', nintendo: 'Switch controller', pad: 'Controller', wheel: 'Wheel or controller' };
 const GLYPH = {
   xbox: { a: 'A', b: 'B', x: 'X', y: 'Y', lb: 'LB', rb: 'RB', lt: 'LT', rt: 'RT', menu: 'Menu', view: 'View' },
@@ -5151,7 +5166,7 @@ function pollPads(now) {
     const steerWith = s => { if (Math.abs(s) > Math.abs(pad.steer)) pad.steer = s; };
     if (p.mapping === 'standard') {
       const ax = p.axes[0] || 0, ay = p.axes[1] || 0;
-      steerWith(Math.abs(ax) > PAD.dead ? Math.sign(ax) * ((Math.abs(ax) - PAD.dead) / (1 - PAD.dead)) ** PAD.curve : 0);
+      steerWith(stickSteer(ax, ay));
       pad.thr = Math.max(pad.thr, val(7), down(0) && gearbox !== 'clutch' ? 1 : 0); pad.brk = Math.max(pad.brk, val(6), down(1) ? 1 : 0);
       if (down(3)) pad.rew = true;
       if (gearbox === 'clutch' && down(0)) pad.clutchBtn = true;   // clutch on A: the thumb holds it while the fingers flick the bumpers
