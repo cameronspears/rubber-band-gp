@@ -431,6 +431,20 @@ It was tuned by rendering a scripted lap offline and measuring it. Compared with
 | Full throttle vs lift-off | 15 dB louder | 9 dB louder |
 | 300 km/h vs idle | 11 dB louder | 12 dB louder |
 
+### Sound that tells you things
+
+Racing studios agree that the mix matters more than any one sound: Need for Speed Unbound's audio director says good sound design is wasted if the mix isn't clear, and Turn 10 found that finer tyre sound in Forza Motorsport 4 helped drivers set faster laps. Research says the same about speed: drivers who hear 5 dB less noise judge themselves slower ([Horswill & Plooy, 2008](https://journals.sagepub.com/doi/abs/10.1068/p5736)). So the sound is measured on what it tells you (`node tools/sound-bench.mjs`, which drives a pushing lap with the game's own physics and plays it through the game's own synth):
+
+| Measure | Before | Now |
+|---|---|---|
+| Tyres just starting to slide: squeal heard over the engine | 73% | 92% |
+| All slides: squeal heard | 93% | 98% |
+| Wind and tyre roar against the engine at 300 km/h | 12 dB under | 3 dB under |
+| Same revs, 150 to 300 km/h: whole car louder by | 0.5 dB | 1.8 dB |
+| Loudness of a lap (ASWG-R001 asks −18 ± 2 for portable) | −19.2 LUFS | −19.0 LUFS |
+
+Two changes. When the tyres slide, the engine steps out of their band (1 to 1.9 kHz, up to 12 dB), the way a film mix ducks music under dialogue, and the squeal starts sooner (it follows the square root of the slide). Wind now grows as speed cubed, because aerodynamic noise power goes as the sixth power of speed, and tyre roar as speed to the 1.5, the 30 dB per decade of tyre/road noise. It's a band of rushing air rather than a low rumble, so it sits where the engine is thin.
+
 ### You hear the whole field, through real air
 
 Every rival runs the same engine model, and the camera listens with two ears 18 cm apart. Each car's sound is written into its own delay line and read back after the distance divided by the speed of sound (343 m/s). Nothing is faked: the pitch drop as a car screams past, the lag before you hear a distant car, and which ear hears it first all come out of the geometry. Air soaks up treble with distance, and a car is louder and brighter from behind, where its exhaust points.
@@ -622,6 +636,7 @@ tools/brake-bench.mjs       Measures braking: how fast it shows on screen, and h
 tools/handling-bench.mjs    Measures each driving aids level: set moves, robot drivers of different skill, CPU races
 tools/gearbox-bench.mjs     Measures the gearboxes: launches, shift points, downshifts, and robots that shift like people
 tools/frame-bench.mjs       Measures frame time: races in real Chrome at a MacBook Air's screen size and times every pass
+tools/sound-bench.mjs       Measures the sound: a robot's lap through the game's own synth, for loudness, squeal and speed you hear
 textures/                   Photo-scanned ground, road, gravel, bark and roller shutters (CC0), 4 MB
 ```
 

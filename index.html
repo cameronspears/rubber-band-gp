@@ -5408,7 +5408,7 @@ if (navigator.hid) {
 // says, and the exhaust is loudest behind a car. Your own engine echoes off the walls, barriers and stands actually
 // beside you, flutters under bridge decks, and rings in a short room tail when you're boxed in.
 const ENGINE_WORKLET = `
-const sr = sampleRate, C = 343, RIVALS = 8, REF = 9, CROWD = RIVALS;   // speed of sound (m/s); a rival REF m away is as loud as you
+const CARVE = 0.75, WIND = 1, ROAD = 0.6, sr = sampleRate, C = 343, RIVALS = 8, REF = 9, CROWD = RIVALS;   // speed of sound (m/s); a rival REF m away is as loud as you
 let seed = 22222; const rnd = () => (seed = (seed * 1664525 + 1013904223) | 0) / 2147483648;   // cheap noise, -1..1
 const sat = x => x > 3 ? 1 : x < -3 ? -1 : x * (27 + x * x) / (27 + 9 * x * x);              // cheap tanh
 const tap = (b, p, m) => { const i = Math.floor(p), f = p - i; return b[i & m] * (1 - f) + b[(i + 1) & m] * f; };   // fractional delay read
@@ -5460,7 +5460,7 @@ class Car extends AudioWorkletProcessor {
   constructor() {
     super();
     Object.assign(this, { ph: 0, slot: 0, a0: 0, a1: 0, b0: 0, b1: 0, w: 0.2, w0: 0.2, pop: 0, gph: 0, kph: 0, gain: 0, wasCut: 0, bark: 0, hit: 0, hph: 0, kerb: 0, hl: 0, hr: 0, rpm: 4000, t: 0,
-      wOn: 0, wGain: 0, msgT: 0, tun: 0, tunT: 0, ambV: -1, ambT: 0, ambG: 0, gull: 0, gullF: 0, chirp: 0, chirpF: 0, chirpD: 0, bell: 0, horn: 0, hph2: 0, aph: 0, lx: 0, ly: 0, lz: 0, lvx: 0, lvy: 0, lvz: 0, rx: 1, rz: 0, n: 0, env: [0, 0, 0, 0, 0], eL: 0, eR: 0, egL: 0, egR: 0, eU: 0, egU: 0, rlL: 0, rlR: 0 });
+      wOn: 0, wGain: 0, cv: 0, msgT: 0, tun: 0, tunT: 0, ambV: -1, ambT: 0, ambG: 0, gull: 0, gullF: 0, chirp: 0, chirpF: 0, chirpD: 0, bell: 0, horn: 0, hph2: 0, aph: 0, lx: 0, ly: 0, lz: 0, lvx: 0, lvy: 0, lvz: 0, rx: 1, rz: 0, n: 0, env: [0, 0, 0, 0, 0], eL: 0, eR: 0, egL: 0, egR: 0, eU: 0, egU: 0, rlL: 0, rlR: 0 });
     this.pipeL = new Pipe(0.0021, 0.0052); this.pipeR = new Pipe(0.0025, 0.0059);
     this.er = new Float32Array(16384); this.ei = 0;              // your car, for wall echoes (up to 55 m away)
     this.deck = new Float32Array(4096);                          // flutter between road and deck
@@ -5468,7 +5468,7 @@ class Car extends AudioWorkletProcessor {
     this.jit = Float32Array.from({ length: 8 }, () => 1 + rnd() * 0.08);   // cylinder-to-cylinder spread
     this.rivals = Array.from({ length: RIVALS + 1 }, (_, k) => new Rival(k));   // the last voice is the crowd
     Object.assign(this.rivals[CROWD], { crowd: true, ex: 0, exT: 0.15, mur: 0, dir: 1, aS: 1, roarG: 0 }); this.rivals[CROWD].hum = new SVF();
-    for (const k of ['grit', 'box', 'windL', 'windR', 'road', 'gravel', 'q1', 'q2', 'q3', 'popf', 'surf', 'hiss', 'rumble', 'swish', 'gust']) this[k] = new SVF();
+    for (const k of ['grit', 'box', 'windL', 'windR', 'cvL', 'cvR', 'road', 'gravel', 'q1', 'q2', 'q3', 'popf', 'surf', 'hiss', 'rumble', 'swish', 'gust']) this[k] = new SVF();
     this.port.onmessage = e => {
       const d = e.data;
       if (typeof d === 'number') { this.hit = Math.max(this.hit, Math.min(1, d / 25)); return; }
@@ -5554,8 +5554,12 @@ class Car extends AudioWorkletProcessor {
     this.gravel.set(2200, 0.8); this.popf.set(1100, 0.8); this.surf.set(380, 0.5); this.hiss.set(3200, 0.7); this.rumble.set(110, 0.6); this.swish.set(700, 0.5); this.gust.set(520, 0.5);
     const wob = Math.sin(this.t * 31) * 0.03 + Math.sin(this.t * 13.7) * 0.02;
     this.q1.set(1080 * (1 + wob), 24); this.q2.set(1370 * (1 - wob), 24); this.q3.set(1690 * (1 + wob * 0.6), 20);
-    const sq = (surf <= 1 ? 1 : 0) * Math.min(1, Math.max(0, slip - 0.02) * 5) * Math.min(1, v / 8);
-    const windG = sp * sp * 0.35, roadG = (surf === 2 ? 1.2 : surf === 3 ? 1.4 : 0.35) * Math.min(1, v / 25) * (0.4 + sp);
+    const sq = Math.sqrt((surf <= 1 ? 1 : 0) * Math.min(1, Math.max(0, slip - 0.02) * 5) * Math.min(1, v / 8));   // square root: the first hint of a slide is already heard
+    // While the tyres slide, the engine steps aside in their band (about 1 to 1.9 kHz), as a mixer ducks under dialogue
+    this.cvL.set(1350, 0.9); this.cvR.set(1350, 0.9); const cvT = CARVE * sq;
+    // Speed you hear: wind grows as v^3 (aerodynamic noise power goes as v^6) and tyre roar as v^1.5 (30 dB per decade, the
+    // tyre/road noise rule), so each doubling of speed adds 18 and 9 dB. Grass and gravel are loud at any speed.
+    const windG = WIND * sp * sp * sp, roadG = surf >= 2 ? (surf === 2 ? 1.2 : 1.4) * Math.min(1, v / 25) * (0.4 + sp) : ROAD * sp ** 1.5;
     const gearG = 0.012 * (1 - 0.7 * load) * Math.min(1, v / 15), gearF = v * 31;
     const kerbG = surf === 1 ? 0.35 * Math.min(1, v / 15) : 0, kerbF = v / 1.0;
     // Echoes off what's beside and above you: a wall d m away answers 2d / 343 s later, quieter the further it is.
@@ -5592,7 +5596,8 @@ class Car extends AudioWorkletProcessor {
       let extra = this.grit.run(nz * pulse) * (0.15 + 0.35 * load);
       if (this.pop > 0.002) { extra += this.popf.run(rnd() * this.pop) * 1.4; this.pop *= 0.9975; }
       const drive = 1.6 + 2 * load;
-      const exL = this.pipeL.run((pl + 0.2 * pr) * wob, extra, drive), exR = this.pipeR.run((pr + 0.2 * pl) * wob, extra, drive);
+      let exL = this.pipeL.run((pl + 0.2 * pr) * wob, extra, drive), exR = this.pipeR.run((pr + 0.2 * pl) * wob, extra, drive);
+      this.cv += (cvT - this.cv) * 0.002; if (this.cv > 1e-3) { this.cvL.run(exL); this.cvR.run(exR); exL -= this.cv * this.cvL.bp / 0.9; exR -= this.cv * this.cvR.bp / 0.9; }
       const box = this.box.run(pulse) * (0.1 + 0.3 * load) * (rpm / 8800);
       this.gph += gearF / sr; if (this.gph >= 1) this.gph -= 1;
       const gear = Math.sin(this.gph * 6.2832) * gearG;
@@ -5603,7 +5608,7 @@ class Car extends AudioWorkletProcessor {
       const squeal = sq > 0 ? (this.q1.run(nz) + this.q2.run(rnd()) * 0.8 + this.q3.run(rnd()) * 0.5) * sq * 0.3 : 0;
       let thump = 0; if (this.hit > 0.001) { this.hph += 55 / sr; thump = (Math.sin(this.hph * 6.2832) + rnd() * 0.4) * this.hit * 0.6; this.hit *= 0.9995; }
       const ctr = gear + road + thump;
-      const wl = windG > 0 ? this.windL.run(rnd()) * windG : 0, wr = windG > 0 ? this.windR.run(rnd()) * windG : 0;
+      if (windG > 0) { this.windL.run(rnd()); this.windR.run(rnd()); } const wl = windG > 0 ? this.windL.bp * windG : 0, wr = windG > 0 ? this.windR.bp * windG : 0;   // a band of rushing air, not a rumble
       let l = ctr + exL * 0.5 + exR * 0.24 + box * 0.9 + wl + squeal * 0.8, r = ctr + exR * 0.5 + exL * 0.24 + box * 0.7 + wr + squeal;
       // Your echoes: one off each side, a flutter under a deck; the delays glide, so a passing wall sweeps like a real one
       const ei = this.ei, me = (l + r) * 0.5; this.er[ei] = me;

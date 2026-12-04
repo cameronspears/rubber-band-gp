@@ -1,0 +1,126 @@
+// Sound bench: the game's own audio-thread synth, fed a robot's lap of the game's own car physics, rendered offline
+// and measured.
+//
+//   node tools/sound-bench.mjs [index.html] [out.wav]
+//
+// Loudness and true peak follow ITU-R BS.1770 (what Sony's ASWG-R001 and Wwise meter games with). The rest asks
+// whether the mix tells you what you need: how hard the master is squashed, and whether tyre squeal (your grip
+// limit) is heard over the engine. Math.random is seeded so two runs of the same file give the same numbers.
+import { readFileSync, writeFileSync } from 'node:fs';
+const GAME = process.argv[2] || new URL('../index.html', import.meta.url), OUT = process.argv[3];
+const threeSrc = await (await fetch('https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js')).text();
+const HTML = readFileSync(GAME, 'utf8'), L = HTML.split('<script>').pop().split('</script>')[0].split('\n');
+const grab = (from, to) => { const a = L.findIndex(l => l.includes(from)), b = L.findIndex((l, i) => i > a && l.includes(to)); if (a < 0 || b < 0) throw new Error('index.html changed shape near: ' + from); return L.slice(a, b).join('\n'); };
+const pick = re => L.filter(l => re.test(l)).join('\n');
+let seed = 1; Math.random = () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646;
+
+// 1. A lap: the CPU drivers' full-pace plan on a real circuit, as the robot in gearbox-bench drives it.
+const module = { exports: {} }; new Function('module', 'exports', threeSrc)(module, module.exports);
+const code = [pick(/^const (TAU|clamp|lerp|smooth|angDiff) /), grab('function rng(', 'const store'), grab('// ---------- World constants', 'const BAND_COLORS'),
+  pick(/^const BAND_COLORS/), grab('const BAND_W = RB', '// ---------- Band rendering'), grab('const NAMES_A', '// ---------- Track meshes'),
+  grab('function nearestTrack(', '// ---------- Scenery'), grab('const MU = 1.75', '// ---------- CPU drivers'), pick(/^const AI =/)].join('\n');
+const E = new Function('THREE', code + '\nreturn { simulate, SIZES, newCarState, carStep, speedProfile, gearRpm, MU, CP, STEER, SHIFT_AT, clamp, smooth };')(module.exports);
+const { clamp, smooth } = E, dt = 1 / 240;
+function steerTo(T, c) {   // pure pursuit on the racing line
+  const M = T.M, v = Math.max(c.vx, 2), Ld = 9 + 0.4 * v; let j = c.idx, acc = -(c.along || 0); while (acc < Ld) { acc += T.ds; j = (j + 1) % M; }
+  const lat = T.LO[j], dx = T.X[j] + T.NX[j] * lat - c.x, dz = T.Z[j] + T.NZ[j] * lat - c.z, ch = Math.cos(c.h), sh = Math.sin(c.h);
+  const fx = dx * ch + dz * sh, fy = -dx * sh + dz * ch, aLat = E.MU * (9.81 + 0.5 * 1.225 * E.CP.ClA * v * v / E.CP.m);
+  return clamp(v * 2 * fy / (fx * fx + fy * fy) / Math.min(aLat * E.STEER.lim / v, v * Math.tan(0.38) / (E.CP.a + E.CP.b)), -1, 1);
+}
+const SURF = { tarmac: 0, kerb: 1, grass: 2, gravel: 3 };
+function drive(T, secs, pace) {   // pace above 1 overdrives the corners, so the tyres slide and sing as a pushing player's do
+  const V = E.speedProfile(T, pace, 1.12), c = E.newCarState(T, 'auto'), M = T.M, inp = { steer: 0, thr: 0, brk: 0, clutch: 0, shift: 0 }, frames = [];
+  for (let t = 0; t < secs; t += dt) {
+    const e = V[(c.idx + Math.round(Math.max(c.vx, 2) * 0.1 / T.ds) + 1) % M] - c.vx;
+    inp.thr = e > 0 ? clamp(e * 2, 0, 1) : 0; inp.brk = e < -0.3 ? clamp(-e * 0.6, 0, 1) : 0; inp.steer = steerTo(T, c);
+    c.hit = 0; E.carStep(T, c, inp, dt);
+    // exactly what updateAudio sends each frame
+    frames.push([Math.max(2600, c.rpm), Math.max(c.thr, c.blipT > 0 ? 0.9 : 0), Math.abs(c.vx), Math.max(c.slip, 0.02 + 0.15 * smooth(0.15, 0.6, c.abs || 0)), c.shiftT > 0 ? 1 : 0, SURF[c.surf] || 0, c.hit || 0]);
+  }
+  return frames;
+}
+
+// 2. The worklet, with two taps: the master bus before its soft clip, and your tyre squeal on its way in.
+const W0 = HTML.split('const ENGINE_WORKLET = `')[1].split("registerProcessor('car-audio', Car);`")[0];
+const patch = (s, a, b) => { if (!s.includes(a)) throw new Error('worklet changed shape near: ' + a); return s.replace(a, b); };
+let W = patch(W0, 'const ctr = gear + road + thump;', '__T.sq = squeal * this.gain; const ctr = gear + road + thump;');
+W = W.replace(/L\[n\] = (.*?);\s*R\[n\] = (.*?);/, (m) => m + ' __T.tick(this);');
+const tapBus = /(\bl = )(\w+)\(\((l \* this\.gain[^;]*?)\) \* ([\d.]+)\)/;   // l = sat((bus) * k) ...
+if (!tapBus.test(W)) throw new Error('worklet changed shape near the master bus');
+W = W.replace(tapBus, (m, a, f, bus, k) => `__T.bus = (${bus}) * ${k}; ${a}${f}((${bus}) * ${k})`);
+const __T = { sq: 0, bus: 0, tick: null };
+let Proc; const sr = 48000;
+class AWP { constructor() { this.port = { postMessage() {} }; } }
+new Function('sampleRate', 'AudioWorkletProcessor', 'registerProcessor', '__T', W + "\nregisterProcessor('car-audio', Car);")(sr, AWP, (n, c) => { Proc = c; }, __T);
+
+function render(frames, opts = {}) {
+  const p = new Proc(), N = 128, perFrame = sr * dt, n = Math.floor(frames.length * perFrame / N) * N;
+  const out = [new Float32Array(n), new Float32Array(n)], sq = new Float32Array(n), bus = new Float32Array(n), slip = new Float32Array(n / N);
+  const tc = [0.02, 0.03, 0.05, 0.04];   // updateAudio's setTargetAtTime constants for rpm, load, speed, slip
+  const P = { rpm: [4000], load: [0], cut: [0], on: [1], speed: [0], slip: [0], surf: [0] }; let s = 0;
+  p.port.onmessage({ data: { on: 1, L: [0, 2, 0, 0, 0, 0, 1, 0], n: 0, cars: new Float32Array(80), env: [0, 0, 0, 0, 0], tun: 0, amb: [opts.venue ?? 0, opts.venue == null ? 0 : 1] } });
+  const t0 = performance.now();
+  for (let b = 0; b < n; b += N) {
+    const f = frames[Math.min(frames.length - 1, Math.floor(b / perFrame))], k = N / sr;
+    ['rpm', 'load', 'speed', 'slip'].forEach((key, i) => { P[key][0] += ([f[0], f[1], f[2], f[3]][i] - P[key][0]) * (1 - Math.exp(-k / tc[i])); });
+    P.cut[0] = f[4]; P.surf[0] = f[5]; slip[b / N] = f[5] <= 1 && f[2] > 8 ? f[3] : 0; if (f[6]) p.port.onmessage({ data: f[6] });
+    const L = out[0].subarray(b, b + N), R = out[1].subarray(b, b + N); let j = 0;
+    __T.tick = () => { sq[b + j] = __T.sq; bus[b + j] = __T.bus; j++; };
+    p.process([], [[L, R]], P);
+  }
+  const g = 0.5; for (const ch of out) for (let i = 0; i < n; i++) ch[i] *= g;   // the master gain at 100% volume
+  return { out, sq, bus, slip, secs: n / sr, cpu: (performance.now() - t0) / 1000 / (n / sr) };
+}
+
+// 3. Meters
+function biquad(x, [b0, b1, b2, a1, a2]) { const y = new Float32Array(x.length); let x1 = 0, x2 = 0, y1 = 0, y2 = 0; for (let i = 0; i < x.length; i++) { const v = b0 * x[i] + b1 * x1 + b2 * x2 - a1 * y1 - a2 * y2; x2 = x1; x1 = x[i]; y2 = y1; y1 = v; y[i] = v; } return y; }
+const KW = [[1.53512485958697, -2.69169618940638, 1.19839281085285, -1.69065929318241, 0.73248077421585], [1, -2, 1, -1.99004745483398, 0.99007225036621]];   // BS.1770 K-weighting at 48 kHz
+function lufs(ch) {   // integrated loudness, gated (BS.1770-4)
+  const k = ch.map(x => biquad(biquad(x, KW[0]), KW[1])), B = sr * 0.4, H = sr * 0.1, z = [];
+  for (let s = 0; s + B <= k[0].length; s += H) { let e = 0; for (const c of k) for (let i = s; i < s + B; i++) e += c[i] * c[i]; z.push(e / B); }
+  const L = e => -0.691 + 10 * Math.log10(e), abs = z.filter(e => L(e) > -70), rel = L(abs.reduce((a, b) => a + b, 0) / abs.length) - 10;
+  const g = abs.filter(e => L(e) > rel); return L(g.reduce((a, b) => a + b, 0) / g.length);
+}
+function truePeak(ch) {   // 4x oversampled peak, windowed-sinc interpolation
+  const T = 12, taps = [1, 2, 3].map(ph => { const f = []; for (let k = -T; k < T; k++) { const x = k + 1 - ph / 4; f.push(Math.sin(Math.PI * x) / (Math.PI * x) * (0.5 + 0.5 * Math.cos(Math.PI * x / T))); } return f; });
+  let pk = 0; for (const x of ch) for (let i = T; i < x.length - T; i++) { pk = Math.max(pk, Math.abs(x[i])); for (const f of taps) { let v = 0; for (let k = 0; k < 2 * T; k++) v += f[k] * x[i - T + 1 + k]; pk = Math.max(pk, Math.abs(v)); } }
+  return 20 * Math.log10(pk);
+}
+const sat = x => x > 3 ? 1 : x < -3 ? -1 : x * (27 + x * x) / (27 + 9 * x * x);
+function squash(bus) {   // how much the master's soft clip pulls the bus down (dB), sample by sample
+  const gr = []; for (let i = 0; i < bus.length; i += 4) { const a = Math.abs(bus[i]); if (a > 1e-3) gr.push(-20 * Math.log10(Math.abs(sat(bus[i])) / a)); }
+  gr.sort((a, b) => a - b); const over = gr.filter(g => g > 1).length / gr.length;
+  return { p50: gr[gr.length >> 1], p99: gr[Math.floor(gr.length * 0.99)], over1: over * 100 };
+}
+function bandpass(x, f, q) { const w = 2 * Math.PI * f / sr, al = Math.sin(w) / (2 * q), a0 = 1 + al; return biquad(x, [al / a0, 0, -al / a0, -2 * Math.cos(w) / a0, (1 - al) / a0]); }
+function squealClarity(r) {   // while the physics says the tyres slide: the squeal's level over everything else, in its own band
+  const s = bandpass(r.sq, 1370, 1.2), m = bandpass(Float32Array.from(r.bus, (v, i) => v - r.sq[i]), 1370, 1.2), W = 6144, out = [], first = [];   // 128 ms windows, 48 audio blocks each
+  for (let i = 0; i + W <= s.length; i += W) {
+    let es = 0, em = 0, sl = 0; for (let j = i; j < i + W; j++) { es += s[j] * s[j]; em += m[j] * m[j]; } for (let k = i / 128; k < (i + W) / 128; k++) sl += r.slip[k] / (W / 128);
+    if (sl < 0.03) continue; const x = 10 * Math.log10(Math.max(es, 1e-12) / Math.max(em, 1e-12)); out.push(x); if (sl < 0.08) first.push(x);   // 0.02 is where squeal starts
+  }
+  const aud = a => a.filter(x => x > -3).length / a.length * 100;
+  return { windows: out.length, nFirst: first.length, median: [...out].sort((a, b) => a - b)[out.length >> 1], audible: aud(out), first: aud(first) };
+}
+
+// 4. Scenes
+const T = E.simulate(53, E.SIZES.l), lap = drive(T, 75, 1.04), r = render(lap);
+const f = (x, d = 1) => x.toFixed(d), sq = squash(r.bus), cl = squealClarity(r);
+console.log(`SOUND BENCH  track l-53, ${f(r.secs, 0)} s of a pushing lap, open country, 100% volume`);
+console.log(`  Integrated loudness      ${f(lufs(r.out))} LUFS    (ASWG-R001: -24 console, -18 portable, +-2)`);
+console.log(`  True peak                ${f(truePeak(r.out))} dBTP    (limit -1)`);
+console.log(`  Master soft clip         median ${f(sq.p50, 2)} dB, 99th pct ${f(sq.p99, 1)} dB, >1 dB squash ${f(sq.over1)}% of the time`);
+console.log(`  Tyre squeal over the mix ${f(cl.median)} dB median in its band, audible (> -3 dB) in ${f(cl.audible, 0)}% of ${cl.windows} sliding moments, ${f(cl.first, 0)}% of the ${cl.nFirst} just starting to slide`);
+// Speed you can hear (Horswill & Plooy 2008: 5 dB less noise and drivers judge themselves slower). Same revs and throttle,
+// only the road speed changes: how much louder the whole car gets per doubling of speed.
+const at = kmh => { const r = render(Array(240 * 4).fill([9000, 0.6, kmh / 3.6, 0.02, 0, 0, 0])); return lufs(r.out.map(c => c.subarray(sr))); };
+const s75 = at(75), s150 = at(150), s300 = at(300);
+console.log(`  Speed you can hear       ${f(s150 - s75)} dB from 75 to 150 km/h, ${f(s300 - s150)} dB from 150 to 300 (same revs and throttle; ${f(s75)}, ${f(s150)}, ${f(s300)} LUFS)`);
+console.log(`  Audio thread             ${f(r.cpu * 100, 2)}% of real time (one car, Node)`);
+if (OUT) {   // 16-bit stereo WAV, to listen to
+  const n = r.out[0].length, buf = Buffer.alloc(44 + n * 4), w = (s, o) => buf.write(s, o);
+  w('RIFF', 0); buf.writeUInt32LE(36 + n * 4, 4); w('WAVEfmt ', 8); buf.writeUInt32LE(16, 16); buf.writeUInt16LE(1, 20); buf.writeUInt16LE(2, 22);
+  buf.writeUInt32LE(sr, 24); buf.writeUInt32LE(sr * 4, 28); buf.writeUInt16LE(4, 32); buf.writeUInt16LE(16, 34); w('data', 36); buf.writeUInt32LE(n * 4, 40);
+  for (let i = 0; i < n; i++) for (let c = 0; c < 2; c++) buf.writeInt16LE(Math.round(clamp(r.out[c][i], -1, 1) * 32767), 44 + i * 4 + c * 2);
+  writeFileSync(OUT, buf); console.log('  wrote ' + OUT);
+}
