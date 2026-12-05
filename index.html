@@ -2759,7 +2759,7 @@ function pillarFoot(T, x, z, r = 0.8) { let g = Infinity; for (const [a, b] of [
 // Returns runs: four arrays (side, cut or fill), each [lo, hi, base, top, far] per sample (signed offsets of the wall's
 // foot and of the level ground behind it, heights of its foot and top, and of the ground 1 m on) or null; and cover, the
 // ground squares its walls stand over (steep there by design, not a cliff).
-const RETAIN = { rise: 5 / 1.5, reach: 70, min: 2 };
+const RETAIN = { rise: 5 / 1.5, reach: 70, min: 2, tier: 6, step: 3 };
 function retainOf(T) {
   const hw = W / 2, M = T.M, w = i => (i % M + M) % M, lapGap = (i, k) => Math.min(Math.abs(i - k), M - Math.abs(i - k)); T.groundAt(0, 0); spansOf(T);
   const { x0, z0, c, nx, nz } = T.gg, own = new Int32Array(nx * nz), cover = new Uint8Array(nx * nz), sq = (x, z) => { const a = Math.round((x - x0) / c), b = Math.round((z - z0) / c); return a < 0 || b < 0 || a >= nx || b >= nz ? -1 : b * nx + a; };
@@ -2777,7 +2777,7 @@ function retainOf(T) {
     const near = (i, d) => raw[i] && raw[w(i + d)] && Math.abs(raw[i][0] - raw[w(i + d)][0]) < 6, on = i => near(i, 1) || near(i, -1);
     const run = Array.from({ length: M }, (_, i) => { if (!on(i)) return null;
       let s = 0, e = 0, n = 0; for (const d of [-1, 0, 1]) if (d === 0 || near(i, d)) { s += raw[w(i + d)][0]; e += raw[w(i + d)][1]; n++; } s /= n; e /= n;   // eased along the lap: a wall runs straight
-      const lo = sg * (way > 0 ? s : e), hi = sg * (way > 0 ? e : s), out = Math.sign(lo - hi), base = Math.min(g(i, lo), g(i, lo + out)) - 0.5, top = Math.max(g(i, hi), g(i, hi - out));
+      const lo = sg * (way > 0 ? s : e), hi = sg * (way > 0 ? e : s), out = Math.sign(lo - hi), base = Math.min(g(i, lo), g(i, lo + out)) - 0.5; let top = g(i, hi - out); for (let q = 0; q <= 1; q += 0.125) top = Math.max(top, g(i, lo + (hi - lo) * q));   // its top clears all the ground it stands over
       return top - base - 0.5 < RETAIN.min ? null : [lo, hi, base, top, g(i, hi - out)]; });
     for (let i = 0; i < M; i++) { if (!run[i]) continue; const [lo, hi] = run[i], a = Math.min(lo, hi) - 3, b = Math.max(lo, hi) + 3;
       for (let q = a; q <= b; q += 1) for (let al = -2; al <= 2; al += 2) { const k = sq(T.X[i] + T.NX[i] * q + T.TX[i] * al, T.Z[i] + T.NZ[i] * q + T.TZ[i] * al); if (k < 0) continue; if (!own[k]) own[k] = (pn + 1 << 20) | (i + 1); if (run[w(i + 1)] || run[w(i - 1)]) cover[k] = 1; } }
@@ -3125,13 +3125,23 @@ function groundEdges(T, details, gravel) {
     if (!T.street) { const pit = i => T.pitLane && T.pitLane(i) && Math.sign(T.pitLane(i)[0]) === sg, on = i => onGround(i) && !wall(i) && !pit(i);
       details.add(vergeMesh(T, edge, top, sg, on)); } }
   // Retaining walls where no bank fits (retainOf): the wall, 45 cm thick with a coping, and the ground behind it level to its
-  // top, in the ground's own grass (the graded slope it replaces lies hidden under that).
-  for (const run of retainOf(T).runs) { const inc = i => !!run[i], t = i => Math.sign(run[i][1] - run[i][0]) * 0.45;
-    details.add(new THREE.Mesh(sweep(T, i => { const [lo, , base, top] = run[i]; return [[lo, base], [lo, top + 0.2], [lo + t(i), top + 0.2], [lo + t(i), top - 0.4]]; }, inc), mats.concrete));
-    const cap = sweep(T, i => { const [lo, hi, , top, far] = run[i], a = [lo + t(i), top], b = [hi + t(i) / 0.45, far - 0.05]; return a[0] < b[0] ? [a, b] : [b, a]; }, inc), cp = cap.attributes.position, nat = new Float32Array(cp.count);
-    for (let k = 0; k < cp.count; k++) nat[k] = T.natAt(cp.getX(k), cp.getZ(k)); cap.setAttribute('aNat', new THREE.BufferAttribute(nat, 1));
-    const cm = new THREE.Mesh(cap, groundMat); cm.receiveShadow = true; details.add(cm);
-    wallAlong(T, i => run[i][0] + t(i) / 2, 0.25, i => run[i][2], i => run[i][3], inc); }
+  // top, in the ground's own grass (the graded step it replaces lies hidden under that). Over RETAIN.tier m it is built
+  // in tiers, as tall walls are: each one RETAIN.step m in front of the next, out on the level ground at the step's foot
+  // (never on the slope), as many as fit clear of every road's barrier; one count of tiers for a whole wall.
+  for (const run of retainOf(T).runs) { const tiers = new Uint8Array(T.M), ease = new Float32Array(T.M), wi = i => (i % T.M + T.M) % T.M, out = i => Math.sign(run[i][0] - run[i][1]), D = RETAIN.step;
+    const gAt = (i, o) => T.groundAt(T.X[i] + T.NX[i] * o, T.Z[i] + T.NZ[i] * o), fits = (i, n) => T.gap(T.X[i] + T.NX[i] * (run[i][0] + out(i) * (1 + (n - 1) * D)), T.Z[i] + T.NZ[i] * (run[i][0] + out(i) * (1 + (n - 1) * D)), hw + 12) >= hw + 12;
+    for (let i = 0; i < T.M; i++) if (run[i] && !tiers[i]) { let a = i, b = i, n = 4; while (run[wi(a - 1)] && wi(a - 1) !== i) a = wi(a - 1); for (let k = a; ; k = wi(k + 1)) { b = k; if (!run[wi(k + 1)] || wi(k + 1) === a) break; }
+      let h = 0; for (let k = a; ; k = wi(k + 1)) { h = Math.max(h, run[k][3] - run[k][2] - 0.5); if (k === b) break; } n = clamp(Math.ceil(h / RETAIN.tier), 1, 4);
+      for (let k = a; ; k = wi(k + 1)) { while (n > 1 && !fits(k, n)) n--; if (k === b) break; }
+      for (let k = a, q = 0; ; k = wi(k + 1), q++) { tiers[k] = n; ease[k] = Math.min(1, (Math.min(q, wi(b - k)) + 0.4) / 2.4); if (k === b) break; } }   // and it dies into the slope over its last 8 m, not a sheer end
+    const top = i => { let y = run[i][3]; for (const d of [-1, 1]) if (run[wi(i + d)]) y = Math.max(y, run[wi(i + d)][3]); return y + 0.2; };   // clear of the ground between samples too
+    const foot = (i, k) => run[i][0] + out(i) * (1 + (tiers[i] - 1 - k) * D), y0 = i => gAt(i, foot(i, 0)), lvl = (i, k) => lerp(y0(i), top(i), ease[i] * k / tiers[i]), t = i => -out(i) * 0.45;   // tier k's face: where it stands, and the level at its foot
+    for (let k = 0; k < 4; k++) { const inc = i => !!run[i] && tiers[i] > k;
+      details.add(new THREE.Mesh(sweep(T, i => { const o = foot(i, k), y1 = lvl(i, k + 1), yb = k ? lvl(i, k) - 0.4 : Math.min(y0(i), gAt(i, foot(i, 0) + out(i))) - 0.5; return [[o, yb], [o, y1 + 0.2], [o + t(i), y1 + 0.2], [o + t(i), y1 - 0.4]]; }, inc), mats.concrete));
+      const cap = sweep(T, i => { const last = k === tiers[i] - 1, a = [foot(i, k) + t(i), lvl(i, k + 1)], b = last ? [run[i][1] - out(i), Math.min(lvl(i, k + 1), run[i][4]) - 0.05] : [foot(i, k + 1), lvl(i, k + 1)]; return a[0] < b[0] ? [a, b] : [b, a]; }, inc), cp = cap.attributes.position, nat = new Float32Array(cp.count);
+      for (let q = 0; q < cp.count; q++) nat[q] = T.natAt(cp.getX(q), cp.getZ(q)); cap.setAttribute('aNat', new THREE.BufferAttribute(nat, 1));
+      const cm = new THREE.Mesh(cap, groundMat); cm.receiveShadow = true; details.add(cm); }
+    wallAlong(T, i => foot(i, 0) + t(i) / 2, 0.25, i => y0(i) - 0.5, i => lvl(i, 1), i => !!run[i]); }
 }
 // The verge: the metre of grass beside whatever is built on the road's edge, as an edge-blend strip lying on the ground
 // (BeamNG lays the same along its roads). Wheels dropped off the edge, the mower scalping the lip and grit splashed off
