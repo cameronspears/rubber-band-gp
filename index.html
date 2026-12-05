@@ -1264,7 +1264,7 @@ const groundMat = lit(new THREE.MeshStandardMaterial({ map: grassTex, color: new
        wetM = uSea * smoothstep(-.5, .5, w);
        sd = max(sd, uSea * smoothstep(-16., -9., w) * (1. - wetM));   // a strip of beach
        float hb = uHarb.w * (1. - smoothstep(uHarb.y - 10., uHarb.y + 10., abs(u - uHarb.x))) * (1. - smoothstep(uHarb.z - 10., uHarb.z + 6., w));   // inside the harbour: still water, deep at the quays, greener (nutrients pool where water stays: Mediterranean marina studies)
-       sea = mix(mix(vec3(.03, .17, .17), vec3(.004, .04, .11), smoothstep(0., 70., w)), vec3(.011, .05, .048), hb) * (.9 + .2 * fbm(P / 60. + uTime * .05));   // turquoise shallows, the Mediterranean's deep clear blue (low in nutrients: NASA Ocean Color)
+       sea = mix(mix(vec3(.03, .17, .17), vec3(.004, .04, .11), smoothstep(0., 70., w)), vec3(.005, .034, .085), hb) * (.9 + .2 * fbm(P / 60. + uTime * .05));   // turquoise shallows, the Mediterranean's deep clear blue (low in nutrients: NASA Ocean Color)
        // A calm harbour's chop: four short wind waves (deep-water speeds, sqrt(g k)), each faded out once it's smaller than
        // a few pixels, where its slopes turn into roughness instead (Bruneton et al. 2010), so far water doesn't sparkle.
        float gm = (.25 + 1.2 * smoothstep(.35, .7, fbm(P / 150. + uTime * .008))) * (1. - .45 * hb);   // glassy slicks and rippled cat's paws, 20-200 m across (Cox & Munk: films damp the short waves); calmer inside the harbour
