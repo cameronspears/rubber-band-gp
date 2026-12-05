@@ -181,3 +181,12 @@ Done in the barrier thread (see "No way off the circuit" in the README):
 - `above.mjs` needs Playwright. The same check runs without it through the Chrome on the machine; see how escape-bench starts Chrome.
 
 Not done: section 7 (cliffs, the l-5736 ledge, hangs). The l-5736 ledge is 0.51 m against a 0.5 m threshold, on a 46 m bend where the road's grade goes from 17% to 7% in 30 m; capping the verge's `sink` did not move it.
+
+## 10. Update: retaining walls
+
+- **`retainOf(T)`** (beside `pillarFoot`) finds every step no bank could fit: out along each sample's normal, the first stretch rising or falling more than 1 in 1.5 across a 5 m square. It returns the wall runs and `cover`, the ground squares they hold. `groundEdges` draws them (concrete tiers, grass terraces in `groundMat`, a collision wall); terrain-bench counts `cover` as walled, like abutments.
+- It changes no grading. The step is still in `groundAt`; the wall and its level top hide it. Nothing drives there: it is behind the barriers.
+- Tall walls step forward onto the level ground in front (`RETAIN.step`), never back up the slope: following the hidden slope let grass poke through the faces.
+- Cliffs: five worst maps 111 to 6; rem.txt 34 to 3; rbad.txt 3 to 2; okset.txt 0.
+- Left: steps beside a bridge's deck (within 12 m of a span: abutment ground), and a few slopes just over 1 in 1.5 that are not a clean step. Trees and fans are not kept off the walls yet.
+- The bench sees the first grade; the game's final grade can differ (l-3125 has 41 wall samples in the bench, 20 in the game). Count the game's with `retainOf(track).cover` in the browser.
