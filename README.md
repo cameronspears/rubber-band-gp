@@ -617,7 +617,7 @@ Your own car sounds different from each camera, as Gran Turismo 7 and Forza remi
 
 **Revving on the grid revs like an engine.** In the automatic and paddle gearboxes the revs used to jump straight to the pedal (capped at 10,000) and drop just as fast. Now the engine revs free in neutral on the clutch car's own torque and drag, on a heavier flywheel: idle to 12,500 in 0.42 s (the LFA takes 0.6 s, as Lexus quotes), back to idle over 1.5 s, and held flat it sits on the limiter. The clutch car keeps its own, faster physics.
 
-**Wind sits under the engine.** At 300 km/h it was 1 dB louder than your engine; it's now about 5 dB under (9 dB down, by ear). The jump in loudness from 150 to 300 km/h falls from 3.2 to 1.0 dB as a result.
+**Wind sits under the engine.** At 300 km/h it was 1 dB louder than your engine; it's now about 10 dB under (13 dB down, by ear). Speed is now told by the pass-by whooshes, not the wind: the jump in loudness from 150 to 300 km/h falls from 3.2 to 0.2 dB.
 
 **Air rushes past what you pass.** The game hands the sound the eight nearest posts, trunks, signs and people within 30 m of the camera; each throws a burst of air that swells as it nears, sits on its side and drops in pitch as it goes, the onboard "zoom, zoom, zoom" past a row of trees. At 300 km/h past a post every 20 m, the air on that side swells 7.8 dB at each post.
 
