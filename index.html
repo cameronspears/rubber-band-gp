@@ -7353,7 +7353,7 @@ function chasePose(dt, snap) {
   // cockpit view sat at 1.25 m, too low to judge a corner). Far chase (camMode 2): Gran Turismo's far view, higher and
   // further back than the chase but on the same tight spring (the old TV camera trailed 26 m back on a slow lag).
   if (camMode === 1) return { pos: new THREE.Vector3(c.x - f2x * 0.2, c.y + 1.55, c.z - f2z * 0.2), look: new THREE.Vector3(c.x + f2x * 35, c.y + 0.4, c.z + f2z * 35) };
-  if (camMode === 3) return fpvPose(dt, c, FPV, snap || dt <= 0);   // the drone (see Broadcast cameras)
+  if (camMode === 3) return fpvPose(dt, c, FPV, snap || dt <= 0, FPV_RACE);   // the drone (see Broadcast cameras)
   // Speed squat: the faster you go, the lower and closer the camera rides. Ground flow is speed over eye height, so
   // dropping from 4 m to 2.9 m makes the road rush past 38% faster at full speed, and slow corners keep the high view.
   const far = camMode === 2, sq = smooth(30, 90, Math.abs(c.vx)), back = far ? 16 - 1.5 * sq : 10.5 - sq, L = camLag, S = CAM_SPRING;
@@ -7448,23 +7448,25 @@ function* tvSpot(T, c, kind) {   // a generator: one candidate stand per step, s
 }
 const _a = new THREE.Vector3();
 // FPV drone: on a spring behind the car, so it lags as the car launches and catches up as it brakes, banks into the
-// turns as a quad does, and never touches the road.
-function fpvPose(dt, c, st, cut) {
+// turns as a quad does, and never touches the road. Two rigs: the broadcast shot skims half a metre off the tarmac for
+// the rush; the one you race with flies 3 m up and looks 12 m down the road, so you can see the corner coming.
+const FPV_TV = { up: 0.55, back: 7, ahead: 5 }, FPV_RACE = { up: 3, back: 7.5, ahead: 12 };
+function fpvPose(dt, c, st, cut, rig = FPV_TV) {
   // Traffic: a pilot climbs over any car that comes within 7 m of the drone, up to 2 m, and drops back after.
   let near = 99; if (race && st.p) for (const o of race.cars) if (Math.abs(o.x - c.x) + Math.abs(o.z - c.z) > 0.5) near = Math.min(near, Math.hypot(o.x - st.p.x, o.z - st.p.z));
   st.lift = lerp(st.lift || 0, 1.8 * smooth(7, 3, near), follow(dt, near < 7 ? 5 : 1.2));
-  const fx = Math.cos(c.h), fz = Math.sin(c.h), want = _v.set(c.x - fx * 7, (c.y || 0) + 0.55 + st.lift, c.z - fz * 7);
+  const fx = Math.cos(c.h), fz = Math.sin(c.h), want = _v.set(c.x - fx * rig.back, (c.y || 0) + rig.up + st.lift, c.z - fz * rig.back);
   if (cut || !st.p || st.p.distanceTo(want) > 30 || dt <= 0) { st.p = want.clone(); st.v = new THREE.Vector3(); st.w = want.clone(); st.roll = 0; }
   // A spring towards the spot behind the car, fed the spot's own speed, so it holds station at 300 km/h and lags only
   // when the car changes speed: about 4 m under full braking, 1 m under full power.
   const w = 3.2, z = 0.9, vw = _a.copy(want).sub(st.w).divideScalar(Math.max(dt, 1e-3)); st.w.copy(want);
   st.v.addScaledVector(_s.copy(want).sub(st.p).multiplyScalar(w * w).addScaledVector(vw.sub(st.v), 2 * z * w), dt); st.p.addScaledVector(st.v, dt);
-  if (track) {   // never under the road or the ground, however the spring lags on a climb: the road 7 m back is where the drone is
-    const T = track, i = ((c.idx ?? car.idx) - Math.round(7 / T.ds) + T.M) % T.M, onRoad = Math.hypot(st.p.x - T.X[i], st.p.z - T.Z[i]) < 12;
+  if (track) {   // never under the road or the ground, however the spring lags on a climb: the road behind is where the drone is
+    const T = track, i = ((c.idx ?? car.idx) - Math.round(rig.back / T.ds) + T.M) % T.M, onRoad = Math.hypot(st.p.x - T.X[i], st.p.z - T.Z[i]) < 12;
     st.p.y = Math.max(st.p.y, T.groundAt(st.p.x, st.p.z) + 0.35, onRoad ? T.E[i] + 0.35 : -1e9); if (st.v.y < 0 && st.p.y > want.y) st.v.y = 0;
   }
   st.roll = lerp(st.roll, clamp(-(c.ay || 0) * 0.012, -0.28, 0.28), follow(dt, 3));
-  return { pos: st.p.clone(), look: new THREE.Vector3(c.x + fx * 5, (c.y || 0) + 0.45 + st.lift * 0.3, c.z + fz * 5), fov: 66, roll: st.roll, shutter: 1, blurCap: 150, barrel: 0.14, cut };
+  return { pos: st.p.clone(), look: new THREE.Vector3(c.x + fx * rig.ahead, (c.y || 0) + 0.45 + st.lift * 0.3, c.z + fz * rig.ahead), fov: 66, roll: st.roll, shutter: 1, blurCap: 150, barrel: 0.14, cut };
 }
 const FPV = {};   // the drone you race with
 // The next shot, worked out a step a frame while the current one runs on (the first shot of all, at once).
