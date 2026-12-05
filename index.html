@@ -2916,12 +2916,12 @@ function geoFrom(pos, uv, col) {
   g.computeVertexNormals(); return g;
 }
 // strip of quads along the track: offs(i) -> [a, b] lateral offsets (or null), y(i) -> height
-function strip(T, offs, yOff, vScale, inc) {
+function strip(T, offs, yOff, vScale, inc, yAt) {   // yAt(x, z): drape it on that height (+ yOff) instead of the road's
   const pos = [], uv = [];
   for (let i = 0; i < T.M; i++) {
     const j = (i + 1) % T.M; if (inc && !inc(i)) continue;
     const o0 = offs(i), o1 = offs(j); if (!o0 || !o1) continue;
-    const p = (k, o) => [T.X[k] + T.NX[k] * o, T.E[k] + yOff, T.Z[k] + T.NZ[k] * o];
+    const p = (k, o) => { const x = T.X[k] + T.NX[k] * o, z = T.Z[k] + T.NZ[k] * o; return [x, (yAt ? yAt(x, z) : T.E[k]) + yOff, z]; };
     const A = p(i, o0[0]), Bq = p(i, o0[1]), C = p(j, o1[0]), D = p(j, o1[1]);
     const v0 = T.s[i] / vScale, v1 = (T.s[i] + T.ds) / vScale;
     pos.push(...A, ...Bq, ...C, ...Bq, ...D, ...C); uv.push(0, v0, 1, v0, 0, v1, 1, v0, 1, v1, 0, v1);   // wound so the surface faces up (shadows need it)
@@ -4197,7 +4197,7 @@ function* buildScenery(T, details) {   // yields between its biggest parts: a fr
     return on; });
   bars.forEach((b, s) => { for (let i = 0; i < T.M; i++) if (svc[s][i]) builtReach[s ? 0 : 1][i] = Math.max(builtReach[s ? 0 : 1][i], b.o[i] + SVC.from + SVC.w); });
   T.svc = svc; T.reach = builtReach; yield* groundSteps(T);   // the shelf now reaches past the pit lane, the tunnel and the service road too
-  bars.forEach((b, s) => { const sg = s ? 1 : -1; details.add(new THREE.Mesh(strip(T, i => svc[s][i] ? [sg * (b.o[i] + SVC.from), sg * (b.o[i] + SVC.from + SVC.w)].sort((p, q) => p - q) : null, 0.04, 14), mats.tarmac)); });
+  bars.forEach((b, s) => { const sg = s ? 1 : -1; for (const h of [0, 0.5]) details.add(new THREE.Mesh(strip(T, i => svc[s][i] ? [sg * (b.o[i] + SVC.from + SVC.w * h), sg * (b.o[i] + SVC.from + SVC.w * (h + 0.5))].sort((p, q) => p - q) : null, 0.06, 14, null, (x, z) => T.groundAt(x, z)), mats.tarmac)); });   // draped on the ground in two halves, so it follows the land where the shelf gives way to a slope
   // Floodlight poles (FLOOD), for night: 16 m tall every 64 m each side, staggered so one stands every 32 m, as along
   // Losail's lap, behind the debris fence with a bank of lamps on top leaning out over the track. Wherever that leaves
   // a stretch with no lamp within 36 m (no barrier there: a bridge, the pits, another part of the lap close by), a
