@@ -6673,7 +6673,7 @@ const AI = { brake: 1.12, look0: 9, lookV: 0.4, lead: 0.1, lim: W / 2 - 1.2, gap
 const PACE = [[-0.45, 0.99], [0, 0.97], [1.48, 0.92], [3.39, 0.87], [5.63, 0.82], [8.16, 0.77], [11.03, 0.72]];   // 0.97: the braking line's plan, at 97% of the grip. 0.99 is as far as a CPU driver can go: past it they run wide and lose time
 const gripFor = pct => { for (let i = 1; i < PACE.length; i++) if (pct <= PACE[i][0]) return lerp(PACE[i - 1][1], PACE[i][1], (pct - PACE[i - 1][0]) / (PACE[i][0] - PACE[i - 1][0])); return PACE[PACE.length - 1][1]; };
 // The field: pace range (% off the limit) for each level, fastest to slowest.
-const FIELDS = { club: [6, 8], pro: [-0.25, 0.95] };   // Club spans 2%, about a real F1 grid's spread: wider fields put the quickest out of sight. Pro is the best there is: from just past the braking line's plan to 0.95% off it, so every place is a fight
+const FIELDS = { club: [6, 8], pro: [1, 1.8] };   // Club spans 2%, about a real F1 grid's spread: wider fields put the quickest out of sight. Pro is the fastest field, and the closest: 0.8% from first to last, so every place is a fight
 // Talent orders them; cool is consistency (1 = never wobbles).
 const RIVALS = [
   { name: 'Marta Snell', code: 'SNE', talent: 0, cool: 0.88 },

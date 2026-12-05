@@ -770,7 +770,7 @@ At the fastest pace a CPU driver can manage, the robot won all 30 races, led by 
 
 A driver at the braking line's pace now finishes about 2nd instead of fighting the leader all race: Elite is for drivers faster than that. One thing didn't change: a car that drives straight at the pack still gains 5 places in the first 20 s, while the rivals queue behind each other through the opening corners (see A closer field).
 
-Then play testing asked for Elite a tiny bit easier: it moved 0.2% slower, to 0.25% past the braking line's plan down to 0.95% off it. The same robot at 99% grip now wins 12 of 30 races instead of 7, still fighting 10 to 19 s in every tenth of the race; at 97% grip it wins 3 instead of 0. Elite was then renamed Pro.
+Then play testing asked for Elite a tiny bit easier: it moved 0.2% slower, to 0.25% past the braking line's plan down to 0.95% off it. The same robot at 99% grip now wins 12 of 30 races instead of 7, still fighting 10 to 19 s in every tenth of the race; at 97% grip it wins 3 instead of 0. Elite was then renamed Pro. Play testing then found its two quickest drivers too far ahead on most tracks, so Pro moved to 1% to 1.8% off: the top 1.25% slower, the back 0.85%. A robot at 95% grip on full aids, starting last, finished 4.6 s behind the winner on average and more than 5 s behind in 10 of 30 races; now 2.2 s and none. At 93% grip: 6.5 s and 25 of 30 races, now 3.5 s and 1.
 
 ### Every device drops the same band
 
