@@ -7895,7 +7895,7 @@ const rainMesh = (() => {
 // lines, on a long 1/12 s exposure so they read. Flat out they whip past at the sides; the middle of the frame, the
 // road ahead and your car, stays clear. The nearest moving thing you see, so the biggest edge rate on screen: the
 // cue people judge their own speed by (Frontiers 2019 review). Nothing below about 150 km/h.
-const AIR = { n: LOW ? 600 : 1400, box: 40, shutter: 1 / 12, lum: 0.2, amt: 0.7 };   // lum: brightness added at a streak's head; amt: share of specks shown flat out
+const AIR = { n: LOW ? 600 : 1400, box: 40, shutter: 1 / 12, lum: 0.12, amt: 0.5 };   // lum: brightness added at a streak's head; amt: share of specks shown flat out
 const airMesh = (() => {
   const seed = new Float32Array(AIR.n * 8), r = rng(11);
   for (let i = 0; i < AIR.n; i++) { const s = [r(), r(), r(), r()]; for (let e = 0; e < 2; e++) seed.set([...s.slice(0, 3), s[3] + e * 2], i * 8 + e * 4); }   // w: share it shows at, +2 on the streak's tail

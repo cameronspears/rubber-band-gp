@@ -363,7 +363,7 @@ You judge your own speed from what streams past the edges of your view, not from
 - **The lens widens** from 58° to 90° (the T-cam from 68° to 100°). People notice change far more than a steady state, so it also punches out 6° under full power and pulls in 5° under hard braking: every throttle and brake shows.
 - **The camera dollies in to match**, so the car stays the same size while the world stretches round it. Before, the view widened but the camera stayed back, and the car shrank 17% at full speed, which reads as further away, not faster. Now it holds within 3%.
 - **Streaks stretch towards the edges of the frame**, up to 3x at the rim flat out, and the corners darken a little, so your eye goes down the road. The middle and the car stay crisp.
-- **Air streaks.** Above about 150 km/h, faint specks hanging in the air (dust, pollen, a midge) smear into lines as you rush past, low down at the sides. They're the nearest moving thing you see, so they flick past fastest. Kept out of the sky, where they read as scratches on the lens.
+- **Air streaks.** Above about 150 km/h, a few faint specks hanging in the air (dust, pollen, a midge) smear into lines as you rush past, low down at the sides. They're the nearest moving thing you see, so they flick past fastest. Kept out of the sky, where they read as scratches on the lens.
 - **Buffeting.** Flat out the chase camera shakes gently, as DriveClub's does: slow (1.5 to 4 Hz), a few centimetres and a quarter of a degree, so far detail stays sharp.
 
 A bench drives a lap with the AI and logs, every frame, the car's height on screen and how fast the track edges in the outer fifth of each side move. At 75 m/s and up on `m-204`:
