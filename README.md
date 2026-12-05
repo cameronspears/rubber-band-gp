@@ -859,7 +859,7 @@ Measured against those rule-book sizes (length, width, height, wheelbase, wheel 
 
 ### The liveries
 
-![Rival teams on the grid: each with its own design, title sponsor and race number on the shark fin](docs/liveries.jpg)
+![Rival teams on the grid, each with its own design, patterns, partner logos and race number](docs/liveries.jpg)
 
 Every team on the grid has its own livery, so rivals read as rival teams, not one car in ten colours. The designs come from what livery designers praised and criticised across every 2025 and 2026 F1 car ([The Race's designer verdicts, 2025](https://www.the-race.com/formula-1/best-worst-f1-2025-liveries-designer-verdict) and [2026](https://www.the-race.com/formula-1/ranking-2026-f1-liveries-worst-to-best/)): one base colour and one accent, lines that follow the bodywork, and a big race number on a clean field. There are four designs:
 - **Sweep:** the accent along the lower sidepods under a gold pinstripe rising to the tail, like Haas's swoops.
@@ -872,6 +872,16 @@ Each team also gets one of three title sponsors (Snapback, Elastica, Twang) and 
 The finish follows the real cars. The paint is gloss, since 2026 cars went back to it ([The Race](https://www.the-race.com/formula-1/ranking-2026-f1-liveries-worst-to-best/)), and the vinyl decals are glossier still. Bare carbon runs below the floor line, as on every car since 2022 ([Planet F1](https://www.planetf1.com/features/why-f1-livery-black-carbon-fibre)), and the wings show 2x2 twill weave up close. There are panel joints with fasteners, rubber specks thrown up behind the front tyres, and soot round the exhaust. The wings were flat-shaded, so gloss lit every facet up as a checker. Their surfaces are smoothed now.
 
 Judged by a CLIP model (ViT-L/14) on 9 identical showroom shots, old car against new: "a real full-size F1 car" over "a toy model" 89.8% → 93.9%, so it reads as a toy 10.2% → 6.1% of the time. "A professional modern team livery with sponsors" over "a plain racing car with simple stickers" has a median of 80.6% → 93.8%, and 33% → 72% from the chase camera. "A real photograph" over "a video game screenshot" stays under 9% on every shot (median 0.3% → 0.6%). The shape and the lighting still give it away as a game. On the software renderer, a close-up takes the same time to draw, give or take noise (1349 ms against 1371 ms).
+
+**Busy, the way 2026 cars are.** Real liveries are layered: a base design, then tone-on-tone patterns, then dozens of partner logos and fine print wherever there is a flat panel. Each car now carries:
+- a tone-on-tone pattern in the paint (pixels, speed lines, diamonds or chevrons) that builds toward the tail;
+- a halftone dot fringe where the accent colour meets the base;
+- the title sponsor's mark tiled faintly inside the accent;
+- 8 partners (Loopwell, Latex, Tensile, Recoil, Stretchline, Bungee, Knotworks, Arc Dynamics) on the fin, mirrors, engine cover, nose top, pod tops and endplates;
+- lines of fine print along the floor, the design line and the spine;
+- gloss logos tiled into the carbon of both wings, a second sponsor on the halo, and wheel covers in team colours.
+
+Measured on 7 identical showroom shots, old against new, with the same CLIP model: "an intricate, busy livery with many sponsor logos and patterns" over "a clean, simple livery" averages 22.8% → 39.5% (1.7x), and the close-up goes 0.4% → 12.9%. The share of the frame with sharp detail goes 6.5% → 8.4% (1.3x). A close-up takes the same time to draw, give or take noise (1371 ms against 1289 ms).
 
 ### Six settings, two of them street circuits
 
