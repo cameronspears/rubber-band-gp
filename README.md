@@ -70,7 +70,7 @@ Borrowed from the best: a timing strip at the top like F1 TV's, with your positi
 | Rewind (hold) | Backspace | Y | Rewind button |
 | Back on track | R | X | |
 | Braking line on or off | L | Left bumper | Pause menu |
-| Camera (chase, T-cam, far chase, drone) | C | Right bumper or View | |
+| Camera (chase, T-cam, far chase) | C | Right bumper or View | |
 | Sound on or off (volume in the pause menu) | M | | Pause menu |
 | Pause | Esc or P | Menu | Pause button |
 
