@@ -2406,7 +2406,7 @@ function buildTrack(B, line = true) {   // line: false skips the racing line, fo
     const KC = V.map(v => ds * ds * Math.min(1 / RIDE.rMin, RIDE.crest * 9.81 / (v * v))), KD = V.map(v => ds * ds * Math.min(1 / RIDE.rMin, RIDE.dip * 9.81 / (v * v)));
     const clear = pairs.filter(([u, l]) => over[u]), nb = new Uint8Array(M); for (const [u, l] of clear) for (let k = -30; k <= 30; k++) nb[w(u + k)] = nb[w(l + k)] = 1;
     const room = []; for (let p = 0, q = G.pairs || []; p < q.length; p += 4) if (!(nb[q[p]] && nb[q[p + 1]])) room.push(q[p], q[p + 1], Math.max(0, q[p + 3] - W - 2 * RIDE.shelf) / RIDE.slope);   // by a crossing, roads too close for a bank stand over each other on a span
-    const GLr = GL.map((g, i) => nb[i] ? Math.max(g, ds * LAND.grade) : g), R1 = R.slice();   // by a crossing the full grade: hairpins ease theirs for the verge, which a bridge's parapets don't have
+    const GLr = GL.map((g, i) => nb[i] ? Math.max(g, ds * Math.min(LAND.grade, (0.36 / Math.max(Math.abs(Ks[i]), 1e-6) - 2) / 130)) : g), R1 = R.slice();   // by a crossing more grade, to find the clearance: still eased on hairpins (a third more than elsewhere), whose verges sink with grade times bend, so no ledge stands there
     rideSolve(R1, KC, KD, GLr, room, clear, RIDE.clear);
     if (R1.every((r, i) => Math.abs(R1[w(i + 1)] - r) < GLr[i] * 1.25)) R.splice(0, M, ...R1);   // where the limits can't all be met (a few tight braids of three roads) the road keeps its plain ramps: never a step
     for (let i = 0; i < M; i++) { G[i] = Math.min(G[i], R[i]); E[i] = R[i] - G[i]; } }   // a road let down into the land takes the land down with it
@@ -2531,7 +2531,7 @@ const SITE_PAD = 600, SITE_C = 20, SITE_REACH = 400, SITE_BLEND = 25;
 function groundOf(T) { for (const _ of groundSteps(T)); }
 function* groundSteps(T) {   // groundOf in slices of 64 road samples, so the landing can spread it over frames
   const hw = W / 2, R0 = hw + 30, R1 = hw + 110, c = 5, land = T.land, pads = T.pads || [];
-  const sea = T.sea, nat = (x, z) => land ? land.h(x, z) * (sea ? 1 - smooth(-250, 0, sea(x, z)) : 1) : 0;   // hills sink to sea level along the shore
+  const sink = T.seaSink, nat = (x, z) => land ? (sink ? lerp(land.h(x, z), T.seaY, sink(x, z)) : land.h(x, z)) : 0;   // hills sink to sea level along the shore, clear of the road's banks
   let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
   for (let i = 0; i < T.M; i++) { x0 = Math.min(x0, T.X[i]); x1 = Math.max(x1, T.X[i]); z0 = Math.min(z0, T.Z[i]); z1 = Math.max(z1, T.Z[i]); }
   for (const p of pads) { x0 = Math.min(x0, p[0] - p[2] - p[4]); x1 = Math.max(x1, p[0] + p[2] + p[4]); z0 = Math.min(z0, p[1] - p[2] - p[4]); z1 = Math.max(z1, p[1] + p[2] + p[4]); }
@@ -2545,7 +2545,7 @@ function* groundSteps(T) {   // groundOf in slices of 64 road samples, so the la
   let SPN;
   const put = (i, only) => { const ci = Math.round((T.X[i] - x0) / c), cj = Math.round((T.Z[i] - z0) / c), j = (i + 1) % T.M;   // one stretch of road's limits on the squares near it (only: just these)
     const ux = T.X[j] - T.X[i], uz = T.Z[j] - T.Z[i], ul = Math.hypot(ux, uz) || 1, tx = ux / ul, tz = uz / ul;   // this sample's stretch of road, to the next
-    const sink = VERGE + (130 * Math.abs(T.GR[i]) + 2) * Math.abs(T.K[i]) + 16 * Math.abs(T.GR[j] - T.GR[i]) / ul;   // a bend on a hill twists, and a dip curves, faster than the ground's 8 m squares can follow: sink the verge just enough there (measured)
+    const sink = VERGE + (130 * Math.abs(T.GR[i]) + 2) * Math.abs(T.K[i]) + 16 * Math.max(0, T.GR[j] - T.GR[i]) / ul;   // a bend on a hill twists, and a dip curves, faster than the ground's 8 m squares can follow: sink the verge just enough there (measured). A crest needs none: the squares' chords pass under it
     for (let b = Math.max(0, cj - r); b <= Math.min(nz - 1, cj + r); b++) for (let a = Math.max(0, ci - r); a <= Math.min(nx - 1, ci + r); a++) {
       const dx = x0 + a * c - T.X[i], dz = z0 + b * c - T.Z[i], d2 = dx * dx + dz * dz; if (d2 >= R1 * R1) continue;
       const k = b * nx + a; if (only && !only[k]) continue; if (d2 < D[k]) D[k] = d2;
@@ -2587,6 +2587,7 @@ function* membrane(O, lo, hi, nx, nz, sweeps) {   // yields every ~60,000 square
 }
 function* groundPass(T, { D, LO, HI, x0, z0, c, nx, nz }, nat, pads) {
   const hw = W / 2, R1 = hw + 110, sea = T.sea, n = nx * nz, H = new Float32Array(n), N0 = new Float64Array(n);
+  const shore = (h, x, z) => lerp(h, T.seaY, smooth(-Math.max(40, 2.4 * (h - T.seaY)), 0, sea(x, z)));   // down to the water over 40 m, or over more where the land stands high: never steeper than about 1 in 2 on average
   for (let b = 0; b < nz; b++) for (let a = 0; a < nx; a++) N0[b * nx + a] = nat(x0 + a * c, z0 + b * c);
   // The big change, on 20 m squares out to SITE_PAD past the fine grid: held at each road's own height (its ground, or a
   // raised road's bank top; spans stand over the land as it is), easing to nothing at the far edge.
@@ -2618,12 +2619,12 @@ function* groundPass(T, { D, LO, HI, x0, z0, c, nx, nz }, nat, pads) {
   for (let b = 0; b < nz; b++) for (let a = 0; a < nx; a++) {
     const k = b * nx + a, x = x0 + a * c, z = z0 + b * c, d = Math.sqrt(D[k]);
     let h = N0[k] + O[k];
-    if (sea) h *= 1 - smooth(-40, 0, sea(x, z));   // and the shore itself is at the water
+    if (sea) h = shore(h, x, z);   // and the shore itself is at the water
     for (const [px, pz, pr, lv, bl] of pads) { const pd = Math.hypot(x - px, z - pz); if (pd < pr + bl) h = lerp(h, lv, (1 - smooth(pr, pr + bl, pd)) * smooth(hw + 4, hw + 30, d)); }
     H[k] = D[k] < R1 * R1 ? Math.min(Math.max(h, N0[k] + lo[k]), N0[k] + hi[k]) : Math.min(Math.max(h, LO[k]), HI[k]);   // the limits as the membrane had them (eased toward R1)   // never up through a road, under a bridge included. After the pads, so a lake's bank never digs under a gravel trap
   }
   T.gg = { H, x0, z0, c, nx, nz }; T.natAt = nat;
-  const far = sea ? (x, z) => (nat(x, z) + coarse(x, z)) * (1 - smooth(-40, 0, sea(x, z))) : (x, z) => nat(x, z) + coarse(x, z);
+  const far = sea ? (x, z) => shore(nat(x, z) + coarse(x, z), x, z) : (x, z) => nat(x, z) + coarse(x, z);
   T.groundAt = (x, z) => {
     const u = (x - x0) / c, v = (z - z0) / c, a = Math.floor(u), b = Math.floor(v);
     if (a < 0 || b < 0 || a >= nx - 1 || b >= nz - 1) return far(x, z);
@@ -3810,7 +3811,10 @@ function venueMap(T) {
   const cell = (x, z) => { const a = Math.floor((x - x0) / c), b = Math.floor((z - z0) / c); return a < 0 || b < 0 || a >= nx || b >= nz ? -1 : b * nx + a; };
   const tex = () => { const d = new Uint8Array(nx * nz * 2); for (let k = 0; k < D.length; k++) { d[2 * k] = Math.round(D[k] / R * 255); d[2 * k + 1] = IN[k] * 255; }
     const t = new THREE.DataTexture(d, nx, nz, THREE.RGFormat); t.unpackAlignment = 1; t.magFilter = t.minFilter = THREE.LinearFilter; t.needsUpdate = true; return t; };
-  return { R, cx, cz, ext, tex, win: [x0, z0, 1 / (nx * c), 1 / (nz * c)], dist: (x, z) => { const k = cell(x, z); return k < 0 ? R : D[k]; }, inside: (x, z) => { const k = cell(x, z); return k >= 0 && IN[k] === 1; },
+  const at = (a, b) => a < 0 || b < 0 || a >= nx || b >= nz ? R : D[b * nx + a];
+  const distS = (x, z) => { const u = (x - x0) / c - .5, v = (z - z0) / c - .5, a = Math.floor(u), b = Math.floor(v), fu = u - a, fv = v - b;   // blended between cell centres, as the shader's linear filter reads it: the shore's slope follows it without steps
+    return (at(a, b) * (1 - fu) + at(a + 1, b) * fu) * (1 - fv) + (at(a, b + 1) * (1 - fu) + at(a + 1, b + 1) * fu) * fv; };
+  return { R, cx, cz, ext, tex, distS, win: [x0, z0, 1 / (nx * c), 1 / (nz * c)], dist: (x, z) => { const k = cell(x, z); return k < 0 ? R : D[k]; }, inside: (x, z) => { const k = cell(x, z); return k >= 0 && IN[k] === 1; },
     cells: fn => { for (let b = 0; b < nz; b++) for (let a = 0; a < nx; a++) fn(x0 + (a + .5) * c, z0 + (b + .5) * c, D[b * nx + a], IN[b * nx + a]); } };
 }
 // Vertical face along the track at lateral offset off(i) (signed), y0..y1 above the road, u running along the lap.
@@ -3866,11 +3870,25 @@ function* buildScenery(T, details) {   // yields between its biggest parts: a fr
   T.stands = [];     // grandstand centres, for the crowd's voice
   // Harbour venues: the sea fills one side of the world, up to a wavy coast that wanders as close as 70 m to the
   // tarmac (the ground shader draws it from the same numbers: GROUND.uSeaDir). wet() is that test with a margin.
-  const sea = { a: r() * TAU, off: V.ext * (0.05 + r() * 0.25), ph: r() * TAU }, sdx = Math.cos(sea.a), sdz = Math.sin(sea.a);
-  const shoreAt = (x, z) => { const qx = x - V.cx, qz = z - V.cz, u = -qx * sdz + qz * sdx; return qx * sdx + qz * sdz - sea.off - 150 * Math.sin(u / 700 + sea.ph) - 60 * Math.sin(u / 230 + 2.3 * sea.ph); };
+  // The coast goes on the lap's low side, as a harbour town's front is its lowest street: of 24 headings, the one whose
+  // water (a few metres under the lowest road within 300 m of the shore) every road can reach at 1 in 2 or gentler, or
+  // nearest to it. A random heading could put the shore 70 m from the top of a 90 m climb.
+  const sea = { a: r() * TAU, off: V.ext * (0.05 + r() * 0.25), ph: r() * TAU };
+  const shoreOf = (a, x, z) => { const cx = Math.cos(a), cz = Math.sin(a), qx = x - V.cx, qz = z - V.cz, u = -qx * cz + qz * cx; return qx * cx + qz * cz - sea.off - 150 * Math.sin(u / 700 + sea.ph) - 60 * Math.sin(u / 230 + 2.3 * sea.ph); };
+  const seaFit = a => { let y = Infinity, all = Infinity; for (let i = 0; i < T.M; i += 4) { all = Math.min(all, T.E[i]); if (shoreOf(a, T.X[i], T.Z[i]) > -300) y = Math.min(y, T.E[i]); } y = (y < Infinity ? y : all) - 3;
+    let cost = 0; for (let i = 0; i < T.M; i += 4) cost += Math.max(0, T.E[i] - y - 0.5 * (Math.max(70, -shoreOf(a, T.X[i], T.Z[i])) - hw - 20)) ** 2; return [cost, y]; };
+  if (VN.sea) { let best = Infinity; for (let k = 0; k < 24; k++) { const a = sea.a + k / 24 * TAU, [c, y] = seaFit(a); if (c < best - 1e-6) { best = c; sea.a0 = a; sea.y = y; } } sea.a = sea.a0; }
+  const sdx = Math.cos(sea.a), sdz = Math.sin(sea.a), shoreAt = (x, z) => shoreOf(sea.a, x, z);
   const wet = (x, z, m = 0) => !!VN.sea && !V.inside(x, z) && shoreAt(x, z) > -m && V.dist(x, z) > 70 - m;
   { const dist = V.tex(); T.stage.push(() => { GROUND.tDist.value.dispose(); GROUND.tDist.value = dist; GROUND.uDistWin.value.set(...V.win); GROUND.uSeaDir.value.set(sdx, sdz, sea.off, sea.ph); GROUND.uSeaC.value.set(V.cx, V.cz); }); }
-  if (VN.sea) { T.sea = (x, z) => V.inside(x, z) ? -1e3 : Math.min(shoreAt(x, z), V.dist(x, z) - 70); yield* groundSteps(T); }   // the land comes down to the water: no hills out at sea
+  if (VN.sea) {   // the land comes down to the water: no hills out at sea
+    // The water lies at sea.y, not at a fixed zero that a hillside lap could stand 90 m above. The hills sink to it only
+    // past the road's banks (R1 = hw + 110), so the ground the road was graded on stays put: sinking it under a bridge
+    // used to leave the banks standing as a mesa.
+    T.seaY = sea.y;
+    T.sea = (x, z) => V.inside(x, z) ? -1e3 : Math.min(shoreAt(x, z), V.distS(x, z) - 70);
+    T.seaSink = (x, z) => V.inside(x, z) ? 0 : smooth(-250, 0, Math.min(shoreAt(x, z), V.distS(x, z) - 70)) * smooth(hw + 70, hw + 170, V.distS(x, z));
+    yield* groundSteps(T); }
   const free = (x, z, rad) => !wet(x, z, rad + 20) && keep.every(k => (x - k[0]) ** 2 + (z - k[1]) ** 2 > (k[2] + rad) ** 2);
   const shirt = (r = r0) => r() < 0.3 ? T.color : r() < 0.45 ? SHIRTS[Math.floor(r() * SHIRTS.length)] : hsl(r(), 0.2 + r() * 0.4, 0.25 + r() * 0.35);   // a third of the fans wear the band's colour; the rest mostly muted, as crowds are
   // A fan stands (or sits, feet FAN.seat below the seat), h times a 1.75 m height give or take 6%, facing yaw.
