@@ -247,7 +247,7 @@ body.touch #help { display: none; }
 
 <section class="card panel" id="featCard" aria-labelledby="featTitle" hidden>
   <div class="eyebrow">Featured tracks</div>
-  <h2 id="featTitle">Ten bands worth dropping</h2>
+  <h2 id="featTitle">Bands shaped like real F1</h2>
   <div class="feat" id="featList"></div>
   <div class="actions"><button class="btn" id="featBack">Back</button></div>
 </section>
@@ -453,20 +453,20 @@ const BTU = BT / S;      // ... in band units
 const DS = 4;            // track sample spacing (m)
 const GRADE = 0.12;      // steepest bridge ramp
 const SIZES = { s: 120, m: 170, l: 230 }, SIZE_NAMES = { s: 'Small', m: 'Medium', l: 'Large' };
-// Featured tracks: the standout band of each kind from 4,000 simulated drops (bridges, decks, hairpins, quick flicks,
-// braking zones, speed, straights). Codes, notes and maps belong to this drop physics: change the drop and they change too.
+// Featured tracks: the standout band of each kind from the 25,500 drops tools/seed-hunt.mjs measures, all inside the
+// range of 20 real F1 circuits on every measure. Codes, notes and maps belong to this drop physics: change the drop and they change too.
 const FEATURED = [
-  { code: 'l-3421', title: 'Grand prix', note: 'Shaped most like Sepang, of 20 real F1 circuits', map: 'M30.3 36.3L30.2 41.5L28.9 43.2L27.1 43.3L25.6 41.8L25.6 40.2L28 35.6L27.3 33.5L25.7 32.8L24.2 33.1L23.2 34.2L21 41.3L19.1 42.4L17.3 42.3L15.5 41.1L4.8 27.7L4 24.7L4.5 21.9L6.2 19.4L8.9 17.8L12.3 17.6L27.6 20.5L29.2 21.5L29.6 23L27.8 25.3L25.7 25L22.4 21.6L19.7 21.2L17.8 22.2L14.3 29.2L14.3 31L15.2 32.7L18.6 33.9L29.1 27.3L49.7 21.3L51.8 19.1L51.5 16.1L49.2 14.2L40.8 12.7L38.7 12.7L36.8 13.8L35.6 16.6L36.9 22.4L36.3 26.4L31.5 33.2L30.3 36.3Z', up: 'M29.4 27.2L42.2 23.5' },
-  { code: 'l-5304', title: 'Power circuit', note: '238 km/h average and a 1088 m straight. Most like Bahrain', map: 'M11 13.4L10.3 6.1L11.6 4.5L13.6 4L15.1 4.5L22.6 11.2L31.5 14.4L32.9 15.5L33.5 17.3L32.8 19.3L25.6 23.2L24.1 24.7L23.3 28L24.1 30.3L26.8 32.2L44.6 35.7L45.9 37.9L45 39.5L43.5 39.8L40 37.5L37 37.4L35.2 38.6L30.7 44.1L29.8 47.5L30.6 49.4L32 50.6L34.4 51L42.6 49.9L44.3 47.1L42.9 44.2L36.7 42.8L32.4 40L29.7 39.4L25.1 41L23.2 42.6L22.3 45.1L22.8 49.4L21.9 51L19.2 52L17.1 50.8L11 13.4Z', up: 'M35.7 38.2L30.4 44.5L29.7 46.6L30.6 49.4L32 50.6L34.1 51' },
-  { code: 'l-2700', title: 'Technical', note: '15 corners in 4.9 km. Most like Interlagos', map: 'M32.5 48.1L35.6 49.9L37.9 49.6L40.1 47.3L39.7 44.2L29.5 38.2L27.5 36.3L25.7 33.1L24.1 24.6L21.2 20.9L11.4 13.4L10.3 10.3L11 7.2L14.4 4.3L18.5 4.4L20.7 6L26.5 14.8L28.5 16.7L31.9 18.2L37 18.3L40.4 20.6L41.7 24.5L41.5 28.1L38.8 30.6L31.5 31.5L31.5 32.2L33.7 34.5L36.4 34.7L41.9 31.4L43.8 28.3L44.2 24.6L42.1 17.6L44.2 16L46.1 17.1L46.5 25.8L48.1 30.2L51.7 36L51.5 39.7L50.1 41.5L48.1 42.5L36.6 43.9L31.1 43.1L27.5 41.2L11.8 24.3L7.9 24L4.7 26.6L4.1 29.3L4.5 31.5L12.9 48.9L14.7 51.1L17.3 52L19.5 51.5L23.8 47.5L26.4 46.5L29.6 46.6L32.5 48.1Z', up: 'M45.3 42.9L35.2 43.9L30.3 42.8' },
-  { code: 'l-4715', title: 'Fast and flowing', note: '13 corners at a 212 km/h average. Most like Interlagos', map: 'M27.3 29L32.7 32.9L33.2 35.2L32 37.5L28.8 38.4L21.8 34.7L19.9 34.6L17.4 36.7L17.8 39.9L25.2 45.9L31.7 48.8L38.5 49.9L40.9 48.8L42.7 46.5L43 43.5L40.7 35.4L41.3 31.4L43.8 27.6L51.1 23.5L52 21.9L51.8 20L50.4 18.2L47.9 17.6L41.3 21.9L38 22.5L35.3 21.1L32.5 16.6L28 12.7L20.4 10.3L19.7 8.2L21.3 6.2L23.1 6.3L25.7 9L28.6 10L38.1 6.7L40.1 8.7L39.6 10.9L37.4 12.1L32.5 9.5L28 9.7L19.2 18.5L6.6 24.6L4.3 27L4.6 30.6L7.7 32.6L9.5 32.5L11.4 31.3L14.1 26.3L17.1 24.7L20.5 25L27.3 29Z', up: 'M39.4 11.2L36.6 12L32.5 9.5L28.7 9.4L26.4 10.7L21 17' },
-  { code: 'l-4977', title: 'Stop and go', note: '7 heavy braking zones. Most like Suzuka', map: 'M31.8 34.8L25.8 34L23.8 35L22.8 36.6L23.3 39.9L30.6 47.1L30.1 50.5L27.4 52L24.5 50.9L21.9 45.8L19.1 42.7L15.8 40.8L10 39.1L9.1 35.8L9.9 34.4L15.6 30.4L15.4 29.2L13 28.7L22.5 27.1L27.3 24.6L31.7 19.6L34.5 14.5L36.5 6.4L35.1 4.4L32.9 4.1L19.9 15.9L18.9 17.5L19.4 19.3L21.1 20.1L25.8 16.4L28.1 17.3L28.3 19.1L25.4 25.5L25.9 28L27.9 30.1L34.1 31.3L41.6 29.8L44.3 30.7L46.2 32.3L46.8 35L45 36.6L31.8 34.8Z', up: 'M27.4 20.9L25.7 24.3L25.6 27.1L26.8 29.3L29.9 30.9' },
-  { code: 'l-5980', title: 'The esses', note: '5 quick left-right flicks. Most like Interlagos', map: 'M37.4 18.6L47.4 26.3L48.7 30L48 34.2L46.6 36.4L44 38.3L23.1 46.6L22.7 50.7L19.8 52L18.4 51.8L16.8 50.4L14.2 41L7.3 33.6L7.4 31.8L8.7 30.2L10.8 29.7L15.4 30.3L16.9 29.3L17.6 27.7L16.9 25.3L9.9 19.1L8.7 16.9L9.9 14.4L16 12.3L31.3 4L33.3 4.6L34.2 5.8L34 8.9L25.3 13.3L23.5 13.4L21.4 12L20.9 7.4L18.9 5.5L17.1 5.5L12.8 7.5L11.9 9.7L12.9 10.7L17.2 11.3L19.2 12.7L20.2 14.3L22 21.7L23.9 23.2L25.7 23.1L27.1 21.9L28.2 17.4L30.3 15.4L33.1 15.6L37.4 18.6Z', up: 'M19.8 52L17.2 50.9L16.2 48.3M13.6 22.4L9.1 18.2L8.7 16.9L9.1 15.2L10.5 14.1L16 12.3L24.2 7.7' },
-  { code: 'l-3447', title: 'Long lap', note: '5.4 km round. Most like Sepang', map: 'M4.9 32.8L6.2 30.6L8 29.4L10.5 29L12.6 29.7L14.4 31.5L21.5 44.8L23.1 45.7L24.9 45.5L26.6 43.8L26.6 41L10 16.8L9.2 14.7L9.6 12.6L11.4 10.7L13.1 10.2L15.3 10.7L16.7 11.8L17.6 14.2L17.5 21.5L18.1 24L19.9 26.8L23.7 29.1L28 29.3L39 26.4L40.1 24.6L39.7 22.1L37.7 20.7L35.1 21L28.1 24.8L25.9 24.8L23.7 23.5L22.6 20.4L23 16L23.8 14L27.3 11.4L31.7 11.6L49.2 23.1L50.9 25L51.9 27.7L51.7 30.6L49.9 33.4L47.4 34.8L26.5 33.9L22.5 34.3L17.6 36.7L10.5 44.1L8 44.7L5.3 43.6L4.1 41.4L4.9 32.8Z', up: 'M28.3 34L23.6 34.1L19.4 35.5L16.5 37.6L10.5 44.1' },
-  { code: 'l-3006', title: 'Rollercoaster', note: '100 m from the top of the hill to the bottom, about as much as Spa. Most like Interlagos', map: 'M43.3 17.5L46.3 16.6L48.8 18.5L47.7 26.5L51.9 35.9L51.9 38.4L51 40.7L47.4 43.5L33.4 46.4L31.1 45.6L30.1 43.3L31.1 40.7L33 39.8L37.2 39.9L38.9 38.1L38.7 35.3L36 33.7L33.4 34.7L26.9 41.7L24.8 42L22.4 40.7L21.5 38.7L20.9 33.7L21.5 30.2L23.5 26.9L27.5 23.3L38.3 15.1L38.7 12.3L36.3 9.8L33.9 9.9L27.5 15.6L21.6 18.1L16.9 18.3L8.5 16.8L6.7 17.1L4.6 19L4 21L4.4 23.1L6 25L9.1 25.5L12.9 23.4L16.4 23.5L18.7 25.2L22 30.3L25.9 31.9L28.7 31.6L30.6 30.6L43.3 17.5Z', up: 'M20.9 33.7L21.5 30.2L23.5 26.9L35 17.3M18.4 24.9L19.8 27.1' },
-  { code: 'l-4331', title: 'Figure of eight', note: 'Crosses itself on one bridge, as Suzuka does', map: 'M34 10.5L50.1 15.2L51.8 16.8L52 18.4L51.3 19.9L46.8 22.5L44.6 26.1L44.5 29.4L47.2 37.9L46.8 39.8L45.3 41.5L43.2 42.3L38 41.5L35.4 41.8L32.7 43.1L28.8 46.5L25.9 46.6L23.8 44.2L25.2 38.4L23.9 35.2L15.3 31L9.4 26.9L5.9 27.2L4.7 28.3L4 30.4L5.3 33.7L21.2 44.2L23.8 44.6L26 43.9L28.1 40.7L27.1 29.6L29.3 19.1L27.2 17.2L24.7 17.8L23.7 19.5L23.2 23.8L21.4 25.6L18.6 25.1L17.5 22.2L20.1 14.1L22.8 10.8L27.4 9.2L34 10.5Z', up: 'M29.8 45.7L26.8 46.8L24 44.8L23.8 42.8L25.2 38.4L24.9 36.8' },
-  { code: 'l-4697', title: 'Spaghetti junction', note: '11 bridges, the most of 7,500 drops', map: 'M15.6 28.4L15.1 31.6L15.9 34.1L18 35.8L20.2 36.4L23.8 34.8L25.4 31.6L24.9 27.7L22 24.9L18.9 24.1L16.7 24.4L9 29.7L6.4 29.3L4.7 27.7L4 24.7L4.7 21.7L6.9 19.5L10 18.8L37 29.9L40.1 30.3L43.2 29.4L46.5 25.9L47.6 21.1L46.6 17.2L43.3 15L41.1 14.9L37.8 16.2L36.4 18L35.8 20.5L37.1 23.4L44.4 30.1L44.7 33.5L43.8 35.1L42 36.4L39.8 36.7L37.3 35.6L32.7 31.4L31.8 26.6L33 23.7L34.9 21.8L37.4 20.9L40.6 21L49.4 27.1L51.8 31.3L51.9 34.5L50.5 37.8L46.2 40.9L41.8 40.9L31.8 36.9L25.5 36.6L16.3 38.5L12.8 36.7L11.8 34.7L12 32L13.2 30.1L15.1 29L18.2 29.2L25.6 33.4L28.3 33.3L30.6 31.1L31 28.9L30.1 26.4L26.3 17.8L24 15.6L20.5 15.4L17.8 17.6L15.6 28.4Z', up: 'M17.6 35.6L20.2 36.4L22.3 35.8L24 34.4L25.3 32.1L25.6 29.8L24.9 27.7L22 24.9L17.1 24.3L15.1 25.1L9.9 29.4L6.4 29.3M6.9 19.5L9.5 18.8L11.7 19.2L38.3 30.2L43.2 29.4L45.6 27.4L47 24.7M47.4 19.3L45.7 16.2L42 14.8L37.8 16.2L35.9 19.2L36.8 23.1L44.4 30.1L44.9 32.7L43.2 35.7L40.7 36.7L38 36.1L33.2 32.1L31.9 29.3L32 25.7L33.9 22.7L37 21L40.6 21L43.3 22.5L50.6 28.5L51.8 31.3L51.7 35.4M42.7 41.1L31.8 36.9L25.5 36.6L16.3 38.5L12.8 36.7L11.8 34.7L12 32L13.2 30.1L15.1 29L18.2 29.2L26.5 33.5L29.1 32.8L30.7 30.7L30.8 28.1L25.5 16.7L22.3 15.2L18.6 16.5' },
-  { code: 'l-4996', title: 'Triple decker', note: 'Roads stacked three high', map: 'M45.2 32.9L50.2 29.1L51.8 25.9L51.2 21.1L48.5 18.6L45.5 17.8L38.3 19L35.2 18.8L30.2 16.6L25.8 12.3L24.1 11.7L21.7 12.3L20.2 14.3L20.2 17.3L28.2 27.3L28.9 29.7L28.3 32.7L26.7 34.4L25 35.3L22 35.3L19.3 33.7L18.1 31.7L15.3 17.1L16.3 13L19.8 9.6L22.7 8.7L26.9 9.3L29.8 11.4L35 18.3L37 19.9L41 21.3L45.9 20.8L48.5 22.3L49.1 24.7L46.7 30.3L44.8 31.7L41.8 32.2L38.5 30.4L31.4 18.2L28.5 17.5L26.8 19.1L26.8 21.5L33.3 27.1L35.1 28.9L35.3 30L33.7 32.5L31.8 32.7L27.8 31.3L22.9 31.1L20.2 28.7L19.1 19L17.3 15.8L15.1 14.8L12.1 15.1L9.6 17L8.7 19.3L9.1 21.7L10.2 23.1L15.9 25.4L21.3 29.4L23.2 31.8L30.8 45.9L32.2 47.1L35.2 46.7L36.3 44.7L34.3 34.4L31.3 29.7L27.5 26.7L15.2 21.3L10.3 15L7.9 14.8L5.4 16.5L4 19.2L5 22.7L17.5 34.6L22 37.7L26.7 39.2L33.5 39.2L38.1 37.7L45.2 32.9Z', up: 'M51.9 23.4L50 19.7L47.4 18.1L35.2 18.8L30.2 16.6L25.8 12.3L24.1 11.7L22.2 12.1L20.2 14.3L20.2 17.3L28.2 27.3L28.9 30.3L28.3 32.7L26.7 34.4L23.8 35.4L21.4 35L18.9 33.3L17.6 29.8L15.3 17.1L16.3 13L19.8 9.6L22.7 8.7L25.2 8.7L29 10.6L33.5 16.4M40.4 21.1L46.5 21L48.1 21.8L49 23.4L48.8 25.8L46.7 30.3L44.8 31.7L41.8 32.2L38.5 30.4L31.4 18.2L29.2 17.4L27.1 18.6L26.5 20.3L27.2 22L35.1 28.9L35 31.3L32.5 32.7L27.8 31.3L22.9 31.1L20.8 29.8L19.8 27.6L18.9 18.3L17.3 15.8L15.1 14.8L12.6 15L9 18L8.7 20.5L9.4 22.2L10.7 23.4L17 26L21.3 29.4L23.2 31.8L30.8 45.9L33.4 47.3L35.9 45.8L36.1 42.8L34.3 34.4L30.5 28.9L27.5 26.7L16.2 22L13.8 20L11.3 15.7L9.8 14.8L7.9 14.8L5.4 16.5L4 19.2L4.2 21L5 22.7L17.5 34.6L20.4 36.8L24.3 38.6L28.5 39.4L33.5 39.2L38.1 37.7L44.2 33.6' },
+  { code: 'l-22638', title: 'Grand prix', note: 'Shaped most like Sepang, of 20 real F1 circuits', map: 'M25.6 45.9L31.6 46.9L33.1 46L33.7 44.3L32.6 42.1L27.7 39.9L24.9 40.2L24 39.7L23.7 38.6L25.9 33.7L25.6 30.1L23.9 27.4L17.8 22.9L16.1 19.8L15.7 16.6L16.9 12.9L19.4 10.3L22.4 9.2L26 9.4L35.1 11.6L38.9 13.6L42.8 16.9L46.3 22.3L51.8 36.4L51.9 38.5L50.9 40.4L49.5 41.5L47.4 41.7L44.5 40.3L43.4 37.3L45.4 28.5L45 25L41.6 21.3L36.7 20.7L33.2 22.5L31.3 25.9L31.4 29.1L34.1 35.4L33.9 36.8L32.5 38.4L30.4 38.6L24.3 35.5L21.5 35L19 35.7L12.8 39.3L4.2 41.6L4.1 42.6L4.9 43.3L13.1 42.5L18.5 44.5L25.6 45.9Z', up: 'M32.3 42L27.7 39.9L24.9 40.2L24 39.7L23.7 38.6L25.7 34.4L26 31.9' },
+  { code: 'l-21304', title: 'Power circuit', note: '238 km/h average and a 609 m straight. Most like Silverstone', map: 'M30.7 39.2L43.6 41.7L46 41L47.8 39.1L48.3 35.8L46.6 32.9L35.6 28.2L33 24.5L33.1 21.5L34.5 18.9L42.6 14.2L44.6 14.5L46.1 16L45.6 23.6L49.3 26.4L50.9 29.3L51.9 38.6L51 42.4L48.9 45.6L46.7 47.5L41 50.4L37.2 51.3L34.3 51.1L29.2 49L23.5 43.2L19.9 40.9L13.3 39.6L6.2 40.9L4.4 42L4.1 44.1L5.7 45.9L8 45.1L10.3 39.2L18 28.9L20 23.7L20.6 17.4L19.3 8.1L16.8 5.3L13.1 4.9L10.8 6L9.1 8.9L9 11L11 16.2L11.4 20L10.1 24.5L6.7 29.4L7 32.7L9.2 34.6L30.7 39.2Z', up: 'M4.1 42.8L4.2 44.5L5.3 45.7L6.6 45.9L8 45.1L10.6 38.8L18.7 27.3' },
+  { code: 'l-18102', title: 'Technical', note: '15 corners in 4.7 km. Most like Interlagos', map: 'M15.6 11.8L17.5 5.9L20.2 4L22.2 4.2L25.7 6.5L28.7 7.2L31.3 6.7L36.5 4.3L39.5 4.8L41.7 6.4L45.6 13.4L46.1 20.2L44.4 24.9L37.7 35.2L37.1 38.6L38.4 42.5L43.1 46.4L43.6 47.9L43.1 50.1L41.5 51.7L39.6 52L37.5 51.2L36.5 50L32.3 38.4L33.2 33.3L31.7 30.6L31.8 28.7L32.4 23.8L31.3 22.3L29.4 21.7L28 22.1L26.7 23.4L26.9 31.1L25 33.4L23.5 33.7L21.4 33L16.9 27.9L14.3 27.9L12.3 30.1L12.5 32.6L16.4 39.3L17.5 47.2L19.7 49.8L24 51.8L13.5 43.6L10.4 38.3L9.8 33.1L15.6 11.8Z', up: 'M14.7 35.8L16.6 40L17.5 47.2L19.7 49.8L23.7 52L23.9 51.4L20.8 49.2' },
+  { code: 'l-21200', title: 'Fast and flowing', note: '12 corners at a 211 km/h average. Most like Interlagos', map: 'M39.8 12.1L29.5 5L26.4 4L23.5 4.4L21 5.9L19.6 8L18.8 10.8L19.4 16.5L20.8 20.4L23.4 24.2L26.8 26.7L31.4 28.4L43.8 30L49.2 32.9L51 32L51.2 30.1L49.4 28.3L47.3 28.1L45.3 29.5L44.6 31.4L45.3 33.7L51.6 40.9L51.5 43L50.4 44.2L47.3 44.1L42.2 37.7L39.8 37.6L37.9 39.3L37.7 41.3L40.6 47.8L39.6 50.9L38.2 51.8L36.2 51.9L7.5 43.5L5.1 41.9L4.3 39.2L6 35.9L7.8 35.1L9.9 35.3L19.3 44.6L23.2 45.9L25.9 44.9L32.1 38.8L38.3 35.6L39.9 33.6L40.3 30.8L37.4 23.9L38.1 21.2L39.4 20.2L41.5 20.1L47.1 23.4L49 22.6L49.8 20.7L48.7 18.1L39.8 12.1Z', up: 'M34.7 28.8L43.8 30L49.6 32.9L51 32L51.3 30.4L48.6 28.1L46.9 28.2L44.9 30.2' },
+  { code: 'l-8923', title: 'Stop and go', note: '9 heavy braking zones. Most like the Nürburgring', map: 'M29.1 43.3L28.4 50.2L26.2 51.9L23.3 51.5L16.3 42.8L8.6 36.5L7.7 34.6L7.8 32.6L9 30.5L11.2 29.3L19.5 29.6L21.9 29L24.3 27.3L26.5 23.8L29.4 22.3L31.9 22.5L39.8 25.2L42.9 24.6L44.6 22.3L44.6 20.2L43 17.9L40.7 17L37.6 18L30.4 24.9L28.3 24.9L26.4 22.9L26.9 19.7L38.3 8.2L41.6 5L45.1 4L48.9 5.5L51 9L50.1 17.2L48.9 20.8L46.4 24.6L42.1 27.8L38.2 29.1L34.8 29.4L7.5 24.2L5.9 24.7L5 26L5.2 27.6L6.4 28.7L12.6 27.8L15.2 28.7L16.2 30.5L15.3 35.8L17.4 37.6L19.7 36.9L23.8 30.8L26.2 30.3L27.8 30.9L29.3 33.7L29.1 43.3Z', up: 'M7.7 33L8.8 30.8L11.2 29.3L19.5 29.6L21.9 29L24.3 27.3L26.5 23.8L29.4 22.3L40.6 25.4M21.4 34L23.5 31L26.2 30.3' },
+  { code: 'l-2829', title: 'The esses', note: '4 quick left-right flicks. Most like Silverstone', map: 'M13.2 45.6L9 45.6L6.1 43.2L4 38.8L4.3 36.7L5.4 35.4L8.3 34.5L13.8 37.6L16.9 37.6L19.4 35.8L21.3 31.3L23.5 30.4L29.2 33.6L35.7 33.2L37.6 34.7L39.6 38.7L42.6 39.2L45.2 36.5L44.5 33.2L30.3 27.3L28.6 25.2L28.4 22.8L29.8 20.5L32.4 19.5L43.2 18.6L45.2 19.2L46.9 21L47.6 24L45.9 30.1L46.7 31.9L48.2 32.8L50.6 32.4L52 29.8L51.4 21.7L50 18.6L47.8 16.3L44.4 14.6L24.2 10.2L22.1 10.2L19.5 11.3L17.4 14.8L17.8 18.2L29.3 30L30.1 34L29.4 36L27.6 37.7L13.2 45.6Z', up: 'M45.1 34.1L44 32.7L41.4 31.6M38.2 30.4L30.3 27.3M29.3 26.4L28.4 24.5L28.5 22.5M46.5 27.3L46 30.7L48.2 32.8L51.1 32L52 29.1M27.6 28.2L29.3 30L30.1 32.2M30.1 32.2L29.8 35L28.7 36.8L22.7 40.4' },
+  { code: 'l-18667', title: 'Long lap', note: '5.0 km round. Most like Sepang', map: 'M12.9 48.5L14.9 47.9L16.1 46.3L16.4 44L15.8 42.4L14.4 41.4L12.7 41.3L9.2 43.3L7.2 43.5L5.7 42.1L6.2 39.6L14.3 35.3L15.9 35.1L17.8 35.9L22.6 41.9L25.3 42.6L27.8 41.8L34.1 34.6L48.4 24.9L51 21.7L52 18.5L51.7 15.4L48 8.2L45.4 7.5L43.1 8.9L42.6 15.2L42.5 20.4L41 23.4L39 24.7L32.5 26.4L26.5 31.4L24.2 31.9L22.1 30.7L21.2 28.3L25.1 17.7L25 15L23.8 13.4L22 12.6L18.6 13.8L17.5 15.9L16.3 37L13.5 38.6L9.8 37.1L7.4 36.9L5.1 38.3L4.1 40.4L4.2 42.8L5.4 44.8L11 48L12.9 48.5Z', up: 'M5.6 41.1L6.7 39.1L15.9 35.1L17.8 35.9L22.1 41.6L23.9 42.5L26.3 42.4M16.8 33.3L16.8 34.6' },
+  { code: 'l-12359', title: 'Rollercoaster', note: '96 m from the top of the hill to the bottom, about as much as Spa. Most like Silverstone', map: 'M14 47L7 50.2L5 49.5L4.1 48.1L4.2 46.4L5.2 45.2L14.7 42.4L16.1 40.9L16.6 38.8L16.2 35.9L12.8 33.7L11.7 31.3L8.2 27L6 21.9L4.3 11.4L6.2 7.7L8.8 6.1L12.5 6L25.4 10.6L27.1 12.5L27.8 15.4L27.3 17.5L24 22.8L24 24.9L25.2 27.2L31.2 31.3L38.3 38.1L42 38.5L45.1 36.4L45.8 33.1L44.4 30.1L32.4 24.3L31 22.7L30.4 20.3L31.8 16.8L34.8 15.3L46.6 17.2L50.5 15.7L52 11.8L50.2 8L46.7 6.6L42.6 7.7L21.6 15.1L17.6 18.1L16 21.6L16.3 26.3L18 29.2L22.8 34.1L23.9 38.2L23.1 41.1L21.6 43.1L14 47Z', up: 'M23.5 9.8L26.4 11.5L27.8 14.9L27.3 17.5L24.2 22' },
+  { code: 'l-14813', title: 'Figure of eight', note: 'Crosses itself on one bridge, as Suzuka does', map: 'M16.2 37.2L18 38.9L20.1 39L28.7 32L30.6 27L28.8 17.7L30.1 15.2L33.1 14.1L40.8 17L44.3 19.5L46.8 22.6L51.7 31.3L51.9 34.1L50.5 36.2L48.2 37.2L45.8 36.8L43.4 34.2L42.1 27.1L41.1 25.3L38.3 23.7L35.3 24.4L33.2 26.8L33.4 30.4L41.2 37.6L42.1 40.3L40.9 43.2L37.6 44.4L34.8 43L20.3 14.2L18.5 12.5L15.8 11.6L13.7 11.9L11.5 13.1L6.1 20.7L5.6 22.4L6.5 25.4L4 32.1L4.9 33.6L6.6 33.9L17.7 26.2L20.2 26.1L21.6 27.3L21.8 29.7L16.6 34L16.2 37.2Z', up: 'M23.3 36.7L28.7 32L30.6 27M4.9 29.4L4 32.5L4.9 33.6L6.2 34L13.9 28.9' },
+  { code: 'l-4701', title: 'Hairpins', note: '2 hairpins. Most like Interlagos', map: 'M42 16.6L40.1 19.1L36.8 20L34.2 19.1L31.1 15.5L27.6 13.6L23.3 13.5L18.9 14.2L17.7 15.1L17.4 16.6L18.7 18L25.8 18.6L41.3 23.7L42.5 25.2L42.5 27.2L38.9 31.4L39.3 32.6L41.3 32.8L48.1 30.9L49.9 31.7L51 33.8L49.9 36.7L38 42L27.7 51.4L23.8 52L19.9 49.5L14.6 44.7L6.3 39.9L5 37.1L5.7 34.4L7.8 32.7L10.2 32.6L11.9 33.6L16.6 38.4L21.6 39.1L24.5 37.9L35.9 27.9L36.3 25.2L34.9 23.4L32.9 23L27.2 24.5L25 23.6L23.4 21.3L22.1 14.3L22.4 11.5L24.1 7.9L27.3 5.1L32.7 4L37.5 6L39.5 8.4L41.8 13L42 16.6Z', up: 'M24.5 23L23.4 21.3L22.3 15.9L22.5 11.1L25.1 6.7L29.6 4.2' },
+  { code: 'l-21152', title: 'Twisty', note: '380° of turning per km. Most like Interlagos', map: 'M15.4 20.4L25.3 7.4L26.9 6.9L31.8 7.9L32.2 9L31.7 11.3L37.3 15.6L37.8 17.2L37.1 18.7L35.1 19.3L33.6 18.5L31 12L27.7 10.4L25.3 10.9L23.8 12.4L23.1 14.4L23.7 17.2L25.6 18.9L34.5 21L38.3 23.6L40.5 27.1L41.4 33.7L43 35.6L45.8 36.2L50.1 34.6L51.9 36.2L50.5 41.8L47.9 44.4L43.8 44.7L40 42.1L23.1 27.7L20.4 26.6L17.6 27.2L16 28.5L15 31.2L15.7 34.1L18.6 36.3L34.1 41.3L35.8 44.6L34.4 48L33 48.9L30.5 49L24 44.5L20.6 42.9L15.7 41.9L8.2 42.2L5.6 40.9L4.1 38.4L4.4 35.2L15.4 20.4Z', up: 'M24.2 8.6L26.9 6.9L31.8 7.9L31.9 11.7L36.3 14.9' },
 ];
 // Real exercise mini band (latex): sets how floppy the simulated band is. Sources: README.md, "The band is real latex".
 // The thinnest band in a standard 5-pack (0.35 / 0.5 / 0.7 / 0.9 / 1.1 mm). Measured over 32 drops each, thinner bands
@@ -528,7 +528,7 @@ if (REVZ) {
   gl.clearDepth = d => { clear = d; cd(on ? 1 - d : d); };
   const set = v => { if (v === on) return; on = v; ext.clipControlEXT(ext.LOWER_LEFT_EXT, v ? ext.ZERO_TO_ONE_EXT : ext.NEGATIVE_ONE_TO_ONE_EXT); df(on ? flip[func] || func : func); cd(on ? 1 - clear : clear); };
   const render = renderer.render, shadows = renderer.shadowMap.render;
-  renderer.render = (sc, c) => { const was = on; set(c === cam); render.call(renderer, sc, c); set(was); };
+  renderer.render = (sc, c) => { const was = on; set(c === cam || c.userData.revz === true); render.call(renderer, sc, c); set(was); };   // revz: the reflection probe's cameras (PROBE) draw the world too
   renderer.shadowMap.render = (...a) => { const was = on; set(false); shadows.apply(renderer.shadowMap, a); set(was); };
 }
 // Resolution governor: the one owner of the scene's pixel ratio. When the GPU can't hold 60 fps (a big circuit, a fanless laptop getting warm) it trades pixels for
@@ -597,7 +597,9 @@ const HAZE = { value: new THREE.Color().setRGB(0.95, 1.05, 1.13) }, HAZE_FAIR = 
 const COVER = { value: 0 };   // cloud cover the weather sets: 0 fair cumulus, 1 a low grey deck (see weatherLook)
 // The time of day's shader inputs (setTimeOfDay): the sun's direction; its slope to the cloud deck (xy) and how much
 // cloud shadow it takes (z: none from floodlights); haze distance; floodlights (0 or 1) and the track-distance map they fade by.
-const TOD = { name: 'day', t: TODS.day, u: { uSunDir: { value: SUN_DIR }, uSunSlope: { value: new THREE.Vector3() }, uMist: { value: 1 }, uFlood: { value: 0 } } };
+const TOD = { name: 'day', t: TODS.day, u: { uSunDir: { value: SUN_DIR }, uSunSlope: { value: new THREE.Vector3() }, uMist: { value: 1 }, uFlood: { value: 0 },
+  tTerr: { value: null }, uTerrWin: { value: new THREE.Vector4() }, uTerrMid: { value: 0 },
+  uSunPen: { value: new THREE.Vector4() } } };   // the sun's shadow edges (SUN_SHADOW_GLSL): set by aimSun, w the frame   // hill shadows (TERR): off until the land's are baked
 // Floodlights, for night races: poles along both sides of the circuit (buildScenery), shown only at night. Their light
 // is worked out once per circuit on a 3 m grid, the way games bake fixed lights into a lightmap: R is how much falls
 // on each cell (1 on the racing line), G that times the height of the lamps it comes from, so the shader can fade it
@@ -670,11 +672,42 @@ if (REVZ) sky.material.vertexShader = sky.material.vertexShader.replace('gl_Posi
     retColor = mix(retColor, vec3(dot(retColor, vec3(.2126, .7152, .0722))) * vec3(.62, .66, .72), uCover * .55);   // no blue left under a full deck
     gl_FragColor = vec4(mix(haze, retColor, smoothstep(-0.01, 0.07, direction.y)), 1.0);`); }
 scene.add(sky);   // paint and latex reflect this sky (weatherLook bakes it into scene.environment)
+// Sun shadows as wide as the real sun makes them. The sun is a disc 0.53° across, so a shadow's edge blurs by 0.93 cm
+// for every metre between the caster and the ground: crisp where a tyre meets the road, about 14 cm under a 15 m
+// grandstand's roof line (Fernando 2005, "Percentage-Closer Soft Shadows"). three.js blurs every edge by the same
+// 2 texels (15 cm round the car). Here each pixel first looks towards the sun for what shades it and how far above it
+// that is (12 taps), then blurs by that much (16 taps), never under 3/4 of a texel. The taps turn every frame, and the
+// temporal pass averages them. Materials without uSunPen (x = 0) keep three.js's own filter.
+THREE.ShaderChunk.shadowmap_pars_fragment = THREE.ShaderChunk.shadowmap_pars_fragment
+  .replace('float texture2DCompare(', `uniform vec4 uSunPen;   // x: shadow depth range (m), y: texels per metre, z: widest blur searched (texels), w: frame
+	vec2 vogel(int i, float n) { float r = sqrt((float(i) + .5) / n), t = float(i) * 2.39996; return r * vec2(cos(t), sin(t)); }
+	float texture2DCompare(`)
+  .replace('#elif defined( SHADOWMAP_TYPE_PCF_SOFT )', `#elif defined( SHADOWMAP_TYPE_PCF_SOFT )
+			if (uSunPen.x > 0.) {
+				vec2 tex = 1. / shadowMapSize; float a = 6.2831853 * fract(52.9829189 * fract(dot(gl_FragCoord.xy + 5.588 * uSunPen.w, vec2(.06711056, .00583715))));
+				mat2 R = mat2(cos(a), sin(a), -sin(a), cos(a)); float nb = 0., zb = 0.;
+				for (int i = 0; i < 12; i++) { float z = unpackRGBAToDepth(texture2D(shadowMap, shadowCoord.xy + R * vogel(i, 12.) * uSunPen.z * tex)); if (z < shadowCoord.z) { zb += z; nb += 1.; } }
+				if (nb > 0.) { float r = clamp((shadowCoord.z - zb / nb) * uSunPen.x * .00925 * uSunPen.y * .5, .75, uSunPen.z); shadow = 0.;
+					for (int i = 0; i < 16; i++) shadow += texture2DCompare(shadowMap, shadowCoord.xy + R * vogel(i, 16.) * r * tex, shadowCoord.z);
+					shadow /= 16.; }
+			} else {`)
+  .replace('#elif defined( SHADOWMAP_TYPE_VSM )', '}\n#elif defined( SHADOWMAP_TYPE_VSM )');
+// Two-sided surfaces take sun shadows too. Before each shadow test a surface is nudged 1.5 texels along its normal, out
+// of its own shadow. three.js nudges along the stored normal, so a two-sided wall lit on its back face was pushed
+// away from the sun, into itself, and shaded in stripes. That is why concrete (bridge pillars, decks, parapets), walls,
+// barriers and boards had shadows switched off, and a pillar standing in its bridge's shade glowed as if in full sun.
+// The nudge now goes towards the light whichever way the surface faces: the light's direction is the depth axis of
+// the shadow matrix itself, so every material gets it with nothing new to pass in.
+THREE.ShaderChunk.shadowmap_vertex = THREE.ShaderChunk.shadowmap_vertex.replace(
+  'shadowWorldPosition = worldPosition + vec4( shadowWorldNormal * directionalLightShadows[ i ].shadowNormalBias, 0 );',
+  'shadowWorldPosition = worldPosition + vec4( shadowWorldNormal * (dot(shadowWorldNormal, vec3(directionalShadowMatrix[ i ][0][2], directionalShadowMatrix[ i ][1][2], directionalShadowMatrix[ i ][2][2])) > 0. ? -1. : 1.) * directionalLightShadows[ i ].shadowNormalBias, 0 );');
 // Light rig, calibrated in a test lab against clear-sky daylight (README, "The light is measured"): a sunlit 18% grey
 // card exposes to photographic mid grey, sun to open shade is about 2 stops, the sun is ~4500 K and shade is bluish.
 // Sky fill comes only from the sky itself (scene.environment); the hemisphere light is just sunlit grass bouncing up.
 // flat: 1 swaps every lit surface's colour and shine for one plain value per material (userData.flat: rgb albedo,
 // a roughness), so the light bench can compare the game's lighting with a path-traced reference (tools/light-bench.mjs).
+// The live reflection probe (see updateProbe). live: 1 once the cars reflect the world around them, 0 while they reflect the sky bake.
+const PROBE = { live: { value: 0 }, state: 'off' };
 const LIGHT = { fill: { value: new THREE.Vector3(0.62, 0.55, 0.48) }, exposure: 0.42, flat: { value: 0 } };
 const bounce = new THREE.HemisphereLight(0x000000, 0x9aa66a, 1); scene.add(bounce);   // sunlit grass and tarmac: albedo ~0.12 x 2.9 sun+sky (at the day's sun; weatherLook scales it)
 const sun = new THREE.DirectionalLight(0xffdebc, 5.6); sun.castShadow = true;   // 4500 K blackbody (the time of day sets it)
@@ -690,7 +723,7 @@ function aimSun(x, z, r, h = 60, y = 0) {
   r = 64 * 1.25 ** Math.ceil(Math.log(Math.max(64, r) / 64) / Math.log(1.25));   // quantised, so the texel grid holds still
   h = 60 * 2 ** Math.ceil(Math.log2(Math.max(60, h) / 60));
   const c = sun.shadow.camera, texel = 2 * r / sun.shadow.mapSize.x, dist = h / SUN_DIR.y + r;
-  if (r !== sunR || h !== sunH) { sunR = r; sunH = h; c.left = c.bottom = -r; c.right = c.top = r; c.near = 1; c.far = dist + 1.5 * r; c.updateProjectionMatrix(); sun.shadow.normalBias = texel * 1.5; sun.shadow.bias = -0.04 / (c.far - c.near); }
+  if (r !== sunR || h !== sunH) { sunR = r; sunH = h; c.left = c.bottom = -r; c.right = c.top = r; c.near = 1; c.far = dist + 1.5 * r; c.updateProjectionMatrix(); sun.shadow.normalBias = texel * 1.5; sun.shadow.bias = -0.04 / (c.far - c.near); TOD.u.uSunPen.value.set(c.far - c.near, 1 / texel, clamp(0.9 / texel, 1.5, 12), 0); }
   const f = new THREE.Vector3(x, y, z), a = f.dot(sunRight), b = f.dot(sunUp);
   f.addScaledVector(sunRight, Math.round(a / texel) * texel - a).addScaledVector(sunUp, Math.round(b / texel) * texel - b);
   sun.target.position.copy(f); sun.position.copy(f).addScaledVector(SUN_DIR, dist);
@@ -712,6 +745,7 @@ function setTimeOfDay(name) {
   TUN.u.uLamp.value.set(0.95, 1, 1.08).multiplyScalar(T.night ? 1.8 : 1);   // at night the tunnel matches the floodlit road outside
   CLOUD.at.set(1e9, 1e9); look.baked = -1; nightShadows();
   if (track) bakeSkyLight(track, true);
+  TERR.bake();   // hill shadows follow the sun
 }
 
 // Every lit material shares one world: cloud shadows drift across it and dim only the sun, so grass and tarmac agree.
@@ -725,7 +759,7 @@ vec3 skyIrr(sampler3D A, sampler3D B, sampler3D C, vec3 t, vec3 n, float sunK) {
   float e = q.x * (n.x > 0. ? a.x : a.y) + q.y * (n.y > 0. ? a.z : a.w) + q.z * (n.z > 0. ? b.x : b.y), l0 = max(dot(c.rgb, vec3(.2126, .7152, .0722)), 1e-6), f = clamp(c.a / l0, 0., 1.);
   return max(e, 0.) * c.rgb / l0 * (1. - f + f * sunK); }
 `;
-const WORLD_GLSL = NOISE_GLSL + SKYV_GLSL + `uniform vec3 uFill, uHaze, uSunDir, uSunSlope; uniform float uHazeD, uMist, uFlood; uniform sampler2D tFlood; uniform vec4 uFloodWin; uniform vec3 uFloodC; varying vec3 vWorld;
+const WORLD_GLSL = NOISE_GLSL + SKYV_GLSL + `uniform vec3 uFill, uHaze, uSunDir, uSunSlope; uniform float uHazeD, uMist, uFlood, uTerrMid; uniform sampler2D tTerr; uniform vec4 uTerrWin; uniform sampler2D tFlood; uniform vec4 uFloodWin; uniform vec3 uFloodC; varying vec3 vWorld;
 // Haze thins with height (aerosol scale height ~1.2 km): integrate it along the view ray, so a look down from the
 // drop height crosses far less of it than a look along the ground. Rain (uCover) shortens it. uHazeD is the venue's air:
 // 4.5 km (about 18 km visibility, a hazy lowland summer day); clear mountain air 10 km (about 40 km visibility).
@@ -762,7 +796,15 @@ float skyVolume(vec3 n, out vec3 E) { E = vec3(0.); if (uSkyWin.z == 0.) return 
   E = skyIrr(tSkyA, tSkyB, tSkyC, vec3(uv, clamp(h, .5 / uSkyGrid.y, 1. - .5 / uSkyGrid.y)), n, uSunK); return w; }
 float tunnelAt() { vec2 t = (vWorld.xz - uTunWin.xy) * uTunWin.zw;
   return t.x > 0. && t.y > 0. && t.x < 1. && t.y < 1. ? texture2D(tTun, t).r * (1. - smoothstep(7.6, 8.2, vWorld.y)) : 0.; }   // the ceiling (7.2 m) is in, the roof (8.6 m) out
-float cloudShade() { vec2 deck = vWorld.xz + uSunSlope.xy * (${CLOUD_H}. - vWorld.y);   // up the sun ray to the deck
+// Hill shadows (TERR): the height the sun's ray from here has to clear (H, above uTerrMid) to miss every hill
+// towards the sun, and how far off that hill is (t, km). The sun is a disc 0.53° across, so a hill's shadow edge is
+// soft by 0.0093 x its distance: a few metres from a ridge 500 m off. Anything standing taller than H is in sun.
+float terrSun() { if (uTerrWin.z == 0.) return 1.; vec2 t = (vWorld.xz - uTerrWin.xy) * uTerrWin.zw;
+  if (t.x < 0. || t.y < 0. || t.x > 1. || t.y > 1.) return 1.;
+  vec2 s = texture2D(tTerr, t).rg; return smoothstep(-.5, .5, (vWorld.y - uTerrMid - s.x) / max(.3, s.y * 9.25)); }
+float cloudShadeOnly();
+float cloudShade() { return terrSun() * cloudShadeOnly(); }
+float cloudShadeOnly() { vec2 deck = vWorld.xz + uSunSlope.xy * (${CLOUD_H}. - vWorld.y);   // up the sun ray to the deck
   return 1. - .58 * uSunSlope.z * smoothstep(.5 - .5 * uCover, .72 - .4 * uCover, cloudField(cloudUV(deck))); }   // floodlights sit under the clouds (z = 0)
 // Floodlights at night (uFlood): the light the circuit's lamps put here (FLOOD, about 1 on the racing line), fading
 // out above the lamps' own height, so a tower's upper floors stay dark while the pavement under it is lit.
@@ -1073,11 +1115,12 @@ function* skyBake(T) {
   }
 }
 function lit(mat, key, frag, moving, rough) {   // moving: 1 the car body, 2 its wheels; motion blur follows their own motion
+  const LV = moving ? '(1. - uLive)' : '1.';   // car materials reflect the live world (PROBE): it already holds what hides the sky
   mat.customProgramCacheKey = () => 'lit-' + key; mat.userData.flat = { value: new THREE.Vector4(0.5, 0.5, 0.5, 0.85) };
   mat.onBeforeCompile = sh => {
     sh.uniforms.uFlat = LIGHT.flat; sh.uniforms.uFlatC = mat.userData.flat;
-    sh.fragmentShader = 'uniform float uFlat; uniform vec4 uFlatC;\n' + sh.fragmentShader.replace('#include <lights_physical_fragment>', 'diffuseColor.rgb = mix(diffuseColor.rgb, uFlatC.rgb, uFlat); metalnessFactor *= 1. - uFlat; roughnessFactor = mix(roughnessFactor, uFlatC.a, uFlat);\n#include <lights_physical_fragment>');
-    sh.uniforms.uTime = worldTime; sh.uniforms.uCover = COVER; sh.uniforms.uFill = LIGHT.fill; sh.uniforms.uHaze = HAZE; sh.uniforms.uHazeD = HAZE_D; sh.uniforms.tCloud = CLOUD.tex; sh.uniforms.uCloudWin = CLOUD.win; Object.assign(sh.uniforms, TUN.u, SKYV.u, TOD.u, FLOOD.u);
+    sh.fragmentShader = 'uniform float uFlat, uLive; uniform vec4 uFlatC;\n' + sh.fragmentShader.replace('#include <lights_physical_fragment>', 'diffuseColor.rgb = mix(diffuseColor.rgb, uFlatC.rgb, uFlat); metalnessFactor *= 1. - uFlat; roughnessFactor = mix(roughnessFactor, uFlatC.a, uFlat);\n#include <lights_physical_fragment>');
+    sh.uniforms.uTime = worldTime; sh.uniforms.uLive = PROBE.live; sh.uniforms.uCover = COVER; sh.uniforms.uFill = LIGHT.fill; sh.uniforms.uHaze = HAZE; sh.uniforms.uHazeD = HAZE_D; sh.uniforms.tCloud = CLOUD.tex; sh.uniforms.uCloudWin = CLOUD.win; Object.assign(sh.uniforms, TUN.u, SKYV.u, TOD.u, FLOOD.u);
     sh.vertexShader = 'varying vec3 vWorld;\n' + sh.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>
       vec4 wp = vec4(transformed, 1.0);
       #ifdef USE_INSTANCING
@@ -1090,11 +1133,11 @@ function lit(mat, key, frag, moving, rough) {   // moving: 1 the car body, 2 its
         // Where the track's sky light is baked it replaces both the open-sky fill and the hemisphere light's grass bounce,
         // and dims sky reflections by as much as the sky is hidden.
         + '#if NUM_HEMI_LIGHTS > 0\n for (int i = 0; i < NUM_HEMI_LIGHTS; i++) irradiance -= skyW * getHemisphereLightIrradiance(hemisphereLights[i], geometry.normal);\n#endif\n'
-        + 'radiance *= mix(1., clamp(dot(skyE, vec3(.2126, .7152, .0722)) / max(dot(iblOpen, vec3(.2126, .7152, .0722)), 1e-4), 0., 1.), skyW);\n'
+        + `radiance *= mix(1., clamp(dot(skyE, vec3(.2126, .7152, .0722)) / max(dot(iblOpen, vec3(.2126, .7152, .0722)), 1e-4), 0., 1.), skyW * ${LV});\n`
         // Each near lamp: a 1.1 m LED bar facing down, its light 4 times stronger straight down than sideways.
         + 'if (tunM > 0.) for (int i = 0; i < 24; i++) { vec4 lp = uLampP[i]; if (lp.w <= 0.) continue; vec3 Lw = lp.xyz - vWorld; float d2 = max(dot(Lw, Lw), .5); vec3 l = Lw * inversesqrt(d2);\n'
         + '  IncidentLight il; il.direction = normalize((viewMatrix * vec4(l, 0.)).xyz); il.color = uLamp * (lp.w * tunM * 7. * (.25 + .75 * clamp(l.y, 0., 1.)) / d2); il.visible = true; RE_Direct(il, geometry, material, reflectedLight); }\n'
-        + 'iblIrradiance = mix(iblOpen, skyE, skyW) * (1. - .97 * tunM); radiance = radiance * (1. - .85 * tunM) + tunM * uLamp * .2; irradiance = irradiance * (1. - .97 * tunM) + tunM * uLamp * .45 + uFlood * fldE * uFloodC * (1. - tunM);   // one dial for sky fill; tunnel lamps; floodlight bounce\n#include <lights_fragment_end>');
+        + `iblIrradiance = mix(iblOpen, skyE, skyW) * (1. - .97 * tunM); radiance = radiance * (1. - .85 * tunM * ${LV}) + tunM * uLamp * .2 * ${LV}; irradiance = irradiance * (1. - .97 * tunM) + tunM * uLamp * .45 + uFlood * fldE * uFloodC * (1. - tunM);   // one dial for sky fill; tunnel lamps; floodlight bounce\n#include <lights_fragment_end>`);
     // Opaque surfaces tell the finishing pass how much of their light is sky fill (alpha = 1 - share), so ambient
     // occlusion darkens only that part: a sunlit wall stays sunlit right down to its foot, its shady side does not.
     if (!mat.transparent) sh.fragmentShader = sh.fragmentShader.replace('#include <output_fragment>', `float skyShare = dot(reflectedLight.indirectDiffuse + reflectedLight.indirectSpecular, vec3(.2126, .7152, .0722)) / max(1e-5, dot(outgoingLight, vec3(.2126, .7152, .0722)));
@@ -1246,7 +1289,44 @@ const plainGeo = new THREE.PlaneGeometry(120000, 120000).rotateX(-Math.PI / 2).t
 const ground = new THREE.Mesh(plainGeo, groundMat); ground.receiveShadow = true; scene.add(ground);
 const hillMesh = new THREE.Mesh(new THREE.BufferGeometry(), groundMat); hillMesh.receiveShadow = true; hillMesh.frustumCulled = false; scene.add(hillMesh);
 function setLand(land, T) { showLand(landGeo(land, T), T ? null : land); }
-function showLand(g, land) { if (land && hillMesh.userData.land === land.key) { g && g.dispose(); return; } hillMesh.geometry.dispose(); hillMesh.geometry = g; hillMesh.userData.land = land && land.key; LAND_U.uGrade.value = 1; }
+function showLand(g, land) { if (land && hillMesh.userData.land === land.key) { g && g.dispose(); return; } hillMesh.geometry.dispose(); hillMesh.geometry = g; hillMesh.userData.land = land && land.key; LAND_U.uGrade.value = 1;  TERR.bake(); }
+// Hills cast shadows. The sun's shadow map covers 80 m round the car, and the land never went into it, so a hill lit
+// the valley behind it as if it weren't there. At dawn the sun is 4° up: a 40 m hill should throw a shadow 570 m long,
+// and that raking light across a valley is most of what a low sun looks like. Done once per land and sun, on the GPU:
+// 1. the land seen from straight above, as heights (one float per 2.5 to 5 m);
+// 2. from every point, a march towards the sun over those heights, keeping the height the sun's ray has to clear to
+//    pass over every hill (H) and the distance to the hill that sets it. A point's own ground is not a hill: a slope
+//    turned from the sun is already dark by its angle. terrSun (WORLD_GLSL) reads both, for the ground, trees and
+//    walls alike, with the soft edge the sun's 0.53° disc gives at that distance.
+const TERR = { N: LOW ? 512 : 1024, bake() {
+  const g = hillMesh.geometry, U = TOD.u; if (!g.attributes.position || SUN_DIR.y > 0.95) { U.uTerrWin.value.z = 0; return; }
+  g.computeBoundingBox(); const bb = g.boundingBox, N = TERR.N, size = Math.max(bb.max.x - bb.min.x, bb.max.z - bb.min.z), x0 = bb.min.x, z0 = bb.min.z;
+  const mid = (bb.min.y + bb.max.y) / 2, win = new THREE.Vector4(x0, z0, 1 / size, 1 / size);
+  const opt = { type: THREE.FloatType, depthBuffer: false, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter };
+  const hRT = new THREE.WebGLRenderTarget(N, N, opt);
+  TERR.rt = TERR.rt || new THREE.WebGLRenderTarget(N, N, { type: THREE.HalfFloatType, depthBuffer: false });   // halves filter on every WebGL2 GPU
+  const hMat = new THREE.ShaderMaterial({ uniforms: { uWin: { value: win }, uMid: { value: mid } }, side: THREE.DoubleSide,
+    vertexShader: 'uniform vec4 uWin; varying float vH; void main() { vH = position.y; gl_Position = vec4((position.xz - uWin.xy) * uWin.zw * 2. - 1., 0., 1.); }',
+    fragmentShader: 'uniform float uMid; varying float vH; void main() { gl_FragColor = vec4(vH - uMid, 0., 0., 1.); }' });
+  const sc = new THREE.Scene(), m = new THREE.Mesh(g, hMat); m.frustumCulled = false; sc.add(m);
+  const was = renderer.getRenderTarget(), cc = renderer.getClearColor(new THREE.Color()), ca = renderer.getClearAlpha();
+  renderer.setRenderTarget(hRT); renderer.setClearColor(0x000000, 1); renderer.clear(); renderer.render(sc, new THREE.OrthographicCamera());
+  const flat = Math.hypot(SUN_DIR.x, SUN_DIR.z), q = new THREE.FullScreenQuad(new THREE.ShaderMaterial({
+    uniforms: { tH: { value: hRT.texture }, uN: { value: N }, uSize: { value: size }, uDir: { value: new THREE.Vector2(SUN_DIR.x / flat, SUN_DIR.z / flat) }, uTan: { value: SUN_DIR.y / flat } },
+    vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }',
+    fragmentShader: `uniform sampler2D tH; uniform float uN, uSize, uTan; uniform vec2 uDir; varying vec2 vUv;
+      float h(vec2 uv) { vec2 p = uv * uN - .5, f = fract(p), i = floor(p);   // bilinear by hand: float textures need not filter
+        float a = texture2D(tH, (i + .5) / uN).r, b = texture2D(tH, (i + vec2(1.5, .5)) / uN).r, c = texture2D(tH, (i + vec2(.5, 1.5)) / uN).r, d = texture2D(tH, (i + 1.5) / uN).r;
+        return mix(mix(a, b, f.x), mix(c, d, f.x), f.y); }
+      void main() { float px = uSize / uN, h0 = h(vUv), H = h0 - 2., tB = 0., t = 2. * px, st = px;
+        for (int i = 0; i < 160; i++) { vec2 uv = vUv + uDir * t / uSize; if (uv.x < 0. || uv.y < 0. || uv.x > 1. || uv.y > 1.) break;
+          float c = h(uv) - t * uTan; if (c > H) { H = c; tB = t; } t += st; st *= 1.035; }
+        gl_FragColor = vec4(H, tB / 1000., h0, 1.); }` }));   // b: the ground's own height, for checking
+  renderer.setRenderTarget(TERR.rt); q.render(renderer);
+  renderer.setRenderTarget(was); renderer.setClearColor(cc, ca);
+  q.material.dispose(); q.dispose(); hMat.dispose(); hRT.dispose();
+  U.tTerr.value = TERR.rt.texture; U.uTerrMid.value = mid; U.uTerrWin.value.copy(win);
+} };
 function landGeo(land, T) {   // the band's hills, or (with T) the circuit's graded ground
   if (!T && hillMesh.userData.land === land.key) return null;   // already showing
   const fine = 8, axis = (lo, hi, R) => { const a = []; for (let v = lo, s = fine; v > -R; v -= s, s *= 1.12) a.unshift(v); for (let v = lo + fine, s = fine; v < R; v += s) { a.push(v); if (v > hi) s *= 1.12; } a.unshift(-R); a.push(R); return a; };
@@ -1799,7 +1879,7 @@ post.mat = new THREE.ShaderMaterial({
 post.quad = new THREE.FullScreenQuad(post.mat);
 post.mat.uniforms.rivDelta = post.taaMat.uniforms.rivDelta; post.mat.uniforms.rivPos = post.taaMat.uniforms.rivPos;   // one copy of every rival's motion, read by both passes
 function drawFrame() {
-  bakeClouds(); updateGrass(); updateNear();
+  bakeClouds(); updateGrass(); updateNear(); updateProbe(); TOD.u.uSunPen.value.w = post.frame % 64;
   const W = post.rt.width, H = post.rt.height, P = cam.projectionMatrix.elements, [jx, jy] = post.jit[post.frame % 8];
   P[8] += 2 * jx / W; P[9] += 2 * jy / H;   // sub-pixel nudge for the temporal pass (undone right after)
   renderer.setRenderTarget(post.rt); renderer.render(scene, cam);
@@ -2486,7 +2566,7 @@ function buildTrack(B, line = true) {   // line: false skips the racing line, fo
   // Gravel stops where another part of the lap needs the ground: 3 m short of one at the same height, instead of spilling
   // across its tarmac, and short of room for a grass bank to one higher or lower.
   // A trap facing this one across the gap takes its own room first (one already fitted, or as asked), so two shelves never meet with no room for the bank.
-  const cap = Float32Array.from(GW), room = (x, z, i) => { let hit = false; T.gap(x, z, W / 2 + 22 + 2 * 30 + 40, j => { if (!hit && idxGap(i, j) > 4 && idxGap(i, j) * ds > 1.6 * Math.hypot(X[j] - x, Z[j] - z)) { const dh = Math.abs(E[j] - E[i]), faces = GS[j] === Math.sign((x - X[j]) * NX[j] + (z - Z[j]) * NZ[j]) ? cap[j] + 7 : 0; hit = Math.hypot(X[j] - x, Z[j] - z) < (dh < 0.3 ? W / 2 + 3 : W / 2 + 22 + 2 * dh + faces); } return false; }); return !hit; };   // at the same height (within 0.3 m: two level shelves meet without a step), 3 m short of another part of the lap; otherwise room for this trap's wall and shelf (13 m), that road's own shelf (9 m, and its trap and wall if one faces this way) and a 1 in 2 bank between them
+  const cap = Float32Array.from(GW), room = (x, z, i) => { let hit = false; T.gap(x, z, 300, j => { if (!hit && idxGap(i, j) > 4 && idxGap(i, j) * ds > 1.6 * Math.hypot(X[j] - x, Z[j] - z)) { const dh = Math.abs(E[j] - E[i]), faces = GS[j] === Math.sign((x - X[j]) * NX[j] + (z - Z[j]) * NZ[j]) ? cap[j] + 7 : 0; hit = Math.hypot(X[j] - x, Z[j] - z) < (dh < 0.3 ? W / 2 + 3 : W / 2 + 22 + 2 * dh + faces); } return false; }); return !hit; };   // at the same height (within 0.3 m: two level shelves meet without a step), 3 m short of another part of the lap; otherwise room for this trap's wall and shelf (13 m), that road's own shelf (9 m, and its trap and wall if one faces this way) and a 1 in 2 bank between them (searched 300 m out: a road 50 m+ up or down a hill needs more than 130 m)
   // The tyre wall behind (4 m on: buildScenery's barriers) must still stand nearer this road than any other, as the
   // barrier does wherever it's placed, or the trap would run on past it.
   const wallFits = (i, d) => { const o = W / 2 + 1.5 + d + 4, ob = o + 1.5; return T.gap(X[i] + NX[i] * GS[i] * o, Z[i] + NZ[i] * GS[i] * o, o - 0.5) >= o - 0.5 && T.gap(X[i] + NX[i] * GS[i] * ob, Z[i] + NZ[i] * GS[i] * ob, ob - 0.5) >= ob - 0.5; };
@@ -2645,15 +2725,19 @@ function pillarFoot(T, x, z, r = 0.8) { let g = Infinity; for (const [a, b] of [
 const SITE_PAD = 600, SITE_C = 20, SITE_REACH = 400, SITE_BLEND = 25;
 function groundOf(T) { for (const _ of groundSteps(T)); }
 function* groundSteps(T) {   // groundOf in slices of 64 road samples, so the landing can spread it over frames
-  const hw = W / 2, R0 = hw + 30, R1 = hw + 110, c = 5, land = T.land, pads = T.pads || [];
+  // A gravel trap and the tyre wall 4 m behind it (buildScenery's barriers, smoothed over 13 samples) stand on the level
+  // shelf, so a car that runs out of gravel meets the wall at its own height: the widest trap within 6 samples, each side.
+  const trap = Float32Array.from({ length: T.M }, (_, i) => { let w = 0; for (let k = -6; k <= 6; k++) { const j = ((i + k) % T.M + T.M) % T.M; if (T.GS[j] === T.GS[i]) w = Math.max(w, T.GW[j]); } return w; });
+  // The banks are graded within R1 of the road: 110 m, or more where a deep run-off's level shelf would leave too little
+  // room past it for the bank to climb back to the hill at 1 in 2 (a 100 m trap ended in a wall at the edge of the grading).
+  let wide = 0; for (let i = 0; i < T.M; i++) wide = Math.max(wide, trap[i] > 0 ? trap[i] + 7 : 0, T.reach ? Math.max(T.reach[0][i], T.reach[1][i]) - W / 2 : 0);
+  const hw = W / 2, R0 = hw + 30, R1 = hw + Math.max(110, Math.ceil(wide + SHOULDER + 70)), c = 5, land = T.land, pads = T.pads || [];
+  const RUN = [1, -1].map(sd => Float32Array.from({ length: T.M }, (_, i) => Math.max(1.5 + (trap[i] > 0 && sd === T.GS[i] ? trap[i] + 5.5 : 0), T.reach ? T.reach[sd > 0 ? 0 : 1][i] - hw : 0) + SHOULDER));   // the level shelf each side: everything built there, then SHOULDER
   const sink = T.seaSink, nat = (x, z) => land ? (sink ? lerp(land.h(x, z), T.seaY, sink(x, z)) : land.h(x, z)) : 0;   // hills sink to sea level along the shore, clear of the road's banks
   let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
   for (let i = 0; i < T.M; i++) { x0 = Math.min(x0, T.X[i]); x1 = Math.max(x1, T.X[i]); z0 = Math.min(z0, T.Z[i]); z1 = Math.max(z1, T.Z[i]); }
   for (const p of pads) { x0 = Math.min(x0, p[0] - p[2] - p[4]); x1 = Math.max(x1, p[0] + p[2] + p[4]); z0 = Math.min(z0, p[1] - p[2] - p[4]); z1 = Math.max(z1, p[1] + p[2] + p[4]); }
   x0 -= R1 + c; z0 -= R1 + c; const nx = Math.ceil((x1 + R1 + c - x0) / c) + 1, nz = Math.ceil((z1 + R1 + c - z0) / c) + 1, r = Math.ceil(R1 / c);
-  // A gravel trap and the tyre wall 4 m behind it (buildScenery's barriers, smoothed over 13 samples) stand on the level
-  // shelf, so a car that runs out of gravel meets the wall at its own height: the widest trap within 6 samples, each side.
-  const trap = Float32Array.from({ length: T.M }, (_, i) => { let w = 0; for (let k = -6; k <= 6; k++) { const j = ((i + k) % T.M + T.M) % T.M; if (T.GS[j] === T.GS[i]) w = Math.max(w, T.GW[j]); } return w; });
   const key = [x0, z0, nx, nz, T.reach ? T.reach.map(r => r.reduce((a, b) => a + b, 0)).join() : 0].join(); if (T.gAcc && T.gAcc.key === key) { yield* groundPass(T, T.gAcc, nat, pads); return; }   // the sea or a pad changed: only the last pass depends on them. A new reach (the pit lane, the tunnel) changes the shelf, so it starts again: reusing the first pass left the hillside standing up to 3 m over the pit lane
   const n = nx * nz, D = new Float32Array(n).fill(R1 * R1), CAP = new Float64Array(n).fill(Infinity), EMB = new Float64Array(n).fill(-Infinity), CUT = new Float64Array(n).fill(Infinity), EI = new Int32Array(n), CI = new Int32Array(n);   // CUT: a cutting's slope past CAP's reach, up until it meets the hill; EI: the road whose bank set EMB
   const deckW = hw + 10;   // the deck is hw + 2.2 across: level 8 m past it, one square of the drawn ground, so its slope stays out from under
@@ -2667,8 +2751,7 @@ function* groundSteps(T) {   // groundOf in slices of 64 road samples, so the la
       // Measured from this stretch: across it, and past its ends. The run-off is level across the road only, so further
       // along a hill (lower road ahead) never drags the verge down: grass meets the tarmac edge on every grade.
       const al = dx * tx + dz * tz, ov = Math.max(0, -al, al - ul), lat = Math.abs(dx * tz - dz * tx), road = lerp(T.E[i], T.E[j], clamp(al / ul, 0, 1)) - sink;
-      const side = dx * T.NX[i] + dz * T.NZ[i] > 0 ? 1 : -1, built = Math.max(1.5 + (trap[i] > 0 && side === T.GS[i] ? trap[i] + 5.5 : 0), T.reach ? T.reach[side > 0 ? 0 : 1][i] - hw : 0);
-      const run = built + SHOULDER;   // everything built beside the road (kerbs, a trap and its tyre wall, the pit lane) stands on the level shelf, one square of the grid past its edge
+      const run = RUN[dx * T.NX[i] + dz * T.NZ[i] > 0 ? 0 : 1][i];   // everything built beside the road (kerbs, a trap and its tyre wall, the pit lane) stands on the level shelf, one square of the grid past its edge
       const ovc = Math.max(0, ov - lat * Math.max(Math.abs(T.K[i]), Math.abs(T.K[j])) * ul);   // on a bend's outside the stretches fan apart: a spot between two is past both their ends but beside the road all the same
       { const cp = road + (ovc + Math.max(0, lat - hw - Math.max(10, run))) * 0.5; if (d2 < R0 * R0 || lat < hw + run + 6) { if (cp < CAP[k]) { CAP[k] = cp; CI[k] = i; } } else CUT[k] = Math.min(CUT[k], cp); }   // a wide trap's shelf reaches past R0
       if (SPN[i] && SPN[j]) { const uc = Math.min(road - 3.45, (isFinite(UC[i] + UC[j]) ? lerp(UC[i], UC[j], clamp(al / ul, 0, 1)) : Math.min(UC[i], UC[j]))); if (ovc < 0.5 && lat < deckW) { if (uc < CAP[k]) { CAP[k] = uc; CI[k] = i; } } else CUT[k] = Math.min(CUT[k], uc + Math.max(0, Math.hypot(ov, lat) - deckW) * 0.5); }   // past the deck's edge that clearance climbs back to the hill at 1 in 2, as a cutting does, instead of stepping   // the last stretch onto an abutment stands on its bank, as the first one off it does   // a span stands on pillars over the land as it is, 2 m clear of the deck's underside; the road below cuts its own way through
@@ -2694,7 +2777,7 @@ function* groundSteps(T) {   // groundOf in slices of 64 road samples, so the la
   }
   const LO = new Float64Array(n), HI = new Float64Array(n);   // the limits, as one pair: a far cutting never digs under another road's bank, and where a bank and a cutting meet, the cutting wins (never land over a road)
   for (let k = 0; k < n; k++) { HI[k] = Math.min(CAP[k], Math.max(CUT[k], EMB[k])); LO[k] = Math.min(EMB[k], HI[k]); }
-  T.gAcc = { key, D, LO, HI, x0, z0, c, nx, nz }; yield* groundPass(T, T.gAcc, nat, pads);
+  T.gAcc = { key, D, LO, HI, x0, z0, c, nx, nz, R1, RUN }; yield* groundPass(T, T.gAcc, nat, pads);
 }
 // A membrane over a grid, by over-relaxed Gauss-Seidel: free squares (lo < hi) settle to the mean of their neighbours
 // within [lo, hi]; squares with lo === hi are held; the border is held at whatever O starts with there.
@@ -2703,8 +2786,8 @@ function* membrane(O, lo, hi, nx, nz, sweeps) {   // yields every ~60,000 square
     const v = O[k] + 1.9 * ((O[k - 1] + O[k + 1] + O[k - nx] + O[k + nx]) * 0.25 - O[k]);
     O[k] = v < lo[k] ? lo[k] : v > hi[k] ? hi[k] : v; } }
 }
-function* groundPass(T, { D, LO, HI, x0, z0, c, nx, nz }, nat, pads) {
-  const hw = W / 2, R1 = hw + 110, sea = T.sea, n = nx * nz, H = new Float32Array(n), N0 = new Float64Array(n);
+function* groundPass(T, { D, LO, HI, x0, z0, c, nx, nz, R1, RUN }, nat, pads) {
+  const hw = W / 2, sea = T.sea, n = nx * nz, H = new Float32Array(n), N0 = new Float64Array(n);
   const shore = (h, x, z) => lerp(h, T.seaY, smooth(-Math.max(40, 2.4 * (h - T.seaY)), 0, sea(x, z)));   // down to the water over 40 m, or over more where the land stands high: never steeper than about 1 in 2 on average
   for (let b = 0; b < nz; b++) for (let a = 0; a < nx; a++) N0[b * nx + a] = nat(x0 + a * c, z0 + b * c);
   // The big change, on 20 m squares out to SITE_PAD past the fine grid: held at each road's own height (its ground, or a
@@ -2717,7 +2800,7 @@ function* groundPass(T, { D, LO, HI, x0, z0, c, nx, nz }, nat, pads) {
   { const cut = new Float64Array(cn).fill(Infinity), emb = new Float64Array(cn).fill(-Infinity), rc = Math.ceil(SITE_REACH / C);
     for (let i = 0; i < T.M; i += 2) { if ((i & 63) === 62) yield; const ci = Math.round((T.X[i] - cx0) / C), cj = Math.round((T.Z[i] - cz0) / C), y = T.E[i] - VERGE, bank = !(T.span && T.span[i] === 1);
       for (let b = Math.max(0, cj - rc); b <= Math.min(cnz - 1, cj + rc); b++) for (let a = Math.max(0, ci - rc); a <= Math.min(cnx - 1, ci + rc); a++) {
-        const k = b * cnx + a, s = Math.max(0, Math.hypot(cx0 + a * C - T.X[i], cz0 + b * C - T.Z[i]) - hw - 10) * 0.5;
+        const ex = cx0 + a * C - T.X[i], ez = cz0 + b * C - T.Z[i], k = b * cnx + a, s = Math.max(0, Math.hypot(ex, ez) - hw - Math.max(10, RUN[ex * T.NX[i] + ez * T.NZ[i] > 0 ? 0 : 1][i])) * 0.5;   // past the level shelf, as on the fine grid
         if (y + s < cut[k]) cut[k] = y + s; if (bank && y - s > emb[k]) emb[k] = y - s; } }
     for (let b = 0; b < cnz; b++) for (let a = 0; a < cnx; a++) { const k = b * cnx + a, nv = nat(cx0 + a * C, cz0 + b * C), h = Math.max(cut[k], emb[k]);
       if (h < Infinity) chi[k] = h - nv; if (emb[k] > -Infinity) clo[k] = Math.min(emb[k], h) - nv; } }
@@ -3308,7 +3391,7 @@ function* buildTrackMeshes(T) {   // a step (yield) before the scenery, the bigg
   lineMesh = new THREE.Mesh(lg, lm);
   lineMesh.visible = false; lineMesh.userData.win = []; lineMesh.userData.per = nv / T.M; lineMesh.userData.h = new Float32Array(T.M);   // vertices per chevron; shown tilt per chevron
   g.add(tarmac, lineL, lineR, details, lineMesh); g.userData.details = details; g.userData.scenery = scenery;
-  g.traverse(o => { if (o.isMesh && o !== lineMesh) { o.castShadow = true; o.receiveShadow = o.material !== mats.concrete && o.material !== mats.wall; } });   // double-sided walls would shade themselves in stripes
+  g.traverse(o => { if (o.isMesh && o !== lineMesh) { o.castShadow = o.receiveShadow = true; } });   // two-sided concrete and walls too (see shadowmap_vertex)
   g.add(scenery);   // sets its own shadows
   return g;
 }
@@ -4327,7 +4410,7 @@ function* buildScenery(T, details) {   // yields between its biggest parts: a fr
     tg.add(new THREE.Mesh(strip(T, i => tin(i) ? [-wo - 1.2, wo + 1.2] : null, roofY, 6), mats.concrete), new THREE.Mesh(strip(T, i => tin(i) ? [-wo - 1.2, wo + 1.2] : null, top, 6), mats.concrete));
     // The box casts the sun's shadow like any building: without it, sun came in through the roof wherever the
     // buildings on top left a gap, in shafts across the road near each portal.
-    tg.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = o.material !== mats.concrete && o.material !== M.armco && o.material !== M.ads; } }); g.add(tg);   // double-sided faces would shade themselves in stripes
+    tg.traverse(o => { if (o.isMesh) { o.castShadow = o.receiveShadow = true; } }); g.add(tg);   // two-sided faces too (see shadowmap_vertex)
     // Portals: a concrete head wall round each mouth, its piers covering the hollow between the tiles and the box
     // (which showed open, end on, as you drove in) and its lintel over the roof's edge.
     for (const e of [T0, T1]) { const [x, z] = at(e, 0, 0); L.paint.push(x, roofY, z, yawAt(e), 1.4, top - roofY + 0.4, 2 * wo + 4, 0xcfc8b8);   // lintel
@@ -5424,9 +5507,54 @@ CAR_ENV.ground.position.y = -2;
 function bakeCarEnv() {
   const pm = new THREE.PMREMGenerator(renderer), env = new THREE.Scene(); env.add(sky.clone(), CAR_ENV.ground);
   const old = CAR_ENV.tex; CAR_ENV.tex = pm.fromScene(env, 0, 0.5, 100000).texture; pm.dispose();
-  CAR_ENV.mats.forEach(m => { m.envMap = CAR_ENV.tex; }); if (old) old.dispose();
+  if (PROBE.state !== 'live') CAR_ENV.mats.forEach(m => { m.envMap = CAR_ENV.tex; }); if (old) old.dispose();
 }
 bakeCarEnv();
+// Live reflections. Real paint, carbon, rims and visors are curved mirrors of whatever is round them: the road under
+// the car, the barrier beside it, trees, stands, the bridge overhead. The sky bake above can only show sky over a grey
+// disc, and the car was the biggest giveaway left (README, "Judged against photos"). So while you race, a 360° photo
+// is taken from the player's car, as Forza Motorsport's and Gran Turismo's cars reflect their surroundings: two of its
+// six sides a frame (the whole of it 20 times a second at 60 fps; 10 once the GPU is struggling), all from the same spot, then blurred for each
+// roughness (PMREM, as the sky bake is) in place, and every car's paint reflects it. The cars are hidden while it's
+// taken: a car reflecting itself from its own centre shows blobs, and rivals reflect this photo too. So are the grass cards. The sun's shadow
+// map is the one the frame already has, so the probe's six views cost no shadow passes.
+// state, one owner (updateProbe): 'off' (no race on, or the camera is far from the car: cars show the sky bake),
+// 'filling' (a first full photo is being taken), 'live' (cars reflect it). Ends back at 'off' when the camera leaves.
+Object.assign(PROBE, { size: LOW ? 0 : 256, face: 0, at: new THREE.Vector3(), car: new THREE.Vector3() });
+if (PROBE.size) {
+  PROBE.cube = new THREE.WebGLCubeRenderTarget(PROBE.size, { type: THREE.HalfFloatType });
+  PROBE.cam = new THREE.CubeCamera(0.3, 60000, PROBE.cube);   // the sky box is 50 km across
+  PROBE.cam.children.forEach(c => { c.userData.revz = true; });
+  // Each side is drawn into a target with float depth, as the game camera's is (reversed depth needs it: a cube target
+  // gets 16-bit depth, where the sky, drawn at the very back, rounds away and comes out black), then copied in.
+  PROBE.rt = new THREE.WebGLRenderTarget(PROBE.size, PROBE.size, { type: THREE.HalfFloatType, depthTexture: new THREE.DepthTexture(PROBE.size, PROBE.size, THREE.FloatType) });
+  PROBE.copy = new THREE.FullScreenQuad(new THREE.ShaderMaterial({ uniforms: { t: { value: PROBE.rt.texture } }, depthTest: false, depthWrite: false,
+    vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }', fragmentShader: 'uniform sampler2D t; varying vec2 vUv; void main() { gl_FragColor = texture2D(t, vUv); }' }));
+  PROBE.pm = new THREE.PMREMGenerator(renderer);
+  PROBE.env = PROBE.pm.fromCubemap(PROBE.cube.texture);   // the same 256 size as the sky bake, so swapping them compiles nothing new
+}
+function setProbe(state) {
+  if (state === PROBE.state) return; PROBE.state = state; PROBE.face = 0; PROBE.live.value = state === 'live' ? 1 : 0;
+  const tex = state === 'live' ? PROBE.env.texture : CAR_ENV.tex; CAR_ENV.mats.forEach(m => { m.envMap = tex; });
+}
+function updateProbe() {
+  const body = carMesh && carMesh.visible && carMesh.userData.body;
+  const near = PROBE.size && body && phaseIs('flyin', 'countdown', 'racing', 'paused', 'results', 'replay') && cam.position.distanceTo(PROBE.car.setFromMatrixPosition(body.matrixWorld)) < 120;   // farther out the car is a few pixels
+  if (!near) return setProbe('off');
+  if (PROBE.state === 'off') setProbe('filling');
+  if (PROBE.face === 0) PROBE.at.copy(PROBE.car).y += 0.45;   // a new photo, from about the height of the bodywork
+  const cars = [carMesh, ghostMesh, rivalMesh, rivalGhost, GRASS.mesh, ...(race ? race.cars.map(c => c.mesh) : [])].filter(m => m && m.visible);   // and the grass cards: 14,000 blades drawn in every direction, a blur at this size
+  cars.forEach(m => { m.visible = false; });
+  const was = renderer.getRenderTarget(), auto = renderer.shadowMap.autoUpdate; renderer.shadowMap.autoUpdate = false;
+  const C = PROBE.cam; C.position.copy(PROBE.at); C.updateMatrixWorld(true);
+  const n = gov.pr < gov.max * 0.95 ? 1 : 2;   // each side draws about the whole circuit (its merged meshes span it): when the resolution governor has had to shed pixels, half as many a frame
+  for (let i = 0; i < n && PROBE.face < 6; i++, PROBE.face++) { renderer.setRenderTarget(PROBE.rt); renderer.render(scene, C.children[PROBE.face]); renderer.setRenderTarget(PROBE.cube, PROBE.face); PROBE.copy.render(renderer); }
+  renderer.shadowMap.autoUpdate = auto;
+  cars.forEach(m => { m.visible = true; });
+  renderer.setRenderTarget(was);   // before the blur: three.js can't restore a cube target as the current one
+  if (PROBE.face === 6) { PROBE.pm.fromCubemap(PROBE.cube.texture, PROBE.env); PROBE.face = 0; setProbe('live'); }
+  renderer.setRenderTarget(was);
+}
 // Car parts are open shells (wings, floor, bodywork panels), so both faces go into the sun's shadow map: with only back
 // faces, as three.js does by default, the floor cast nothing and the shadow under the car was a hollow outline.
 const carMat = m => { CAR_ENV.mats.add(m); m.shadowSide = THREE.DoubleSide; return m; };

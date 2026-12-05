@@ -94,17 +94,19 @@ Big moments briefly quiet the background textures. Rumble motors don't turn at a
 
 Every track has a code like `m-204` (size and seed) in the page address. Send someone the link and they get the exact same drop, the same circuit and the same physics. Your best lap and a ghost of it are saved in your browser per track.
 
-**Featured tracks.** Not sure which band to drop? The start screen has 11 featured tracks from 7,500 simulated drops. Nine are shaped like real F1 circuits: every drop is measured against 20 real circuits from the [TUM racetrack database](https://github.com/TUMFTM/racetrack-database), driven by this game's own car (it laps Monza in 1:16.9, against a real pole of about 1:18.8). Those nine come from the 29 drops closest to the real range on lap length, corners, longest straight, average speed and braking, with at most one bridge, and each is the standout of its kind: the most like a real circuit, a power circuit, the most technical, the stop-and-go, a figure of eight like Suzuka and more. Each note names the real circuit it is closest to. The last two are the weird ones: the most bridges, and roads stacked three high. Each shows a map of its circuit before you pick it.
+**Featured tracks.** Not sure which band to drop? The start screen has 11 featured tracks from 25,500 simulated drops, and all 11 are shaped like real F1 circuits. Every drop is measured against 20 real circuits from the [TUM racetrack database](https://github.com/TUMFTM/racetrack-database), driven by this game's own car (it laps Monza in 1:16.9, against a real pole of about 1:18.8). The featured tracks come from the 16 drops that sit inside the range of all 20 real circuits on every measure: lap length, corners per km, longest straight, average speed, braking zones, heavy braking and how much the road turns, with one loop and at most one bridge. Each is the standout of its kind: the most like a real circuit, a power circuit, the most technical, the stop-and-go, a figure of eight like Suzuka, the most hairpins, the twistiest and more. Each note names the real circuit it is closest to, and each shows a map of its circuit before you pick it.
 
-The featured list belongs to the current drop physics: change the band and every track changes. After any change to the drop, run the check (about 5 seconds). If it reports changed tracks, run the hunt, which rewrites the list in `index.html`. The first hunt after a physics change drops every band (about 17 minutes on 4 cores). Every drop it measures is kept in `tools/.seed-cache.json`, keyed by the exact game code that made it, so changing the picker and hunting again takes about 3 seconds. Neither needs anything installed beyond Node.
+The featured list belongs to the current drop physics: change the band and every track changes. After any change to the drop, run the check (about 5 seconds). If it reports changed tracks, run the hunt, which rewrites the list in `index.html`. The first hunt after a physics change drops every band (about 80 minutes on 4 cores). Most drops are large bands, because only large bands make laps as long as F1's. Every drop it measures is kept in `tools/.seed-cache.json`, keyed by the exact game code that made it, so changing the picker and hunting again takes about 3 seconds. Neither needs anything installed beyond Node.
 
 | Featured tracks, measured against 20 real F1 circuits | Before | Now |
 |---|---|---|
-| Inside the real range on every measure | 0 of 11 | 0 of 11 |
-| Outside on one measure at most | 0 of 11 | 8 of 11 |
-| Measures missed, all 11 tracks together | 60 | 20 |
-| One bridge at most | 2 of 11 | 9 of 11 |
-| Average lap | 3.8 km | 5.0 km |
+| Drops in the hunt | 7,500 | 25,500 |
+| Drops inside the real range on every measure | 3 | 16 |
+| Featured tracks shaped like F1 (the rest were novelties) | 9 of 11 | 11 of 11 |
+| Inside the real range on every measure | 0 of 11 | 11 of 11 |
+| Measures missed, all 11 tracks together | 20 | 0 |
+| One bridge at most | 9 of 11 | 11 of 11 |
+| Average lap | 5.0 km | 4.9 km |
 
 ```bash
 node tools/seed-hunt.mjs check
@@ -816,7 +818,7 @@ Across 50 large drops:
 
 - **A bridge carries on over a cutting.** Where a bridge's approach runs on the hillside right beside a sunken road, there's no room for a bank between them, and the land dropped in a near-vertical step. Now the bridge is lengthened over it on pillars, as engineers lengthen one over a cutting, and gaps of a few metres between two spans become one deck. Spots steeper than 1 in 1.5 over all 7,500 drops: 138 → 4.
 
-Across all 7,500 featured-hunt drops, tracks with a land defect (folds aside): 932 before this work, 103 at the last release, 42 now. Still to fix: 28 road edges just over 0.5 m above the land, 18 places a bridge deck runs within 1.5 m of the ground, 6 short raised stretches beside a bridge with air under them, and 4 steep spots.
+Across 7,500 drops (seeds 1 to 500 small, 1 to 1,000 medium, 1 to 6,000 large), tracks with a land defect (folds aside): 932 before this work, 103 at the last release, 42 now. Still to fix: 28 road edges just over 0.5 m above the land, 18 places a bridge deck runs within 1.5 m of the ground, 6 short raised stretches beside a bridge with air under them, and 4 steep spots.
 
 ### Nothing stands on the road, and everything beside it is solid
 
@@ -968,6 +970,8 @@ tools/pack-bench.mjs        Measures the fight through the field: a fast car fro
 tools/gearbox-bench.mjs     Measures the gearboxes: launches, shift points, downshifts, and robots that shift like people
 tools/frame-bench.mjs       Measures frame time: races in real Chrome at a MacBook Air's screen size and times every pass
 tools/sound-bench.mjs       Measures the sound: a robot's lap through the game's own synth, for loudness, scrub and speed you hear
+tools/shot-bench.mjs        Photographs fixed shots round the car on the grid, at any hour, in a browser with no GPU, and counts what a frame draws
+tools/photo-score.py        Scores shots as photo or game with CLIP ViT-L/14, and the paired change between two runs
 tools/fit-grade.py          Fits the colour grade to reference photos: lightness, contrast, shadows, strongest colours, colourfulness, road colour
 tools/sky-encode.py         Turns a photographed sky (.hdr) into the game's dawn and sunset sky textures
 textures/                   Photo-scanned ground, road, gravel, bark, shutters and facades (CC0), and the tree atlases, 27 MB
@@ -1160,6 +1164,28 @@ The whole landing is spread the same way. The circuit is built while the band is
 
 Still off: the city circuit reads about 0.3 stops too dark on its open road and walls, and single points can be off by up to half a stop, because 96 directions sometimes miss a small, bright, sunlit patch.
 
+### Light that behaves like light
+
+Four gaps between the game's light and real light, each closed by doing the physics rather than tuning the look.
+
+- **The cars reflect the world.** Paint, carbon, rims and visors are curved mirrors. They used to reflect a sky baked once over a flat grey disc, so a car on the grid showed no road, barrier, grandstand or bridge in its bodywork. Now a 360° photo is taken from your car while you race, the way Forza Motorsport's cars reflect their surroundings: two of its six sides a frame, so all of it 20 times a second at 60 fps, blurred for each roughness and handed to every car. The floor and the undersides now reflect the shaded road beneath them and sit dark, instead of glowing with a grey that wasn't there. Phones keep the baked sky.
+- **Concrete takes shadows.** Bridge pillars, decks, parapets, abutments, walls, barriers and boards had sun shadows switched off: they are two-sided, and two-sided surfaces shaded themselves in stripes. So a pillar standing in its bridge's shade glowed as if in full sun. The cause was three.js nudging each surface out of its own shadow along its stored normal, which for a face lit from behind is away from the sun. The nudge now always goes towards the sun, and every one of those surfaces takes shadows again.
+- **Shadow edges are as soft as the sun makes them.** The sun is a disc 0.53° across, so an edge blurs by about 1 cm for every metre between the caster and the ground ([Fernando 2005](https://developer.download.nvidia.com/shaderlibrary/docs/shadow_PCSS.pdf)). three.js blurred every edge by the same 2 texels, about 15 cm round the car. Now each pixel finds how far above it the thing shading it is, and blurs by that much, down to three quarters of a texel: crisp where a tyre meets the road, softer under a grandstand roof.
+- **Hills cast shadows.** The land never went into the sun's shadow map, so the valley behind a hill was lit as if the hill weren't there. At dawn the sun is 4° up, where a 40 m hill throws a shadow 570 m long. Once per circuit and hour, the graphics card marches from every point of the land towards the sun and keeps how high the sun's ray has to climb to clear the hills, and how far off the hill that sets it is. Ground, trees and buildings all read it, with the soft edge the sun's disc gives at that distance (about 5 m from a ridge 500 m away).
+
+![The grid under the bridge, before and after: pillars in the deck's shade are now as dark as the grass round them](docs/pillar-shade.jpg)
+
+What it measured, on 6 shots round the car on the grid (`tools/shot-bench.mjs`, scored by `tools/photo-score.py`):
+
+| Check | Before | Now |
+|---|---|---|
+| Land in a hill's shadow at dawn, Rollercoaster (`l-3006`) | 0% | 12% |
+| Picked as a photo, CLIP ViT-L/14, `m-204` by day | 7.3% | 7.1% (better on 1 of 6) |
+| Picked as a photo, CLIP ViT-L/14, `l-3006` at dawn | 9.6% | 9.3% (better on 2 of 6) |
+| Triangles a frame, chase camera, `m-204` / `l-3006` | 2.04 M / 2.28 M | 3.59 M / 4.74 M |
+
+The photo score doesn't see any of it, as it didn't see grading tweaks either: a change of a few tenths of a point either way is noise to it, and it reacts to what is in a frame more than to how it's lit. The reflections cost the extra triangles: each of the probe's six sides draws about the whole circuit, because its scenery is merged into a few meshes that span it. The grass cards are left out of it. When the resolution governor has had to shed pixels, the probe draws one side a frame instead of two. All of this was measured with software rendering and no GPU, so the frame time on a real GPU is not measured yet: run `node tools/frame-bench.mjs` on a Mac to see it.
+
 ### Seen in visible light
 
 The environment was scored again on 12 circuits (two per setting) from 8 or 9 fixed views each, 102 frames, with the cars hidden. The same CLIP model judged each frame with two sets of five "photo or game" prompt pairs: one used while making changes, one held back and only read at the end. Every change was compared frame by frame against the old build, with a 95% interval.
@@ -1349,7 +1375,7 @@ All of it runs on the graphics card from your car's position, so it costs nothin
 - Sideways bending in the ribbon is about 7× stiffer than flat bending. For this band's cross-section the real ratio is about 50×. Past 7× it makes little visible difference to how the band lands.
 - The band is drawn narrower than a real mini band (about 1% of its length, against 8%). At full width, track sections would sit about 300 m apart.
 - Ground bounce and rubber-on-grass friction are estimates. I couldn't find measured values.
-- Roads have no camber or banking, and the hills don't cast shadows yet (they're shaded by the sun's angle only). A building on a slope stands at the height of its centre.
+- Roads have no camber or banking. The distant ranges on the horizon cast no shadows on the circuit (the land round it does). A building on a slope stands at the height of its centre.
 - As a circuit appears, its scenery grows out of the ground at the circuit's average height, so on a big hill some of it rises from inside the slope for a third of a second.
 - Echoes come from the nearest wall each side and a deck overhead, not from every surface. Rivals don't echo.
 - With some or no aids, even the careful test robot runs wide on a few corners (about 11 s off the road per lap with some aids), because it floors the throttle wherever the plan says and a grippier rear then pushes the front wide. A person lifts. The robots don't yet, so these off-road figures are a ceiling, not what you'll see.
