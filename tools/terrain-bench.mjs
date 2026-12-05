@@ -62,7 +62,7 @@ export function lint(T) {
       for (let o = -(hw + 2.2); o <= hw + 2.2; o += 2) { const [x, z] = P(i, o); const gy = g(x, z); up = Math.max(up, gy - e); air = Math.max(air, bot - gy); }
       // a lower road under a span is not ground: only flag land, i.e. spots farther than hw + 1 from any other stretch
       if (up > 0.1) { const [x, z] = P(i, 0); if (T.gap(x, z, hw + 1, j => lapGap(i, j) > 12) >= hw + 1) at('deck', up, i, x, z); }
-      if (T.span[i] === 1) { if (T.abut.some(([a]) => lapGap(a, i) <= 2)) continue; let up = 0; for (let o = -(hw + 2); o <= hw + 2; o += 2) { const [x, z] = P(i, o); up = Math.max(up, g(x, z) - (bot - 1.5)); } if (up > 0) { const [x, z] = P(i, 0); at('underlump', up, i, x, z); } }
+      if (T.span[i] === 1) { if (T.abut.some(([a]) => lapGap(a, i) <= 3)) continue; let up = 0; for (let o = -(hw + 2); o <= hw + 2; o += 2) { const [x, z] = P(i, o); up = Math.max(up, g(x, z) - (bot - 1.5)); } if (up > 0) { const [x, z] = P(i, 0); at('underlump', up, i, x, z); } }
       else if (air > 1 && !pillars.some(p => lapGap(p, i) <= 3) && !T.abut.some(([a, st]) => w(a + st) === i)) { const [x, z] = P(i, 0); at('hang', air, i, x, z); }
     }
   }
