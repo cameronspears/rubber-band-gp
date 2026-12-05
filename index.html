@@ -5467,10 +5467,14 @@ function bakeCarAO(color) {   // color: one already painted, so the bake adds no
 }
 const helmShell = (team, U, visor, irid) => carMat(helmPaint(lit(new THREE.MeshPhysicalMaterial({ color: team, roughness: 0.3, clearcoat: 1, clearcoatRoughness: 0.03, envMap: CAR_ENV.tex, envMapIntensity: 0.9,
   ...irid && { iridescence: 1, iridescenceIOR: 1.8, iridescenceThicknessRange: [250, 650] } }), 'helm', null, 1), U, visor));
+function paintOf(color) {   // race liveries are deep and saturated: the band's hue at paint depth, under a gloss clear coat
+  const hsl = new THREE.Color(color).getHSL({});
+  return hsl.s < 0.2 ? new THREE.Color(color) : new THREE.Color().setHSL(hsl.h, Math.max(hsl.s, 0.8), Math.min(hsl.l, 0.42));   // white, silver and black stay as they are
+}
 function makeCar(color, ghost) {
   const g = new THREE.Group(), body = new THREE.Group(), ghostMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.32, depthWrite: false });
-  if (!paintCache.has(color)) {   // race liveries are deep and saturated: the band's hue at paint depth, under a gloss clear coat
-    const hsl = new THREE.Color(color).getHSL({}), base = hsl.s < 0.2 ? new THREE.Color(color) : new THREE.Color().setHSL(hsl.h, Math.max(hsl.s, 0.8), Math.min(hsl.l, 0.42));   // white, silver and black stay as they are
+  if (!paintCache.has(color)) {
+    const base = paintOf(color);
     const U = { ...LIVERY.team(TEAM_COLS.includes(color) ? TEAM_COLS.indexOf(color) : 10), uBase: { value: base } };   // the team's design, sponsors and number, on its paint and its carbon
     paintCache.set(color, { paint: carMat(livery(lit(new THREE.MeshPhysicalMaterial({ color: base, roughness: 0.45, clearcoat: 1, clearcoatRoughness: 0.12, envMap: CAR_ENV.tex, envMapIntensity: 0.8 }), 'paint', null, 1), U)),
       carbon: carMat(livery(lit(new THREE.MeshStandardMaterial({ color: 0x141518, roughness: 0.58, envMap: CAR_ENV.tex, envMapIntensity: 0.8 }), 'carbon', null, 1), U, true)),   // satin: a soft sky sheen keeps it grey, not brown
@@ -6609,7 +6613,15 @@ function cycleRumble() {
 // live the pad is also read from its own reports, because Bluetooth switches to a report format the Gamepad API can't
 // parse. Report layout after Linux's hid-playstation driver; trigger effect encodings after Nielk1's DualSense notes.
 const DS_PRODUCTS = [0x0ce6, 0x0df2];   // DualSense, DualSense Edge
-const ds = { dev: null, bt: false, len: 47, seq: 0, out: null, key: '', writing: false, pad: null, padAt: 0 };
+const ds = { dev: null, bt: false, len: 47, seq: 0, out: null, key: '', writing: false, pad: null, padAt: 0, fade: false };
+// Lights: the bar glows your car's paint, dimmed to a fifth (the pad's own blue is full power and lights up a dark room),
+// and the player dots show one, at their lowest setting. Grey paint (silver, black) shows as a soft white.
+const DS_GLOW = 48;   // the bar's brightest channel, of 255
+function dsLight() {
+  if (!track) return;
+  const h = paintOf(track.color).getHex(), c = [h >> 16, (h >> 8) & 255, h & 255], top = Math.max(...c) || 1;   // the paint as you see it (sRGB)
+  dsWrite({ rgb: c.map(x => Math.round(x / top * DS_GLOW)) });
+}
 const DS_CRC = Array.from({ length: 256 }, (_, n) => { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; return c >>> 0; });
 const crc32 = bytes => { let c = 0xffffffff; for (const b of bytes) c = DS_CRC[(c ^ b) & 0xff] ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0; };
 // Trigger effects: 11 bytes each. The trigger's travel is ten zones; force and amplitude are 1 to 8 per zone.
@@ -6632,13 +6644,16 @@ function dsTriggers(f) {   // f: this frame's cues, or null when the race isn't 
   dsWrite({ R, L });
 }
 function dsWrite(part) {
-  ds.out = { S: 0, W: 0, R: trigOff(), L: trigOff(), ...ds.out, ...part };
+  ds.out = { S: 0, W: 0, R: trigOff(), L: trigOff(), rgb: [0, 0, DS_GLOW], ...ds.out, ...part };
   const key = JSON.stringify(ds.out);
   if (key === ds.key || ds.writing || !ds.dev) return;
   ds.key = key; ds.writing = true;
   const o = ds.out, common = new Uint8Array(47);
   common[0] = 0x01 | 0x02 | 0x04 | 0x08;   // motors (compatible vibration + haptics select), right and left trigger effects
   common[2] = Math.round(o.W * 255); common[3] = Math.round(o.S * 255); common.set(o.R, 10); common.set(o.L, 21);
+  common[1] = 0x04 | 0x10;   // lightbar and player dots
+  if (ds.fade) { common[38] = 0x02; common[41] = 0x02; ds.fade = false; }   // once per link: end the pad's own startup glow so ours shows
+  common[42] = 2; common[43] = 0x04; common.set(o.rgb, 44);   // dots at their dimmest, the middle one lit (player 1); the bar's colour
   let id = 0x02, data = new Uint8Array(ds.len); data.set(common);
   if (ds.bt) {
     id = 0x31; data = new Uint8Array(77); data[0] = (ds.seq++ & 15) << 4; data[1] = 0x10; data.set(common, 2);
@@ -6662,10 +6677,10 @@ function dsInput(e) {   // one input report -> a standard-mapping gamepad
 async function dsOpen(dev) {
   try { if (!dev.opened) await dev.open(); } catch (e) { flash('Could not reach the controller. Close other apps using it and try again.', true, 3000); return; }
   const outs = dev.collections.flatMap(c => c.outputReports || []), r2 = outs.find(r => r.reportId === 0x02);
-  Object.assign(ds, { dev, bt: outs.some(r => r.reportId === 0x31), key: '', out: null, pad: null });
+  Object.assign(ds, { dev, bt: outs.some(r => r.reportId === 0x31), key: '', out: null, pad: null, fade: true });
   if (r2) ds.len = r2.items.reduce((n, it) => n + it.reportSize * it.reportCount, 0) / 8 || 47;
   dev.addEventListener('inputreport', dsInput);
-  dsTriggers(null); syncOpts();
+  dsTriggers(null); dsLight(); syncOpts();
 }
 function dsClose() {
   if (!ds.dev) return;
@@ -7301,7 +7316,7 @@ function* landSteps() {
   const land = landGeo(prep.B.land, T);
   while (!band.settled) yield LAND_WAIT;
   prep.rec = null; for (const f of T.stage) f();
-  track = T; trackGroup = g; scene.add(trackGroup); nightShadows();
+  track = T; trackGroup = g; scene.add(trackGroup); nightShadows(); dsLight();
   showLand(land, null); bakeSkyLight(track, true); LAND_U.uGrade.value = 0;   // graded as the circuit appears (reveal)
   { const gg = track.gg, t = new THREE.DataTexture(gg.H, gg.nx, gg.nz, THREE.RedFormat, THREE.FloatType); t.needsUpdate = true; GROUND.tHgt.value.dispose(); GROUND.tHgt.value = t; GROUND.uHgtWin.value.set(gg.x0, gg.z0, gg.c, gg.nx); }
   trackGroup.userData.details.visible = trackGroup.userData.scenery.visible = false;
