@@ -3107,7 +3107,7 @@ function* buildTrackMeshes(T) {   // a step (yield) before the scenery, the bigg
   lg.setAttribute('aTilt', new THREE.Float32BufferAttribute(new Float32Array(nv), 1));   // how far each arrow points up, 0 flat to 1 (updateLine)
   lg.setAttribute('aAlong', new THREE.Float32BufferAttribute(Float32Array.from({ length: nv }, (_, k) => along[k % along.length]), 1));
   const lm = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide });
-  lm.onBeforeCompile = sh => { sh.vertexShader = 'attribute float aTilt, aAlong;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed.y += aTilt * 1.5 * (aAlong + 0.5);'); };
+  lm.onBeforeCompile = sh => { sh.vertexShader = 'attribute float aTilt, aAlong;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed.y += aTilt * (aAlong + 0.5);'); };
   lineMesh = new THREE.Mesh(lg, lm);
   lineMesh.visible = false; lineMesh.userData.win = []; lineMesh.userData.per = nv / T.M; lineMesh.userData.h = new Float32Array(T.M);   // vertices per chevron; shown tilt per chevron
   g.add(tarmac, lineL, lineR, details, lineMesh); g.userData.details = details; g.userData.scenery = scenery;
@@ -7536,8 +7536,8 @@ function tvPose(dt, c0) {
 // - It learns how hard you brake. Squeeze the brake halfway and the red comes earlier; stamp on it and it holds the plan.
 // Tuned with tools/line-bench.mjs, where robot drivers that only read the colours drive 30 tracks.
 // @line-start
-const LINE = { n: 90, react: 0.6, hold: 1, ease: 7, plan: 0.85, jolt: 0.3, slack: 5, climb: 10 };   // chevrons shown, reaction lead (s), how far ahead a release must be safe (s), amber band (m/s), braking the plan counts on (share of grip);
-// way too fast: reaction before a full stamp (s), overshoot forgiven (m/s), overshoot that stands an arrow fully up (m/s)
+const LINE = { n: 90, react: 0.6, hold: 1, ease: 7, plan: 0.85, jolt: 0.45, jab: 0.15, slack: 4, climb: 10 };   // chevrons shown, reaction lead (s), how far ahead a release must be safe (s), amber band (m/s), braking the plan counts on (share of grip);
+// way too fast: reaction before a full stamp off the brakes and on them (s), overshoot forgiven (m/s), overshoot that stands an arrow fully up (m/s)
 const line = { stage: 'free', press: 1, peak: 0, cue: new Uint8Array(LINE.n), lift: new Float32Array(LINE.n), V: new Float32Array(LINE.n + 120) };   // stage: 'free' or 'brake'; press: how far you push the brake; cue: 0 gas, 1 lift, 2 brake per chevron ahead; lift: how far the arrow there points up (0 to 1)
 function lineCues(T, c) {
   const v = Math.max(0, c.vx), V = line.V, N = V.length, lead = Math.round(v * LINE.react / T.ds);
@@ -7552,9 +7552,9 @@ function lineCues(T, c) {
     line.stage = line.stage === 'brake' ? 'free' : 'brake'; line.peak = 0;
   }
   for (let d = 0; d < LINE.n; d++) line.cue[d] = v > (line.stage === 'brake' ? low(d) : at(d)) ? 2 : v > at(d) - LINE.ease ? 1 : 0;
-  // Way too fast: stamp on the brake right now (after `jolt` s) and you'd still reach a corner ahead faster than the
+  // Way too fast: stamp on the brake once you've reacted (`jolt` s, or `jab` if you're already braking) and you'd still reach a corner ahead faster than the
   // tyres can take it. From there on the arrows point up at the sky, steeper the bigger the overshoot; the line stays on the road.
-  let vr = v, tilt = 0; const jolt = Math.round(v * LINE.jolt / T.ds);
+  let vr = v, tilt = 0; const jolt = Math.round(v * (c.bp > 0.3 ? LINE.jab : LINE.jolt) / T.ds);
   for (let d = 0; d < LINE.n; d++) {
     const j = (c.idx + d) % T.M;
     if (d >= jolt) vr = Math.sqrt(Math.max(0, vr * vr - 2 * (brakeAccel(vr, T.wg ? T.wg[j] ** 2 : 1) + 9.81 * T.GR[j]) * T.LS[j]));
