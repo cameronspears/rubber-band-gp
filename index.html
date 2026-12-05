@@ -6758,6 +6758,30 @@ class SVF {   // zero-delay state-variable filter; set() once per block, run() p
   set(f, q) { const g = Math.tan(Math.PI * Math.min(f, sr * 0.45) / sr); this.g = g; this.k = 1 / q; this.a = 1 / (1 + g * (g + this.k)); }
   run(x) { const v1 = this.a * (this.s1 + this.g * (x - this.s2)), v2 = this.s2 + this.g * v1; this.s1 = 2 * v1 - this.s1; this.s2 = 2 * v2 - this.s2; this.bp = v1; return v2; }
 }
+// A hit, built from what a real one is made of (Codemasters records carbon fibre crushed against Armco for its F1 games;
+// BOOM's ROAD RAGE library splits crashes into layers): the dry crunch of carbon splintering (a dense crackle of tiny
+// fractures, thinning out), the dull thump of the car's mass (low noise, not a tone), a short bark of the steel barrier,
+// shards skittering away, and the grind of sliding along the wall. s: 0..1, impact speed over 25 m/s; a harder hit
+// is longer and fuller, not only louder, as a 160 mph crash differs from a 40 mph one (Need for Speed's audio team).
+class Crash {
+  constructor() { this.lo = new SVF(); this.lo.set(120, 0.8); this.md = new SVF(); this.md.set(520, 0.8); this.hi = new SVF(); this.hi.set(1900, 0.7); this.sh = new SVF(); this.gr = new SVF(); this.gr.set(750, 1.2);
+    this.s = 0; this.t = 1e9; this.ck = 0; this.sk = 0; this.fl = 0; this.m = [0, 0, 0]; this.mf = [0, 0, 0]; this.mp = [0, 0, 0]; }
+  hit(s) { if (s < this.s * Math.exp(-this.t / (sr * 0.3))) return;   // a nudge mid-crash doesn't restart it
+    this.s = s; this.t = 0; this.tc = sr * (0.02 + 0.13 * s); this.tm = sr * (0.03 + 0.09 * s);
+    [300, 830, 1720].forEach((f, i) => { this.mf[i] = f * (0.9 + 0.2 * Math.random()) / sr; this.m[i] = s * s * (0.5 - 0.12 * i) * (0.6 + 0.4 * Math.random()); }); }
+  run() {
+    const s = this.s, t = this.t++; if (s <= 0 || t > sr * 2.5) return 0;
+    const a = Math.min(1, t / (sr * 0.001));
+    const thump = sat(this.lo.run(rnd()) * 14 * s) * 0.9 * a * Math.exp(-t / this.tm);   // the mass: clipped, so it carries on small speakers
+    if (Math.random() < 6000 * s * Math.exp(-t / this.tc) / sr) this.ck = (0.4 + 0.6 * Math.random()) * (Math.random() < 0.5 ? -1 : 1);   // a fracture
+    this.ck *= 0.8; const fr = rnd() * this.ck; this.hi.run(fr); this.md.run(fr); const crunch = (this.hi.bp * 4 + this.md.bp * 6) * Math.sqrt(s);
+    let bark = 0; for (let i = 0; i < 3; i++) if (this.m[i] > 1e-4) { this.mp[i] += this.mf[i]; bark += Math.sin(this.mp[i] * 6.2832) * this.m[i] * Math.exp(-t / (sr * 0.06)); }
+    let shard = 0; if (s > 0.3 && t > sr * 0.02) { if (Math.random() < 22 * s * Math.exp(-t / (sr * 0.45 * s)) / sr) { this.sk = 0.3 + 0.7 * Math.random(); this.sh.set(1800 + 3200 * Math.random(), 4); }
+      this.sk *= 0.9993; this.sh.run(rnd()); shard = this.sh.bp * this.sk * 0.8 * s; }
+    let grind = 0; if (s > 0.4) { this.fl += (rnd() - this.fl) * 0.02; grind = sat(this.gr.run(rnd()) * (1 + 6 * Math.abs(this.fl)) * 2) * 0.22 * (s - 0.4) * Math.min(1, t / (sr * 0.03)) * Math.exp(-t / (sr * 0.5 * s)); }
+    return thump + crunch + bark * 0.5 + shard + grind;
+  }
+}
 class Pipe {   // one bank's exhaust: primary pipe and tailpipe waveguides with wall losses, tone filter, saturation
   constructor(primary, tail) { this.d1 = new Float32Array(1024); this.d2 = new Float32Array(1024); this.i = 0; this.lp = 0; this.dc = 0; this.len(primary, tail); this.tone = new SVF(); }
   len(primary, tail) { this.L1 = Math.round(sr * primary); this.L2 = Math.round(sr * tail); }
@@ -6772,10 +6796,12 @@ class Pipe {   // one bank's exhaust: primary pipe and tailpipe waveguides with 
 // synth's rpm at the car's 4,000 and 12,800. pipes: primary and tail lengths (s) per bank. tone: exhaust brightness at
 // rest, with load, with revs (Hz). drive: clipping at rest and with load (the rasp). howl: the intake. valve: rpm where
 // the silencer's bypass opens and the engine gets louder and brighter (the LFA's at high revs). eng: level in the mix.
+// rasp: how much each firing differs from the last, flat out at the top (a real engine fires steadiest flat out; at 0.8
+// the 800 random kicks a second smeared into a hiss like wind that rose 8 dB whenever you were on the throttle).
 const VOICES = {
-  f1: { cyl: 10, lo: 4500, hi: 19000, pipes: [0.0012, 0.0031, 0.0014, 0.0035], tone: [500, 4200, 2600], grit: [3800, 2200], drive: [1.6, 2], rasp: 0.6, howl: 1, valve: 0, eng: 0.4 },   // a 3-litre F1 V10 of the early 2000s
-  lfa: { cyl: 10, lo: 2500, hi: 9500, pipes: [0.0018, 0.0044, 0.0021, 0.0050], tone: [400, 3800, 2200], grit: [3000, 2000], drive: [2.2, 2.6], rasp: 0.8, howl: 2.2, valve: 6500, eng: 0.4 },   // Lexus LFA: 4.8-litre V10, 9,000 rpm, a howling intake
-  flat8: { cyl: 8, lo: 2500, hi: 9000, pipes: [0.0016, 0.0040, 0.0019, 0.0046], tone: [400, 3600, 2000], grit: [3000, 2000], drive: [2.4, 2.8], rasp: 0.9, howl: 1.4, valve: 6000, eng: 0.4 },   // Ferrari flat-plane V8 (458), 9,000 rpm
+  f1: { cyl: 10, lo: 4500, hi: 19000, pipes: [0.0012, 0.0031, 0.0014, 0.0035], tone: [500, 4200, 2600], grit: [3800, 2200], drive: [1.6, 2], rasp: 0.09, howl: 1, valve: 0, eng: 0.4 },   // a 3-litre F1 V10 of the early 2000s
+  lfa: { cyl: 10, lo: 2500, hi: 9500, pipes: [0.0018, 0.0044, 0.0021, 0.0050], tone: [400, 3800, 2200], grit: [3000, 2000], drive: [2.2, 2.6], rasp: 0.12, howl: 2.2, valve: 6500, eng: 0.4 },   // Lexus LFA: 4.8-litre V10, 9,000 rpm, a howling intake
+  flat8: { cyl: 8, lo: 2500, hi: 9000, pipes: [0.0016, 0.0040, 0.0019, 0.0046], tone: [400, 3600, 2000], grit: [3000, 2000], drive: [2.4, 2.8], rasp: 0.14, howl: 1.4, valve: 6000, eng: 0.4 },   // Ferrari flat-plane V8 (458), 9,000 rpm
 };
 // Every rival runs your LFA at your pitch, kept by team colour race after race, with one small trait so a pack isn't copies:
 // stock, rasp (gritty, clipped), blap (pops and crackle off the throttle) or oomph (chest thump), each a step lower in pitch,
@@ -6824,9 +6850,9 @@ class Car extends AudioWorkletProcessor {
   }
   constructor() {
     super();
-    Object.assign(this, { ph: 0, slot: 0, a0: 0, a1: 0, b0: 0, b1: 0, w: 0.2, w0: 0.2, pop: 0, pt: 1e9, pr: 0, cz: 0, pbk: 0, gph: 0, kph: 0, gain: 0, wasCut: 0, bark: 0, hit: 0, hph: 0, hf: 90, crack: 0, deb: 0, dk: 0, duck: 0, duckS: 0, mfL: 0, mfR: 0, rph: 0, flut: 0, cEnv: 0, view: [10.5, 1], kerb: 0, hl: 0, hr: 0, rpm: 4000, t: 0,
+    Object.assign(this, { ph: 0, slot: 0, a0: 0, a1: 0, b0: 0, b1: 0, w: 0.2, w0: 0.2, pop: 0, pt: 1e9, pr: 0, cz: 0, pbk: 0, gph: 0, kph: 0, gain: 0, wasCut: 0, bark: 0, duck: 0, duckS: 0, mfL: 0, mfR: 0, rph: 0, flut: 0, cEnv: 0, view: [10.5, 1], kerb: 0, hl: 0, hr: 0, rpm: 4000, t: 0,
       wOn: 0, wGain: 0, hv: 0, msgT: 0, tun: 0, tunT: 0, ambV: -1, ambT: 0, ambG: 0, gull: 0, gullF: 0, chirp: 0, chirpF: 0, chirpD: 0, bell: 0, hph2: 0, aph: 0, lx: 0, ly: 0, lz: 0, lvx: 0, lvy: 0, lvz: 0, rx: 1, rz: 0, n: 0, env: [0, 0, 0, 0, 0], eL: 0, eR: 0, egL: 0, egR: 0, eU: 0, egU: 0, rlL: 0, rlR: 0, cbL: 0, cbR: 0, farT: [0.5, 0.5], farL: 0.5, farR: 0.5, np: 0, whL: 0, whR: 0, whLT: 0, whRT: 0 });
-    this.pipeL = new Pipe(V.pipes[0], V.pipes[1]); this.pipeR = new Pipe(V.pipes[2], V.pipes[3]);
+    this.crash = new Crash(); this.pipeL = new Pipe(V.pipes[0], V.pipes[1]); this.pipeR = new Pipe(V.pipes[2], V.pipes[3]);
     this.er = new Float32Array(16384); this.ei = 0;              // your car, for wall echoes (up to 55 m away)
     this.pd = new Float32Array(32768); this.pdi = 0; this.pdT = Int32Array.from([0.09, 0.17, 0.26, 0.38], s => Math.round(s * sr)); Object.assign(this, { sdL: 0, sdR: 0, shL: 0, shR: 0 });   // far echoes, up to 0.68 s
     this.deck = new Float32Array(4096);                          // flutter between road and deck
@@ -6834,13 +6860,12 @@ class Car extends AudioWorkletProcessor {
     this.jit = Float32Array.from({ length: CYL }, () => 1 + rnd() * 0.12);   // cylinder-to-cylinder spread
     this.rivals = Array.from({ length: RIVALS + 1 }, (_, k) => new Rival(k));   // the last voice is the crowd
     Object.assign(this.rivals[CROWD], { crowd: true, ex: 0, exT: 0.15, mur: 0, dir: 1, aS: 1, roarG: 0 }); this.rivals[CROWD].hum = new SVF();
-    for (const k of ['grit', 'box', 'windL', 'windR', 'body', 'road', 'gravel', 'surf', 'hiss', 'rumble', 'swish', 'gust', 'wsL', 'wsR', 'crk', 'debf', 'scrub', 'fan']) this[k] = new SVF(); this.fph = [0, 0];
+    for (const k of ['grit', 'box', 'windL', 'windR', 'body', 'road', 'gravel', 'surf', 'hiss', 'rumble', 'swish', 'gust', 'wsL', 'wsR', 'scrub', 'fan']) this[k] = new SVF(); this.fph = [0, 0];
     this.port.onmessage = e => {
       const d = e.data;
-      // A hit (impact speed, m/s): a thud whose pitch sinks, a bright crack of carbon, and for a crash, bits skittering away
-      // while everything else drops and dulls for a moment, as if the driver's ears rang (the film trick in Rush and Ford v Ferrari).
-      if (typeof d === 'number') { const s = Math.min(1, d / 25); this.hit = Math.max(this.hit, s); this.hf = 70 + 40 * s; this.crack = Math.max(this.crack, s);
-        if (d > 12) { this.duck = Math.max(this.duck, Math.min(1, (d - 8) / 17)); this.deb = Math.max(this.deb, 0.4 + 0.6 * s); } return; }
+      // A hit (impact speed, m/s), and for a crash everything else drops and dulls for a moment, as if the driver's ears
+      // rang (the film trick in Rush and Ford v Ferrari).
+      if (typeof d === 'number') { this.crash.hit(Math.min(1, d / 25)); if (d > 12) this.duck = Math.max(this.duck, Math.min(1, (d - 8) / 17)); return; }
       // A frame of the world: the camera (position, velocity, facing), the rivals, and what's beside and above your car.
       [this.lx, this.ly, this.lz, this.lvx, this.lvy, this.lvz] = d.L; this.rx = -d.L[7]; this.rz = d.L[6];
       this.wOn = d.on; this.env = d.env; this.n = Math.min(RIVALS, d.n); this.msgT = this.t; this.tunT = d.tun || 0; this.ambV = d.amb[0]; this.ambT = d.amb[1]; if (d.V) this.view = d.V; if (d.cut) this.cut = 1; this.px = d.px; this.np = d.px ? d.np : 0; if (d.far) this.farT = d.far;
@@ -6928,7 +6953,7 @@ class Car extends AudioWorkletProcessor {
     this.box.set(fire * 2, 2.2); this.body.set(Math.min(140, srpmT / 60), 0.7);   // airbox howl at twice firing; the body sits on the crank's own order, low
     this.windL.set(80 + 10 * v, 0.7); this.windR.set(88 + 9.6 * v, 0.7);   // a low rush of air (rolling off above about 900 Hz at 300 km/h), not a hiss
     this.road.set(surf === 2 ? 260 : surf === 3 ? 400 : 110 + 1.4 * v, surf >= 2 ? 0.9 : 0.7);
-    this.gravel.set(2200, 0.8); this.crk.set(2400, 0.6); this.debf.set(3800, 1.5); this.scrub.set(650, 0.9); this.surf.set(380, 0.5); this.hiss.set(3200, 0.7); this.rumble.set(110, 0.6); this.fan.set(260, 0.9); this.swish.set(700, 0.5); this.gust.set(520, 0.5);
+    this.gravel.set(2200, 0.8); this.scrub.set(650, 0.9); this.surf.set(380, 0.5); this.hiss.set(3200, 0.7); this.rumble.set(110, 0.6); this.fan.set(260, 0.9); this.swish.set(700, 0.5); this.gust.set(520, 0.5);
     // Slicks scrub as they slide: a rough rubbery tearing
     const scr = surf <= 1 ? Math.sqrt(Math.min(1, Math.max(0, slip - 0.02) * 12)) * Math.min(1, v / 15) : 0;
     // A crash: everything but the crash itself drops up to 10 dB and dulls to about 500 Hz, then comes back over about a second
@@ -7007,9 +7032,7 @@ class Car extends AudioWorkletProcessor {
       let scrub = 0; if (scr > 0) { this.flut += (rnd() - this.flut) * 0.01; scrub = this.scrub.run(rnd()) * (0.6 + 2 * Math.abs(this.flut)) * scr * 0.22; }   // flutter: the tearing's grit
       // The hit, kept out of the duck and the engine's clipping so it lands clean
       let fx = bn ? sat(bn) * POPG * exM : 0;   // your pops ride with the hits, past the squash, so each lands as a bang
-      if (this.hit > 0.001) { this.hf += (38 - this.hf) * 0.0006; this.hph += this.hf / sr; fx += (Math.sin(this.hph * 6.2832) + rnd() * 0.3) * this.hit * 0.9; this.hit *= 0.99975; }
-      if (this.crack > 0.001) { fx += this.crk.run(rnd()) * this.crack * 2.2; this.crack *= 0.9985; }
-      if (this.deb > 0.002) { if (Math.random() < 30 * this.deb / sr) this.dk = 0.5 + Math.random() * 0.5; fx += this.debf.run(rnd()) * this.dk * this.deb * 0.8; this.dk *= 0.99; this.deb *= 0.99996; }
+      fx += this.crash.run();
       this.duck *= 0.99997; this.duckS += (this.duck - this.duckS) * 0.01;
       if (this.duckS > 0.05) { this.rph += 3100 / sr; fx += Math.sin(this.rph * 6.2832) * 0.012 * this.duckS * this.duckS; }   // the faint ring in your ears
       const ctr = gear + road + scrub;
