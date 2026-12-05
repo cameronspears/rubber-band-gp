@@ -17,6 +17,7 @@
 //   node tools/race-bench.mjs              measure index.html
 //   node tools/race-bench.mjs old.html     measure another version (git show HEAD~1:index.html > old.html)
 //   PRO=1 ...                              rivals as they drive against a player on some or no aids
+//   FIELD=elite ...                        another field (default pro)
 //   MODE=cpu SEEDS=6 DETAIL=1 ...           one field, 6 grids per track, a line per rival-caused touch (DETAIL=bot: robot-caused)
 import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -69,7 +70,7 @@ for (const mode of MODES) {
     E.contacts.length = 0;
     const player = E.newCarState(T);
     if (mode === 'cpu') player.drv = { name: 'You', talent: 3, cool: 0.9, pct: 3, grip: 0.92, react: 0.2, off: 0, side: 0, r: (n => () => (n = (n * 16807) % 2147483647) / 2147483647)(k + 7) };
-    const R = E.makeRace(T, 'pro', player, 1000 + k), V = mode === 'cpu' ? null : E.speedProfile(T, BOT[mode], 1.12 * BOT[mode]);
+    const R = E.makeRace(T, process.env.FIELD || 'pro', player, 1000 + k), V = mode === 'cpu' ? null : E.speedProfile(T, BOT[mode], 1.12 * BOT[mode]);
     const spin = R.cars.map(() => false), seen = new Map(), cpuCar = i => R.cars[i].drv && (mode === 'cpu' || R.cars[i] !== player);
     while (R.t < 500 && !R.cars.every(c => c.fin)) {
       const before = R.cars.map(c => c.dist), lat0 = R.cars.map(c => c.lat);

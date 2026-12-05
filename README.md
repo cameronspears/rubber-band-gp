@@ -627,9 +627,15 @@ A hit is three sounds: a thud whose pitch sinks, a crack of carbon, and for a cr
 
 Your own car sounds different from each camera, as Gran Turismo 7 and Forza remix by view. Onboard you hear the airbox over your head and the gearbox under you, with the dull front side of the exhaust. From outside, the pipes point at you from behind and sound brighter, and the gearbox fades with distance faster than the exhaust does. Racing slicks scrub before they squeal: a rough, rubbery tearing that comes in a third of the way to a squeal, so the first hint of a slide is felt as grit.
 
-**The mix is raw**, after Battlefield's War Tapes: the whole master squashed and driven into lopsided clipping, like a camera on the pit wall. It started as an option beside a clean mix and won, so it's the only one. Pushed harder since (2.5:1 over a lower knee, driven 5x instead of 4x), the gap between a lap's quiet and loud moments (10th to 95th percentile, 400 ms) went from 9.2 to 6.1 dB. Harder still (5:1 and up) was tried and dropped: it flattened the speed you hear from 5.5 dB to 1 dB. The rest of the rawness is in your engine: harder clipping and raw grit on every pulse (`RASPY`), then a speaker's roll-off at 3.5 kHz (`CAB`), as a guitar cab tames a distorted amp, so it crunches without fizz (8.8% of the sound above 1.5 kHz flat out, was 10.7%).
+**The mix is raw**, after Battlefield's War Tapes: the whole master squashed and driven into lopsided clipping, like a camera on the pit wall. It started as an option beside a clean mix and won, so it's the only one. Pushed harder since (2.5:1 over a lower knee, driven 5x instead of 4x), the gap between a lap's quiet and loud moments (10th to 95th percentile, 400 ms) went from 9.2 to 6.1 dB. Harder still (5:1 and up) was tried and dropped: it flattened the speed you hear from 5.5 dB to 1 dB. The rest of the rawness is in your engine: harder clipping (`RASPY`; raw noise on every pulse was tried and hissed like wind on the throttle), then a speaker's roll-off at 3.5 kHz (`CAB`), as a guitar cab tames a distorted amp, so it crunches without fizz (8.8% of the sound above 1.5 kHz flat out, was 10.7%).
 
-**Overrun pops are bangs, not static.** Each pop is unburnt fuel lighting in the hot pipe: a half-millisecond pressure kick and the silencer's 170 Hz boom, dying in about 12 ms. They used to be bursts of hiss, one every few firings, which at high revs means hundreds a second: a smear, and the engine's clipping flattened them to its own level. Now they come at a steady 8 a second on a lift and 30 through a downshift, never overlapping, and ride past the squash with the hits. Coasting down from 11,000 rpm, the loudest moment stands 17.1 dB over the average (12.0 dB before), with separate bangs where there was none.
+**Overrun pops are bangs, not static.** Each pop is unburnt fuel lighting in the hot pipe: three sharp kicks under 2 ms apart (pops come as rapid pulse clusters, [arXiv 2603.09391](https://arxiv.org/html/2603.09391)), a crack of pipe-dulled noise and a little of the silencer's 170 Hz boom. A single clean kick and boom sounded hollow (centred at 180 Hz, nothing above 1.5 kHz); the old hiss centred at 2.7 kHz. Now they centre near 1.6 kHz, with 24% of their sound above 1.5 kHz, and sit 9.5 dB lower in the mix than the first version (by ear). They used to be bursts of hiss, one every few firings, which at high revs means hundreds a second: a smear, and the engine's clipping flattened them to its own level. Now they come at a steady 8 a second on a lift and 30 through a downshift, never overlapping, and ride past the squash with the hits. Coasting down from 11,000 rpm, the loudest moment stands 14.8 dB over the average (12.0 dB as static), with separate bangs where there were none.
+
+**The place answers.** Engines used to sound in a void outdoors: when one stopped, all trace of it was gone in 190 ms. Now stands, trees and hills 15 to 65 m away send it back 90 to 380 ms later, dulled by the air and thinned of bass (distance implied by cutting highs and lows, after [BOOM Library's outdoor reverbs](https://www.audiokinetic.com/outdoor-impulse-responses-boom-library)), alternating sides, and feed a dark tail of about 2 s. How much comes back follows what's actually there: every few frames the game looks for stands, buildings and walls 15 to 70 m away on each side (more the taller, longer and nearer they are; trees a little), plus each setting's own terrain that isn't built as a solid (rock faces in the mountains, nothing in the desert), as hills shape outdoor sound first in [Hitman 2's reverb](https://www.intel.com/content/www/us/en/developer/articles/case-study/hitman-2-enhancing-reverb-on-modern-cpus.html). After a rev the place sounds on (to 30 dB down) for 200 ms in the open, 780 ms in a typical spot and 970 ms walled in by stands or rock; it was 690 ms everywhere. Measured around five real laps (median of the two sides): desert 0.22, parkland 0.31, forest 0.45, coast 0.51, alpine 0.70, so a desert's far echoes come back 7 dB quieter than before and a mountain valley's 3 dB louder. A longer tail (950 ms typical) was tried and was too wet. It's the open-air version of what Forza does with traced reflections and convolution; walls, decks and tunnels still add their own echoes and a longer tail on top.
+
+**Revving on the grid revs like an engine.** In the automatic and paddle gearboxes the revs used to jump straight to the pedal (capped at 10,000) and drop just as fast. Now the engine revs free in neutral on the clutch car's own torque and drag, on a heavier flywheel: idle to 12,500 in 0.42 s (the LFA takes 0.6 s, as Lexus quotes), back to idle over 1.5 s, and held flat it sits on the limiter. The clutch car keeps its own, faster physics.
+
+**Wind stays where it was.** It was turned down three times (to 10 dB under the engine at 300 km/h) while chasing a "wind on the throttle" that turned out to be raw noise on each engine pulse. With that gone, the wind came back, then settled 3 dB under its old level by ear: about level with the engine at 300 km/h, and 2.7 dB louder from 150 to 300 km/h.
 
 **Air rushes past what you pass.** The game hands the sound the eight nearest posts, trunks, signs and people within 30 m of the camera; each throws a burst of air that swells as it nears, sits on its side and drops in pitch as it goes, the onboard "zoom, zoom, zoom" past a row of trees. At 300 km/h past a post every 20 m, the air on that side swells 7.8 dB at each post.
 
@@ -716,7 +722,7 @@ Borrowed: the safe following gap from [Mobileye's RSS](https://arxiv.org/abs/170
 
 Play testing also said a bunch of rivals got stuck at the back while 1 or 2 drove off. To split pace from traffic, a bench (`node tools/spread-bench.mjs`, 20 Pro races on 10 tracks) runs each race, then each driver alone from the same grid slot. The winner finished 13.6 s ahead of last. 9.1 s of that was pace: a Pro field spanned 1.2% to 4.5% off the limit, plus up to ±1.2% of form on the day, so the fastest and slowest could be 5% apart, about 3 s a lap. The other 4.5 s or so was traffic, nearly all of it on lap 1, where the pack queues through the opening corners while the pole sitter has clean air.
 
-Each field now spans 2% (Club 5.25% to 7.25%, Pro 1.85% to 3.85%, Elite 0 to 2%), about a real F1 grid's spread, with the middle where it was, and form on the day is ±0.5%. Winner to last fell from 13.6 s to 10.8 s, and P2's gap from 2.8 s to 2.3 s. Side by side rose from 29 s to 35 s a race, and the finishing order follows pace less strictly (rank correlation 0.85 to 0.76): closer cars swap places more. Touches stayed the same.
+Each field now spans 2% (Club 5.25% to 7.25%, Pro 1.85% to 3.85%, Elite 0 to 2%, since made faster and closer: see below), about a real F1 grid's spread, with the middle where it was, and form on the day is ±0.5%. Winner to last fell from 13.6 s to 10.8 s, and P2's gap from 2.8 s to 2.3 s. Side by side rose from 29 s to 35 s a race, and the finishing order follows pace less strictly (rank correlation 0.85 to 0.76): closer cars swap places more. Touches stayed the same.
 
 The lap-1 queue resisted every fix tried: dropping the first-lap extra gap, a shorter following margin, a longer tow, a grid closer to pace order, and rivals that pull away as soon as the car ahead does. Each moved winner-to-last by 1 s at most, and most traded it for more touches. A short race makes lap 1 count for a lot.
 
@@ -738,6 +744,22 @@ Shipped version against now, 60 races per field (these tracks have changed since
 | Hard touches (over 4 m/s), all four fields | 473 | 351 |
 
 The price of fighting is contact: against a robot that never gives room, rivals now cause twice as many touches, because they hold their ground instead of backing off. Hard touches still fell.
+
+#### Elite: the best there is
+
+Play testing said Elite should be harder, with a fight through the pack for the whole race. A new bench (`node tools/pack-bench.mjs`) starts a blind robot last in 30 Elite races, with your aids off so the rivals drive at the limit too, and records its place and how long it spends fighting (within a car's length behind or beside a rival) in each tenth of the race.
+
+At the fastest pace a CPU driver can manage, the robot won all 30 races, led by 60% distance, and spent 3 s fighting in the second half of the race. Elite was built so its quickest driver ran the braking line's plan (97% of the grip). More grip makes a CPU driver faster up to 99%; past that they run wide and lose time (solo laps, 10 tracks). So Elite now runs from 99% grip down to 0.75% off the old top, a 1.2% spread instead of 2%, and fights up to 99% too. Elite drivers also make half the mistakes.
+
+| 30 Elite races, robot at 99% grip starting last | Before | After |
+|---|---|---|
+| Robot wins | 30 | 9 |
+| Fighting, second half of the race | 3 s | 65 s (20×) |
+| Fastest lap of the race | 74.4 s | 74.0 s |
+| Touches caused by rivals, all-CPU, 90 races | 53 | 55 |
+| Spins | 0 | 0 |
+
+A driver at the braking line's pace now finishes about 2nd instead of fighting the leader all race: Elite is for drivers faster than that. One thing didn't change: a car that drives straight at the pack still gains 5 places in the first 20 s, while the rivals queue behind each other through the opening corners (see A closer field).
 
 ### Every device drops the same band
 
@@ -774,7 +796,11 @@ Over 300 drops (100 each of large, medium and small):
 - **Gravel traps fit the room.** A trap stops short of another road with room for a bank between them, counting a trap that faces it from the other side.
 - **Hairpins on hills are flatter**, as road engineers ease the grade round a switchback. The ground's 5 m squares can't follow a road that twists that fast, so the verge sank and got a retaining wall. Now a 40 m hairpin climbs at most 8%.
 
-Still to fix: a few road edges where the road's height bends sharply over a crest next to a bridge (the worst is 1.1 m, on m-43), and a few squares just steeper than 1 in 1.5 beside bridge ends.
+- **Hairpins by bridges are eased too.** Near a crossing the road may climb harder to find room, but a hairpin there still gets a curve-eased grade, so its verge doesn't sink into a ledge.
+- **The coast goes on the low side.** In the ocean town the sea faces the lap's low side, as a harbour front is a town's lowest street, and the water sits a few metres under the lowest road near it. The hills sink to the sea only past the road's banks, and the slope down to the water widens where the land stands high. Before, the sea faced a random way and flattened the land under the road after it was graded, leaving the banks standing as a block of land (l-79203). Steep drops after the sea on 16 coast tracks: 905 → 0.
+- **Lakes and car parks only on near-level ground.** Water lies level, so on a hillside a lake dug a pit (45 m on l-4). A lake now shrinks until the ground under it spans 14 m or less, a car park needs ground within 12 m, and both get banks 2.5 m out per metre dug. Steep drops from scenery on 20 inland tracks: 36 → 0, with 22 of 25 lakes and car parks kept.
+
+Across all 7,500 featured-hunt drops, tracks with any land defect: 932 before this work, 139 now (road edges over a drop 836 → 37). Still to fix: 138 spots steeper than 1 in 1.5, mostly beside bridge ends on a handful of tracks (worst l-5010).
 
 ### Nothing stands on the road, and everything beside it is solid
 
@@ -922,6 +948,7 @@ tools/brake-bench.mjs       Measures braking: how fast it shows on screen, and h
 tools/handling-bench.mjs    Measures each driving aids level: set moves, robot drivers of different skill, CPU races
 tools/race-bench.mjs        Measures race craft: whole races, who touches whom, passes, fights, and time stuck behind a slower car
 tools/spread-bench.mjs      Measures why the field spreads out: each race against every driver alone, pace against traffic
+tools/pack-bench.mjs        Measures the fight through the field: a fast car from the back, its place and time fighting across the race
 tools/gearbox-bench.mjs     Measures the gearboxes: launches, shift points, downshifts, and robots that shift like people
 tools/frame-bench.mjs       Measures frame time: races in real Chrome at a MacBook Air's screen size and times every pass
 tools/sound-bench.mjs       Measures the sound: a robot's lap through the game's own synth, for loudness, scrub and speed you hear
@@ -949,14 +976,14 @@ Measured against those rule-book sizes (length, width, height, wheelbase, wheel 
 ![Rival teams on the grid, each with its own design, patterns, partner logos and race number](docs/liveries.jpg)
 
 Every team on the grid has its own livery, so rivals read as rival teams, not one car in ten colours. The designs come from what livery designers praised and criticised across every 2025 and 2026 F1 car ([The Race's designer verdicts, 2025](https://www.the-race.com/formula-1/best-worst-f1-2025-liveries-designer-verdict) and [2026](https://www.the-race.com/formula-1/ranking-2026-f1-liveries-worst-to-best/)): one base colour and one accent, lines that follow the bodywork, and a big race number on a clean field. There are four designs:
-- **Sweep:** the accent along the lower sidepods under a gold pinstripe rising to the tail, like Haas's swoops.
+- **Sweep:** the accent along the lower sidepods under a pinstripe rising to the tail, like Haas's swoops.
 - **Split:** the engine cover in the accent above a line falling to the tail, edged with a pinstripe, like Ferrari's 2026 car.
 - **Fade:** the paint breaks into a dot gradient toward the tail and ends in gloss black, like Aston Martin's.
 - **Blade:** an accent band climbing the sidepods, with a stripe down the nose.
 
-Each team also gets one of three title sponsors (Snapback, Elastica, Twang) and its own number, on the shark fin and the nose. Sponsors sit where real ones do: sidepods, engine cover, rear-wing endplates, across the rear wing for the chase camera, and a technical partner on the nose. Each is drawn once for every place it goes, at that panel's own shape, on a 2048 px sheet. The old ones were stretched up to 3.4 times and clipped.
+Each team also gets one of five title sponsors, made up but in the trades that back real teams: Octanis (fuel), Aureliq (fintech), Zentro (telecoms), Halden (banking) and Solvane (energy) and its own number, on the shark fin and the nose. Sponsors sit where real ones do: sidepods, engine cover, rear-wing endplates, across the rear wing for the chase camera, and a technical partner on the nose. Each is drawn once for every place it goes, at that panel's own shape, on a 2048 by 2272 px sheet. The old ones were stretched up to 3.4 times and clipped.
 
-The finish follows the real cars. The paint is gloss, since 2026 cars went back to it ([The Race](https://www.the-race.com/formula-1/ranking-2026-f1-liveries-worst-to-best/)), and the vinyl decals are glossier still. Bare carbon runs below the floor line, as on every car since 2022 ([Planet F1](https://www.planetf1.com/features/why-f1-livery-black-carbon-fibre)), and the wings show 2x2 twill weave up close. There are panel joints with fasteners, rubber specks thrown up behind the front tyres, and soot round the exhaust. The wings were flat-shaded, so gloss lit every facet up as a checker. Their surfaces are smoothed now.
+The finish follows the real cars. The paint is gloss, since 2026 cars went back to it ([The Race](https://www.the-race.com/formula-1/ranking-2026-f1-liveries-worst-to-best/)), and the vinyl decals are glossier still. Bare carbon runs below the floor line and up the sidepod undercut toward the tail, as on every car since 2022 ([Planet F1](https://www.planetf1.com/features/why-f1-livery-black-carbon-fibre)), and the wings show 2x2 twill weave up close. There are panel joints with fasteners, rubber specks thrown up behind the front tyres, and soot round the exhaust. The wings were flat-shaded, so gloss lit every facet up as a checker. Their surfaces are smoothed now.
 
 Judged by a CLIP model (ViT-L/14) on 9 identical showroom shots, old car against new: "a real full-size F1 car" over "a toy model" 89.8% → 93.9%, so it reads as a toy 10.2% → 6.1% of the time. "A professional modern team livery with sponsors" over "a plain racing car with simple stickers" has a median of 80.6% → 93.8%, and 33% → 72% from the chase camera. "A real photograph" over "a video game screenshot" stays under 9% on every shot (median 0.3% → 0.6%). The shape and the lighting still give it away as a game. On the software renderer, a close-up takes the same time to draw, give or take noise (1349 ms against 1371 ms).
 
@@ -964,22 +991,26 @@ Judged by a CLIP model (ViT-L/14) on 9 identical showroom shots, old car against
 - a tone-on-tone pattern in the paint (pixels, speed lines, diamonds or chevrons) that builds toward the tail;
 - a halftone dot fringe where the accent colour meets the base;
 - the title sponsor's mark tiled faintly inside the accent;
-- 8 partners (Loopwell, Latex, Tensile, Recoil, Stretchline, Bungee, Knotworks, Arc Dynamics) on the fin, mirrors, engine cover, nose top, pod tops and endplates;
+- 16 partners (Corvant, Axial, Quantis, Arventa, Ferrano Logistics, Nimbus, Kestrel, Arc Dynamics, Helix, Signa, Linkora, Tensor, Fastra, Meridian, Orbit, Nova Materials) on the fin, mirrors, engine cover, nose top, pod tops and endplates;
 - lines of fine print along the floor, the design line and the spine;
-- gloss logos tiled into the carbon of both wings, a second sponsor on the halo, and wheel covers in team colours.
+- gloss logos tiled into the carbon of both wings, and a second sponsor on the halo.
+
+Each sponsor has a simple mark that fits its trade, the way real ones do: a fuel drop in an octagon for Octanis, signal arcs for Zentro, a folded square for Halden, a striped sun for Solvane, and a wing, an arrow, a planet, a globe and more for the partners. Every logo and number sits in a keyline: a 10 px band of plain paint round its letters, as real sponsor artwork has, so no pattern runs through the text and every name reads.
 
 **Geometric paint, three colours.** Every team also has a third colour and one of seven geometric layers, each taken from a real car ([The Race, 2026 designer verdicts](https://www.the-race.com/formula-1/ranking-2026-f1-liveries-worst-to-best/), [2025 Las Vegas specials](https://www.the-race.com/formula-1/every-special-f1-livery-2025-vegas-grand-prix/), [Motorsport.com on test camo](https://www.motorsport.com/f1/news/why-formula-1-teams-will-run-camo-liveries-in-testing-and-how-they-work/10788151/), [Audi's R26 concept](https://www.yankodesign.com/2025/11/12/audi-r26-concept-radical-minimalism-rewrites-f1-design/)):
 - **Shockwave:** lines ripple back from the sidepod and break into a black star field, like Mercedes in 2026.
 - **Blocks:** staggered parallelograms raking back, like Racing Bulls.
 - **Fishscale:** overlapping scales graded from nose to tail, like Aston Martin's fin.
-- **Dazzle:** angular camo blocks in four tones, like Red Bull's test cars.
+- **Dazzle:** angular camo blocks, mostly dark tones, like Red Bull's test cars.
 - **Cuts:** sharp blocks of bare carbon and arrows that follow the pod's lines, like Audi.
 - **Chequers:** a chequered band that twists as it runs back, like Sauber's last Vegas car.
 - **Shards:** triangles breaking apart toward the tail, like Alpine.
 
-The third colour also runs in a second pinstripe and across the front wing's outer flaps. Each team gets one of four finishes: gloss, metallic with flake (Alpine's blue, Audi's titanium), satin, or holographic (Racing Bulls in Vegas).
+The third colour runs in the pinstripe, beside a pencil line, and edges the front wing's outer flaps, which are in the team colour. Each team gets one of three finishes: gloss, metallic with flake (Alpine's blue, Audi's titanium), or satin. Wheel covers are satin black.
 
-Measured on 7 identical showroom shots with the same CLIP model: "an intricate, busy livery with many sponsor logos and patterns" over "a clean, simple livery" averages 22.8% → 71.6% (3.1x), and the close-up goes 0.4% → 51.1%. The share of the frame with sharp detail goes 6.5% → 10.0% (1.5x). A close-up takes the same time to draw, give or take noise (1371 ms against 1311 ms).
+**Badass, not dorky.** Each team's car was photographed alone from 3 identical angles and scored three ways: the LAION aesthetic model (trained on human ratings of how good images look), and CLIP on matched prompt pairs for "badass vs dorky" and "pro design vs cluttered", 3 pairs each. What made cars dorky: big neon blocks on the front wings, bright solid wheel discs, a holographic finish, camo with the loud colour in a third of its blocks, and clashing third colours (cyan on maroon, yellow on green). Each fix was kept only if it scored better; two that scored worse were reverted. Patterns were then matched to the cars they suit: Racing Bulls' blocks on the white car, fishscale on the navy one, chequers on the maroon one. "Badass" averages 42.0% → 51.0%, and the worst car goes 17.5% → 41.9% (2.4x). "Pro design" averages 40.7% → 46.2%, and the aesthetic score 4.67 → 4.71 out of 10. Busyness falls 24.3% → 14.5%: cleaner was cooler. A blind judge, shown old and new side by side in random order, picked the new livery for all 10 cars.
+
+Measured on 7 identical showroom shots with the same CLIP model: "an intricate, busy livery with many sponsor logos and patterns" over "a clean, simple livery" averages 22.8% → 73.2% (3.2x). The share of the frame with sharp detail goes 6.5% → 9.9% (1.5x). A close-up takes the same time to draw, give or take noise (1371 ms against 1332 ms).
 
 ### Six settings, two of them street circuits
 
