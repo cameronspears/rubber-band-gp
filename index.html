@@ -2694,6 +2694,14 @@ function* groundSteps(T) {   // groundOf in slices of 64 road samples, so the la
       T.gap(T.X[i], T.Z[i], 2 * R1 + c, q => { near[q] = 1; return false; }); }
     for (let i = 0, done = 0; i < T.M; i++) if (near[i]) { put(i, only); if (++done % 64 === 0) yield; }
   }
+  // A gravel trap's level shelf sends its bank down at 1 in 2 every way round, not only straight out from the road, where
+  // the trap's room was checked. Where that bank meets another road's cutting before reaching it (a wall, as a 50 m trap
+  // above a lower road off to one side made), the trap is shortened until it fits, and the ground graded again.
+  if ((T.trapFit || 0) < 4) { const cut = new Map();
+    for (let k = 0; k < n; k++) { const ex = EMB[k] - CAP[k], i = EI[k]; if (ex < 1 || !(T.GW[i] > 0) || Math.min(Math.abs(i - CI[k]), T.M - Math.abs(i - CI[k])) <= 12) continue;
+      const x = x0 + (k % nx) * c, z = z0 + Math.floor(k / nx) * c; if (Math.sign((x - T.X[i]) * T.NX[i] + (z - T.Z[i]) * T.NZ[i]) !== T.GS[i]) continue;
+      const g = Math.max(0, T.GW[i] - 2 * ex - 2); for (let q = -6; q <= 6; q++) { const j = (i + q + T.M) % T.M; if (T.GS[j] === T.GS[i] && T.GW[j] > 0) cut.set(j, Math.min(cut.get(j) ?? Infinity, g + 2 * Math.max(0, Math.abs(q) - 4))); } }
+    if (cut.size) { for (const [j, g] of cut) T.GW[j] = g < 4 ? 0 : Math.min(T.GW[j], g); T.trapFit = (T.trapFit || 0) + 1; T.gAcc = null; yield* groundSteps(T); return; } }
   const LO = new Float64Array(n), HI = new Float64Array(n);   // the limits, as one pair: a far cutting never digs under another road's bank, and where a bank and a cutting meet, the cutting wins (never land over a road)
   for (let k = 0; k < n; k++) { HI[k] = Math.min(CAP[k], Math.max(CUT[k], EMB[k])); LO[k] = Math.min(EMB[k], HI[k]); }
   T.gAcc = { key, D, LO, HI, x0, z0, c, nx, nz, R1, RUN }; yield* groundPass(T, T.gAcc, nat, pads);
