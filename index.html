@@ -6524,7 +6524,7 @@ function carStep(T, c, inp, dt) {
   // Wheelspin: drive asked past what the rears have left spins them. A spinning tyre trades its cornering for drive round
   // the friction circle, and it's past its peak, so it grips `SPIN_FADE` less while it spins (c.ws, eased: up at 8/s,
   // down at 3/s). Once the rears go they keep going until you ease off, as a real car's do.
-  const soft = inp.thrKey === undefined && A.slip !== undefined, muRs = muR * (1 - SPIN_FADE * (c.ws || 0));   // soft: Experienced's traction control, for a foot or a trigger
+  const soft = !(inp.thrKey && (inp.thrPad || 0) < 1) && A.slip !== undefined, muRs = muR * (1 - SPIN_FADE * (c.ws || 0));   // soft: Experienced's traction control, for a foot or a trigger. The game always sends thrKey (0 while the gas key is up), so ask whether the key is what's pressing the gas: testing for thrKey at all made every player a keyboard one
   let over = 0;   // how far past their grip the rears are spun (share of it): it squeals, marks the road, flares the revs and buzzes the pad
   const rearAxle = (al, fz, fxd, m) => { const fy = latF(al, fz, m), room = roomOf(fy, fz, m); if (fxd <= room) return axle(al, fz, fxd, m); over = Math.min(1, (fxd - room) / (m * fz)); const fx = Math.min(fxd, m * fz); return [fx, Math.sign(fy) * Math.sqrt(Math.max(0, (m * fz) ** 2 - fx * fx))]; };
   // Gearbox: what the engine asks of the rear tyres (traction control, if on, trims it below)
