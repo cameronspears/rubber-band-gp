@@ -4638,14 +4638,14 @@ function treadTex(kind) {
   const W = 1024, H = 128, A = new Float32Array(W * H), Hg = new Float32Array(W * H), R = new Float32Array(W * H);
   let sd = 1234567 + kind; const rnd = () => (sd = (sd * 16807) % 2147483647) / 2147483647;
   for (let y = 0; y < H; y++) { const v = (y + 0.5) / H, e = smooth(0, 0.14, Math.min(v, 1 - v));   // 0 at the shoulders, 1 across the contact patch
-    for (let x = 0; x < W; x++) { const k = y * W + x, n = rnd() - 0.5; A[k] = 44 + 10 * e + 4 * n; R[k] = 0.6 + 0.2 * e + 0.05 * n; Hg[k] = 0.5; } }   // grain lives in the colour: per-pixel bumps glint like glitter at a glancing angle
+    for (let x = 0; x < W; x++) { const k = y * W + x, n = rnd() - 0.5; A[k] = 46 + 6 * e + 2 * n; R[k] = 0.6 + 0.2 * e + 0.05 * n; Hg[k] = 0.5; } }   // grain lives in the colour: per-pixel bumps glint like glitter at a glancing angle
   const dot = (x, y, r, a, h, ro) => { for (let dy = -Math.ceil(r); dy <= r; dy++) for (let dx = -Math.ceil(r); dx <= r; dx++) { if (dx * dx + dy * dy > r * r) continue; const yy = Math.round(y + dy); if (yy < 0 || yy >= H) continue;
     const k = yy * W + ((Math.round(x + dx) % W) + W) % W; if (a != null) A[k] = a; if (h != null) Hg[k] = h; if (ro != null) R[k] = ro; } };
-  for (let i = 0; i < 70; i++) { const y = Math.floor(H * (0.14 + 0.72 * rnd())), x0 = rnd() * W, L = 80 + rnd() * 500, d = 4 + rnd() * 6;   // scuff lines running round the tyre
+  for (let i = 0; i < 20; i++) { const y = Math.floor(H * (0.14 + 0.72 * rnd())), x0 = rnd() * W, L = 80 + rnd() * 400, d = 1 + rnd() * 2;   // scuff lines running round the tyre
     for (let x = 0; x < L; x++) { const k = y * W + Math.floor(x0 + x) % W; A[k] += d; R[k] = Math.min(1, R[k] + 0.06); } }
-  if (kind === 0) for (let i = 0; i < 300; i++) { const x = rnd() * W, y = H * (0.18 + 0.64 * rnd()), L = 3 + rnd() * 9;   // graining: little torn ridges across the tread
-    for (let t = 0; t < L; t++) { const k = Math.floor(y + t) * W + Math.floor(x); if (k < W * H) { Hg[k] = 0.6; A[k] += 3; } } }
-  for (let i = 0; i < 160; i++) { const sh = rnd() < 0.5, y = H * (sh ? 0.02 + 0.08 * rnd() : 0.9 + 0.08 * rnd()); dot(rnd() * W, y, 0.5 + rnd() * 0.7, 30, null, 0.45); }   // marbles at the shoulders
+  if (kind === 0) for (let i = 0; i < 60; i++) { const x = rnd() * W, y = H * (0.18 + 0.64 * rnd()), L = 3 + rnd() * 9;   // graining: little torn ridges across the tread
+    for (let t = 0; t < L; t++) { const k = Math.floor(y + t) * W + Math.floor(x); if (k < W * H) { Hg[k] = 0.54; A[k] += 1; } } }
+  for (let i = 0; i < 24; i++) { const sh = rnd() < 0.5, y = H * (sh ? 0.02 + 0.08 * rnd() : 0.9 + 0.08 * rnd()); dot(rnd() * W, y, 0.5 + rnd() * 0.4, 38, null, 0.5); }   // kept to a trace: more read as gunk   // marbles at the shoulders
   if (kind) { const N = kind === 1 ? 40 : 56, wd = kind === 1 ? 1.4 : 2.2;   // grooves: swept chevrons, and two straight channels on the full wet
     for (let i = 0; i < N; i++) for (const sgn of [1, -1]) for (let t = 0; t <= 1; t += 0.004) { const v = 0.5 + sgn * (0.04 + 0.44 * t); dot(i * W / N + t * t * W / N * 1.4, v * H, wd, 22, 0.05, 0.85); }
     if (kind === 2) for (const v of [0.3, 0.7]) for (let x = 0; x < W; x += 0.5) dot(x, v * H, 2.2, 22, 0.05, 0.85); }
