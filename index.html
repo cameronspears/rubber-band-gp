@@ -4310,9 +4310,14 @@ function* buildScenery(T, details) {   // yields between its biggest parts: a fr
     for (let a = 0; a <= na; a++) for (let b = 0; b <= nb; b++) { const u = (a / na - 0.5) * sx, v = (b / nb - 0.5) * sz; if (!clearOf(x + c * u + s * v, z - s * u + c * v, pad)) return false; } return true; };
   const BOXY = new Set(['paint', 'door', 'glaze', 'steel']), GREEN = new Set(['pine', 'broad', 'palm', 'cone', 'lump']);   // boxes, told apart only by what they're made of; trees and hedges
   let builtReach = null;   // set once the gravel, pits and tunnel are known (below)
-  const offBuilt = (x, z, rad) => { const R = 40 + rad;
+  let reachMax = 0;   // the deepest thing built beside the road (a run-off trap reaches 80 m): looking only 40 m out left trees standing in the far half of the deep ones
+  const offBuilt = (x, z, rad) => { if (!reachMax) for (const side of builtReach) for (const v of side) reachMax = Math.max(reachMax, v); const R = Math.max(40, reachMax + 2) + rad;
     return T.gap(x, z, R, j => { const dx = x - T.X[j], dz = z - T.Z[j], l = dx * T.NX[j] + dz * T.NZ[j];
       return Math.abs(dx * T.TX[j] + dz * T.TZ[j]) < T.ds && Math.abs(l) < builtReach[l > 0 ? 0 : 1][j] + rad; }) >= R; };
+  // The same for something big and round (a pond, a car park): no part of the road or of what is built beside it inside
+  // the circle. offBuilt looks only at the samples abreast of the centre, which is right for a tree, not for 100 m of water.
+  const padClear = (x, z, rad) => { if (!reachMax) offBuilt(x, z, 0); let hit = false;
+    T.gap(x, z, rad + reachMax + 2, j => { if (!hit) { const dx = x - T.X[j], dz = z - T.Z[j], l = clamp(dx * T.NX[j] + dz * T.NZ[j], -builtReach[1][j], builtReach[0][j]); hit = Math.hypot(dx - T.NX[j] * l, dz - T.NZ[j] * l) < rad; } return false; }); return !hit; };
   // Parked cars keep CAR_OFF m clear of the tarmac and out of the pit lane and paddock: a road car beside a race track
   // reads as one that wandered on. inPits: on the pit side of a pit-lane sample, within the garages and team trucks.
   const CAR_OFF = 12, inPits = (x, z) => { if (!T.pitLane) return false; let hit = false;
@@ -4479,7 +4484,7 @@ function* buildScenery(T, details) {   // yields between its biggest parts: a fr
     for (let i = 0; i < T.M; i++) if (on[i] && !on[wi(i - 1)]) { let n = 0; while (n < T.M && on[wi(i + n)]) n++; if (n * T.ds < 40) for (let k = 0; k < n; k++) on[wi(i + k)] = 0; }
     for (let i = 0; i < T.M; i++) if (!on[i] && !on[wi(i - 1)]) ro[i] = 0;   // keep the offsets only where the road is drawn (a run's last sample ends its last stretch)
     ro.on = on; return ro; });
-  const reach0 = builtReach.map(r => r.slice()), withSvc = () => bars.forEach((b, s) => { for (let i = 0; i < T.M; i++) builtReach[s ? 0 : 1][i] = Math.max(reach0[s ? 0 : 1][i], svc[s][i] ? svc[s][i] + SVC.w : 0); });
+  const reach0 = builtReach.map(r => r.slice()), withSvc = () => { reachMax = 0; bars.forEach((b, s) => { for (let i = 0; i < T.M; i++) builtReach[s ? 0 : 1][i] = Math.max(reach0[s ? 0 : 1][i], svc[s][i] ? svc[s][i] + SVC.w : 0); }); };
   withSvc(); T.svc = svc; T.reach = builtReach;
   // The shelf now reaches past the pit lane, the tunnel and the service road too. The road, its parapets and its gravel
   // are already built, so this grading must leave them as they are: where the wider shelf finds no room (it turned a
@@ -5084,6 +5089,7 @@ function* buildScenery(T, details) {   // yields between its biggest parts: a fr
     for (let step = 0; step < T.M; step += 15) for (const sg of [1, -1]) {
       const i = wi(step % 2 ? -step : step), [cx, cz] = at(i, 0, sg * (hw + 70 + w / 2)), rad = Math.hypot(w, l) / 2;
       if (!free(cx, cz, rad)) continue;
+      { let on = false; for (const a of [-.5, -.25, 0, .25, .5]) for (const c of [-.5, -.25, 0, .25, .5]) { const [x, z] = at(i, a * l, sg * (hw + 70 + w / 2 + c * w)); if (!offBuilt(x, z, 4)) on = true; } if (on) continue; }   // nor over a run-off trap, its barrier or the service road: 45 m clear of the tarmac is not clear of an 80 m trap
       let ok = true, lo = Infinity, hi = -Infinity; for (const a of [-.6, -.3, 0, .3, .6]) for (const c of [-.6, -.3, 0, .3, .6]) { const [x, z] = at(i, a * l, sg * (hw + 70 + w / 2 + c * w)); if (Math.abs(a) < .6 && Math.abs(c) < .6 && !clearOf(x, z, 45)) ok = false; const h = T.groundAt(x, z); lo = Math.min(lo, h); hi = Math.max(hi, h); }
       if (hi - lo > 12) ok = false; lot.bank = Math.max(40, 2.5 * (hi - lo));   // the lot is levelled: only on ground within 12 m of level, its banks 2.5 m out per metre of cut or fill
       if (!ok) continue;
@@ -5108,6 +5114,7 @@ function* buildScenery(T, details) {   // yields between its biggest parts: a fr
   // A lake in the biggest open space inside the loop, ringed with reeds and trees.
   let lk = null; V.cells((x, z, d, inn) => { if (inn && d > 110 && free(x, z, d - 55) && (!lk || d > lk[2])) lk = [x, z, d]; });
   let rad = lk ? Math.min((T.gap(lk[0], lk[1], 400) - edge - 6) / 1.33, 210) : 0;   // the shore reaches 1.33 radii at most: it stops 6 m short of the kerbs
+  while (rad > 40 && !padClear(lk[0], lk[1], rad * 1.33 + 4)) rad *= 0.9;   // and short of everything built beside the road: a pond lay in a run-off trap
   // Water lies level, so on a hillside the lake would dig into the hill down to its lowest shore: shrink it until the ground
   // its level pad covers spans 14 m or less, or leave it out (it once cut a 45 m pit with 1 in 1 banks into a hill); its banks
   // run out 2.5 m per metre dug, so they're never steeper than about 1 in 2.

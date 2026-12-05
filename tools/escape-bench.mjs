@@ -4,6 +4,7 @@
 //   past   more than 2.5 m behind the barrier's line (or 25 m off the road where there is no barrier: a bridge has its
 //          parapet, the pit lane its wall and garages, a tunnel its walls), or
 //   drop   more than 1 m under the road beside it (a ditch or a bank inside the barrier).
+// It also counts trees standing in a run-off trap or inside the barrier (there should be none).
 // Exits 1 if any track has any. The game must be served (python3 -m http.server 8765). One Chrome at a time.
 // Also prints shelfFit [rounds, samples left changed]: buildScenery's regrade must leave the built road as it was.
 //
@@ -24,10 +25,14 @@ const CHECK = `(() => { const T = track, hw = W / 2, B = T.bars, out = [];
       if (c.y < ref - 1.0 && Math.abs(c.lat) > hw) { ev = ['drop', +(ref - c.y).toFixed(1), +c.lat.toFixed(1), k]; break; }
       const b = B[c.lat > 0 ? 1 : 0]; let bo = 0, anyOk = false; for (let q = -2; q <= 2; q++) { const kk = nl(k + q); if (b.ok[kk]) { anyOk = true; bo = Math.max(bo, b.o[kk]); } } let pl = null; if (T.pitLane) for (let q = -8; q <= 8 && !pl; q++) pl = T.pitLane(nl(k + q)); if (pl && Math.sign(pl[0]) === Math.sign(c.lat) && Math.abs(c.lat) < Math.abs(pl[1]) + 3) continue; if (Math.abs(c.lat) > (b.ok[k] ? bo + 2.5 : hw + 25)) { ev = ['past', +c.lat.toFixed(1), k, b.ok[k] ? 1 : 0]; break; } }
     if (ev) out.push([i, sg, ang, ...ev]); }
-  const runs = []; for (const r of out) { const l = runs[runs.length - 1]; if (l && l[1] === r[1] && r[0] - l[2] <= 3 && l[3] === r[3]) { l[2] = r[0]; l[4]++; } else runs.push([r[0], r[1], r[0], r[3], 1, r.slice(4)]); } return { n: out.length, street: !!T.street, fit: T.shelfFit, svc: T.svc.map(r => r.on.reduce((a, b) => a + b, 0) * 4), runs: runs.slice(0, 40) }; })()`;
+  let trees = 0; for (const s of T.solid) { if (s.k !== 0 || s.sign || s.r < 0.45 || s.r > 0.55) continue;   // tree trunks (0.5 m circles) standing in a run-off trap or inside the barrier
+    let bi = -1, bd = 1e9; for (let i = 0; i < T.M; i++) { const d = (T.X[i] - s.x) ** 2 + (T.Z[i] - s.z) ** 2; if (d < bd) { bd = d; bi = i; } } if (bd > 110 * 110 || Math.abs(s.y0 - T.groundAt(s.x, s.z)) > 3) continue;
+    for (let q = -3; q <= 3; q++) { const i = nl(bi + q), dx = s.x - T.X[i], dz = s.z - T.Z[i]; if (Math.abs(dx * T.TX[i] + dz * T.TZ[i]) > T.ds) continue; const lat = dx * T.NX[i] + dz * T.NZ[i], sg = Math.sign(lat), a = Math.abs(lat), b = B[sg > 0 ? 1 : 0];
+      if (T.GW[i] > 0 && T.GS[i] === sg && a < hw + 1.5 + T.GW[i] + 1 || b.ok[i] && a < b.o[i] - 0.5) { trees++; break; } } }
+  const runs = []; for (const r of out) { const l = runs[runs.length - 1]; if (l && l[1] === r[1] && r[0] - l[2] <= 3 && l[3] === r[3]) { l[2] = r[0]; l[4]++; } else runs.push([r[0], r[1], r[0], r[3], 1, r.slice(4)]); } return { n: out.length, trees, street: !!T.street, fit: T.shelfFit, svc: T.svc.map(r => r.on.reduce((a, b) => a + b, 0) * 4), runs: runs.slice(0, 40) }; })()`;
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 let bad = 0;
-console.log('seed      escapes  shelfFit  where (first sample, side, last sample, kind, count)');
+console.log('seed      escapes  trees  shelfFit  where (first sample, side, last sample, kind, count)');
 for (const seed of seeds) {   // a fresh Chrome per track: a second track in the same one loads from a warm cache and can time out
   const PORT = 9400 + Math.floor(Math.random() * 500), dir = mkdtempSync(tmpdir() + '/esc-');
   const chrome = spawn('/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', [`--remote-debugging-port=${PORT}`, `--user-data-dir=${dir}`, '--headless=new',
@@ -47,8 +52,8 @@ for (const seed of seeds) {   // a fresh Chrome per track: a second track in the
     await sleep(800); await ev(`document.getElementById('dropBtn').click()`);
     if (!await until(`phase === 'track'`, 240000)) throw new Error('track never built');
     const r = await ev(CHECK), left = r.fit ? r.fit[1] : 0;
-    console.log(seed.padEnd(9), String(r.n).padStart(7), ' ', JSON.stringify(r.fit).padEnd(8), r.runs.slice(0, 6).map(q => q.slice(0, 5).join(' ')).join(' | '));
-    if (r.n || left) bad++;
+    console.log(seed.padEnd(9), String(r.n).padStart(7), String(r.trees).padStart(6), ' ', JSON.stringify(r.fit).padEnd(8), r.runs.slice(0, 6).map(q => q.slice(0, 5).join(' ')).join(' | '));
+    if (r.n || left || r.trees) bad++;
   } catch (e) { console.log(seed.padEnd(9), e.message); bad++; }
   chrome.kill(); await sleep(500);
 }
