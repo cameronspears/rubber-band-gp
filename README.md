@@ -96,7 +96,7 @@ Every track has a code like `m-204` (size and seed) in the page address. Send so
 
 **Featured tracks.** Not sure which band to drop? The start screen has 11 featured tracks from 25,500 simulated drops, and all 11 are shaped like real F1 circuits. Every drop is measured against 20 real circuits from the [TUM racetrack database](https://github.com/TUMFTM/racetrack-database), driven by this game's own car (it laps Monza in 1:16.9, against a real pole of about 1:18.8). The featured tracks come from the 16 drops that sit inside the range of all 20 real circuits on every measure: lap length, corners per km, longest straight, average speed, braking zones, heavy braking and how much the road turns, with one loop and at most one bridge. Each is the standout of its kind: the most like a real circuit, a power circuit, the most technical, the stop-and-go, a figure of eight like Suzuka, the most hairpins, the twistiest and more. Each note names the real circuit it is closest to, and each shows a map of its circuit before you pick it.
 
-The featured list belongs to the current drop physics: change the band and every track changes. After any change to the drop, run the check (about 5 seconds). If it reports changed tracks, run the hunt, which rewrites the list in `index.html`. The first hunt after a physics change drops every band (about 80 minutes on 4 cores). Most drops are large bands, because only large bands make laps as long as F1's. Every drop it measures is kept in `tools/.seed-cache.json`, keyed by the exact game code that made it, so changing the picker and hunting again takes about 3 seconds. Neither needs anything installed beyond Node.
+The featured list belongs to the current drop physics: change the band and every track changes. After any change to the drop, run the check (about 5 seconds). If it reports changed tracks, run the hunt, which rewrites the list in `index.html`. A change to the drop rarely moves a band far: across a day of road-height changes, 99% of bands kept their exact circuit. So after a change the hunt re-drops only the 1 in 20 bands that were near real F1 last time: 7 minutes on 4 cores instead of 82 for all 25,500, with the same 11 picks. `--full` drops every band. Most drops are large bands, because only large bands make laps as long as F1's. Every drop it measures is kept in `tools/.seed-cache.json`, keyed by the exact game code that made it, so changing the picker and hunting again takes about 3 seconds. Neither needs anything installed beyond Node.
 
 | Featured tracks, measured against 20 real F1 circuits | Before | Now |
 |---|---|---|
@@ -114,6 +114,10 @@ node tools/seed-hunt.mjs check
 
 ```bash
 node tools/seed-hunt.mjs
+```
+
+```bash
+node tools/seed-hunt.mjs --full
 ```
 
 ## Measured, not guessed
