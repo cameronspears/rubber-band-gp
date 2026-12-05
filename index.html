@@ -6614,9 +6614,9 @@ function cycleRumble() {
 // parse. Report layout after Linux's hid-playstation driver; trigger effect encodings after Nielk1's DualSense notes.
 const DS_PRODUCTS = [0x0ce6, 0x0df2];   // DualSense, DualSense Edge
 const ds = { dev: null, bt: false, len: 47, seq: 0, out: null, key: '', writing: false, pad: null, padAt: 0, fade: false };
-// Lights: the bar glows your car's paint, dimmed to a fifth (the pad's own blue is full power and lights up a dark room),
+// Lights: the bar glows your car's paint, dimmed to a sixteenth (the pad's own blue is full power and lights up a dark room),
 // and the player dots show one, at their lowest setting. Grey paint (silver, black) shows as a soft white.
-const DS_GLOW = 48;   // the bar's brightest channel, of 255
+const DS_GLOW = 16;   // the bar's brightest channel, of 255
 function dsLight() {
   if (!track) return;
   const h = paintOf(track.color).getHex(), c = [h >> 16, (h >> 8) & 255, h & 255], top = Math.max(...c) || 1;   // the paint as you see it (sRGB)
