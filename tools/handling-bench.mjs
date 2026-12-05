@@ -88,6 +88,8 @@ const DRIVERS = {
   'keys, learned': { grip: 0.97, feel: 1, keys: true },
   // A wheel and pedals you set up: the pedal pushes newtons and no hidden help touches the car.
   'wheel, learned': { grip: 0.97, feel: 1, pedals: true },
+  // Wheel and pedals, careless: pedals straight from the speed plan, never lifts for a slide.
+  'wheel, unlearned': { grip: 0.97, feel: 0, pedals: true },
 };
 function drive(T, P, V, aids) {
   const c = E.newCarState(T), M = T.M, w = watch(); let t = 0, laps = -1, last = c.idx, t0 = 0, times = [], ks = 0, sq = 0, stuck = 0, resets = 0;

@@ -6226,14 +6226,19 @@ const STEER = { lim: 1.1, key: 7, kp: 2, kpB: 4, act: 30, align: 0.5, brakeHold:
 // at 7° (`cat`), Full's brake assist and a little more traction control. A careful driver gains about 1% on Some, as in
 // GT7 and Forza, since help that keeps merit is the help players accept (Goncalves et al., CHI 2024).
 // Some, either way: on the brakes the catch tightens to `catB` (4.6°), so a hard stop mid-corner doesn't swing the rear
-// out (6.4° before, 4.9° now, pad; 2.3° felt overcorrected). Past the tyres' limit the throttle spins the rears (`spin`
-// of their grip; not on a gas key, which can't feed it in), so the rear steps out under power: flooring it mid-corner,
-// 0.9° became 3.8° on a pad and 4.3° on pedals. Past 0.65 pedals fall off a cliff (17°, past the catch). Spun rears
-// squeal, mark the road, buzz the pad and flare the revs, so you hear and see the wheelspin, not just the slide.
-// Letting a spinning tyre keep some of its cornering grip was tried briefly; it did not soften the cliff.
-// Holding the rear brakes back while turning was tried too: longer stops, robots ran wide (82 s off).
+// out (6.4° before, 4.9° now, pad; 2.3° felt overcorrected).
+// Traction control on Some is light, after Le Mans Ultimate's two dials (slip allowed, power cut): it lets `slip` of the
+// rears' grip past freely, then cuts `cut` of the rest, so more pedal is always more wheelspin and the pedal is yours to
+// use well. A hard cap (Full's) made 40% to 100% pedal identical. A spinning tyre is past its peak (SPIN_FADE), so the
+// rears keep spinning until you ease off, and keep your foot in while they spin and the catch lets go: lift, and it's
+// back. From 60 km/h, 40% pedal gains the most (29.4 km/h in 0.6 s); a full one spins the rears and gains 27.8.
+// Handling bench, 36 laps: a careful driver never spins and gains on Full (1.5% on a wheel, 1.6% on a pad); a careless
+// one who floors it and never lifts spins about once a lap at racing speed on a wheel and once every two laps on a pad,
+// and more pulling away in 1st. Gas keys keep the hard cap: a key can't feed the power in.
+// Tried: an allowance past a hard cap (`spin`): more slide, but the pedal past 40% still did nothing, and nothing spun.
+// Holding the rear brakes back while turning: longer stops, robots ran wide (82 s off).
 // A third level, Off (no aids, as in F1), was retired: Beginner and Experienced are the two that get played.
-const AIDS = { full: { hold: 0.8, abs: 1, tc: 0.9, esc: 0.07, us: 1, brakeTo: 0.1 }, cpu: { hold: 1, abs: 1, tc: 0.875, esc: 0.05, us: 1 }, some: { abs: 1, tc: 1, spin: 0.65, us: 1, cat: 0.2, catB: 0.08, hand: { axle: 1, cat: 0.12, brakeTo: 0.05, tc: 0.94, spin: 0.55 } } };
+const AIDS = { full: { hold: 0.8, abs: 1, tc: 0.9, esc: 0.07, us: 1, brakeTo: 0.1 }, cpu: { hold: 1, abs: 1, tc: 0.875, esc: 0.05, us: 1 }, some: { abs: 1, tc: 1, slip: 0.06, cut: 0.85, us: 1, cat: 0.2, catB: 0.08, hand: { axle: 1, cat: 0.12, brakeTo: 0.05, tc: 0.94, slip: 0.06, cut: 0.82 } } };
 AIDS.pro = { ...AIDS.cpu, tc: 1 };   // how rivals drive when you race on Experienced: the throttle fed in right to the tyres' limit, as a racing driver does (full aids' traction control holds them 1.5% off it)
 const AIDS_HAND = Object.fromEntries(Object.entries(AIDS).map(([k, a]) => [k, { ...a, ...a.hand }]));   // what a pad, keys or touch drives
 function newCarState(T, box = 'auto') {
@@ -6331,6 +6336,7 @@ function surfaceOf(T, c) {
   if (T.street) return { name: 'runoff', mu: MU * 0.9 * lerp(1, 0.6, damp), roll: 0.015, bump: 0.15 };   // a street's own tarmac and pavement
   return { name: 'grass', mu: 0.9 * lerp(1, 0.5, damp), roll: 0.06, bump: 0.5 };
 }
+const SPIN_FADE = 0.2;   // a spinning rear tyre is past its peak: a quarter less grip (the tyre curve: 83% at 3x the peak slip, 72% at 6x)
 function carStep(T, c, inp, dt) {
   const g = 9.81, rho = 1.225, L = CP.a + CP.b, sf = surfaceOf(T, c), mu = sf.mu, A = (inp.rig ? AIDS : AIDS_HAND)[inp.aids] || AIDS.cpu, kb = brakeGrip(c.vx);   // kb: braking grip over cornering grip
   if (inp.thrKey !== undefined) inp.thr = Math.max(inp.thrPad || 0, inp.thrKey ? 1 : 0);   // keys and touch: all or nothing
@@ -6363,13 +6369,14 @@ function carStep(T, c, inp, dt) {
   // for within `tau` s; asked for more than the tyre gives, it runs away until you ease off.
   const latF = (al, fz, m) => -m * fz * Math.sin(CP.C * Math.atan(CP.B * al)), roomOf = (fy, fz, m, k = 1) => Math.sqrt(Math.max(0, k * (m * fz) ** 2 - fy * fy));   // grip left for drive or braking, within share k of the circle
   const axle = (al, fz, fxd, m) => { const fy = latF(al, fz, m), room = roomOf(fy, fz, m); return [clamp(fxd, -room * kb, room), fy]; };   // every aids level has ABS and traction control: they keep the wheels inside the friction circle
-  // Wheelspin (Experienced, `spin`): drive asked past what the rears have left spins them, and a spinning tyre trades
-  // its cornering for drive round the friction circle, so the rear steps out on the throttle and you feed it in.
+  // Wheelspin: drive asked past what the rears have left spins them. A spinning tyre trades its cornering for drive round
+  // the friction circle, and it's past its peak, so it grips `SPIN_FADE` less while it spins (c.ws, eased: up at 8/s,
+  // down at 3/s). Once the rears go they keep going until you ease off, as a real car's do.
+  const soft = inp.thrKey === undefined && A.slip !== undefined, muRs = muR * (1 - SPIN_FADE * (c.ws || 0));   // soft: Experienced's traction control, for a foot or a trigger
   let over = 0;   // how far past their grip the rears are spun (share of it): it squeals, marks the road, flares the revs and buzzes the pad
   const rearAxle = (al, fz, fxd, m) => { const fy = latF(al, fz, m), room = roomOf(fy, fz, m); if (fxd <= room) return axle(al, fz, fxd, m); over = Math.min(1, (fxd - room) / (m * fz)); const fx = Math.min(fxd, m * fz); return [fx, Math.sign(fy) * Math.sqrt(Math.max(0, (m * fz) ** 2 - fx * fx))]; };
   // Gearbox: what the engine asks of the rear tyres (traction control, if on, trims it below)
-  const spin = inp.thrKey === undefined && A.spin || 0;   // wheelspin is for a foot or a trigger that can feed it in; a gas key is all or nothing
-  const tcCap = roomOf(latF(ar, Fzr, muR * A.tc), Fzr, muR * A.tc, BRAKE.abs) + spin * muR * Fzr;   // Experienced lets `spin` of the rears' grip past it
+  const tcCap = roomOf(latF(ar, Fzr, muRs * A.tc), Fzr, muRs * A.tc, BRAKE.abs);
   const want = Math.sign(inp.shift || 0); inp.shift -= want;   // shift presses are used one gear at a time
   c.wspin = c.lurch = 0;
   let dF = 0, dR = 0;
@@ -6408,14 +6415,16 @@ function carStep(T, c, inp, dt) {
   else if (inp.brk > 0 && c.vx <= 1 && inp.thr <= 0) dR -= inp.brk * (c.vx > -6 ? 4500 : 0);   // reverse
   const rF = kb * roomOf(latF(af, Fzf, muF), Fzf, muF, BRAKE.abs), rR = kb * roomOf(latF(ar, Fzr, muR), Fzr, muR, BRAKE.abs);   // what ABS and traction control leave each axle
   const drive = dR;
-  if (dR > 0) dR = Math.min(dR, tcCap);   // traction control: cornering grip first
+  if (dR > 0 && soft) { const g = muRs * Fzr, e = (dR - tcCap) / g; if (e > 0) dR = tcCap + g * (e <= A.slip ? e : A.slip + (e - A.slip) * (1 - A.cut)); }   // Experienced: lets `slip` of the grip past freely, then cuts `cut` of the rest, so more pedal is always more wheelspin
+  else if (dR > 0) dR = Math.min(dR, tcCap);   // traction control: cornering grip first
   if (c.box !== 'clutch') c.wspin = Math.max(c.wspin, drive > 0 ? (1 - dR / drive) * inp.thr : 0);   // how hard traction control holds wheelspin back (for the pad's haptics)
   if (c.bp > 0.002 && c.vx > 1) {   // ABS: with full aids each axle brakes to its own grip, less what it turns with; with some, line pressure drops until neither axle would lock
     if (A.esc || A.axle) { dF = -c.bp * rF; dR = -c.bp * rR; } else { const k = Math.min(1, rF / Math.max(-dF, 1), rR / Math.max(-dR, 1)); dF *= k; dR *= k; }
     c.abs = c.bp * (1 + (dF + dR) / (kb * (muF * Fzf + muR * Fzr)) / Math.max(c.bp, 1e-3));
   }
   else if (dR < 0) dR = Math.max(dR, -rR);   // and engine braking never locks the rears
-  const [Fxf, Fyf] = axle(af, Fzf, dF, muF), [Fxr, Fyr] = rearAxle(ar, Fzr, dR, muR);
+  const [Fxf, Fyf] = axle(af, Fzf, dF, muF), [Fxr, Fyr] = rearAxle(ar, Fzr, dR, muRs);
+  c.ws = (c.ws || 0) + (over - (c.ws || 0)) * Math.min(1, dt * (over > (c.ws || 0) ? 8 : 3));
   const drag = 0.5 * rho * CP.CdA * (1 - (c.tow || 0)) * c.vx * Math.abs(c.vx) + sf.roll * Fz * clamp(c.vx, -1, 1);   // tow: less drag in another car's wake
   const cs = Math.cos(c.steer), sn = Math.sin(c.steer), hc = Math.cos(c.h), hs = Math.sin(c.h);
   const ax = (Fxr + Fxf * cs - Fyf * sn - drag) / CP.m + c.vy * c.r - g * (sx * hc + sz * hs) / nl;
@@ -6431,7 +6440,8 @@ function carStep(T, c, inp, dt) {
     if (!A.esc) {
       c.esc = Math.max(0, Math.abs(beta) / 0.05 - 1);
       const cat = A.cat && lerp(A.cat, A.catB || A.cat, c.bp);   // on the brakes the catch tightens towards `catB`: weight thrown forward lightens the rear, and a hard stop shouldn't swap ends
-      if (A.cat && Math.abs(beta) > cat) {   // the catch (some aids): a slide past `cat` rad is held there and eased back, never a spin
+      const free = soft && inp.thr > 0.2 && c.ws > 0.1;   // keep your foot in while the rears spin and nothing catches you: lift, and the catch is back
+      if (A.cat && !free && Math.abs(beta) > cat) {   // the catch (some aids): a slide past `cat` rad is held there and eased back, never a spin
         c.vy -= (c.vy - Math.tan(Math.sign(beta) * cat) * c.vx) * Math.min(1, dt * 6);
         if (Math.abs(c.r) > rLim && Math.sign(c.r) === Math.sign(-beta)) c.r += (Math.sign(c.r) * rLim - c.r) * Math.min(1, dt * 25);
       }
@@ -6453,8 +6463,8 @@ function carStep(T, c, inp, dt) {
     c.vx = V[0] * ch + V[1] * sh; c.vy = -V[0] * sh + V[1] * ch; locate(T, c);
     if (hit > 1.5) { c.hit = Math.max(c.hit || 0, hit); c.wall = hit > 12 ? 'Crash!' : 'Wall!'; }   // resting contact stays quiet; the race loop tells the driver
   }
-  c.spun = over; c.flare = (c.flare || 0) + (smooth(0, 0.2, over) * 1500 - (c.flare || 0)) * Math.min(1, dt * (over ? 10 : 5));   // flare: the revs climbing as the rears let go (sound only), up to 1,500 rpm
-  c.slip = Math.max(c.lurch * 0.4, smooth(0, 0.2, over) * 0.45, Math.max(Math.max(Math.abs(af), Math.abs(ar)) - 0.1, 0) * Math.min(1, Math.abs(c.vx) / 10));   // tyre scrub and skid marks: sliding, or spinning the rears
+  c.spun = c.ws; c.flare = (c.flare || 0) + (smooth(0, 0.2, c.ws) * 1500 - (c.flare || 0)) * Math.min(1, dt * (c.ws > 0.02 ? 10 : 5));   // flare: the revs climbing as the rears let go (sound only), up to 1,500 rpm
+  c.slip = Math.max(c.lurch * 0.4, smooth(0, 0.2, c.ws) * 0.45, Math.max(Math.max(Math.abs(af), Math.abs(ar)) - 0.1, 0) * Math.min(1, Math.abs(c.vx) / 10));   // tyre scrub and skid marks: sliding, or spinning the rears
   c.thr = inp.thr; c.bump = sf.bump; c.ay = c.vx * c.r; c.aq = sf.aq || 0; c.wet = sf.W || 0;
 }
 // The car is four 1 m circles down its 5.6 m length. Each one that overlaps something solid at the car's height is
