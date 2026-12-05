@@ -756,7 +756,11 @@ Over 300 drops (100 each of large, medium and small):
 - **Gravel traps fit the room.** A trap stops short of another road with room for a bank between them, counting a trap that faces it from the other side.
 - **Hairpins on hills are flatter**, as road engineers ease the grade round a switchback. The ground's 5 m squares can't follow a road that twists that fast, so the verge sank and got a retaining wall. Now a 40 m hairpin climbs at most 8%.
 
-Still to fix: a few road edges where the road's height bends sharply over a crest next to a bridge (the worst is 1.1 m, on m-43), and a few squares just steeper than 1 in 1.5 beside bridge ends.
+- **Hairpins by bridges are eased too.** Near a crossing the road may climb harder to find room, but a hairpin there still gets a curve-eased grade, so its verge doesn't sink into a ledge.
+- **The coast goes on the low side.** In the ocean town the sea faces the lap's low side, as a harbour front is a town's lowest street, and the water sits a few metres under the lowest road near it. The hills sink to the sea only past the road's banks, and the slope down to the water widens where the land stands high. Before, the sea faced a random way and flattened the land under the road after it was graded, leaving the banks standing as a block of land (l-79203). Steep drops after the sea on 16 coast tracks: 905 → 0.
+- **Lakes and car parks only on near-level ground.** Water lies level, so on a hillside a lake dug a pit (45 m on l-4). A lake now shrinks until the ground under it spans 14 m or less, a car park needs ground within 12 m, and both get banks 2.5 m out per metre dug. Steep drops from scenery on 20 inland tracks: 36 → 0, with 22 of 25 lakes and car parks kept.
+
+Across all 7,500 featured-hunt drops, tracks with any land defect: 932 before this work, 139 now (road edges over a drop 836 → 37). Still to fix: 138 spots steeper than 1 in 1.5, mostly beside bridge ends on a handful of tracks (worst l-5010).
 
 ### Nothing stands on the road, and everything beside it is solid
 

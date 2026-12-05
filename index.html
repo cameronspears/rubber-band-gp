@@ -4479,13 +4479,14 @@ function* buildScenery(T, details) {   // yields between its biggest parts: a fr
     for (let step = 0; step < T.M; step += 15) for (const sg of [1, -1]) {
       const i = wi(step % 2 ? -step : step), [cx, cz] = at(i, 0, sg * (hw + 70 + w / 2)), rad = Math.hypot(w, l) / 2;
       if (!free(cx, cz, rad)) continue;
-      let ok = true; for (const a of [-.5, 0, .5]) for (const c of [-.5, 0, .5]) { const [x, z] = at(i, a * l, sg * (hw + 70 + w / 2 + c * w)); if (!clearOf(x, z, 45)) ok = false; }
+      let ok = true, lo = Infinity, hi = -Infinity; for (const a of [-.6, -.3, 0, .3, .6]) for (const c of [-.6, -.3, 0, .3, .6]) { const [x, z] = at(i, a * l, sg * (hw + 70 + w / 2 + c * w)); if (Math.abs(a) < .6 && Math.abs(c) < .6 && !clearOf(x, z, 45)) ok = false; const h = T.groundAt(x, z); lo = Math.min(lo, h); hi = Math.max(hi, h); }
+      if (hi - lo > 12) ok = false; lot.bank = Math.max(40, 2.5 * (hi - lo));   // the lot is levelled: only on ground within 12 m of level, its banks 2.5 m out per metre of cut or fill
       if (!ok) continue;
       keep.push([cx, cz, rad]); fill(i, sg, hw + 70, cx, cz, rad); return;
     }
   };
   lot(90, 180, (i, sg, o0, cx, cz, rad) => {
-    T.addPad([cx, cz, rad, T.groundAt(cx, cz), 40]);   // levelled for the tarmac
+    T.addPad([cx, cz, rad, T.groundAt(cx, cz), lot.bank]);   // levelled for the tarmac
     box(i, 0, sg * (o0 + 45), 0, 184, 0.06, 94, 0x6e6d6b);
     const paint = [0xf2f2f2, 0xc7cacd, 0x1c1d20, 0x5a5e63, 0x2b4f86, 0x9b1b30, 0xe8e2d4, 0x3d6b4a];
     for (let row = 0; row < 12; row++) for (let a = -88; a <= 88; a += 2.7) if (r() < 0.82 * DENS + 0.1) { const [x, z] = at(i, a, sg * (o0 + 4 + row * 7.6 + (row % 2) * 1.6)); put('car', x, 0.05, z, yawAt(i) + Math.PI / 2 + (r() - .5) * 0.08, 1, 1, 1, paint[Math.floor(r() * paint.length)]); }
@@ -4501,12 +4502,17 @@ function* buildScenery(T, details) {   // yields between its biggest parts: a fr
   yield;
   // A lake in the biggest open space inside the loop, ringed with reeds and trees.
   let lk = null; V.cells((x, z, d, inn) => { if (inn && d > 110 && free(x, z, d - 55) && (!lk || d > lk[2])) lk = [x, z, d]; });
-  const rad = lk ? Math.min((T.gap(lk[0], lk[1], 400) - edge - 6) / 1.33, 210) : 0;   // the shore reaches 1.33 radii at most: it stops 6 m short of the kerbs
+  let rad = lk ? Math.min((T.gap(lk[0], lk[1], 400) - edge - 6) / 1.33, 210) : 0;   // the shore reaches 1.33 radii at most: it stops 6 m short of the kerbs
+  // Water lies level, so on a hillside the lake would dig into the hill down to its lowest shore: shrink it until the ground
+  // its level pad covers spans 14 m or less, or leave it out (it once cut a 45 m pit with 1 in 1 banks into a hill); its banks
+  // run out 2.5 m per metre dug, so they're never steeper than about 1 in 2.
+  const relief = rd => { let lo = Infinity, hi = -Infinity; for (let k = 0; k < 32; k++) { const a = k / 32 * TAU; for (const f of [0, 0.5, 1, 1.33]) { const h = T.groundAt(lk[0] + Math.cos(a) * rd * f, lk[1] + Math.sin(a) * rd * f); lo = Math.min(lo, h); hi = Math.max(hi, h); } } return hi - lo; };
+  while (VN.lake && rad > 40 && relief(rad) > 14) rad *= 0.85;
   if (VN.lake && rad > 40) {
     const ph = r() * TAU, blob = (s, a) => (1 + 0.16 * Math.sin(3 * a + ph) + 0.08 * Math.sin(5 * a + ph * 2)) * rad * s;
     const shape = s => { const sh = new THREE.Shape(); for (let k = 0; k <= 48; k++) { const a = k / 48 * TAU, d = blob(s, a); sh[k ? 'lineTo' : 'moveTo'](lk[0] + Math.cos(a) * d, -lk[1] - Math.sin(a) * d); } return new THREE.ShapeGeometry(sh, 2).rotateX(-Math.PI / 2); };
     let lv = Infinity; for (let k = 0; k < 64; k++) { const a = k / 64 * TAU; for (const f of [0, 0.5, 1.07]) lv = Math.min(lv, T.groundAt(lk[0] + Math.cos(a) * blob(f, a), lk[1] + Math.sin(a) * blob(f, a))); }
-    T.addPad([lk[0], lk[1], rad * 1.33, lv, 50]); yield* groundSteps(T);   // water lies level: the lake sits in the lowest ground it covers, its banks graded down to it
+    T.addPad([lk[0], lk[1], rad * 1.33, lv, Math.max(50, 2.5 * relief(rad))]); yield* groundSteps(T);   // water lies level: the lake sits in the lowest ground it covers, its banks graded down to it
     for (const [sc, y, mat] of [[1.07, 0.14, M.shore], [1, 0.2, M.shallows], [0.9, 0.26, M.water]]) { const m = new THREE.Mesh(shape(sc).translate(0, lv + y, 0), mat); m.receiveShadow = true; g.add(m); }   // sandy edge, green shallows, dark deep water
     keep.push([lk[0], lk[1], rad * 1.2]);
     for (let k = 0; k < 40 * DENS; k++) { const a = r() * TAU, d = blob(1.2 + r() * 0.35, a); put('broad', lk[0] + Math.cos(a) * d, 0, lk[1] + Math.sin(a) * d, r() * TAU, 0.8, 0.8 + r() * 0.5, 0.8, hsl(0.22 + r() * 0.06, 0.5, 0.25 + r() * 0.1)); }
