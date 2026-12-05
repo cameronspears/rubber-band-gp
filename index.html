@@ -4504,6 +4504,18 @@ function loft(secs, around = 28, sub = 4) {
     const c = new THREE.BufferGeometry(); c.setAttribute('position', new THREE.Float32BufferAttribute(cp, 3)); c.setIndex(ci); c.computeVertexNormals(); return c; };
   return { skin: g, front: cap(S[0], true), back: cap(S[S.length - 1], false) };
 }
+// Extrusions come out faceted, each flat face lit on its own, so a wing read as stripes and squares. Average the normals
+// of faces meeting at a point (welded by position) when they bend less than 60 degrees: curves go smooth, while the
+// sharp trailing edge and the wing's end faces stay crisp.
+function smoothNormals(g, cosMin = 0.5) {
+  if (g.index) g = g.toNonIndexed(); g.computeVertexNormals();
+  const p = g.attributes.position, n = g.attributes.normal, by = new Map(), out = new Float32Array(n.array.length);
+  for (let i = 0; i < p.count; i++) { const k = `${Math.round(p.getX(i) * 1e4)},${Math.round(p.getY(i) * 1e4)},${Math.round(p.getZ(i) * 1e4)}`; if (!by.has(k)) by.set(k, []); by.get(k).push(i); }
+  for (const list of by.values()) for (const i of list) { let x = 0, y = 0, z = 0;
+    for (const j of list) if (n.getX(i) * n.getX(j) + n.getY(i) * n.getY(j) + n.getZ(i) * n.getZ(j) > cosMin) { x += n.getX(j); y += n.getY(j); z += n.getZ(j); }
+    const l = Math.hypot(x, y, z) || 1; out.set([x / l, y / l, z / l], i * 3); }
+  g.setAttribute('normal', new THREE.BufferAttribute(out, 3)); return g;
+}
 // A wing element: an inverted, cambered aerofoil extruded across the span, pitched trailing edge up, optionally swept up at the tips.
 function wing(chord, thick, span, pitch, tipLift = 0, from = 0) {
   const sh = new THREE.Shape(), N = 10, pts = [];
@@ -4511,7 +4523,7 @@ function wing(chord, thick, span, pitch, tipLift = 0, from = 0) {
   sh.moveTo(pts[0][0], pts[0][1]); for (const p of pts) sh.lineTo(p[0], p[1]); for (let i = N; i >= 0; i--) sh.lineTo(pts[i][2], pts[i][3]);
   const g = new THREE.ExtrudeGeometry(sh, { depth: span, steps: 16, bevelEnabled: false }); g.translate(0, 0, -span / 2); g.rotateZ(-pitch);
   if (tipLift) { const p = g.attributes.position; for (let i = 0; i < p.count; i++) { const u = Math.max(0, (Math.abs(p.getZ(i)) - from) / (span / 2 - from)); p.setY(i, p.getY(i) + tipLift * u * u * (3 - 2 * u)); } g.computeVertexNormals(); }
-  return g;
+  return smoothNormals(g);
 }
 const plate = (pts, depth) => { const sh = new THREE.Shape(); sh.moveTo(...pts[0]); for (const p of pts.slice(1)) sh.lineTo(...p); const g = new THREE.ExtrudeGeometry(sh, { depth, bevelEnabled: false }); g.translate(0, 0, -depth / 2); return g; };
 const rod = (a, b, r = 0.016) => { const A = new THREE.Vector3(...a), B = new THREE.Vector3(...b), d = B.clone().sub(A), g = new THREE.CylinderGeometry(r, r, d.length(), 6, 1);
@@ -4529,14 +4541,19 @@ function bake(parts) {
   const by = new Map();
   for (const [g0, key, mirror] of parts) for (const m of mirror ? [1, -1] : [1]) {
     const g = g0.index ? g0.toNonIndexed() : g0.clone(); if (m < 0) mirrorZ(g);
+    if (m < 0 && g.attributes.bone) { const b = g.attributes.bone.array; for (let i = 0; i < b.length; i++) if (b[i] % 2) b[i]++; }   // a mirrored corner hangs off the other side's wheel
     if (!by.has(key)) by.set(key, []); by.get(key).push(g);
   }
-  const pos = [], nor = [], col = [], uv = [], out = new THREE.BufferGeometry(), keys = [];
+  const pos = [], nor = [], col = [], uv = [], bone = [], out = new THREE.BufferGeometry(), keys = [];
   for (const [key, list] of by) {
     const start = pos.length / 3;
-    for (const g of list) { const p = g.attributes.position.array, t = g.attributes.uv; pos.push(...p); nor.push(...g.attributes.normal.array);
-      for (let i = 0; i < p.length / 3; i++) { const v = key === 'paint' ? lerp(0.07, 1, smooth(0.17, 0.24, p[3 * i + 1])) : 1; col.push(v, v, v); uv.push(t ? t.getX(i) : 0, t ? t.getY(i) : 0); } }   // bare carbon below the sidepod line
+    for (const g of list) { const p = g.attributes.position.array, t = g.attributes.uv, bn = g.attributes.bone; pos.push(...p); nor.push(...g.attributes.normal.array);
+      for (let i = 0; i < p.length / 3; i++) { const v = key === 'paint' ? lerp(0.07, 1, smooth(0.17, 0.24, p[3 * i + 1])) : 1; col.push(v, v, v); uv.push(t ? t.getX(i) : 0, t ? t.getY(i) : 0); bone.push(bn ? bn.getX(i) : 0); } }   // bare carbon below the sidepod line
     out.addGroup(start, pos.length / 3 - start, keys.length); keys.push(key);
+  }
+  if (bone.some(b => b)) {   // skinned: each vertex rides one bone, the chassis (0) or a wheel's upright (1 to 4)
+    out.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(bone.flatMap(b => [b, 0, 0, 0]), 4));
+    out.setAttribute('skinWeight', new THREE.Float32BufferAttribute(bone.flatMap(() => [1, 0, 0, 0]), 4));
   }
   out.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); out.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
   out.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); out.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); out.computeBoundingSphere();
@@ -4569,10 +4586,7 @@ const carGeo = (() => {
   const drs = loft([[-2.12, 0.012, 0.8, 0.83, 2, 0], [-2.2, 0.026, 0.78, 0.88, 2.4, 0], [-2.42, 0.026, 0.79, 0.9, 2.4, 0], [-2.5, 0.012, 0.86, 0.9, 2, 0]], 12, 2);   // DRS actuator pod, joining mainplane to flap on the centreline
   P.push([drs.skin, 'carbon'], [drs.back, 'carbon']);
   P.push([new THREE.BoxGeometry(0.012, 0.28, 0.026).rotateZ(0.17).translate(-2.522, 0.68, 0.51), 'lamp', true]);   // endplate LED strips along the trailing edge, facing back, lit with the rain light
-  // Rear brake ducts: tall carbon fences inboard of the rear tyres, topped with the little winglets every car stacks there.
-  P.push([plate([[-1.42, 0.16], [-1.42, 0.48], [-1.55, 0.6], [-1.98, 0.64], [-2.02, 0.16]], 0.012).translate(0, 0, D.trackR - D.tyreR / 2 - 0.02), 'carbon', true]);
-  for (const [y, x] of [[0.6, -1.8], [0.68, -1.86]]) P.push([wing(0.16, 0.008, 0.12, 0.3).translate(x, y, D.trackR - D.tyreR / 2 - 0.08), 'carbon', true]);
-  // Engine-cover fin, halo, mirrors, cockpit opening and suspension.
+  // Engine-cover fin, halo, mirrors and cockpit opening. (The suspension is its own mesh: suspGeo.)
   P.push([plate([[-0.35, 0.9], [-1.95, 0.6], [-2.05, 0.6], [-2.0, 0.66], [-0.4, 0.95]], 0.012), 'paint']);
   const halo = new THREE.CatmullRomCurve3([[-0.12, 0.42, 0.3], [-0.06, 0.62, 0.31], [0.2, 0.8, 0.3], [0.55, 0.87, 0.2], [0.76, 0.88, 0], [0.55, 0.87, -0.2], [0.2, 0.8, -0.3], [-0.06, 0.62, -0.31], [-0.12, 0.42, -0.3]].map(p => new THREE.Vector3(...p)));
   P.push([new THREE.TubeGeometry(halo, 40, 0.03, 8), 'carbon'], [rod([0.76, 0.88, 0], [0.98, 0.63, 0], 0.03), 'carbon']);
@@ -4589,13 +4603,6 @@ const carGeo = (() => {
   // Headrest: padded wings either side of the helmet and a cushion behind it, as the rules require round the cockpit.
   for (const z of [0.17, -0.17]) P.push([loft([[0.62, 0.015, 0.6, 0.64, 2, 0], [0.5, 0.045, 0.6, 0.7, 3, 0], [0.12, 0.05, 0.6, 0.72, 3, 0], [0.05, 0.04, 0.6, 0.7, 3, 0]], 16, 2).skin.translate(0, 0, z), 'dark']);
   P.push([new THREE.BoxGeometry(0.08, 0.13, 0.3).translate(0.08, 0.66, 0), 'dark']);
-  for (const [ax, t, inX, len, w] of [[D.front, D.trackF, 0.16, 0.2, D.tyreF], [D.rear, D.trackR, 0.22, 0.2, D.tyreR]]) {
-    const hub = t - w / 2;   // arms end at the tyre's inner face; the upright hides inside the wheel
-    P.push([rod([ax - len, 0.2, inX], [ax, 0.22, hub]), 'carbon', true], [rod([ax + len, 0.2, inX], [ax, 0.22, hub]), 'carbon', true]);
-    P.push([rod([ax - len, 0.44, inX], [ax, 0.5, hub]), 'carbon', true], [rod([ax + len, 0.44, inX], [ax, 0.5, hub]), 'carbon', true]);
-    P.push([rod([ax, 0.25, hub - 0.06], [ax - 0.05, 0.55, inX], 0.012), 'carbon', true]);
-  }
-  P.push([rod([D.rear, D.r, 0.22], [D.rear, D.r, D.trackR - D.tyreR / 2], 0.02), 'carbon', true]);
   P.push([new THREE.BoxGeometry(0.03, 0.06, 0.12).translate(-2.33, 0.31, 0), 'lamp']);
   return bake(P);
 })();
@@ -4679,12 +4686,65 @@ function makeWheelGeo(w) {
   const parts = [[crownG, 'tyre'], [sv(sideOut, false), 'sidewall'], [sv(sideIn, true), 'sidewall'], [lip, 'rim', true], [cover, 'cover', true], [nut, 'rim', true]];
   const b = bake(parts); wheelGeo.set(w, b); return b;
 }
-// Wheel-wake deflectors: the small carbon arcs over the front tyres (2022 rules). They steer with the wheel but don't spin.
-const deflectorGeo = (() => {
-  const sector = (r0, r1, a0, a1) => { const sh = new THREE.Shape(); sh.absarc(0, 0, r1, a0, a1, false); sh.absarc(0, 0, r0, a1, a0, true); return sh; };
-  const arc = new THREE.ExtrudeGeometry(sector(0.392, 0.404, 1.05, 1.7), { depth: 0.12, bevelEnabled: false, curveSegments: 16 }).translate(0, 0, -0.06);
-  const fin = new THREE.ExtrudeGeometry(sector(0.25, 0.393, 1.12, 1.62), { depth: 0.01, bevelEnabled: false, curveSegments: 12 }).translate(0, 0, -0.065);   // the brake-duct fence it hangs from
-  return bake([[arc, 'carbon'], [fin, 'carbon']]).geo;
+// Suspension, laid out like a 2024 car's: per corner an upper and a lower wishbone, a pushrod (front) or pullrod (rear)
+// to the springs inside the chassis, and a track rod (front, it steers) or toe link (rear), six members as the rules
+// allow, plus the rear driveshaft. Every member is a symmetric aerofoil, about 4:1, chord along the airflow, as the real
+// carbon ones are. One skinned mesh: each member's inboard end rides the chassis and its outboard end the wheel's upright,
+// so the wheels stay on the road while the body dives and rolls, and the arms swing between them (as Unreal's
+// double-wishbone rig ties the arm tips to the wheel). Bones: 0 chassis, 1 front-left upright, 3 rear-left; the
+// mirrored right side takes 2 and 4.
+const tagBone = (g, b) => { g.setAttribute('bone', new THREE.Float32BufferAttribute(new Array(g.attributes.position.count).fill(b), 1)); return g; };
+function strut(a, b, chord, thick, ba, bb, round = false, n = 16) {
+  const A = new THREE.Vector3(...a), B = new THREE.Vector3(...b), d = B.clone().sub(A).normalize();
+  const c = new THREE.Vector3(1, 0, 0).addScaledVector(d, -d.x); if (c.lengthSq() < 1e-4) c.set(0, 1, 0).addScaledVector(d, -d.y); c.normalize();   // chord: the airflow, square to the member
+  const t = new THREE.Vector3().crossVectors(d, c), pos = [], bone = [], idx = [], tt = thick / chord;
+  for (const [E, be] of [[A, ba], [B, bb]]) for (let i = 0; i < n; i++) {
+    const th = i / n * TAU, sg = Math.sin(th) < 0 ? -1 : 1, s = (1 - Math.cos(th)) / 2;   // s: 0 leading edge, 1 trailing edge
+    const x = round ? Math.cos(th) * chord / 2 : chord * (0.42 - s), y = round ? Math.sin(th) * thick / 2 : sg * 5 * tt * chord * (0.2969 * Math.sqrt(s) - 0.126 * s - 0.3516 * s * s + 0.2843 * s ** 3 - 0.1036 * s ** 4);   // NACA 00xx
+    pos.push(...E.clone().addScaledVector(c, x).addScaledVector(t, y).toArray()); bone.push(be);
+  }
+  for (let i = 0; i < n; i++) { const j = (i + 1) % n; idx.push(i, j, n + j, i, n + j, n + i); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('bone', new THREE.Float32BufferAttribute(bone, 1)); g.setIndex(idx);
+  g.computeVertexNormals(); return g;
+}
+// What rides on each upright and steers with a front wheel but doesn't spin, built in the wheel's own frame (z out of
+// the car) and skinned whole to its upright's bone, so it costs no draw call of its own. Brake drums: the carbon "cake tin" round each brake on the inner face, holding the
+// disc's cooling air. Front: the duct's intake scoop under it and the 2022-rules wheel-wake deflector, a small carbon
+// arc over the tyre. Rear: the tall brake-duct fence and its stacked winglets, which ride the upright on a real car.
+function cornerGeo(front) {
+  const h = (front ? CARDIM.tyreF : CARDIM.tyreR) / 2, P = [];
+  P.push([new THREE.CylinderGeometry(0.2, 0.2, 0.07, 32).rotateX(Math.PI / 2).translate(0, 0, -(h + 0.005)), 'carbon']);
+  P.push([new THREE.CylinderGeometry(0.05, 0.05, 0.01, 16).rotateX(Math.PI / 2).translate(0, 0, -(h + 0.045)), 'ti']);   // the upright's hub boss
+  if (front) {
+    const sector = (r0, r1, a0, a1) => { const sh = new THREE.Shape(); sh.absarc(0, 0, r1, a0, a1, false); sh.absarc(0, 0, r0, a1, a0, true); return sh; };
+    P.push([new THREE.ExtrudeGeometry(sector(0.392, 0.404, 1.05, 1.7), { depth: 0.12, bevelEnabled: false, curveSegments: 16 }).translate(0, 0, -0.13), 'carbon']);
+    P.push([new THREE.ExtrudeGeometry(sector(0.25, 0.393, 1.12, 1.62), { depth: 0.01, bevelEnabled: false, curveSegments: 12 }).translate(0, 0, -0.135), 'carbon']);   // the fence the deflector hangs from
+    const scoop = loft([[0.24, 0.02, -0.17, -0.1, 2.6, 0], [0.2, 0.035, -0.18, -0.08, 3, 0], [0.08, 0.035, -0.16, -0.06, 3, 0], [0.0, 0.025, -0.12, -0.06, 2.4, 0]], 16, 2);
+    for (const g of [scoop.skin, scoop.front, scoop.back]) g.translate(0, 0, -(h + 0.05));
+    P.push([scoop.skin, 'carbon'], [scoop.front, 'dark'], [scoop.back, 'carbon']);   // brake-duct intake, mouth facing forward
+  } else {
+    const at = (g, z) => g.translate(-CARDIM.rear, -CARDIM.r, z);
+    P.push([at(plate([[-1.42, 0.16], [-1.42, 0.48], [-1.55, 0.6], [-1.98, 0.64], [-2.02, 0.16]], 0.012), -(h + 0.02)), 'carbon']);
+    for (const [y, x] of [[0.6, -1.8], [0.68, -1.86]]) P.push([at(wing(0.16, 0.008, 0.12, 0.3).translate(x, y, 0), -(h + 0.08)), 'carbon']);
+  }
+  return P;
+}
+const suspGeo = (() => {
+  const S = [], arm = (a, b, ch, th, bb, round) => S.push([strut(a, b, ch, th, 0, bb, round), round ? 'ti' : 'carbon', true]);
+  // Front (bone 1): outboard ends sit inside the wheel, behind the brake drum.
+  arm([2.16, 0.42, 0.12], [1.89, 0.545, 0.69], 0.075, 0.019, 1); arm([1.56, 0.5, 0.18], [1.89, 0.545, 0.69], 0.075, 0.019, 1);   // upper wishbone
+  arm([2.26, 0.22, 0.12], [1.92, 0.185, 0.69], 0.08, 0.02, 1); arm([1.46, 0.2, 0.18], [1.92, 0.185, 0.69], 0.08, 0.02, 1);   // lower wishbone
+  S.push([strut([1.79, 0.49, 0.15], [1.89, 0.21, 0.67], 0.045, 0.026, 0, 1), 'carbon', true]);   // pushrod, lower wishbone up to the rocker
+  arm([2.03, 0.4, 0.13], [2.0, 0.42, 0.69], 0.05, 0.015, 1);   // track rod, ahead of the axle
+  // Rear (bone 3).
+  arm([-1.45, 0.48, 0.13], [-1.72, 0.535, 0.6], 0.075, 0.019, 3); arm([-1.95, 0.4, 0.08], [-1.72, 0.535, 0.6], 0.075, 0.019, 3);   // upper wishbone
+  arm([-1.4, 0.22, 0.2], [-1.68, 0.185, 0.6], 0.08, 0.02, 3); arm([-1.96, 0.24, 0.08], [-1.68, 0.185, 0.6], 0.08, 0.02, 3);   // lower wishbone
+  S.push([strut([-1.58, 0.16, 0.13], [-1.7, 0.52, 0.59], 0.045, 0.024, 0, 3), 'carbon', true]);   // pullrod, upper wishbone down to the gearbox
+  arm([-1.97, 0.31, 0.08], [-1.88, 0.31, 0.6], 0.05, 0.015, 3);   // toe link
+  arm([CARDIM.rear, CARDIM.r, 0.12], [CARDIM.rear, CARDIM.r, 0.6], 0.044, 0.044, 3, true);   // driveshaft, steel
+  S.push([tagBone(new THREE.CylinderGeometry(0.04, 0.034, 0.09, 14).rotateX(Math.PI / 2).translate(CARDIM.rear, CARDIM.r, 0.17), 0), 'dark', true]);   // inboard CV boot
+  for (const front of [1, 0]) for (const [g, key] of cornerGeo(front)) S.push([tagBone(g.translate(front ? CARDIM.front : CARDIM.rear, CARDIM.r, front ? CARDIM.trackF : CARDIM.trackR), front ? 1 : 3), key, true]);
+  return bake(S);
 })();
 // The car reflects the sky above a dark ground, not sky all round: glossy paint shows a horizon line, and its
 // undersides stop glowing with reflected haze. Baked again whenever the sky changes (weatherLook), for every car material.
@@ -4701,8 +4761,24 @@ bakeCarEnv();
 const carMat = m => { CAR_ENV.mats.add(m); m.shadowSide = THREE.DoubleSide; return m; };
 const carStd = (o, wheel) => carMat(lit(new THREE.MeshStandardMaterial({ roughness: 0.85, envMap: CAR_ENV.tex, ...o }), wheel ? 'wheel' : 'car', null, wheel ? 2 : 1));
 const SIDEWALL = COMPOUND.map((_, k) => [0, 0.04, 0.15, 1].map(b => sidewallTex(k, b))), TREAD = COMPOUND.map((_, k) => treadTex(k));   // per compound: sharp, then smeared by more of a turn as the wheel spins faster
-// Bare carbon is satin: a soft sky sheen keeps it grey, not brown.
-const carMats = { carbon: carStd({ color: 0x141518, roughness: 0.6, envMapIntensity: 0.8 }), dark: carStd({ color: 0x08090a, roughness: 0.9 }),
+// Bare carbon is satin: a soft sky sheen keeps it grey, not brown. Up close it shows its weave, 2x2 twill of 3 mm tows
+// (the 3K cloth F1 tubs and wings are laid up in), projected from whichever side the surface faces. Each tow is shinier
+// and lighter where it runs one way than the other, so the checker turns as the light moves. Past a third of a tow per
+// pixel it fades to its own average, so from the chase camera carbon stays the calm satin it was, with no shimmer.
+function weave(mat) {
+  const b = mat.onBeforeCompile; mat.customProgramCacheKey = () => 'lit-carbon-weave';
+  mat.onBeforeCompile = sh => { b(sh);
+    sh.vertexShader = 'varying vec3 vObj, vObjN;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vObj = position; vObjN = normal;');
+    sh.fragmentShader = 'varying vec3 vObj, vObjN;\n' + sh.fragmentShader.replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+      vec3 wq = vObj * 333., an = abs(normalize(vObjN));
+      vec2 q = an.x > an.y && an.x > an.z ? wq.yz : an.y > an.z ? wq.xz : wq.xy, cell = floor(q), f = fract(q);
+      float warp = step(2., mod(cell.x + cell.y, 4.)), across = warp > .5 ? f.x : f.y;   // over two, under two, stepping one each row
+      float near = 1. - smoothstep(.3, .6, length(fwidth(vObj)) * 333.);
+      diffuseColor.rgb *= mix(1., (warp > .5 ? 1.16 : .86) * (.8 + .2 * sin(across * 3.14159)) / .936, near);   // a tow is round: lightest down its middle
+      roughnessFactor = clamp(roughnessFactor + near * (warp > .5 ? -.14 : .08), .05, 1.);`); };
+  return mat;
+}
+const carMats = { carbon: carMat(weave(lit(new THREE.MeshStandardMaterial({ color: 0x141518, roughness: 0.6, envMapIntensity: 0.8, envMap: CAR_ENV.tex }), 'carbon', null, 1))), ti: carStd({ color: 0x8e9297, roughness: 0.32, metalness: 1 }), dark: carStd({ color: 0x08090a, roughness: 0.9 }),
   tyre: carStd({ map: TREAD[0].map, roughnessMap: TREAD[0].data, bumpMap: TREAD[0].data, bumpScale: 0.15, roughness: 1, envMapIntensity: 0.6 }, true), sidewall: carStd({ map: SIDEWALL[0][0], roughness: 0.55, envMapIntensity: 0.5 }, true),
   rim: carStd({ color: 0x9a9fa5, roughness: 0.3, metalness: 0.9 }, true), cover: carStd({ color: 0x1b1d21, roughness: 0.45, metalness: 0.3 }, true),
   helmet: carStd({ color: 0xf4f4f2, roughness: 0.3 }), visor: carStd({ color: 0x101418, roughness: 0.1, metalness: 0.5 }),
@@ -4782,15 +4858,18 @@ function makeCar(color, ghost) {
   const mesh = (b) => { const m = new THREE.Mesh(b.geo, ghost ? ghostMat : b.keys.map(k => mats[k])); m.castShadow = !ghost; return m; };
   body.add(mesh(carGeo));
   const head = mesh(helmetGeo); head.position.set(HEAD.x, HEAD.y, 0); head.rotation.order = 'YXZ'; body.add(head);
-  const wheels = [];
+  // frame: follows the road (its slope); body: rides on the springs above it (dive, roll, chatter); the wheels stay
+  // in the frame, on the road, and the suspension's skinned arms join the two.
+  const frame = new THREE.Group(), wheels = [], bones = [new THREE.Bone()]; body.add(bones[0]);
   for (const [x, z, front] of [[CARDIM.front, CARDIM.trackF, 1], [CARDIM.front, -CARDIM.trackF, 1], [CARDIM.rear, CARDIM.trackR, 0], [CARDIM.rear, -CARDIM.trackR, 0]]) {
-    const pivot = new THREE.Group(), wm = mesh(makeWheelGeo(front ? CARDIM.tyreF : CARDIM.tyreR)); pivot.position.set(x, CARDIM.r, z); pivot.add(wm); body.add(pivot); wheels.push({ pivot, wm, front });
-    if (front) { const d = new THREE.Mesh(deflectorGeo, ghost ? ghostMat : mats.carbon); d.castShadow = !ghost; d.position.z = -Math.sign(z) * 0.07; if (z < 0) d.scale.z = -1; pivot.add(d); }   // over the inner half of the tyre, fin inboard
+    const pivot = new THREE.Group(), wm = mesh(makeWheelGeo(front ? CARDIM.tyreF : CARDIM.tyreR)); pivot.position.set(x, CARDIM.r, z); pivot.add(wm); frame.add(pivot); wheels.push({ pivot, wm, front });
+    const bone = new THREE.Bone(); pivot.add(bone); bones.push(bone);
   }
-  g.add(body);
+  const susp = new THREE.SkinnedMesh(suspGeo.geo, ghost ? ghostMat : suspGeo.keys.map(k => mats[k])); susp.castShadow = !ghost; body.add(susp);
+  frame.add(body); g.add(frame); g.updateMatrixWorld(true); susp.bind(new THREE.Skeleton(bones));
   if (!ghost) { const sh = new THREE.Mesh(new THREE.PlaneGeometry(CAR_AO.LX, CAR_AO.LZ), CAR_AO.mat || bakeCarAO(color)); sh.rotation.set(-Math.PI / 2, 0, 0, 'ZYX'); sh.position.set(CAR_AO.CX, 0.05, 0); g.add(sh); g.userData.ao = sh; }
   body.rotation.order = 'YZX';
-  g.userData = { body, wheels, lamp, head, ao: g.userData.ao }; return g;
+  g.userData = { frame, body, wheels, lamp, head, ao: g.userData.ao }; return g;
 }
 const MU = 1.75;  // tarmac grip
 // Car: 2024 F1 figures where they exist (798 kg minimum mass, ~1000 hp ICE + ERS), drag sized for ~345 km/h.
@@ -7237,7 +7316,10 @@ function placeCars(dt) { for (const c of race.cars) placeCar(c === car ? carMesh
 // 10 m back moves its nose 2 px: braking looked like nothing at all. Pitch is a spring hit by this step's push, not a
 // smoothed one, so the nose drops in the same frames the brakes bite, overshoots a touch as the weight lands on the
 // front tyres, and bobs back past level when you let go. Rivals dip too, so you see the car ahead brake.
-const FEEL = { pitch: 0.0018, max: 0.07, w: 20, z: 0.6, roll: 0.00035, rollMax: 0.03 };   // pitch per m/s² (1 deg per g), most pitch (rad), spring (rad/s), damping ratio, roll per m/s² and most roll
+// The wheels stay on the road and the body moves on its springs above them (the suspension's arms swing between), so
+// the most pitch is 1 degree: past that the front wing (6 cm off the road, 3 m ahead of the pivot) or the diffuser
+// would touch the tarmac. A real car, on 30 mm of front ride height and anti-dive geometry, pitches about a quarter of that.
+const FEEL = { pitch: 0.0018, max: 0.018, w: 20, z: 0.6, roll: 0.00035, rollMax: 0.03 };   // pitch per m/s² (1 deg per g), most pitch (rad), spring (rad/s), damping ratio, roll per m/s² and most roll
 function bodyFeel(s, c, dt) {
   const want = clamp((c.axr ?? c.ax ?? 0) * FEEL.pitch, -FEEL.max, FEEL.max);
   s.dive ??= 0; s.diveV ??= 0;
@@ -7250,7 +7332,7 @@ function placeCar(m, c0, dt) {
   const c = carView(c0), ud = m.userData;
   m.position.set(c.x, c.y, c.z); m.rotation.y = -c.h;
   bodyFeel(ud, c, dt);
-  ud.body.rotation.z = c.pitch + ud.dive; ud.body.rotation.x = ud.roll;
+  ud.frame.rotation.z = c.pitch; ud.body.rotation.z = ud.dive; ud.body.rotation.x = ud.roll;
   if (ud.ao) { ud.ao.rotation.z = c.pitch; ud.ao.position.y = 0.05 + CAR_AO.CX * Math.tan(c.pitch); }   // the patch lies on the slope, as the car does
   if (m === carMesh) {   // chassis chatter: heave and pitch, growing with speed squared, so the car smears with its own motion
     const sp = Math.min(1, Math.abs(c.vx) / 90), h = CAM_SHAKE.on && !reducedMotion ? CAM_SHAKE.chatter * sp * sp : 0, v = camShake(last / 1000 + 7.3);
