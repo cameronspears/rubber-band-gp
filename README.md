@@ -698,7 +698,7 @@ Borrowed: the safe following gap from [Mobileye's RSS](https://arxiv.org/abs/170
 
 Play testing also said a bunch of rivals got stuck at the back while 1 or 2 drove off. To split pace from traffic, a bench (`node tools/spread-bench.mjs`, 20 Pro races on 10 tracks) runs each race, then each driver alone from the same grid slot. The winner finished 13.6 s ahead of last. 9.1 s of that was pace: a Pro field spanned 1.2% to 4.5% off the limit, plus up to ±1.2% of form on the day, so the fastest and slowest could be 5% apart, about 3 s a lap. The other 4.5 s or so was traffic, nearly all of it on lap 1, where the pack queues through the opening corners while the pole sitter has clean air.
 
-Each field now spans 2% (Club 5.25% to 7.25%, Pro 1.85% to 3.85%, Elite 0 to 2%), about a real F1 grid's spread, with the middle where it was, and form on the day is ±0.5%. Winner to last fell from 13.6 s to 10.8 s, and P2's gap from 2.8 s to 2.3 s. Side by side rose from 29 s to 35 s a race, and the finishing order follows pace less strictly (rank correlation 0.85 to 0.76): closer cars swap places more. Touches stayed the same.
+Each field now spans 2% (Club 5.25% to 7.25%, Pro 1.85% to 3.85%, Elite 0 to 2%, since made faster and closer: see below), about a real F1 grid's spread, with the middle where it was, and form on the day is ±0.5%. Winner to last fell from 13.6 s to 10.8 s, and P2's gap from 2.8 s to 2.3 s. Side by side rose from 29 s to 35 s a race, and the finishing order follows pace less strictly (rank correlation 0.85 to 0.76): closer cars swap places more. Touches stayed the same.
 
 The lap-1 queue resisted every fix tried: dropping the first-lap extra gap, a shorter following margin, a longer tow, a grid closer to pace order, and rivals that pull away as soon as the car ahead does. Each moved winner-to-last by 1 s at most, and most traded it for more touches. A short race makes lap 1 count for a lot.
 
@@ -720,6 +720,22 @@ Shipped version against now, 60 races per field (these tracks have changed since
 | Hard touches (over 4 m/s), all four fields | 473 | 351 |
 
 The price of fighting is contact: against a robot that never gives room, rivals now cause twice as many touches, because they hold their ground instead of backing off. Hard touches still fell.
+
+#### Elite: the best there is
+
+Play testing said Elite should be harder, with a fight through the pack for the whole race. A new bench (`node tools/pack-bench.mjs`) starts a blind robot last in 30 Elite races, with your aids off so the rivals drive at the limit too, and records its place and how long it spends fighting (within a car's length behind or beside a rival) in each tenth of the race.
+
+At the fastest pace a CPU driver can manage, the robot won all 30 races, led by 60% distance, and spent 3 s fighting in the second half of the race. Elite was built so its quickest driver ran the braking line's plan (97% of the grip). More grip makes a CPU driver faster up to 99%; past that they run wide and lose time (solo laps, 10 tracks). So Elite now runs from 99% grip down to 0.75% off the old top, a 1.2% spread instead of 2%, and fights up to 99% too. Elite drivers also make half the mistakes.
+
+| 30 Elite races, robot at 99% grip starting last | Before | After |
+|---|---|---|
+| Robot wins | 30 | 9 |
+| Fighting, second half of the race | 3 s | 65 s (20×) |
+| Fastest lap of the race | 74.4 s | 74.0 s |
+| Touches caused by rivals, all-CPU, 90 races | 53 | 55 |
+| Spins | 0 | 0 |
+
+A driver at the braking line's pace now finishes about 2nd instead of fighting the leader all race: Elite is for drivers faster than that. One thing didn't change: a car that drives straight at the pack still gains 5 places in the first 20 s, while the rivals queue behind each other through the opening corners (see A closer field).
 
 ### Every device drops the same band
 
@@ -904,6 +920,7 @@ tools/brake-bench.mjs       Measures braking: how fast it shows on screen, and h
 tools/handling-bench.mjs    Measures each driving aids level: set moves, robot drivers of different skill, CPU races
 tools/race-bench.mjs        Measures race craft: whole races, who touches whom, passes, fights, and time stuck behind a slower car
 tools/spread-bench.mjs      Measures why the field spreads out: each race against every driver alone, pace against traffic
+tools/pack-bench.mjs        Measures the fight through the field: a fast car from the back, its place and time fighting across the race
 tools/gearbox-bench.mjs     Measures the gearboxes: launches, shift points, downshifts, and robots that shift like people
 tools/frame-bench.mjs       Measures frame time: races in real Chrome at a MacBook Air's screen size and times every pass
 tools/sound-bench.mjs       Measures the sound: a robot's lap through the game's own synth, for loudness, scrub and speed you hear

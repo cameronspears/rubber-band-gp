@@ -5939,10 +5939,10 @@ function wxPlan(T) {
 // tools/race-bench.mjs: following, passing, defending and getting out of the way, scored by who touches whom.
 const AI = { brake: 1.12, look0: 9, lookV: 0.4, lead: 0.1, lim: W / 2 - 1.2, gap: 3.4, slide: 3, stop: 1, head: 0.02, tow: 0.25, towR: 40, trail: 0.8, press: 0.15, rt: 0.1, cover: 3, push: 0.04, held: 1.5 };   // brake share, steering look-ahead (m, s), speed look-ahead (s), widest line (m), side-by-side spacing (m), lane change (m/s), share of our own braking we count on behind a car, extra gap per m/s (s), tow: drag cut right behind a car and the distance it fades over (m), trail: share of braking we count on while turning hard (the tyres give a little more than a friction circle), press: how often pressure makes a driver overcook a corner (times 1 - cool), rt: reaction we allow ourselves behind a car (s), cover: how far inside of the middle a defending driver goes (m), push: extra share of the grip a driver uses in an attack, held: seconds stuck behind a car before we hunt it down
 // Measured: how much slower (%) a lap gets when a driver uses this share of the grip. Driver pace is set in % and turned into grip here.
-const PACE = [[0, 0.97], [1.48, 0.92], [3.39, 0.87], [5.63, 0.82], [8.16, 0.77], [11.03, 0.72]];   // 0.97: the braking line's plan, at 97% of the grip
+const PACE = [[-0.45, 0.99], [0, 0.97], [1.48, 0.92], [3.39, 0.87], [5.63, 0.82], [8.16, 0.77], [11.03, 0.72]];   // 0.97: the braking line's plan, at 97% of the grip. 0.99 is as far as a CPU driver can go: past it they run wide and lose time
 const gripFor = pct => { for (let i = 1; i < PACE.length; i++) if (pct <= PACE[i][0]) return lerp(PACE[i - 1][1], PACE[i][1], (pct - PACE[i - 1][0]) / (PACE[i][0] - PACE[i - 1][0])); return PACE[PACE.length - 1][1]; };
 // The field: pace range (% off the limit) for each level, fastest to slowest.
-const FIELDS = { club: [5.25, 7.25], pro: [1.85, 3.85], elite: [0, 2] };   // 2% from fastest to slowest, about a real F1 grid's spread: wider fields put the quickest out of sight
+const FIELDS = { club: [5.25, 7.25], pro: [1.85, 3.85], elite: [-0.45, 0.75] };   // Club and Pro span 2%, about a real F1 grid's spread: wider fields put the quickest out of sight. Elite is the best there is: from past the braking line's plan to 0.75% off it, so every place is a fight
 // Talent orders them; cool is consistency (1 = never wobbles).
 const RIVALS = [
   { name: 'Marta Snell', code: 'SNE', talent: 0, cool: 0.88 },
@@ -5958,9 +5958,10 @@ function makeRace(T, field, player, seed) {
   const r = rng(seed), cars = [player], laps = field === 'solo' ? 0 : Math.max(2, Math.round(210 / T.VT.reduce((t, v, i) => t + T.LS[i] / v, 0)));   // about 3.5 minutes at braking-line pace
   if (field !== 'solo') {
     const [lo, hi] = FIELDS[field], cols = TEAM_COLS.filter(c => c !== T.color);
-    const quali = RIVALS.map(p => { const pct = Math.max(0, lerp(lo, hi, p.talent / (RIVALS.length - 1)) + (r() - 0.5) * 1); return { p, pct, q: pct + r() * 0.8 }; });   // talent plus a little form on the day
+    const quali = RIVALS.map(p => { const pct = Math.max(PACE[0][0], lerp(lo, hi, p.talent / (RIVALS.length - 1)) + (r() - 0.5) * 1); return { p, pct, q: pct + r() * 0.8 }; });   // talent plus a little form on the day
     quali.sort((a, b) => a.q - b.q);   // qualifying: fastest at the front, give or take; you start at the back
-    quali.reverse().forEach(({ p, pct }, k) => cars.unshift({ ...newCarState(T), drv: { ...p, color: cols[p.talent % cols.length], pct, grip: gripFor(pct), react: 0.18 + r() * 0.15, off: 0, side: 0, r: rng(seed * 31 + k) } }));
+    // Elite drivers make half the mistakes: their cool is moved halfway to 1.
+    quali.reverse().forEach(({ p, pct }, k) => cars.unshift({ ...newCarState(T), drv: { ...p, cool: field === 'elite' ? 1 - (1 - p.cool) / 2 : p.cool, color: cols[p.talent % cols.length], pct, grip: gripFor(pct), react: 0.18 + r() * 0.15, off: 0, side: 0, r: rng(seed * 31 + k) } }));
   }
   cars.forEach((c, k) => {   // two staggered columns, 8 m apart, behind the line
     const i = (T.M - 3 - k * 2 + T.M) % T.M, lat = k % 2 ? 4.5 : -4.5;
@@ -5979,7 +5980,7 @@ function newLap(T, d, cool) {
   const gF = fightGrip(d); d.VF = cool ? d.V : speedProfile(T, gF, AI.brake * gF);   // the plan when fighting for a place: later brakes, more speed
 }
 // In a fight a driver digs deeper than the pace they can hold for a whole race, up to the car's limit.
-const fightGrip = d => Math.min(0.97, d.grip + AI.push);
+const fightGrip = d => Math.min(PACE[0][1], d.grip + AI.push);
 // How fast a car is crossing the road (m/s, + towards the left edge).
 const latV = (T, c) => { const ch = Math.cos(c.h), sh = Math.sin(c.h); return (c.vx * ch - c.vy * sh) * T.NX[c.idx] + (c.vx * sh + c.vy * ch) * T.NZ[c.idx]; };
 function aiInput(R, c, dt) {
