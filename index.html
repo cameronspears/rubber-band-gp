@@ -1534,7 +1534,7 @@ const PHOTO = { look: [0.60, 1.10, 1.40], wb: 0.18 };
 // or null for the game's own focus pull; shutter is the share of a frame the shutter is open; cut means this frame
 // starts a new shot, so nothing smears or ghosts across it.
 const post = { dof: 1, dir: new THREE.Vector3(), blur: false, lastPos: new THREE.Vector3(), frame: 0, carPrev: new THREE.Matrix4(), inv: new THREE.Matrix4(), lastSpin: 0,
-  lens: null, shutter: 0.5, blurCap: 56, barrel: 0, cut: false };
+  lens: null, shutter: 0.5, blurCap: 56, barrel: 0, rush: 0, cut: false };
 // 2x MSAA: with the temporal pass resolving edges, 4x measured the same shimmer for 1 ms more (1920x1080, M4).
 post.rt = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: LOW ? 0 : 2, depthTexture: new THREE.DepthTexture(1, 1, THREE.FloatType) });
 // Temporal anti-aliasing history: two targets swapped every frame. The result carries the mips the glare reads.
@@ -1645,11 +1645,11 @@ post.mat = new THREE.ShaderMaterial({
     camWorld: { value: new THREE.Matrix4() }, prevVP: { value: new THREE.Matrix4() }, shutter: { value: 0 },
     carDelta: { value: new THREE.Matrix4() }, curVP: { value: new THREE.Matrix4() }, carPos: { value: new THREE.Vector3(1e9, 0, 0) }, spin: { value: 0 },
     rivDelta: { value: Array.from({ length: OTHER_CARS }, () => new THREE.Matrix4()) }, rivPos: { value: Array.from({ length: OTHER_CARS }, () => new THREE.Vector3(1e9, 0, 0)) },
-    cocMax: { value: 12 }, blurCap: { value: 56 }, barrel: { value: 0 }, grade: { value: new THREE.Vector3(...PHOTO.look) }, wb: { value: PHOTO.wb },
+    cocMax: { value: 12 }, blurCap: { value: 56 }, barrel: { value: 0 }, rush: { value: 0 }, grade: { value: new THREE.Vector3(...PHOTO.look) }, wb: { value: PHOTO.wb },
     wc: { value: [0, 1, 2, 3].map(() => new THREE.Vector3()) }, wa: { value: [0, 1, 2, 3].map(() => new THREE.Vector3()) } },
   vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }',
   fragmentShader: `precision highp float;
-    uniform sampler2D tColor, tAO; uniform vec2 res; uniform float sharp, exposure, shutter, spin, seed, focus, aperture, cocMax, blurCap, barrel, wb; uniform vec3 grade; uniform mat4 camWorld, prevVP, carDelta, curVP, rivDelta[${OTHER_CARS}]; uniform vec3 carPos, rivPos[${OTHER_CARS}], wc[4], wa[4]; varying vec2 vUv; ${DEPTH_GLSL}
+    uniform sampler2D tColor, tAO; uniform vec2 res; uniform float sharp, exposure, shutter, spin, seed, focus, aperture, cocMax, blurCap, barrel, rush, wb; uniform vec3 grade; uniform mat4 camWorld, prevVP, carDelta, curVP, rivDelta[${OTHER_CARS}]; uniform vec3 carPos, rivPos[${OTHER_CARS}], wc[4], wa[4]; varying vec2 vUv; ${DEPTH_GLSL}
     // Full-size reads only: tColor carries mips for the glare, and where the blur direction jumps (a car's edge) the GPU
     // would otherwise pick a tiny washed-out mip and draw a light rim round every car.
     vec4 tex0(vec2 u) { return textureLod(tColor, u, 0.); }
@@ -1711,7 +1711,11 @@ post.mat = new THREE.ShaderMaterial({
       bool mine = distance(P, carPos) < 4., known = mine; mat4 D = carDelta;
       if (car > .5 && !mine) for (int i = 0; i < ${OTHER_CARS}; i++) if (distance(P, rivPos[i]) < 4.) { D = rivDelta[i]; known = true; }
       vec2 vel = (uv - toUv(prevVP, car > .5 ? (D * vec4(P, 1.)).xyz : P)) * shutter * (car > .5 && !known ? 0. : 1.);
-      float vpx = length(vel * res), cap = blurCap * k, j = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715))));
+      // At speed the world's streaks stretch towards the edges of the frame, up to 1.8x at the rim flat out, as Burnout
+      // and NFS do: the middle (and the car) stays crisp, the periphery, where people read their speed, rushes.
+      // Blur everywhere would cost speed: strong full-frame blur lowered it in Holm 2017.
+      if (car < .5) vel *= 1. + .8 * rush * smoothstep(.3, .85, length((uv - .5) * vec2(res.x / res.y, 1.)));
+      float vpx = length(vel * res), cap = blurCap * k * (1. + rush), j = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715))));
       if (vpx > cap) { vel *= cap / vpx; vpx = cap; }
       int wi = -1; vec3 wcen = vec3(0.), wax = vec3(0., 0., 1.);
       if (wheel > .5 && mine) for (int i = 0; i < 4; i++) if (distance(P, wc[i]) < .45) { wi = i; wcen = wc[i]; wax = wa[i]; }
@@ -1786,7 +1790,7 @@ function drawFrame() {
   const U = post.mat.uniforms, moved = cam.position.distanceTo(post.lastPos);
   U.camWorld.value.copy(cam.matrixWorld);
   const cut = post.cut || moved > 8; post.cut = false;   // 345 km/h at 20 fps is under 5 m a frame; a camera change is more
-  U.shutter.value = post.blur && !cut ? post.shutter : 0; U.blurCap.value = post.blurCap; U.barrel.value = post.barrel;
+  U.shutter.value = post.blur && !cut ? post.shutter : 0; U.blurCap.value = post.blurCap; U.barrel.value = post.barrel; U.rush.value = post.rush;
   U.curVP.value.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse);
   const ud = carMesh && carMesh.userData, body = ud && ud.body;
   if (body) {   // the player's car: how it moved since last frame, and how far its wheels turned while the shutter was open
@@ -7529,7 +7533,9 @@ const camLook = new THREE.Vector3(); let camSnap = true, flyFrom = null, flyEar 
 // F1 suspension at speed), reprojected through its own motion, and the camera holds steady at speed so temporal AA
 // keeps far detail. The chatter is kept to what a real F1 chassis does: a few millimetres at top speed. An 8 cm
 // chatter blurred the car more (37% of frames above 200 km/h) but made it bounce like a road car on a cobbled street.
-const CAM_SPRING = { w: 4.5, z: 0.7, max: 1.8 };   // natural frequency (rad/s), damping ratio, furthest lag (m)
+const CAM_SPRING = { w: 4.5, z: 0.7, max: 1.8 };
+const CAM_FOV = [[60, 80], [70, 88]];   // vertical fov (deg) standing and flat out: chase views, T-cam
+let camFov = 0;   // natural frequency (rad/s), damping ratio, furthest lag (m)
 const CAM_SHAKE = { on: true, chatter: 0.005 };   // master switch for kerb jolts and chassis chatter (off for still captures); chatter heave at full speed (m): peaks about 4 mm, F1 ride height is about 30 mm
 // Vibration is band-limited (9-18 Hz, under the 30 fps limit), not fresh noise every frame: three sines per axis at
 // unrelated phases. It looks the same at any refresh rate, and temporal AA can follow it.
@@ -7555,10 +7561,13 @@ function chasePose(dt, snap) {
   // onboard on top of the airbox, the F1 games' favourite, high enough to see the apex over the nose and halo (the old
   // cockpit view sat at 1.25 m, too low to judge a corner). Far chase (camMode 2): Gran Turismo's far view, higher and
   // further back than the chase but on the same tight spring (the old TV camera trailed 26 m back on a slow lag).
-  if (camMode === 1) return { pos: new THREE.Vector3(c.x - f2x * 0.2, c.y + 1.55, c.z - f2z * 0.2), look: new THREE.Vector3(c.x + f2x * 35, c.y + 0.4, c.z + f2z * 35) };
-  // Speed squat: the faster you go, the lower and closer the camera rides. Ground flow is speed over eye height, so
-  // dropping from 4 m to 2.9 m makes the road rush past 38% faster at full speed, and slow corners keep the high view.
-  const far = camMode === 2, sq = smooth(30, 90, Math.abs(c.vx)), back = far ? 16 - 1.5 * sq : 10.5 - sq, L = camLag, S = CAM_SPRING;
+  // Speed (0 to 1) widens the lens: people judge their own speed from the edges streaming past at the sides of their
+  // view, so a narrow view reads slow (Pretto 2009; SWOV), and a wider one raises perceived speed, the strongest effect
+  // in Holm, Skovhus & Kraus 2017. Eased, so a lift or a brake breathes the frame back in.
+  const rush = reducedMotion ? 0 : smooth(25, 88, Math.abs(c.vx)), F = CAM_FOV[camMode === 1 ? 1 : 0], fovT = F[0] + (F[1] - F[0]) * rush;
+  camFov = snap || !camFov ? fovT : lerp(camFov, fovT, follow(dt, 3));
+  if (camMode === 1) return { pos: new THREE.Vector3(c.x - f2x * 0.2, c.y + 1.55, c.z - f2z * 0.2), look: new THREE.Vector3(c.x + f2x * 35, c.y + 0.4, c.z + f2z * 35), fov: camFov, rush };
+  const far = camMode === 2, back = far ? 16 : 10.5, L = camLag, S = CAM_SPRING;
   // The car's acceleration in the world drives the spring: the camera lags behind it by about a / w^2.
   const jump = !L.last || Math.hypot(c.x - L.last.x, c.z - L.last.z) > 10;   // first frame, respawn or cut: no spring kick
   if (snap || jump || dt <= 0) { L.off.set(0, 0, 0); L.vel.set(0, 0, 0); L.acc.set(0, 0, 0); L.carV = null; }
@@ -7571,8 +7580,18 @@ function chasePose(dt, snap) {
     L.off.addScaledVector(L.vel, dt); if (L.off.length() > S.max) L.off.setLength(S.max);
   }
   L.last = { x: c.x, z: c.z };
-  const o = L.off;
-  return { pos: new THREE.Vector3(c.x - fx * back + o.x, c.y + (far ? 6.2 - sq * 1.2 : 4.0 - sq * 1.1), c.z - fz * back + o.z), look: new THREE.Vector3(c.x + f2x * (far ? 9 : 5) + o.x, c.y + (far ? 1.6 : 1.1), c.z + f2z * (far ? 9 : 5) + o.z) };
+  // Dolly zoom: as the lens widens, the camera slides in along its line of sight just enough to keep the car the same
+  // size (its distance times tan(fov/2) held), so the car stays put and only the world stretches past it. Without
+  // this the car shrank 17% at full speed, which reads as further away, not faster. Held at the rear wing, not the
+  // middle: closer in, the near end looms, and holding the middle grew the car 19%; this holds it within 3%. Sliding along the sight line also
+  // keeps the camera high: about 3.5 m at full speed (it used to drop to 2.9 m), and a higher camera reads faster (Holm 2017).
+  const o = L.off, ahead = far ? 9 : 5;
+  const look = new THREE.Vector3(c.x + f2x * ahead, c.y + (far ? 1.6 : 1.1), c.z + f2z * ahead);
+  const pos = new THREE.Vector3(c.x - fx * back, c.y + (far ? 6.2 : 4.0), c.z - fz * back);
+  const ax = _v.copy(look).sub(pos), Dl = ax.length(), a = (f2x * (ahead + 2.5) * ax.x + f2z * (ahead + 2.5) * ax.z) / Dl;   // a: how far the look point sits past the car's rear wing along the sight line
+  const m = ((Dl - a) * Math.tan(F[0] * Math.PI / 360) / Math.tan(camFov * Math.PI / 360) + a) / Dl;
+  pos.sub(look).multiplyScalar(m).add(look);
+  return { pos: pos.add(_s.set(o.x, 0, o.z)), look: look.add(_s), fov: camFov, rush };
 }
 const follow = (dt, rate = 3) => 1 - Math.exp(-dt * rate);   // frame-rate independent easing
 // A pose can also carry a camera: fov (deg), roll (rad), lens (post.lens), shutter, blurCap, barrel, and cut (a new shot).
@@ -7582,7 +7601,7 @@ function applyPose(p, k) {
   cam.up.set(0, 1, 0);
   if (p.roll) { const f = _v.copy(camLook).sub(cam.position).normalize(); cam.up.multiplyScalar(Math.cos(p.roll)).addScaledVector(_s.crossVectors(f, cam.up), Math.sin(p.roll)); }
   cam.lookAt(camLook);
-  post.lens = p.lens || null; post.shutter = p.shutter ?? 0.5; post.blurCap = p.blurCap ?? 56; post.barrel = p.barrel ?? 0; if (p.cut) post.cut = true;
+  post.lens = p.lens || null; post.shutter = p.shutter ?? 0.5; post.blurCap = p.blurCap ?? 56; post.barrel = p.barrel ?? 0; post.rush = p.rush ?? 0; if (p.cut) post.cut = true;
   if (p.fov && Math.abs(cam.fov - p.fov) > 1e-3) { cam.fov = p.fov; cam.updateProjectionMatrix(); }
 }
 
@@ -7967,6 +7986,7 @@ function frame(now) {
     case 'flyin': {
       const t = Math.min(1, phaseT / 2.6), k = ease(t), to = chasePose(dt, true);
       flyEar = to.pos; cam.position.lerpVectors(flyFrom.pos, to.pos, k); camLook.lerpVectors(flyFrom.look, to.look, k); cam.position.y += Math.sin(k * Math.PI) * 120 * (1 - k); cam.lookAt(camLook);
+      cam.fov = lerp(55, to.fov, k); cam.updateProjectionMatrix();
       placeCars(dt);
       if (t >= 1) setPhase('countdown');
       break;
@@ -8005,7 +8025,6 @@ function frame(now) {
         pose.pos.x += v[0] * a; pose.pos.y += v[1] * a; pose.look.y += v[3] * a * 0.5;
       }
       applyPose(pose, 1);
-      cam.fov = lerp(cam.fov, (camMode === 1 ? 70 : 60) + Math.min(14, Math.abs(car.vx) * 0.13), 0.08); cam.updateProjectionMatrix();
       updateHud();
       break;
     }
@@ -8021,7 +8040,7 @@ function frame(now) {
     case 'setup': stepSetup(dt); if (setup && setup.back !== 'paused') applyPose(overviewPose(dt), follow(dt)); break;
   }
   padFeel(dt, now); if (phase !== 'paused') signsTick(track, dt);
-  if (!phaseIs('racing', 'countdown', 'results', 'replay') && cam.fov !== 55) { cam.fov = 55; cam.updateProjectionMatrix(); }
+  if (!phaseIs('flyin', 'racing', 'countdown', 'results', 'replay') && cam.fov !== 55) { cam.fov = 55; cam.updateProjectionMatrix(); }
   if (car && track) updateLine(dt);
   updateAudio(phaseIs('countdown', 'racing', 'flyin', 'results', 'replay'));
   if (car) car.hit = 0;

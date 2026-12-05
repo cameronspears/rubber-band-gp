@@ -356,6 +356,24 @@ The car's physics are untouched, so the CPU drivers and the braking line behave 
 
 Tried and dropped: brake discs that glow when hot. The heat model worked (discs at 650 to 820 °C into slow corners), but from the chase camera the glow is hidden behind the car, and up close it read as a painted ring.
 
+### Speed you can see
+
+You judge your own speed from what streams past the edges of your view, not from the car in front of you. A narrow view makes people underestimate speed ([Pretto, 2009](https://www.research.unipd.it/bitstream/11577/3425122/1/PrettoP_Thesis_PhD.pdf)), and in a racing-game study a wider view raised perceived speed most, while strong blur everywhere lowered it ([Holm, Skovhus & Kraus, 2017](https://rd.springer.com/chapter/10.1007/978-3-319-55834-9_14)). So, as you speed up:
+
+- **The lens widens** from 60° to 80° (the T-cam from 70° to 88°), and breathes back in when you brake.
+- **The camera dollies in to match**, so the car stays the same size while the world stretches round it. Before, the view widened but the camera stayed back, and the car shrank 17% at full speed, which reads as further away, not faster. Now it holds within 3%.
+- **Streaks stretch towards the edges of the frame**, up to 1.8x at the rim flat out. The middle and the car stay crisp.
+
+A bench drives a lap with the AI and logs, every frame, the car's height on screen and how fast the track edges in the outer fifth of each side move. At 75 m/s and up on `m-204`:
+
+| | Before | After |
+|---|---|---|
+| Car height on screen (slow → flat out) | 30% → 25% | 33% → 34% |
+| Edge flow (frame widths per frame) | 0.038 | 0.044 (+17%) |
+| Camera height | 2.9 m | 3.5 m |
+
+Tried and dropped: a lens that bows lines outwards at speed. It squeezes the edges of the frame, which slows exactly the flow you read speed from. With reduced motion on, the lens and streaks stay fixed.
+
 ### Driving aids: learn on a steady car, race a real one
 
 Pick **Full**, **Some** or **Off** on the track screen, or change it from the pause menu mid-race.
