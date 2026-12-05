@@ -2174,7 +2174,7 @@ function snapBand(T, u) {
 function bandCenter(B, toGround) { let cx = 0, cy = 0, ext = 0, zt = 0, zb = Infinity; for (let i = 0; i < B.n; i++) { cx += B.x[i]; cy += B.y[i]; zt = Math.max(zt, B.z[i]); zb = Math.min(zb, B.z[i]); } cx /= B.n; cy /= B.n; for (let i = 0; i < B.n; i++) ext = Math.max(ext, Math.hypot(B.x[i] - cx, B.y[i] - cy)); const lo = toGround ? 0 : zb; return { x: cx * S, z: cy * S, ext: ext * S, y: (zt + lo) / 2 * S, span: (zt - lo) / 2 * S * (toGround ? 1 : 1.15) }; }   // held: frame the band; falling: band down to the ground
 
 // ---------- Track from band shape ----------
-const NAMES_A = ['Snapback', 'Elastica', 'Twang', 'Stretchford', 'Rebound', 'Loopwell', 'Coilmoor', 'Tensile', 'Slingby', 'Latex Valley', 'Ricochet', 'Pinged'];
+const NAMES_A = ['Brackenridge', 'Stonehaven', 'Marlow Heath', 'Kessington', 'Valmont', 'Redmere', 'Hollin Cross', 'Castlebrook', 'Aldmoor', 'Fairhaven', 'Monteverde', 'Larchfield'];
 const NAMES_B = ['Ring', 'Raceway', 'Circuit', 'Park', 'Autodrome', 'International', 'Speedway', 'Grand Prix Circuit'];
 const VENUE_KEYS = ['parkland', 'forest', 'desert', 'coast', 'alpine', 'city'], STREET_VENUES = ['coast', 'city'], PAINT_VENUES = ['parkland', 'desert'];   // the setting each circuit is built in (see VENUES); street circuits have walls, not gravel; modern ones painted tarmac run-off (PAINT)
 // Circuit alignment, the way road engineers lay out a route: straight lines along the band's straight stretches,
@@ -3434,7 +3434,7 @@ const VENUES = {
   alpine: { name: 'Alpine', fields: [0x7f9a55, 0x6f8f50, 0x88a060, 0x6f8f50, 0xa3a77a], wood: 0.3, cone: true, lake: true, lots: true, tunnel: true, copses: 110, copse: 0.8, hills: { r: [4500, 20000], h: [800, 2000], cols: [0x4d6b34, 0x2f4a2a], ridge: true, snow: 1500, air: 10000 } },
   city: { name: 'City', street: true, city: true, tunnel: true, copses: 0, hills: { r: [9000, 21000], h: [100, 380], cols: [0x587d3c, 0x3d5a33] } },
 };
-const ADS = [['RUBBER BAND GP', '#d8423a', '#ffffff'], ['TWANG', '#151a1f', '#ffd23a'], ['SNAPBACK TYRES', '#2f6fd6', '#ffffff'], ['LATEX', '#f4f4f4', '#151a1f'], ['LOOPWELL', '#2fa36b', '#ffffff'], ['ELASTICA', '#7b3fb8', '#ffffff']];
+const ADS = [['RUBBER BAND GP', '#d8423a', '#ffffff'], ['ZENTRO', '#151a1f', '#ffd23a'], ['KORSA TYRES', '#2f6fd6', '#ffffff'], ['AXIAL', '#f4f4f4', '#151a1f'], ['CORVANT', '#2fa36b', '#ffffff'], ['AURELIQ', '#7b3fb8', '#ffffff']];
 // Trackside banners, each 5.3 m of printed PVC mesh over 0.75 m of guardrail (BANNER), drawn the way real circuit
 // signage is laid out: a mark and a wordmark, set big for a TV camera 50 m away, a line of small print, and a safe
 // margin at each end where the next banner's edge overlaps. The shader adds the eyelets, cable ties, seams and wear.
@@ -3454,26 +3454,26 @@ function sponsorArt(g, w, h) {
       g.fillStyle = fg; g.fillRect(x0 + 1110, 40, 4, h - 80); word('WORLD', x0 + 1140, cy - 22, 34, fg, { wt: 700, track: 6 }); word('SERIES', x0 + 1140, cy + 22, 34, fg, { wt: 700, track: 6 });
     } else if (k === 1) {   // a drinks brand: yellow italic wordmark with speed slashes, a tagline
       for (let q = 0; q < 3; q++) { g.fillStyle = ['#ffd23a', '#e8b820', '#c99a12'][q]; g.beginPath(); const sx = x0 + 120 + q * 46; g.moveTo(sx + 40, 34); g.lineTo(sx + 70, 34); g.lineTo(sx + 30, h - 34); g.lineTo(sx, h - 34); g.fill(); }
-      word('TWANG', x0 + 300, cy - 4, 150, fg, { it: 'italic', wt: 800, max: 640 }); word('ENERGY', x0 + 960, cy - 26, 42, '#f4f4f4', { wt: 700, track: 10 }); word('Stay tense.', x0 + 960, cy + 30, 36, '#9aa0a6', { wt: 500 });
+      word('ZENTRO', x0 + 300, cy - 4, 150, fg, { it: 'italic', wt: 800, max: 640 }); word('ENERGY', x0 + 960, cy - 26, 42, '#f4f4f4', { wt: 700, track: 10 }); word('Stay tense.', x0 + 960, cy + 30, 36, '#9aa0a6', { wt: 500 });
     } else if (k === 2) {   // the tyre maker: a tread ring, the name, "official tyre supplier"
       const gr = g.createLinearGradient(x0, 0, x0 + cw, 0); gr.addColorStop(0, '#2a62c2'); gr.addColorStop(1, '#3a7ee6'); g.fillStyle = gr; g.fillRect(x0, 0, cw, h);
       g.fillStyle = '#151a1f'; g.beginPath(); g.arc(x0 + 150, cy, 74, 0, TAU); g.fill(); g.fillStyle = gr; g.beginPath(); g.arc(x0 + 150, cy, 36, 0, TAU); g.fill();
       g.strokeStyle = '#ffd23a'; g.lineWidth = 7; g.beginPath(); g.arc(x0 + 150, cy, 54, 0, TAU); g.stroke();
       g.fillStyle = '#2a2d33'; for (let a = 0; a < 24; a++) { g.save(); g.translate(x0 + 150, cy); g.rotate(a / 24 * TAU); g.fillRect(-4, -78, 8, 12); g.restore(); }
-      word('SNAPBACK', x0 + 270, cy - 18, 104, fg, { max: 600 }); word('TYRES', x0 + 878, cy - 18, 104, '#ffd23a', { wt: 500, max: 330 });
+      word('KORSA', x0 + 270, cy - 18, 104, fg, { max: 600 }); word('TYRES', x0 + 878, cy - 18, 104, '#ffd23a', { wt: 500, max: 330 });
       word('OFFICIAL TYRE SUPPLIER', x0 + 276, cy + 56, 30, '#d6e4fb', { wt: 700, track: 9, max: 900 });
     } else if (k === 3) {   // a white board with a fine black wordmark and a teardrop, the quiet one every circuit has
       g.fillStyle = '#151a1f'; g.fillRect(x0, h - 26, cw, 26); g.fillStyle = '#d8423a'; g.fillRect(x0, h - 26, 260, 26);
       g.fillStyle = '#151a1f'; g.beginPath(); g.moveTo(x0 + 330, cy - 70); g.bezierCurveTo(x0 + 390, cy - 10, x0 + 380, cy + 50, x0 + 330, cy + 50); g.bezierCurveTo(x0 + 280, cy + 50, x0 + 270, cy - 10, x0 + 330, cy - 70); g.fill();
-      word('LATEX', x0 + 420, cy - 12, 120, fg, { wt: 300, track: 36, max: 640 }); word('SINCE 1931', x0 + 1080, cy - 12, 28, '#555c63', { wt: 700, track: 8, max: 260 });
+      word('AXIAL', x0 + 420, cy - 12, 120, fg, { wt: 300, track: 36, max: 640 }); word('SINCE 1931', x0 + 1080, cy - 12, 28, '#555c63', { wt: 700, track: 8, max: 260 });
     } else if (k === 4) {   // a bank: an endless-loop mark and a sentence-case name
       g.strokeStyle = fg; g.lineWidth = 16; g.lineCap = 'round'; g.beginPath(); for (let a = 0; a <= 64; a++) { const th = a / 64 * TAU, d = 1 + Math.sin(th) ** 2; g[a ? 'lineTo' : 'moveTo'](x0 + 190 + 110 * Math.cos(th) / d, cy + 110 * Math.sin(th) * Math.cos(th) / d); } g.stroke();
-      word('Loopwell', x0 + 340, cy - 6, 124, fg, { wt: 700, max: 620 }); g.fillStyle = 'rgba(255,255,255,.55)'; g.fillRect(x0 + 1000, 48, 3, h - 96);
+      word('Corvant', x0 + 340, cy - 6, 124, fg, { wt: 700, max: 620 }); g.fillStyle = 'rgba(255,255,255,.55)'; g.fillRect(x0 + 1000, 48, 3, h - 96);
       word('Banking that', x0 + 1030, cy - 20, 32, fg, { wt: 500 }); word('bounces back', x0 + 1030, cy + 22, 32, fg, { wt: 500 });
     } else {   // a watchmaker: deep violet to plum, a fine crown of arcs, spaced capitals
       const gr = g.createRadialGradient(cx, cy, 20, cx, cy, cw * 0.6); gr.addColorStop(0, '#8a4fc6'); gr.addColorStop(1, '#4a2178'); g.fillStyle = gr; g.fillRect(x0, 0, cw, h);
       g.strokeStyle = '#e8d6a0'; g.lineWidth = 5; for (let q = -2; q <= 2; q++) { g.beginPath(); g.arc(cx + q * 26, cy - 34, 22, Math.PI * 1.1, Math.PI * 1.9); g.stroke(); }
-      word('ELASTICA', cx, cy + 14, 78, fg, { align: 'center', wt: 400, track: 30, max: 900 }); word('GENÈVE', cx, cy + 62, 24, '#e8d6a0', { align: 'center', wt: 700, track: 16 });
+      word('AURELIQ', cx, cy + 14, 78, fg, { align: 'center', wt: 400, track: 30, max: 900 }); word('GENÈVE', cx, cy + 62, 24, '#e8d6a0', { align: 'center', wt: 700, track: 16 });
     }
     g.restore();
   });
@@ -5006,7 +5006,7 @@ function sidewallTex(kind, blur) {   // u runs round the tyre, v from the should
   s.fillStyle = K.col; s.fillRect(0, H * 0.28, W, H * 0.08);   // compound ring
   s.textBaseline = 'middle';
   for (const x0 of [0, W / 2]) {
-    s.fillStyle = K.col; s.font = '800 34px Arial, sans-serif'; s.fillText('SNAPBACK', x0 + 40, H * 0.64);   // the maker's name in the compound's colour
+    s.fillStyle = K.col; s.font = '800 34px Arial, sans-serif'; s.fillText('KORSA', x0 + 40, H * 0.64);   // the maker's name in the compound's colour
     s.fillStyle = '#d6d8da'; s.font = '700 16px Arial, sans-serif'; s.fillText(K.label, x0 + 260, H * 0.64);
     s.fillStyle = '#45464a'; s.font = '600 9px Arial, sans-serif'; s.fillText('720 R18   F1 SPEC   ROTATION >', x0 + 410, H * 0.5);   // moulded small print, just lighter rubber
   }
@@ -5150,11 +5150,11 @@ const carMats = { dark: carStd({ color: 0x08090a, roughness: 0.9 }), ti: carStd(
 // The decal sheet: each sponsor drawn once for every place it goes, at that place's own shape, so nothing stretches.
 // Red is the accent ink, green the gold. Linear, not sRGB: the channels are coverage.
 const LIVERY = (() => {
-  const W = 2048, H = 1536, F = (px, w = 800) => `${w} ${px}px "Atkinson Hyperlegible Next", system-ui, sans-serif`;
-  const brand = [0, 1, 2].map(b => { const y = 8 + b * 268; return { pods: [8, y, 960, 160], flap: [8, y + 176, 760, 76], cover: [984, y, 700, 180], plate: [1700, y, 300, 252] }; });
-  const num = [7, 3, 12, 27, 5, 38, 19, 21, 9, 52, 8].map((n, k) => ({ n, r: [8 + k * 184, 808, 176, 176] }));
-  const part = [0, 1, 2, 3, 4, 5, 6, 7].map(k => [8 + (k % 4) * 508, 1000 + Math.floor(k / 4) * 136, 480, 120]);   // partners, 4:1
-  const mono = [0, 1, 2].map(b => [8 + b * 144, 1280, 128, 128]), fine = [8, 1432, 2032, 40];   // logo tiles; a band of microtext, 50.8:1
+  const W = 2048, H = 2272, F = (px, w = 800) => `${w} ${px}px "Atkinson Hyperlegible Next", system-ui, sans-serif`;
+  const brand = [0, 1, 2, 3, 4].map(b => { const y = 8 + b * 268; return { pods: [8, y, 960, 160], flap: [8, y + 176, 760, 76], cover: [984, y, 700, 180], plate: [1700, y, 300, 252] }; });
+  const num = [7, 3, 12, 27, 5, 38, 19, 21, 9, 52, 8].map((n, k) => ({ n, r: [8 + k * 184, 1348, 176, 176] }));
+  const part = [...Array(16).keys()].map(k => [8 + (k % 4) * 508, 1540 + Math.floor(k / 4) * 136, 480, 120]);   // partners, 4:1
+  const mono = [0, 1, 2, 3, 4].map(b => [8 + b * 144, 2084, 128, 128]), fine = [8, 2224, 2032, 40];   // logo tiles; a band of microtext, 50.8:1
   const uv = ([x, y, w, h]) => new THREE.Vector4(x / W, 1 - (y + h) / H, (x + w) / W, 1 - y / H);
   const out = document.createElement('canvas'); out.width = W; out.height = H;
   const tex = new THREE.CanvasTexture(out); tex.anisotropy = renderer.capabilities.getMaxAnisotropy();
@@ -5168,66 +5168,88 @@ const LIVERY = (() => {
       g.translate(cx, cy); g.transform(1, 0, -slant, 1, 0, 0); g.fillText(s, 0, k * 0.04); g.restore();
     };
     const round = (g, x, y, w, h, r) => { g.beginPath(); g.roundRect(x, y, w, h, r); g.fill(); };
-    const loop = (cx, cy, h) => { A.lineWidth = h * 0.16; A.beginPath(); A.ellipse(cx, cy, h * 0.62, h * 0.36, -0.35, 0, TAU); A.stroke(); G.beginPath(); G.arc(cx + h * 0.5, cy - h * 0.3, h * 0.11, 0, TAU); G.fill(); };   // a band, dropped
-    const zig = (x, cy, w, h) => { G.lineWidth = h * 0.09; G.lineJoin = 'round'; for (const dy of [-0.32, 0, 0.32]) { G.beginPath(); for (let i = 0; i <= 6; i++) G.lineTo(x + w * i / 6, cy + h * dy + (i % 2 ? -1 : 1) * h * 0.08 * (1 - Math.abs(dy))); G.stroke(); } };   // a plucked string
+    // Marks drawn in a unit square: ink in A, gold in G. mono: the one-colour version for tiling, gold drawn as ink.
+    const unit = (x, y, s, f, mono) => { for (const c of [A, G]) { c.save(); c.translate(x, y); c.scale(s, s); } f(A, mono ? A : G, mono); A.restore(); G.restore(); };
+    const poly = (c, pts) => { c.beginPath(); pts.forEach(([u, v]) => c.lineTo(u, v)); c.closePath(); c.fill(); };
+    const drop = (c, cx, cy, r) => { const k = Math.acos(1 / 1.8); c.beginPath(); c.moveTo(cx, cy - 1.8 * r); c.arc(cx, cy, r, -Math.PI / 2 + k, 1.5 * Math.PI - k); c.closePath(); c.fill(); };
+    const cut = (c, f) => { c.globalCompositeOperation = 'destination-out'; f(); c.globalCompositeOperation = 'source-over'; };
+    const MARK = {
+      octanis: (a, g, mono) => { poly(a, [...Array(8).keys()].map(k => [0.5 + 0.5 * Math.cos((k + 0.5) * TAU / 8), 0.5 + 0.5 * Math.sin((k + 0.5) * TAU / 8)])); cut(a, () => drop(a, 0.5, 0.6, 0.21)); if (!mono) drop(g, 0.5, 0.62, 0.13); },   // fuel: a drop in an octagon
+      zentro: (a, g) => { g.beginPath(); g.arc(0.16, 0.84, 0.12, 0, TAU); g.fill(); a.lineWidth = 0.1; a.lineCap = 'round'; for (const r of [0.34, 0.55, 0.76]) { a.beginPath(); a.arc(0.16, 0.84, r, -Math.PI / 2 + 0.06, -0.06); a.stroke(); } },   // telecoms: a signal spreading
+      halden: (a, g) => { poly(a, [[0.04, 0.04], [0.96, 0.04], [0.04, 0.96]]); poly(g, [[0.96, 0.18], [0.96, 0.96], [0.18, 0.96]]); },   // a bank: a folded square
+      solvane: (a, g) => { a.lineWidth = 0.07; a.beginPath(); a.arc(0.5, 0.5, 0.46, 0, TAU); a.stroke(); g.beginPath(); g.arc(0.5, 0.5, 0.33, 0, TAU); g.fill(); cut(g, () => { for (const v of [0.55, 0.67, 0.79]) g.fillRect(0, v, 1, 0.06); }); },   // energy: a sun over the horizon
+    };
+    // A title sponsor's lockup: the mark beside the name in a strip, above it on a near-square plate.
+    const lockup = (name, mark, o, rule) => ([x, y, w, h]) => { const cx = x + w / 2;
+      if (w / h > 2) { unit(x + h * 0.1, y + h * 0.1, h * 0.8, mark); text(A, name, x + h * 1.08 + (w - h * 1.18) / 2, y + h * 0.47, w - h * 1.3, h * 0.64, o); if (rule) G.fillRect(x + h * 1.12, y + h * 0.88, w - h * 1.24, h * 0.05); }
+      else { unit(cx - h * 0.26, y + h * 0.05, h * 0.52, mark); text(A, name, cx, y + h * 0.8, w * 0.92, h * 0.24, o); } };
     // The three title sponsors, each in a wide strip (pods, flap, cover) or a near-square plate (endplates).
     const BRANDS = [
-      ([x, y, w, h]) => { const cx = x + w / 2, cy = y + h / 2;   // SNAPBACK: the dropped-band mark, slanted wordmark, gold rule
-        if (w / h > 2) { loop(x + h * 0.75, cy, h * 0.8); text(A, 'SNAPBACK', x + h * 1.5 + (w - h * 1.6) / 2, cy - h * 0.04, w - h * 1.7, h * 0.66, { slant: 0.2, track: 0.02 }); G.fillRect(x + h * 1.6, y + h * 0.86, w - h * 1.75, h * 0.06); }
-        else { loop(cx, y + h * 0.3, h * 0.42); text(A, 'SNAPBACK', cx, y + h * 0.72, w * 0.92, h * 0.2, { slant: 0.2 }); G.fillRect(x + w * 0.1, y + h * 0.86, w * 0.8, h * 0.035); } },
-      ([x, y, w, h]) => { const cx = x + w / 2, cy = y + h / 2, p = h * 0.06;   // ELASTICA: a boxed logo, the name cut through to the paint
-        if (w / h > 2) { round(A, x + p, y + p, w - 2 * p, h - 2 * p, h * 0.16); text(A, 'ELASTICA', cx, cy - h * 0.03, w - h * 0.9, h * 0.56, { slant: 0.14, track: 0.06, cut: true }); G.fillRect(x + h * 0.5, y + h * 0.8, w - h, h * 0.045); }
-        else { round(A, x + p, y + p, w - 2 * p, h * 0.6, h * 0.08); text(A, 'E', cx, y + p + h * 0.3, w, h * 0.42, { slant: 0.14, cut: true }); text(A, 'ELASTICA', cx, y + h * 0.82, w * 0.9, h * 0.17, { track: 0.06 }); } },
-      ([x, y, w, h]) => { const cx = x + w / 2, cy = y + h / 2;   // TWANG: an upright, tracked wordmark and a plucked string
-        if (w / h > 2) { text(A, 'TWANG', x + (w - h * 1.4) / 2, cy, w - h * 1.6, h * 0.7, { wt: 800, track: 0.12 }); zig(x + w - h * 1.35, cy, h * 1.2, h); }
-        else { zig(x + w * 0.2, y + h * 0.3, w * 0.6, h * 0.42); text(A, 'TWANG', cx, y + h * 0.74, w * 0.9, h * 0.24, { track: 0.12 }); } },
+      lockup('OCTANIS', MARK.octanis, { slant: 0.18, track: 0.02 }, true),
+      ([x, y, w, h]) => { const cx = x + w / 2, cy = y + h / 2, p = h * 0.06;   // AURELIQ: a boxed logo, the name cut through to the paint
+        if (w / h > 2) { round(A, x + p, y + p, w - 2 * p, h - 2 * p, h * 0.16); text(A, 'AURELIQ', cx, cy - h * 0.03, w - h * 0.9, h * 0.56, { slant: 0.14, track: 0.06, cut: true }); G.fillRect(x + h * 0.5, y + h * 0.8, w - h, h * 0.045); }
+        else { round(A, x + p, y + p, w - 2 * p, h * 0.6, h * 0.08); text(A, 'A', cx, y + p + h * 0.3, w, h * 0.42, { slant: 0.14, cut: true }); text(A, 'AURELIQ', cx, y + h * 0.82, w * 0.9, h * 0.17, { track: 0.06 }); } },
+      lockup('ZENTRO', MARK.zentro, { wt: 800, track: 0.14 }),
+      lockup('HALDEN', MARK.halden, { wt: 700, track: 0.28 }, true),
+      lockup('SOLVANE', MARK.solvane, { slant: 0.1, track: 0.04 }),
     ];
     // Eight technical partners, the small logos a modern car is covered in, each with its own mark.
     const PARTNERS = [
-      ([x, y, w, h]) => { A.lineWidth = h * 0.12; A.beginPath(); A.arc(x + h * 0.5, y + h / 2, h * 0.3, 0, TAU); A.stroke(); text(A, 'LOOPWELL', x + h + (w - h) / 2, y + h / 2, w - h * 1.1, h * 0.6, { track: 0.04 }); },
-      ([x, y, w, h]) => { A.lineWidth = h * 0.08; A.strokeRect(x + h * 0.08, y + h * 0.1, w - h * 0.16, h * 0.8); text(A, 'LATEX', x + w / 2, y + h / 2, w - h * 0.6, h * 0.55, { track: 0.3 }); },
-      ([x, y, w, h]) => { G.fillRect(x + h * 0.12, y + h * 0.28, h * 0.44, h * 0.44); text(A, 'TENSILE', x + h * 0.7 + (w - h * 0.8) / 2, y + h / 2, w - h * 0.9, h * 0.62, { slant: 0.2, track: 0.04 }); },
-      ([x, y, w, h]) => { G.lineWidth = h * 0.1; G.beginPath(); G.arc(x + w / 2, y + h * 1.05, w * 0.36, Math.PI * 1.15, Math.PI * 1.85); G.stroke(); text(A, 'RECOIL', x + w / 2, y + h * 0.6, w * 0.8, h * 0.5, { wt: 800, track: 0.1 }); },
-      ([x, y, w, h]) => { for (const k of [0, 1]) G.fillRect(x + h * (0.1 + k * 0.22), y + h * 0.2, h * 0.12, h * 0.6); text(A, 'STRETCHLINE', x + h * 0.6 + (w - h * 0.7) / 2, y + h / 2, w - h * 0.75, h * 0.5, { slant: 0.12 }); },
-      ([x, y, w, h]) => { round(A, x + h * 0.06, y + h * 0.06, w - h * 0.12, h * 0.88, h * 0.44); text(A, 'BUNGEE', x + w / 2, y + h / 2, w - h * 0.9, h * 0.58, { cut: true, track: 0.06 }); },
-      ([x, y, w, h]) => { text(A, 'KNOTWORKS', x + (w - h * 0.5) / 2, y + h / 2, w - h * 0.7, h * 0.55, { wt: 600 }); G.beginPath(); G.arc(x + w - h * 0.3, y + h / 2, h * 0.16, 0, TAU); G.fill(); },
+      ([x, y, w, h]) => { A.lineWidth = h * 0.12; A.beginPath(); A.arc(x + h * 0.5, y + h / 2, h * 0.3, 0, TAU); A.stroke(); text(A, 'CORVANT', x + h + (w - h) / 2, y + h / 2, w - h * 1.1, h * 0.6, { track: 0.04 }); },
+      ([x, y, w, h]) => { A.lineWidth = h * 0.08; A.strokeRect(x + h * 0.08, y + h * 0.1, w - h * 0.16, h * 0.8); text(A, 'AXIAL', x + w / 2, y + h / 2, w - h * 0.6, h * 0.55, { track: 0.3 }); },
+      ([x, y, w, h]) => { G.fillRect(x + h * 0.12, y + h * 0.28, h * 0.44, h * 0.44); text(A, 'QUANTIS', x + h * 0.7 + (w - h * 0.8) / 2, y + h / 2, w - h * 0.9, h * 0.62, { slant: 0.2, track: 0.04 }); },
+      ([x, y, w, h]) => { G.lineWidth = h * 0.1; G.beginPath(); G.arc(x + w / 2, y + h * 1.05, w * 0.36, Math.PI * 1.15, Math.PI * 1.85); G.stroke(); text(A, 'ARVENTA', x + w / 2, y + h * 0.6, w * 0.8, h * 0.5, { wt: 800, track: 0.1 }); },
+      ([x, y, w, h]) => { unit(x + h * 0.1, y + h * 0.1, h * 0.8, (a, g) => poly(g, [[0.04, 0.32], [0.52, 0.32], [0.52, 0.1], [0.96, 0.5], [0.52, 0.9], [0.52, 0.68], [0.04, 0.68]])); text(A, 'FERRANO LOGISTICS', x + h + (w - h * 1.05) / 2, y + h / 2, w - h * 1.15, h * 0.5, { slant: 0.12 }); },
+      ([x, y, w, h]) => { round(A, x + h * 0.06, y + h * 0.06, w - h * 0.12, h * 0.88, h * 0.44); text(A, 'NIMBUS', x + w / 2, y + h / 2, w - h * 0.9, h * 0.58, { cut: true, track: 0.06 }); },
+      ([x, y, w, h]) => { unit(x + h * 0.08, y + h * 0.1, h * 0.84, (a, g) => poly(g, [[0.02, 0.66], [0.5, 0.24], [0.98, 0.2], [0.56, 0.46], [0.36, 0.84]])); text(A, 'KESTREL', x + h + (w - h * 1.05) / 2, y + h / 2, w - h * 1.15, h * 0.55, { wt: 600, track: 0.08 }); },
       ([x, y, w, h]) => { A.beginPath(); A.moveTo(x + h * 0.1, y + h * 0.85); A.lineTo(x + h * 0.5, y + h * 0.15); A.lineTo(x + h * 0.9, y + h * 0.85); A.fill(); text(A, 'ARC DYNAMICS', x + h + (w - h) / 2, y + h / 2, w - h * 1.1, h * 0.5, { track: 0.05 }); },
+      ...[['HELIX', (a, g) => { for (let k = 1; k < 8; k += 2) g.fillRect(0.06 + k * 0.11, 0.5 - 0.3 * Math.abs(Math.sin(k * 0.11 * 1.5 * Math.PI)), 0.05, 0.6 * Math.abs(Math.sin(k * 0.11 * 1.5 * Math.PI))); a.lineWidth = 0.09; for (const s of [1, -1]) { a.beginPath(); for (let i = 0; i <= 24; i++) a.lineTo(0.06 + i / 24 * 0.88, 0.5 + s * 0.34 * Math.cos(i / 24 * 3 * Math.PI)); a.stroke(); } }, { wt: 800, track: 0.2 }],
+        ['SIGNA', (a, g) => poly(g, [...Array(8).keys()].map(k => { const r = k % 2 ? 0.13 : 0.48; return [0.5 + r * Math.cos(k * TAU / 8 - Math.PI / 2), 0.5 + r * Math.sin(k * TAU / 8 - Math.PI / 2)]; })), { slant: 0.18 }],
+        ['LINKORA', (g, k) => { k.beginPath(); k.arc(0.22, 0.5, 0.13, 0, TAU); k.arc(0.78, 0.5, 0.13, 0, TAU); k.fill(); g.fillRect(0.22, 0.45, 0.56, 0.1); }, { track: 0.12 }],
+        ['TENSOR', g => { for (const [u, v] of [[0.14, 0.14], [0.54, 0.14], [0.14, 0.54]]) g.fillRect(u, v, 0.32, 0.32); }, { wt: 600, track: 0.1 }],
+        ['FASTRA', (g, k) => { k.lineWidth = 0.12; k.lineJoin = 'miter'; for (const u of [0.15, 0.45]) { k.beginPath(); k.moveTo(u, 0.2); k.lineTo(u + 0.25, 0.5); k.lineTo(u, 0.8); k.stroke(); } }, { slant: 0.2, track: 0.02 }],
+        ['MERIDIAN', a => { a.lineWidth = 0.08; a.beginPath(); a.arc(0.5, 0.5, 0.42, 0, TAU); a.moveTo(0.67, 0.5); a.ellipse(0.5, 0.5, 0.17, 0.42, 0, 0, TAU); a.moveTo(0.08, 0.5); a.lineTo(0.92, 0.5); a.stroke(); }, { wt: 600, track: 0.08 }],
+        ['ORBIT', (a, g) => { a.beginPath(); a.arc(0.5, 0.5, 0.26, 0, TAU); a.fill(); g.lineWidth = 0.08; g.beginPath(); g.ellipse(0.5, 0.5, 0.48, 0.15, -0.4, 0, TAU); g.stroke(); }, { wt: 800, track: 0.3 }],
+        ['NOVA MATERIALS', g => { g.lineWidth = 0.1; g.beginPath(); for (let i = 0; i < 6; i++) g.lineTo(0.5 + 0.36 * Math.cos(i * TAU / 6), 0.5 + 0.36 * Math.sin(i * TAU / 6)); g.closePath(); g.stroke(); }, { track: 0.04 }],
+      ].map(([s, mark, o]) => ([x, y, w, h]) => { for (const g of [A, G]) { g.save(); g.translate(x, y); g.scale(h, h); } mark(A, G); A.restore(); G.restore(); text(A, s, x + h * 1.05 + (w - h * 1.15) / 2, y + h / 2, w - h * 1.25, h * 0.55, o); }),
     ];
     brand.forEach((r, b) => Object.values(r).forEach(box => BRANDS[b](box)));
     part.forEach((r, k) => PARTNERS[k](r));
-    { const [m0, m1, m2] = mono, c = r => [r[0] + 64, r[1] + 64];   // each title sponsor's mark alone, for tiling
-      A.lineWidth = 16; A.beginPath(); A.ellipse(...c(m0), 46, 27, -0.35, 0, TAU); A.stroke();
-      round(A, m1[0] + 22, m1[1] + 22, 84, 84, 14); text(A, 'E', ...c(m1), 84, 58, { slant: 0.14, cut: true });
-      A.lineWidth = 9; A.lineJoin = 'round'; for (const dy of [-26, 0, 26]) { A.beginPath(); for (let i = 0; i <= 6; i++) A.lineTo(m2[0] + 22 + i * 14, m2[1] + 64 + dy + (i % 2 ? -8 : 8)); A.stroke(); } }
+    [MARK.octanis, null, MARK.zentro, MARK.halden, MARK.solvane].forEach((f, b) => f && unit(mono[b][0] + 14, mono[b][1] + 14, 100, f, true));   // each title sponsor's mark alone, for tiling
+    { const m1 = mono[1], c = r => [r[0] + 64, r[1] + 64];
+      round(A, m1[0] + 22, m1[1] + 22, 84, 84, 14); text(A, 'A', ...c(m1), 84, 58, { slant: 0.14, cut: true }); }
     { const [x, y, w, h] = fine; A.save(); A.font = F(h * 0.72, 600); A.textAlign = 'left'; A.letterSpacing = '3px'; let t = '', k = 0;   // fills the strip exactly, so the band tiles without a seam
-      const words = ['RUBBER BAND GP', 'SNAPBACK', 'ELASTICA', 'TWANG', 'LOOPWELL', 'LATEX', 'TENSILE', 'RECOIL', 'STRETCHLINE', 'BUNGEE', 'KNOTWORKS', 'ARC DYNAMICS'];
+      const words = ['RUBBER BAND GP', 'OCTANIS', 'AURELIQ', 'ZENTRO', 'CORVANT', 'AXIAL', 'QUANTIS', 'ARVENTA', 'FERRANO LOGISTICS', 'NIMBUS', 'KESTREL', 'ARC DYNAMICS', 'HALDEN', 'SOLVANE', 'HELIX', 'SIGNA', 'LINKORA', 'TENSOR', 'FASTRA', 'MERIDIAN', 'ORBIT', 'NOVA MATERIALS'];
       while (A.measureText(t + words[k % words.length] + '   /   ').width < w) t += words[k++ % words.length] + '   /   ';
       const sx = w / A.measureText(t).width; A.translate(x, y + h / 2); A.scale(sx, 1); A.fillText(t, 0, 2); A.restore(); }
     for (const { n, r: [x, y, w, h] } of num) { G.lineWidth = 7; G.lineJoin = 'round'; G.font = A.font = F(h * 0.95, 800); G.strokeText(n, x + w / 2, y + h * 0.54); A.fillText(n, x + w / 2, y + h * 0.54); }   // gold-edged numerals
-    const a = A.getImageData(0, 0, W, H).data, gd = G.getImageData(0, 0, W, H).data, o = out.getContext('2d'), id = o.createImageData(W, H), d = id.data;
-    for (let i = 3; i < d.length; i += 4) { d[i - 3] = a[i]; d[i - 2] = gd[i]; d[i] = 255; }
+    const K = cv();   // keyline: ink and gold grown by 10 px, a clear band of plain paint round every logo so no pattern runs through it
+    for (let k = 0; k < 16; k++) for (const src of [A, G]) K.drawImage(src.canvas, 10 * Math.cos(k * TAU / 16), 10 * Math.sin(k * TAU / 16));
+    K.clearRect(0, mono[0][1] - 4, W, H - mono[0][1] + 4);   // not round the tiled marks and microtext, which sit in the pattern
+    const a = A.getImageData(0, 0, W, H).data, gd = G.getImageData(0, 0, W, H).data, kd = K.getImageData(0, 0, W, H).data, o = out.getContext('2d'), id = o.createImageData(W, H), d = id.data;
+    for (let i = 3; i < d.length; i += 4) { d[i - 3] = a[i]; d[i - 2] = gd[i]; d[i - 1] = Math.max(kd[i], a[i], gd[i]); d[i] = 255; }
     o.putImageData(id, 0, 0); tex.needsUpdate = true;
   }
   draw(); document.fonts.load(F(100)).then(draw, () => {});   // again once the typeface arrives
   // Each team's third colour, the one modern liveries add to base and accent (Alpine's pink on blue, Aston's lime on green).
-  const TRI = [0xffc81e, 0xff5fa2, 0x1e9bd7, 0xc6f23a, 0x00b2a9, 0x52e252, 0xff4d2e, 0xf2c400, 0xe8202a, 0x3ad1f2, 0xffc81e];
+  const TRI = [0xffc81e, 0xff5fa2, 0x1e9bd7, 0xc6f23a, 0x00b2a9, 0x52e252, 0xff4d2e, 0xd9b45a, 0xe8202a, 0xeeeeee, 0xffc81e];   // classic pairings only: gold on green, white on maroon
   return { u: { value: tex }, team(i) {   // i: the team's place in TEAM_COLS (10 for any other colour)
-    const t = (i + Math.floor(i / 4)) % 3, sec = (t + 1) % 3, thr = (t + 2) % 3, P = k => uv(part[(i * 3 + k) % 8]);   // design, pattern, sponsors and partners step at different rates, so no two teams match
-    return { uDesign: { value: i % 4 }, uPattern: { value: (i * 3 + 1) % 4 }, uGeo: { value: (i * 3) % 7 }, uFinish: { value: [0, 1, 2, 3, 1, 2, 0, 1, 3, 2, 0][i] }, uTri: { value: new THREE.Color(TRI[i]) }, uDec: { value: [uv(brand[t].pods), uv(brand[sec].cover), uv(brand[thr].plate), uv(brand[t].flap), uv(num[Math.min(i, 10)].r),
+    const t = i % 5, sec = (t + 2) % 5, thr = (t + 4) % 5, P = k => uv(part[(i * 5 + k * 3) % 16]);   // design, pattern, sponsors and partners step at different rates, so no two teams match
+    return { uDesign: { value: i % 4 }, uPattern: { value: (i * 3 + 1) % 4 }, uGeo: { value: [0, 2, 6, 2, 5, 1, 4, 0, 1, 5, 3][i] }, uFinish: { value: [0, 1, 2, 1, 1, 2, 0, 2, 0, 2, 0][i] }, uTri: { value: new THREE.Color(TRI[i]) }, uDec: { value: [uv(brand[t].pods), uv(brand[sec].cover), uv(brand[thr].plate), uv(brand[t].flap), uv(num[Math.min(i, 10)].r),
       P(0), uv(brand[t].cover), uv(brand[thr].cover), P(1), P(2), P(3), P(4), P(5), uv(brand[sec].flap), P(6), uv(mono[t]), uv(fine), P(7), P(2), P(4)] } };
   } };
 })();
-const LIVERY_HEAD = `varying vec3 vObj, vObjN, vObjV; uniform sampler2D tLivery; uniform vec4 uDec[20]; uniform float uDesign, uPattern, uGeo, uFinish; uniform vec3 uTri;
+const LIVERY_HEAD = `varying vec3 vObj, vObjN, vObjV; uniform sampler2D tLivery; uniform vec4 uDec[20]; uniform float uDesign, uPattern, uGeo, uFinish; uniform vec3 uTri, uBase;
   #define band(d, hw) clamp(min(((hw) - abs(d)) / px + .5, 2. * (hw) / px), 0., 1.)
   #define edge(d) clamp((d) / px + .5, 0., 1.)
   float hash3(vec3 p) { p = fract(p * .1031); p += dot(p, p.zyx + 31.32); return fract((p.x + p.y) * p.z); }
   // One decal: p on its projection plane (m), inside lo..hi, read from rect r of the sheet. Gradients come from the car's
   // own smooth coordinates, so no seam shows where one decal's box ends. flip: read from the other side, never mirrored.
-  vec2 decal(vec2 p, vec2 gx, vec2 gy, vec2 lo, vec2 hi, vec4 r, float flip) {
-    if (any(lessThan(p, lo)) || any(greaterThan(p, hi))) return vec2(0.);
+  vec3 decal(vec2 p, vec2 gx, vec2 gy, vec2 lo, vec2 hi, vec4 r, float flip) {   // .r ink, .g gold, .b the keyline round both
+    if (any(lessThan(p, lo)) || any(greaterThan(p, hi))) return vec3(0.);
     vec2 sc = (r.zw - r.xy) / (hi - lo), t = (p - lo) * sc;
     if (flip > .5) { t.x = r.z - r.x - t.x; sc.x = -sc.x; }
-    return textureGrad(tLivery, r.xy + t, gx * sc, gy * sc).rg;
+    return textureGrad(tLivery, r.xy + t, gx * sc, gy * sc).rgb;
   }
   float tiled(vec2 p, vec2 gx, vec2 gy, vec2 cell, vec4 r) {   // a sheet rect repeated every cell (m): logo tiles, fine print
     vec2 sc = (r.zw - r.xy) / cell; return textureGrad(tLivery, r.xy + fract(p / cell) * (r.zw - r.xy), gx * sc, gy * sc).r;
@@ -5244,6 +5266,12 @@ const LIVERY_HEAD = `varying vec3 vObj, vObjN, vObjV; uniform sampler2D tLivery;
     float fd = 1. - smoothstep(.0025, .008, px);
     return vec2(mix(1., (.55 + .9 * k) * (.75 + .4 * crown), fd), fd * ((.5 - k) * .5 - .1 * crown));   // on near-black resin the weave shows in its shine, so roughness carries most of it
   }
+  float fieldAt(vec2 c) {   // the design's accent at a side-view point, without edges: picks a logo's colours from its centre
+    if (uDesign < .5) return step(c.y, .3 + .12 * clamp(-(c.x - .6) / 2.2, 0., 1.)) * step(-1.6, c.x) * step(c.x, 1.);
+    if (uDesign < 1.5) return step(.6 - .14 * clamp((-.1 - c.x) / 1.9, 0., 1.), c.y) * step(c.x, .2);
+    if (uDesign < 2.5) return 0.;
+    float bl = c.y - .15 - (.9 - c.x) * .15; return step(abs(bl - .08), .07) * step(-1.5, c.x) * step(c.x, .95);
+  }
   float rubber(vec3 o, float px) {   // marbles flicked up by the tyres: specks on the lower pods and floor behind the fronts, and round the diffuser
     float zone = (1. - smoothstep(.1, .38, o.y)) * smoothstep(1.75, 1.2, o.x) * smoothstep(-1.6, .4, o.x) + (1. - smoothstep(.2, .6, o.y)) * smoothstep(-1.9, -2.2, o.x);
     return zone * mix(.12, step(.88, hash3(floor(o * 220.))), 1. - smoothstep(.003, .01, px));
@@ -5251,7 +5279,7 @@ const LIVERY_HEAD = `varying vec3 vObj, vObjN, vObjV; uniform sampler2D tLivery;
 `;
 const PAINT_GLSL = `
   vec3 o = vObj, on = normalize(vObjN), gx = dFdx(o), gy = dFdy(o); float px = max(1e-4, length(fwidth(o)));
-  vec3 base = diffuseColor.rgb, acc = dot(base, vec3(.2126, .7152, .0722)) > .25 ? vec3(.02) : vec3(.86, .86, .84), gold = vec3(.85, .62, .1);
+  vec3 base = diffuseColor.rgb, ink = dot(base, vec3(.2126, .7152, .0722)) > .25 ? vec3(.02) : vec3(.86, .86, .84), acc = ink, gold = vec3(.85, .62, .1);   // ink and accent: black on light paint, white on dark
   float sideW = smoothstep(.5, .8, abs(on.z)), topW = smoothstep(.55, .8, on.y);   // decals and stripes ease off where a panel turns away, as vinyl wraps round it
   // Four designs, each one base colour and one accent with lines that follow the bodywork, which is what designers
   // praise in the 2025-26 liveries (The Race's designer verdicts): Haas's swoops, Ferrari's pinstriped upper,
@@ -5313,7 +5341,7 @@ const PAINT_GLSL = `
     vec3 cs = vec3(0.); float e = px * .35;
     for (int k = 0; k < 4; k++) { vec2 p2 = pp + vec2(k == 0 ? e : k == 1 ? -e : 0., k == 2 ? e : k == 3 ? -e : 0.), a = mat2(.94, .34, -.34, .94) * p2, b = mat2(.5, -.87, .87, .5) * p2;
       float v = floor((hash3(vec3(floor(a / vec2(.34, .11)), 1.)) + hash3(vec3(floor(b / vec2(.22, .15)), 2.))) * 2.);
-      cs += v < .5 ? col : v < 1.5 ? dark : v < 2.5 ? tri : acc; }
+      cs += v < .5 ? col : v < 1.5 ? dark : v < 2.5 ? mix(base, dark, .55) : tri; }   // test camo is mostly dark tones; the third colour only an eighth
     col = mix(col, cs * .25, smoothstep(-2.6, -2., o.x) * step(o.x, 2.45) * step(.2, o.y) * (1. - m));
   } else if (uGeo < 4.5) {   // cuts: sharp blocks in bare carbon and the third colour that follow the pod's lines, a row of arrows on the cover, a chevron on the nose
     float ln = .26 + (1. - o.x) * .1185, cutC = edge(o.y - .24) * edge(o.x + 1.75) * edge(ln - o.y) * step(o.x, 1.1);
@@ -5335,40 +5363,46 @@ const PAINT_GLSL = `
   if (dd > -.13 && dd < 0.) { float t = 1. + dd / .13; vec2 hc = (fract(pp / .022) - .5) * .022; col = mix(col, acc, mix(edge(.0156 * t - length(hc)), t * t * .5, far)); }
   float mt = tiled(pp, abs(on.z) > abs(on.y) ? gx.xy : gx.xz, abs(on.z) > abs(on.y) ? gy.xy : gy.xz, vec2(.09), uDec[15]);
   col = mix(col, acc * .8 + (dot(acc, vec3(.33)) > .5 ? vec3(0.) : vec3(.12)), mt * m * .6);
-  col = mix(col, vec3(.012), fade); col = mix(col, gold, pin * .9); col = mix(col, uTri, pin2);
+  col = mix(col, vec3(.012), fade); col = mix(col, uTri, pin * .95); col = mix(col, ink, pin2);   // the stripe in the team's third colour with a pencil line beside it: three colours, no stray gold
   float az = abs(o.z), lv = band(fract(o.x / .04) * .04 - .02, .006) * topW * step(.3, az) * step(az, .46) * step(-.95, o.x) * step(o.x, -.3) * step(.36, o.y);
   col = mix(col, col * .25, lv * .7);   // cooling louvres cut into the sidepod tops
   float fl = on.z > 0. ? 0. : 1.;   // text reads tail to nose on the right side, nose to tail on the left
-  vec2 d = vec2(0.);
-  if (sideW > 0.) d = sideW * max(max(decal(o.xy, gx.xy, gy.xy, vec2(-.45, .3), vec2(.75, .5), uDec[0], fl), decal(o.xy, gx.xy, gy.xy, vec2(-1.35, .48), vec2(-.4, .725), uDec[1], fl)),
-    max(step(0., o.z * on.z) * decal(o.xy, gx.xy, gy.xy, vec2(-2.5, .45), vec2(-2.06, .82), uDec[2], fl), decal(o.xy, gx.xy, gy.xy, vec2(1.6, .3), vec2(2., .4), uDec[5], fl)));   // pods, engine cover, endplates, nose
-  if (sideW > 0.) d = max(d, sideW * decal(o.xy, gx.xy, gy.xy, vec2(-1.98, .6), vec2(-1.72, .86), uDec[4], fl));   // the race number, big on the shark fin
-  if (topW > 0.) d = max(d, topW * decal(o.zx, gx.zx, gy.zx, vec2(-.2, 2.05), vec2(.2, 2.45), uDec[4], 0.));   // and on the nose, read from behind
-  // The partners: on the fin ahead of the number, in a row along the engine cover, on the mirrors, and across the sidepod tops.
-  if (sideW > 0.) d = max(d, sideW * max(max(decal(o.xy, gx.xy, gy.xy, vec2(-1.65, .62), vec2(-1.25, .72), uDec[8], fl), decal(o.xy, gx.xy, gy.xy, vec2(.975, .6875), vec2(1.075, .7125), uDec[14], fl)),
-    max(decal(o.xy, gx.xy, gy.xy, vec2(-1.3, .43), vec2(-1., .505), uDec[11], fl), decal(o.xy, gx.xy, gy.xy, vec2(-.95, .43), vec2(-.65, .505), uDec[12], fl))));
+  // Each logo takes one set of colours, from the field at its own centre, so a design line or the fade's dots behind it
+  // never flip its ink mid-word: the base colour's ink on the base, the base colour on the accent, white on the fade.
+  vec3 d = vec3(0.);
+  #define PUT(sv, f) { vec3 s_ = sv; vec3 g_ = fade_ > .5 ? vec3(.012) : (f) > .5 ? acc : base, k_ = fade_ > .5 ? vec3(.86, .86, .84) : (f) > .5 ? base : ink; col = mix(col, g_, s_.b); col = mix(col, k_, s_.r); col = mix(col, gold, s_.g); d = max(d, s_); }
+  #define SIDE(lo, hi, k) if (sideW > 0.) PUT(sideW * decal(o.xy, gx.xy, gy.xy, lo, hi, uDec[k], fl), fieldAt(((lo) + (hi)) * .5))
+  float fade_ = step(1.5, uDesign) * step(uDesign, 2.5);
+  SIDE(vec2(-.45, .3), vec2(.75, .5), 0)  SIDE(vec2(-1.35, .48), vec2(-.4, .725), 1)  SIDE(vec2(1.6, .3), vec2(2., .4), 5)   // pods, engine cover, nose
+  if (o.z * on.z > 0.) SIDE(vec2(-2.5, .45), vec2(-2.06, .82), 2)   // rear-wing endplates, outside
+  if (o.z * on.z < 0.) SIDE(vec2(-2.45, .62), vec2(-2.1, .7075), 19)   // and a partner inside them
+  SIDE(vec2(-1.98, .6), vec2(-1.72, .86), 4)   // the race number, big on the shark fin
+  // The partners: on the fin ahead of the number, on the mirrors, in a row along the engine cover.
+  SIDE(vec2(-1.65, .62), vec2(-1.25, .72), 8)  SIDE(vec2(.975, .6875), vec2(1.075, .7125), 14)  SIDE(vec2(-1.3, .43), vec2(-1., .505), 11)  SIDE(vec2(-.95, .43), vec2(-.65, .505), 12)
+  // On top: the number on the nose and two partners behind it, read from ahead as the rules ask; the title across the sidepod tops.
+  if (topW > 0.) { vec2 q = -o.zx, qx = -gx.zx, qy = -gy.zx; PUT(topW * decal(q, qx, qy, vec2(-.2, -2.45), vec2(.2, -2.05), uDec[4], 0.), 0.)
+    PUT(topW * decal(q, qx, qy, vec2(-.12, -1.86), vec2(.12, -1.8), uDec[17], 0.), 0.)  PUT(topW * decal(q, qx, qy, vec2(-.12, -1.76), vec2(.12, -1.7), uDec[18], 0.), 0.) }
   float sz = sign(o.z); vec2 pt = vec2(sz * (o.x - .2), -az), ptg = vec2(sz * gx.x, -sz * gx.z), ptgy = vec2(sz * gy.x, -sz * gy.z);
-  if (topW > 0.) d = max(d, topW * decal(pt, ptg, ptgy, vec2(-.35, -.62), vec2(.35, -.44), uDec[7], 0.));
-  if (topW > 0.) d = max(d, topW * max(decal(o.zx, gx.zx, gy.zx, vec2(-.12, 1.8), vec2(.12, 1.86), uDec[17], 0.), decal(o.zx, gx.zx, gy.zx, vec2(-.12, 1.7), vec2(.12, 1.76), uDec[18], 0.)));   // nose top, behind the number
-  if (o.z * on.z < 0.) d = max(d, sideW * decal(o.xy, gx.xy, gy.xy, vec2(-2.45, .62), vec2(-2.1, .7075), uDec[19], fl));   // inside the endplates: another partner
-  // Fine print: microtext along the floor line, beside the design's pinstripe, and either side of the spine.
-  float ax = fl > .5 ? -o.x : o.x, agx = fl > .5 ? -gx.x : gx.x, agy = fl > .5 ? -gy.x : gy.x;
-  if (sideW > 0.) d.r = max(d.r, sideW * max(fine(vec2(ax, o.y - .218), vec2(agx, gx.y), vec2(agy, gy.y), .02) * step(-1.5, o.x) * step(o.x, 1.5),
-    fine(vec2(ax, fa), vec2(agx, gx.y), vec2(agy, gy.y), .016) * step(fx.x, o.x) * step(o.x, fx.y)));
-  if (topW > 0. && o.y > .6) d.r = max(d.r, topW * fine(vec2(sz * o.x, az - .07), vec2(sz * gx.x, sz * gx.z), vec2(sz * gy.x, sz * gy.z), .016) * step(-1.5, o.x) * step(o.x, 0.));
-  col = mix(col, fade > .5 ? vec3(.86, .86, .84) : m > .5 ? base : acc, d.r); col = mix(col, gold, d.g);
+  if (topW > 0.) PUT(topW * decal(pt, ptg, ptgy, vec2(-.35, -.62), vec2(.35, -.44), uDec[7], 0.), 0.)
+  // Fine print: microtext along the floor line, beside the design's pinstripe, and either side of the spine, never through a logo.
+  float ax = fl > .5 ? -o.x : o.x, agx = fl > .5 ? -gx.x : gx.x, agy = fl > .5 ? -gy.x : gy.x, fp = 0.;
+  float cl = .2 + .1 * clamp((.3 - o.x) / 1.6, 0., 1.);   // the carbon line: the floor's edge, rising up the sidepod undercut toward the tail as on 2022-26 cars
+  if (sideW > 0.) fp = sideW * max(fine(vec2(ax, o.y - cl - .018), vec2(agx, gx.y), vec2(agy, gy.y), .02) * step(-1.5, o.x) * step(o.x, 1.5),
+    fine(vec2(ax, fa), vec2(agx, gx.y), vec2(agy, gy.y), .016) * step(fx.x, o.x) * step(o.x, fx.y));
+  if (topW > 0. && o.y > .6) fp = max(fp, topW * fine(vec2(sz * o.x, az - .07), vec2(sz * gx.x, sz * gx.z), vec2(sz * gy.x, sz * gy.z), .016) * step(-1.5, o.x) * step(o.x, 0.));
+  fp *= 1. - d.b; col = mix(col, fade > .5 ? vec3(.86, .86, .84) : m > .5 ? base : ink, fp); d.r = max(d.r, fp);
   // Panel joints, 2.4 mm: the nose's bolted crash structure, the engine cover behind the roll hoop, the sidepod panel, with Dzus fasteners every 9 cm.
   float sm = max(band(o.x - 1.55, .0012) * step(az, .3), band(o.x + .25, .0012) * step(.5, o.y) * step(az, .3));
   sm = max(sm, band(o.x + .2, .0012) * step(.45, az) * step(o.y, .58));
   sm = max(sm, band(length(vec2(o.x + .225, mod(o.y, .09) - .045)) - .006, .0012) * step(.45, az) * step(.12, o.y) * step(o.y, .54));
-  col *= 1. - .6 * sm;
-  col *= 1. - .5 * rubber(o, px);
-  float cf = edge(.2 - o.y);   // bare carbon below the floor line, as every car since 2022 runs
+  sm *= 1. - d.b; col *= 1. - .6 * sm;   // joints and marbles stop at a logo's keyline
+  col *= 1. - .5 * rubber(o, px) * (1. - d.b);
+  float cf = edge(cl - o.y);   // bare carbon below it, as every car since 2022 runs
   vec2 wv = weave(o, on, normalize(vObjV), px);
   col = mix(col, vec3(.078, .082, .094) * wv.x, cf);
   float pRough = mix(.45, .45 + wv.y, cf), pCoat = mix(mix(.12, .06, max(d.r, d.g)), .5, sm), pCoatK = 1. - cf, pMetal = 0.;   // gloss paint (2026 cars went back to it), glossier vinyl, dull joints; bare carbon has no clear coat
   // The finish: gloss; metallic with flake, like Alpine's blue and Audi's titanium; satin; or holographic, like Racing Bulls' Vegas car.
-  float paintK = (1. - cf) * (1. - max(d.r, d.g));
+  float paintK = (1. - cf) * (1. - d.b);
   if (uFinish > .5 && uFinish < 1.5) { float fk = hash3(floor(o * 900.)) * (1. - smoothstep(.0008, .003, px)); pMetal = .65 * paintK; pRough = mix(pRough, .26 + .3 * fk, paintK); col *= 1. + .25 * paintK; }
   else if (uFinish < 2.5 && uFinish > 1.5) { pRough = mix(pRough, .34, paintK); pCoat = mix(pCoat, .38, paintK); }
   else if (uFinish > 2.5) { float nv = abs(dot(on, normalize(vObjV))); vec3 holo = .5 + .5 * cos(6.2832 * (nv * 1.6 + o.x * .35 + vec3(0., .33, .67)));
@@ -5379,17 +5413,18 @@ const CARBON_GLSL = `
   vec2 wv = weave(o, on, normalize(vObjV), px);
   vec3 col = diffuseColor.rgb * wv.x;
   // The title sponsor on the rear wing: across the mainplane's top for cameras above, on the flap's trailing face for the one behind.
-  vec2 d = smoothstep(.55, .8, on.y) * step(.7, o.y) * decal(o.zx, gx.zx, gy.zx, vec2(-.48, -2.36), vec2(.48, -2.113), uDec[6], 0.);
+  vec3 d = smoothstep(.55, .8, on.y) * step(.7, o.y) * decal(o.zx, gx.zx, gy.zx, vec2(-.48, -2.36), vec2(.48, -2.113), uDec[6], 0.);
   d = max(d, smoothstep(.2, .45, -on.x) * decal(o.zy, gx.zy, gy.zy, vec2(-.48, .856), vec2(.48, .952), uDec[3], 0.));
   // Partners on the front wing (endplates, and either side of the nose read from ahead), the second sponsor along the halo.
   float fl = on.z > 0. ? 0. : 1., sideW = smoothstep(.5, .8, abs(on.z)), topW = smoothstep(.5, .8, on.y), sz = sign(o.z);
   d = max(d, sideW * decal(o.xy, gx.xy, gy.xy, vec2(2.55, .14), vec2(2.95, .24), uDec[9], fl));
   if (o.y < .35) d = max(d, topW * max(decal(-o.zx, -gx.zx, -gy.zx, vec2(.32, -3.), vec2(.92, -2.85), uDec[10], 0.), decal(-o.zx, -gx.zx, -gy.zx, vec2(-.92, -3.), vec2(-.32, -2.85), uDec[10], 0.)));
-  col = mix(col, uTri, topW * step(o.y, .35) * step(2.3, o.x) * edge(abs(o.z) - .62 - (o.x - 2.6) * .4));   // the front wing's outer flaps in the third colour, tying it to the bodywork
+  float fwf = topW * step(o.y, .35) * step(2.3, o.x), fwd = abs(o.z) - .62 - (o.x - 2.6) * .4;   // the front wing's outer flaps in the team colour, edged in the third, tying it to the bodywork
+  col = mix(col, uBase, fwf * edge(fwd - .012)); col = mix(col, uTri, fwf * band(fwd, .008));
   float gm = topW * tiled(o.zx, gx.zx, gy.zx, vec2(.12), uDec[15]); col = mix(col, col * 2.4 + .006, gm * .7);   // the title sponsor's mark ghosted in gloss across the wings
   if (o.y < .1 && abs(o.z) > .7) d.r = max(d.r, sideW * fine(vec2(fl > .5 ? -o.x : o.x, o.y - .056), vec2(fl > .5 ? -gx.x : gx.x, gx.y), vec2(fl > .5 ? -gy.x : gy.x, gy.y), .02));   // microtext on the floor edge
   if (o.y > .6) d = max(d, topW * decal(vec2(sz * (o.x - .25), -abs(o.z)), vec2(sz * gx.x, -sz * gx.z), vec2(sz * gy.x, -sz * gy.z), vec2(-.25, -.335), vec2(.25, -.285), uDec[13], 0.));
-  col = mix(col, vec3(.86, .86, .84), d.r); col = mix(col, vec3(.85, .62, .1), d.g);
+  col = mix(col, vec3(.078, .082, .094) * wv.x, d.b); col = mix(col, vec3(.86, .86, .84), d.r); col = mix(col, vec3(.85, .62, .1), d.g);
   vec3 ex = o - vec3(-2.42, .44, 0.); float soot = clamp(exp(-dot(ex, ex) / .015) + .6 * exp(-dot(ex.yz, ex.yz) / .01) * step(o.x, -2.3), 0., 1.);   // exhaust soot on the crash structure and the beam wing behind it
   col *= (1. - .7 * soot) * (1. - .5 * rubber(o, px));
   float pRough = clamp(roughness + wv.y - .2 * max(d.r, d.g) - .25 * gm + .25 * soot, .05, 1.);
@@ -5433,10 +5468,10 @@ function makeCar(color, ghost) {
   const g = new THREE.Group(), body = new THREE.Group(), ghostMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.32, depthWrite: false });
   if (!paintCache.has(color)) {   // race liveries are deep and saturated: the band's hue at paint depth, under a gloss clear coat
     const hsl = new THREE.Color(color).getHSL({}), base = hsl.s < 0.2 ? new THREE.Color(color) : new THREE.Color().setHSL(hsl.h, Math.max(hsl.s, 0.8), Math.min(hsl.l, 0.42));   // white, silver and black stay as they are
-    const U = LIVERY.team(TEAM_COLS.includes(color) ? TEAM_COLS.indexOf(color) : 10);   // the team's design, sponsors and number, on its paint and its carbon
+    const U = { ...LIVERY.team(TEAM_COLS.includes(color) ? TEAM_COLS.indexOf(color) : 10), uBase: { value: base } };   // the team's design, sponsors and number, on its paint and its carbon
     paintCache.set(color, { paint: carMat(livery(lit(new THREE.MeshPhysicalMaterial({ color: base, roughness: 0.45, clearcoat: 1, clearcoatRoughness: 0.12, envMap: CAR_ENV.tex, envMapIntensity: 0.8 }), 'paint', null, 1), U)),
       carbon: carMat(livery(lit(new THREE.MeshStandardMaterial({ color: 0x141518, roughness: 0.58, envMap: CAR_ENV.tex, envMapIntensity: 0.8 }), 'carbon', null, 1), U, true)),   // satin: a soft sky sheen keeps it grey, not brown
-      cover: carStd({ color: base, roughness: 0.35, metalness: 0.2 }, true),   // wheel covers in the team's colour, as McLaren's and Alpine's are
+      cover: carStd({ color: 0x16181b, roughness: 0.4, metalness: 0.3 }, true),   // wheel covers in satin black: bright discs read as a toy
       helmet: helmShell(base, U), visor: helmShell(base, U, true, (hsl.h * 5.3) % 1 > 0.5) });   // the helmet in team colours and sponsors; some drivers run an iridium visor, the rest smoked
   }
   const lamp = new THREE.MeshBasicMaterial({ color: 0x3a0806 }), mats = { ...carMats, ...paintCache.get(color), lamp };
@@ -5601,6 +5636,13 @@ function seamlessShift(c, inp, want, dt) {
     }
   }
   c.rpm = clamp(gearRpm(c.gear, v), c.gear === 1 || c.box === 'auto' ? RPM_MIN : 0, RPM_LIMIT + 200);   // the automatic never lugs: it is a gear down before it could
+}
+// On the grid the automatic and paddle cars sit in neutral, so the engine revs free: the clutch car's own torque and
+// drag, on a flywheel 4x heavier on the rise (2x on the fall) than in gear, so a blip climbs from idle to the limiter in
+// 0.4 s (the LFA: 0.6 s, as Lexus quotes) and falls back over 1.5 s. Held flat it bounces off the limiter.
+function freeRev(c, thr, dt) {
+  const w = c.rpm * Math.PI / 30, fric = BOX.f0 + BOX.f1 * w, free = c.rpm >= RPM_LIMIT ? -fric : thr * powerAt(c.rpm) / Math.max(w, 100) - (1 - thr) * fric;
+  c.rpm = Math.max(BOX.idle, (w + free * dt / (BOX.J * (thr > 0 ? 4 : 2))) * 30 / Math.PI);
 }
 // Clutch: the engine spins on its own and the clutch couples it to the road. Locked, the two turn together; slipping, the
 // clutch passes up to its grip from the faster side to the slower. The rear tyres have a grip of their own (tc, after
@@ -5946,10 +5988,10 @@ function wxPlan(T) {
 // tools/race-bench.mjs: following, passing, defending and getting out of the way, scored by who touches whom.
 const AI = { brake: 1.12, look0: 9, lookV: 0.4, lead: 0.1, lim: W / 2 - 1.2, gap: 3.4, slide: 3, stop: 1, head: 0.02, tow: 0.25, towR: 40, trail: 0.8, press: 0.15, rt: 0.1, cover: 3, push: 0.04, held: 1.5 };   // brake share, steering look-ahead (m, s), speed look-ahead (s), widest line (m), side-by-side spacing (m), lane change (m/s), share of our own braking we count on behind a car, extra gap per m/s (s), tow: drag cut right behind a car and the distance it fades over (m), trail: share of braking we count on while turning hard (the tyres give a little more than a friction circle), press: how often pressure makes a driver overcook a corner (times 1 - cool), rt: reaction we allow ourselves behind a car (s), cover: how far inside of the middle a defending driver goes (m), push: extra share of the grip a driver uses in an attack, held: seconds stuck behind a car before we hunt it down
 // Measured: how much slower (%) a lap gets when a driver uses this share of the grip. Driver pace is set in % and turned into grip here.
-const PACE = [[0, 0.97], [1.48, 0.92], [3.39, 0.87], [5.63, 0.82], [8.16, 0.77], [11.03, 0.72]];   // 0.97: the braking line's plan, at 97% of the grip
+const PACE = [[-0.45, 0.99], [0, 0.97], [1.48, 0.92], [3.39, 0.87], [5.63, 0.82], [8.16, 0.77], [11.03, 0.72]];   // 0.97: the braking line's plan, at 97% of the grip. 0.99 is as far as a CPU driver can go: past it they run wide and lose time
 const gripFor = pct => { for (let i = 1; i < PACE.length; i++) if (pct <= PACE[i][0]) return lerp(PACE[i - 1][1], PACE[i][1], (pct - PACE[i - 1][0]) / (PACE[i][0] - PACE[i - 1][0])); return PACE[PACE.length - 1][1]; };
 // The field: pace range (% off the limit) for each level, fastest to slowest.
-const FIELDS = { club: [5.25, 7.25], pro: [1.85, 3.85], elite: [0, 2] };   // 2% from fastest to slowest, about a real F1 grid's spread: wider fields put the quickest out of sight
+const FIELDS = { club: [5.25, 7.25], pro: [1.85, 3.85], elite: [-0.45, 0.75] };   // Club and Pro span 2%, about a real F1 grid's spread: wider fields put the quickest out of sight. Elite is the best there is: from past the braking line's plan to 0.75% off it, so every place is a fight
 // Talent orders them; cool is consistency (1 = never wobbles).
 const RIVALS = [
   { name: 'Marta Snell', code: 'SNE', talent: 0, cool: 0.88 },
@@ -5965,9 +6007,10 @@ function makeRace(T, field, player, seed) {
   const r = rng(seed), cars = [player], laps = field === 'solo' ? 0 : Math.max(2, Math.round(210 / T.VT.reduce((t, v, i) => t + T.LS[i] / v, 0)));   // about 3.5 minutes at braking-line pace
   if (field !== 'solo') {
     const [lo, hi] = FIELDS[field], cols = TEAM_COLS.filter(c => c !== T.color);
-    const quali = RIVALS.map(p => { const pct = Math.max(0, lerp(lo, hi, p.talent / (RIVALS.length - 1)) + (r() - 0.5) * 1); return { p, pct, q: pct + r() * 0.8 }; });   // talent plus a little form on the day
+    const quali = RIVALS.map(p => { const pct = Math.max(PACE[0][0], lerp(lo, hi, p.talent / (RIVALS.length - 1)) + (r() - 0.5) * 1); return { p, pct, q: pct + r() * 0.8 }; });   // talent plus a little form on the day
     quali.sort((a, b) => a.q - b.q);   // qualifying: fastest at the front, give or take; you start at the back
-    quali.reverse().forEach(({ p, pct }, k) => cars.unshift({ ...newCarState(T), drv: { ...p, color: cols[p.talent % cols.length], pct, grip: gripFor(pct), react: 0.18 + r() * 0.15, off: 0, side: 0, r: rng(seed * 31 + k) } }));
+    // Elite drivers make half the mistakes: their cool is moved halfway to 1.
+    quali.reverse().forEach(({ p, pct }, k) => cars.unshift({ ...newCarState(T), drv: { ...p, cool: field === 'elite' ? 1 - (1 - p.cool) / 2 : p.cool, color: cols[p.talent % cols.length], pct, grip: gripFor(pct), react: 0.18 + r() * 0.15, off: 0, side: 0, r: rng(seed * 31 + k) } }));
   }
   cars.forEach((c, k) => {   // two staggered columns, 8 m apart, behind the line
     const i = (T.M - 3 - k * 2 + T.M) % T.M, lat = k % 2 ? 4.5 : -4.5;
@@ -5986,7 +6029,7 @@ function newLap(T, d, cool) {
   const gF = fightGrip(d); d.VF = cool ? d.V : speedProfile(T, gF, AI.brake * gF);   // the plan when fighting for a place: later brakes, more speed
 }
 // In a fight a driver digs deeper than the pace they can hold for a whole race, up to the car's limit.
-const fightGrip = d => Math.min(0.97, d.grip + AI.push);
+const fightGrip = d => Math.min(PACE[0][1], d.grip + AI.push);
 // How fast a car is crossing the road (m/s, + towards the left edge).
 const latV = (T, c) => { const ch = Math.cos(c.h), sh = Math.sin(c.h); return (c.vx * ch - c.vy * sh) * T.NX[c.idx] + (c.vx * sh + c.vy * ch) * T.NZ[c.idx]; };
 function aiInput(R, c, dt) {
@@ -6697,17 +6740,21 @@ const ENGINE_WORKLET = `
 // CEIL: the master's ceiling, -1 dBFS after the 0.5 master gain at full volume (ASWG-R001's true-peak limit), so a hit can
 // rise a long way over the engine instead of being squashed into the same level as everything else.
 // Rivals are darker and less clipped than your car, so the pack sits under you instead of buzzing over you (as Need for Speed Unbound keeps the player's car up front).
-const RDARK = 0.3, RDRIVE = 0.5, RASPY = 2.2, CAB = 3500, WHOOSH = 100;   // RASPY: your engine's grit and clipping (picked by ear); CAB: a speaker's roll-off after it, crunch without fizz
-const ASYM = 0.5, REV = 0.85, LIFT = 0.45, BODY = 0.5, WIND = 3.3, ROAD = 0.6, CEIL = 1.78, RAWG = 0.6, KNEE = 0.12, SQ = 0.6, RAWD = 5, sr = sampleRate, C = 343, RIVALS = 8, REF = 9, CROWD = RIVALS;   // speed of sound (m/s); a rival REF m away is as loud as you
+const RDARK = 0.3, RDRIVE = 0.5, RASPY = 2.2, CAB = 3500, WHOOSH = 100, VERB = 0.09, SLAP = 0.4;   // RASPY: your engine's harder clipping, the rasp (picked by ear; raw noise on each pulse was tried and hissed like wind on the throttle); CAB: a speaker's roll-off after it, crunch without fizz
+const ASYM = 0.5, REV = 0.85, LIFT = 0.45, BODY = 0.5, WIND = 2.3, ROAD = 0.6, CEIL = 1.78, RAWG = 0.6, KNEE = 0.12, SQ = 0.6, RAWD = 5, sr = sampleRate, C = 343, RIVALS = 8, REF = 9, CROWD = RIVALS;   // speed of sound (m/s); a rival REF m away is as loud as you
 let seed = 22222; const rnd = () => (seed = (seed * 1664525 + 1013904223) | 0) / 2147483648;   // cheap noise, -1..1
 const sat = x => x > 3 ? 1 : x < -3 ? -1 : x * (27 + x * x) / (27 + 9 * x * x);              // cheap tanh
-// An overrun pop: unburnt fuel lighting in the hot pipe. A sharp pressure kick (half a millisecond) and the silencer's
-// boom (170 Hz, dying in about 12 ms): a bang, not a burst of hiss. Added after the engine's clipping and the master's squash
+// An overrun pop: unburnt fuel lighting in the hot pipe. A burst of three sharp kicks under 2 ms apart (pops come as
+// rapid pulse clusters, arXiv 2603.09391), a crack of pipe-dulled noise (crk: its 2.5 kHz-filtered noise, from the
+// caller) and a little of the silencer's 170 Hz boom: a crackle centred near 1.6 kHz, between the old hiss (2.7 kHz)
+// and a hollow boom (180 Hz). r: this pop's own spacing. Added after the engine's clipping and the master's squash
 // (POPG), which would flatten a bang to the engine's own level: on a lift the clipping already runs at its ceiling. t: samples since.
-const bang = t => { const u = t / (sr * 0.0005); return u * Math.exp(1 - u) * 2.5 + Math.sin(t * 6.2832 * 170 / sr) * Math.exp(-t / (sr * 0.012)) * 0.7; };
+const kick = (t, t0, a) => { if (t < t0) return 0; const u = (t - t0) / (sr * 0.0001); return a * u * Math.exp(1 - u); };
+const bang = (t, r, crk) => 2.2 * (kick(t, 0, 1) + kick(t, sr * (0.0005 + 0.0006 * r), 0.7) + kick(t, sr * (0.0013 + 0.0009 * r), 0.45)) + crk * Math.exp(-t / (sr * 0.0015)) * 4 + Math.sin(t * 6.2832 * 170 / sr) * Math.exp(-t / (sr * 0.012)) * 0.4;
+const CRK = 1 - Math.exp(-6.2832 * 2500 / sr);
 // Chance per firing of a pop, from a rate per second, so the crackle runs at 10-40 bangs a second at any revs (not one
 // every few firings, which at high revs smears into static), and never on top of the last one's first 8 ms.
-const POPG = 0.6, popOdds = (rate, rpm, t) => t < sr * 0.008 ? 0 : rate * 120 / (Math.max(rpm, 1000) * CYL);
+const POPG = 0.2, popOdds = (rate, rpm, t) => t < sr * 0.008 ? 0 : rate * 120 / (Math.max(rpm, 1000) * CYL);
 const tap = (b, p, m) => { const i = Math.floor(p), f = p - i; return b[i & m] * (1 - f) + b[(i + 1) & m] * f; };   // fractional delay read
 const pole = f => 1 - Math.exp(-6.2832 * Math.min(f, sr * 0.45) / sr);                         // one-pole low-pass coefficient
 class SVF {   // zero-delay state-variable filter; set() once per block, run() per sample
@@ -6745,7 +6792,7 @@ const toSynth = rpm => V.lo + (rpm - 4000) * (V.hi - V.lo) / 8800;   // the car'
 // A rival: the same firing model and pipes as yours, without the extras, then the air between it and the camera.
 class Rival {
   constructor(k) {
-    Object.assign(this, { hv: 0, ph: (k * 0.37) % 1, slot: 0, a0: 0, a1: 0, b0: 0, b1: 0, w: 0.2, w0: 0.2, rpm: 1800, rpmT: 1800, load: 0, loadT: 0, cut: 0, pop: 0, pt: 1e9, pbk: 0, v: 0,
+    Object.assign(this, { hv: 0, ph: (k * 0.37) % 1, slot: 0, a0: 0, a1: 0, b0: 0, b1: 0, w: 0.2, w0: 0.2, rpm: 1800, rpmT: 1800, load: 0, loadT: 0, cut: 0, pop: 0, pt: 1e9, pr: 0, cz: 0, pbk: 0, v: 0,
       x: 0, y: 0, z: 0, vx: 0, vz: 0, fx: 1, fz: 0, live: 0, g: 0, gT: 0, dL: 0, dR: 0, gL: 0, gR: 0, src: 0, aL: 1, aR: 1, mL: 0, mR: 0, oL: 0, oR: 0, aS: 1, i: 0 });
     this.k = k; this.pipeL = new Pipe(0.002, 0.005); this.pipeR = new Pipe(0.002, 0.005); this.voice(10);
     this.jit = Float32Array.from({ length: 12 }, () => 1 + rnd() * 0.12); this.roar = new SVF(); this.body = new SVF();
@@ -6765,12 +6812,12 @@ class Rival {
       this.slot = slot; this.a0 = this.a1; this.b0 = this.b1; this.b1 = slot & 1;
       this.a1 = this.cut ? 0.06 : (0.5 + 0.5 * load) * this.jit[slot] * (1 + rnd() * 0.05);
       this.w0 = this.w; this.w = 0.09 + 0.2 * (1 - load);
-      if (Math.random() < popOdds(this.cut ? 30 : load < 0.05 && this.rpm > 5000 ? 12 * this.blap : 0, this.rpm, this.pt)) { this.pop = (0.5 + Math.random() * 0.6) * Math.min(2, Math.sqrt(this.blap)); this.pt = 0; this.pbk = this.b1; }
+      if (Math.random() < popOdds(this.cut ? 30 : load < 0.05 && this.rpm > 5000 ? 12 * this.blap : 0, this.rpm, this.pt)) { this.pop = (0.5 + Math.random() * 0.6) * Math.min(2, Math.sqrt(this.blap)); this.pt = 0; this.pr = Math.random(); this.pbk = this.b1; }
     }
     const u = f / this.w, u0 = (f + 1) / this.w0, cur = this.a1 * u * Math.exp(1 - u), tail = u0 < 12 ? this.a0 * u0 * Math.exp(1 - u0) : 0;
     const pl = (this.b1 ? 0 : cur) + (this.b0 ? 0 : tail), pr = cur + tail - pl, drive = (V.drive[0] + V.drive[1] * load) * this.rasp * RDRIVE;
     const pop = (this.rasp - 1) * 0.15 * rnd() * (cur + tail);   // rasp: combustion grit riding each pulse
-    let bn = 0; if (this.pop > 0) { bn = this.pop * bang(this.pt); if (this.pt > sr * 0.05) this.pop = 0; } this.pt++;
+    let bn = 0; if (this.pop > 0) { this.cz += (rnd() - this.cz) * CRK; bn = this.pop * bang(this.pt, this.pr, this.cz); if (this.pt > sr * 0.05) this.pop = 0; } this.pt++;
     this.body.run(cur + tail);   // the chest thump your own car has: without it a rival is all buzz
     return this.pipeL.run(pl + 0.2 * pr, pop, drive) + this.pipeR.run(pr + 0.2 * pl, pop, drive) + sat(bn) * POPG + sat(this.body.bp * 8) * BODY * (0.35 + 0.65 * load) * this.oomph;
   }
@@ -6781,10 +6828,11 @@ class Car extends AudioWorkletProcessor {
   }
   constructor() {
     super();
-    Object.assign(this, { ph: 0, slot: 0, a0: 0, a1: 0, b0: 0, b1: 0, w: 0.2, w0: 0.2, pop: 0, pt: 1e9, pbk: 0, gph: 0, kph: 0, gain: 0, wasCut: 0, bark: 0, hit: 0, hph: 0, hf: 90, crack: 0, deb: 0, dk: 0, duck: 0, duckS: 0, mfL: 0, mfR: 0, rph: 0, flut: 0, cEnv: 0, view: [10.5, 1], kerb: 0, hl: 0, hr: 0, rpm: 4000, t: 0,
-      wOn: 0, wGain: 0, hv: 0, msgT: 0, tun: 0, tunT: 0, ambV: -1, ambT: 0, ambG: 0, gull: 0, gullF: 0, chirp: 0, chirpF: 0, chirpD: 0, bell: 0, horn: 0, hph2: 0, aph: 0, lx: 0, ly: 0, lz: 0, lvx: 0, lvy: 0, lvz: 0, rx: 1, rz: 0, n: 0, env: [0, 0, 0, 0, 0], eL: 0, eR: 0, egL: 0, egR: 0, eU: 0, egU: 0, rlL: 0, rlR: 0, cbL: 0, cbR: 0, np: 0, whL: 0, whR: 0, whLT: 0, whRT: 0 });
+    Object.assign(this, { ph: 0, slot: 0, a0: 0, a1: 0, b0: 0, b1: 0, w: 0.2, w0: 0.2, pop: 0, pt: 1e9, pr: 0, cz: 0, pbk: 0, gph: 0, kph: 0, gain: 0, wasCut: 0, bark: 0, hit: 0, hph: 0, hf: 90, crack: 0, deb: 0, dk: 0, duck: 0, duckS: 0, mfL: 0, mfR: 0, rph: 0, flut: 0, cEnv: 0, view: [10.5, 1], kerb: 0, hl: 0, hr: 0, rpm: 4000, t: 0,
+      wOn: 0, wGain: 0, hv: 0, msgT: 0, tun: 0, tunT: 0, ambV: -1, ambT: 0, ambG: 0, gull: 0, gullF: 0, chirp: 0, chirpF: 0, chirpD: 0, bell: 0, horn: 0, hph2: 0, aph: 0, lx: 0, ly: 0, lz: 0, lvx: 0, lvy: 0, lvz: 0, rx: 1, rz: 0, n: 0, env: [0, 0, 0, 0, 0], eL: 0, eR: 0, egL: 0, egR: 0, eU: 0, egU: 0, rlL: 0, rlR: 0, cbL: 0, cbR: 0, farT: [0.5, 0.5], farL: 0.5, farR: 0.5, np: 0, whL: 0, whR: 0, whLT: 0, whRT: 0 });
     this.pipeL = new Pipe(V.pipes[0], V.pipes[1]); this.pipeR = new Pipe(V.pipes[2], V.pipes[3]);
     this.er = new Float32Array(16384); this.ei = 0;              // your car, for wall echoes (up to 55 m away)
+    this.pd = new Float32Array(32768); this.pdi = 0; this.pdT = Int32Array.from([0.09, 0.17, 0.26, 0.38], s => Math.round(s * sr)); Object.assign(this, { sdL: 0, sdR: 0, shL: 0, shR: 0 });   // far echoes, up to 0.68 s
     this.deck = new Float32Array(4096);                          // flutter between road and deck
     this.fb = new Float32Array(16384); this.fL = Int32Array.from([1553, 2111, 2593, 3109], n => 4096 - Math.round(n * sr / 48000)); this.flp = new Float32Array(4); this.fi = 0;   // short room tail: four lines
     this.jit = Float32Array.from({ length: CYL }, () => 1 + rnd() * 0.12);   // cylinder-to-cylinder spread
@@ -6799,7 +6847,7 @@ class Car extends AudioWorkletProcessor {
         if (d > 12) { this.duck = Math.max(this.duck, Math.min(1, (d - 8) / 17)); this.deb = Math.max(this.deb, 0.4 + 0.6 * s); } return; }
       // A frame of the world: the camera (position, velocity, facing), the rivals, and what's beside and above your car.
       [this.lx, this.ly, this.lz, this.lvx, this.lvy, this.lvz] = d.L; this.rx = -d.L[7]; this.rz = d.L[6];
-      this.wOn = d.on; this.env = d.env; this.n = Math.min(RIVALS, d.n); this.msgT = this.t; this.tunT = d.tun || 0; this.ambV = d.amb[0]; this.ambT = d.amb[1]; if (d.V) this.view = d.V; if (d.cut) this.cut = 1; this.px = d.px; this.np = d.px ? d.np : 0;
+      this.wOn = d.on; this.env = d.env; this.n = Math.min(RIVALS, d.n); this.msgT = this.t; this.tunT = d.tun || 0; this.ambV = d.amb[0]; this.ambT = d.amb[1]; if (d.V) this.view = d.V; if (d.cut) this.cut = 1; this.px = d.px; this.np = d.px ? d.np : 0; if (d.far) this.farT = d.far;
       const cr = this.rivals[CROWD]; cr.live = !!d.crowd; if (cr.live) { [cr.x, cr.y, cr.z, cr.exT] = d.crowd; cr.vx = cr.vz = 0; }
       for (let k = 0; k < RIVALS; k++) {
         const v = this.rivals[k], c = d.cars, o = k * CAR; v.live = k < this.n;
@@ -6909,7 +6957,8 @@ class Car extends AudioWorkletProcessor {
     const boxed = Math.min(1, (sl > 0 && sl < 15 ? 0.3 : 0) + (sr2 > 0 && sr2 < 15 ? 0.3 : 0) + (up > 0 ? 0.6 : 0));
     // A tiled road tunnel rings for 5 to 10 s, longest in the bass (BASt report B80); ours, short and open at both ends,
     // about 4.9 s (measured: it was 1.8), its tail darker, and fed so its energy stays as it was: longer, not louder.
-    const send = 0.03 + 0.2 * boxed + 0.28 * this.tun, aE = pole(3500), fbk = 0.72 + 0.235 * this.tun, damp = 0.35 - 0.2 * this.tun;
+    this.farL += (this.farT[0] - this.farL) * 0.02; this.farR += (this.farT[1] - this.farR) * 0.02;   // about 0.1 s to follow the place
+    const farS = this.farL + this.farR, send = VERB * (0.3 + 0.7 * farS) + 0.2 * boxed + 0.28 * this.tun, aE = pole(3500), fbk = 0.9 + 0.055 * this.tun, damp = 0.25 - 0.1 * this.tun, aD = pole(2200), aH = pole(160);
     for (let k = 0; k < this.n; k++) this.aim(this.rivals[k]);
     // Air off what you pass (posts, trunks, signs, people): each one a burst of rushing air that swells as it nears, sits
     // on its side, and drops in pitch as it goes by (the onboard 'zoom, zoom, zoom' past a row of trees). The listener is
@@ -6937,15 +6986,15 @@ class Car extends AudioWorkletProcessor {
         this.a1 = skip ? 0.06 : (0.5 + 0.5 * load + this.bark * 0.6) * this.jit[slot] * (1 + rnd() * (0.05 + 0.35 * lump + V.rasp * load * rpm / TOP));   // flat out and high, each firing a little different: roughness
         this.bark *= 0.5;
         this.w0 = this.w; this.w = 0.09 + 0.2 * (1 - load);                 // narrow pulse = bright, wide = dull
-        if (Math.random() < popOdds(cut ? 30 : limiter ? 40 : load < 0.05 && rpm > 5000 ? 8 : 0, rpm, this.pt)) { this.pop = 0.5 + Math.random() * 0.6; this.pt = 0; this.pbk = this.b1; }
+        if (Math.random() < popOdds(cut ? 30 : limiter ? 40 : load < 0.05 && rpm > 5000 ? 8 : 0, rpm, this.pt)) { this.pop = 0.5 + Math.random() * 0.6; this.pt = 0; this.pr = Math.random(); this.pbk = this.b1; }
       }
       const u = f / this.w, u0 = (f + 1) / this.w0;                      // alpha pulse plus the tail of the last one: no step
       const cur = this.a1 * u * Math.exp(1 - u), tail = u0 < 12 ? this.a0 * u0 * Math.exp(1 - u0) : 0, pulse = cur + tail;
       const pl = (this.b1 ? 0 : cur) + (this.b0 ? 0 : tail), pr = pulse - pl;   // split by bank
       const nz = rnd(), wob = 0.88 + 0.12 * nz;
       // Exhaust: each bank down its own pipes, with an X-pipe crossover; combustion grit and overrun pops on top
-      let extra = this.grit.run(nz * pulse) * (0.15 + 0.35 * load) + (RASPY - 1) * 0.6 * rnd() * pulse;   // raw grit riding each pulse, as the rasp rivals have
-      let bn = 0; if (this.pop > 0) { bn = this.pop * bang(this.pt); if (this.pt > sr * 0.05) this.pop = 0; } this.pt++;
+      let extra = this.grit.run(nz * pulse) * (0.15 + 0.35 * load);
+      let bn = 0; if (this.pop > 0) { this.cz += (rnd() - this.cz) * CRK; bn = this.pop * bang(this.pt, this.pr, this.cz); if (this.pt > sr * 0.05) this.pop = 0; } this.pt++;
       const drive = (V.drive[0] + V.drive[1] * load) * RASPY;
       // Louder as it revs and as you open the throttle: sportiness follows how much the level jumps with load (SAE 2006-01-0098)
       const lev = (1 - REV + REV * (rpm / TOP) ** 2) * (1 - LIFT + LIFT * load) * (1 + 0.4 * valve * load);
@@ -6992,11 +7041,18 @@ class Car extends AudioWorkletProcessor {
         v.mR += ((v.buf[iR & 65535] * (1 - fR) + v.buf[(iR + 1) & 65535] * fR) - v.mR) * v.aR; v.oR += (v.mR - v.oR) * v.aR;
         wL += v.oL * v.g * v.lL * 0.5; wR += v.oR * v.g * v.lR * 0.5;
       }
-      // A short room tail (four-line feedback delay), louder when walls or a deck box you in
+      // The place answers. First the far echoes: stands, trees and hills 15 to 65 m off send your engine back 90 to 380 ms
+      // later, dulled by the air and thinned of bass (distance is cut highs and lows, after BOOM Library's outdoor
+      // reverbs), alternating sides. Then they and the engine feed a tail (four-line feedback delay): about 2 s in the
+      // open, dark as distant sound is, longer and louder when walls, a deck or a tunnel box you in.
+      const dry = me * this.gain + (wL + wR) * 0.5 * this.wGain, PD = this.pd, pi = this.pdi; PD[pi] = dry; this.pdi = (pi + 1) & 32767;
+      const PT = this.pdT, fL0 = PD[(pi - PT[0]) & 32767] * 0.5 + PD[(pi - PT[2]) & 32767] * 0.3, fR0 = PD[(pi - PT[1]) & 32767] * 0.4 + PD[(pi - PT[3]) & 32767] * 0.22;
+      this.sdL += (fL0 - this.sdL) * aD; this.sdR += (fR0 - this.sdR) * aD; this.shL += (this.sdL - this.shL) * aH; this.shR += (this.sdR - this.shR) * aH;
+      const slL = (this.sdL - this.shL) * SLAP * 2 * this.farL, slR = (this.sdR - this.shR) * SLAP * 2 * this.farR; l += slL; r += slR;
       const B = this.fb, Lf = this.fL, lp = this.flp, fi = this.fi, o0 = B[(fi + Lf[0]) & 4095], o1 = B[4096 + ((fi + Lf[1]) & 4095)], o2 = B[8192 + ((fi + Lf[2]) & 4095)], o3 = B[12288 + ((fi + Lf[3]) & 4095)];
-      const inR = (me * this.gain + (wL + wR) * 0.5 * this.wGain) * send, hh = (o0 + o1 + o2 + o3) * 0.5;
+      const inR = dry * send + (slL + slR) * 0.5, hh = (o0 + o1 + o2 + o3) * 0.5;
       lp[0] += (o0 - hh - lp[0]) * damp; lp[1] += (o1 - hh - lp[1]) * damp; lp[2] += (o2 - hh - lp[2]) * damp; lp[3] += (o3 - hh - lp[3]) * damp;   // Householder mix, damped
-      B[fi] = inR + lp[0] * fbk; B[4096 + fi] = inR + lp[1] * fbk; B[8192 + fi] = lp[2] * fbk; B[12288 + fi] = lp[3] * fbk; this.fi = (fi + 1) & 4095;   // under 1 s to fade 60 dB, about 5 s in a tunnel
+      B[fi] = inR + lp[0] * fbk; B[4096 + fi] = inR + lp[1] * fbk; B[8192 + fi] = lp[2] * fbk; B[12288 + fi] = lp[3] * fbk; this.fi = (fi + 1) & 4095;   // about 2 s to fade 60 dB in the open, 5 s in a tunnel
       this.ei = (ei + 1) & 16383;
       l += this.rlL + this.rlR * 0.3 + deck; r += this.rlR + this.rlL * 0.3 + deck;
       this.gain += (on - this.gain) * 0.0005; this.wGain += (this.wOn - this.wGain) * 0.0005; this.t += 1 / sr; this.tun += (this.tunT - this.tun) * 0.0002; this.ambG += (this.ambT - this.ambG) * 0.00005;
@@ -7069,6 +7125,21 @@ function passBy(T, x, z, px) {
   near.sort((a, b) => a[0] - b[0]); const n = Math.min(8, near.length);
   for (let k = 0; k < n; k++) px.set(near[k].slice(1), k * 3);
   return n;
+}
+// How much the place sends your sound back from afar, each side of the camera (0 open desert, 1 a city canyon or a
+// mountain valley): stands, buildings and walls 15 to 70 m off, more the taller, longer and nearer they are, trees a
+// little; plus what isn't built as a solid, the setting's own terrain (rock faces in the mountains, dunes and nothing in
+// the desert). Hills and terrain shape outdoor sound first (Hitman 2's reverb, Intel).
+const FAR_BASE = { desert: 0.03, parkland: 0.12, coast: 0.15, forest: 0.25, city: 0.2, alpine: 0.55 };
+function farEchoes(T, x, z, fx, fz) {
+  const a = [0, 0];
+  if (T.hits) T.hits(x, z, 70, s => {
+    const h = s.y1 - s.y0, d = Math.hypot(s.x - x, s.z - z); if (h < 2 || d < 15 || d > 70) return;
+    const w = Math.min(1, h / 8) * (s.k === 0 ? 0.04 : Math.min(1, s.R / 10)) * 15 / d;
+    a[(s.x - x) * -fz + (s.z - z) * fx > 0 ? 1 : 0] += w;
+  });
+  const b = FAR_BASE[T.venue] ?? 0.15;
+  return a.map(v => Math.min(1, b + 1 - Math.exp(-v / 8)));
 }
 const V_BACKUP = { cyl: 10, lo: 2500, hi: 9500 };   // the backup oscillator's pitch, after the LFA
 const SURF_CODE = { tarmac: 0, kerb: 1, grass: 2, gravel: 3 };
@@ -7147,13 +7218,15 @@ function updateAudio(active) {
     audio.cheer = Math.max(0.15, audio.cheer * Math.exp(-dt / 3));   // lights out and the flag set it to 1
     const st = track && track.stands && track.stands.length ? track.stands.reduce((a, s) => [a[0] + s[0] / track.stands.length, a[1] + s[1] / track.stands.length, a[2] + s[2] / track.stands.length], [0, 0, 0]) : null;
     const env = on && track ? soundEnv(track, c) : [0, 0, 0, 0, 0], tun = c && on ? tunnelAt(c.x, c.z) : 0;
-    if (tun > 0.5) env[4] = 7.2 - c.y;
-    const np = on && track ? passBy(track, cp.x, cp.z, audio.px) : 0;   // the tunnel roof answers like a deck overhead
+    if (tun > 0.5) env[4] = 7.2 - c.y;   // the tunnel roof answers like a deck overhead
+    const np = on && track ? passBy(track, cp.x, cp.z, audio.px) : 0;
+    audio.farN = ((audio.farN || 0) + 1) % 6;   // the place changes slowly: look every 6th frame
+    if (!audio.far || (on && track && !audio.farN)) audio.far = on && track ? farEchoes(track, cp.x, cp.z, camFwd.x / fl, camFwd.z / fl) : [0.5, 0.5];
     // Where the camera hears your car from: how far, and how far behind it (+1 straight behind, where the pipes point)
     const vd = c ? Math.hypot(cp.x - c.x, cp.y - c.y, cp.z - c.z) : 10.5, vb = c ? -((cp.x - c.x) * Math.cos(c.h) + (cp.z - c.z) * Math.sin(c.h)) / Math.max(vd, 0.1) : 1;
     // As the lights come on the crowd hushes and the place falls away under the revs, so lights out lands on a held breath
     const hush = lit > 0 ? 1 : 0;
-    e.port.postMessage({ cut, on: on ? 1 : 0, crowd: st && [st[0], st[2], st[1], hush ? 0.02 : Math.min(1, audio.cheer)], V: [vd, vb], L: [cp.x, cp.y, cp.z, ...lv, camFwd.x / fl, camFwd.z / fl], n, cars: A, env, tun, px: audio.px, np,
+    e.port.postMessage({ cut, on: on ? 1 : 0, crowd: st && [st[0], st[2], st[1], hush ? 0.02 : Math.min(1, audio.cheer)], V: [vd, vb], L: [cp.x, cp.y, cp.z, ...lv, camFwd.x / fl, camFwd.z / fl], n, cars: A, env, tun, px: audio.px, np, far: audio.far,
       amb: [track ? VENUE_KEYS.indexOf(track.venue) : -1, track && !phaseIs('pick', 'settings', 'featured', 'chase', 'dropping') ? (muted ? 0 : hush ? 0.3 : 1) : 0] });
   }
   if (audio.basic) { const b = audio.basic, rpm = c ? c.rpm : 4000; b.o.frequency.setTargetAtTime((V_BACKUP.lo + (rpm - 4000) * (V_BACKUP.hi - V_BACKUP.lo) / 8800) / 120 * V_BACKUP.cyl, t, 0.03); b.f.frequency.setTargetAtTime(600 + (c ? c.thr : 0) * 2000, t, 0.05); b.g.gain.setTargetAtTime(on && c.eng !== 'off' ? 0.05 + (c ? c.thr : 0) * 0.06 : 0, t, 0.08); }
@@ -7986,7 +8059,7 @@ function frame(now) {
       if (phaseT < dt * 1.5 && car.box === 'clutch') flash('Hold the clutch and shift up to 1st', false, 3500);
       readInput(dt); car.thr = input.thr;
       if (car.box === 'clutch') for (let k = 0; k < 4; k++) clutchDrive(car, input, k ? 0 : Math.sign(input.shift), Infinity, dt / 4);   // the brakes hold the car: rev it, pick 1st, or stall it
-      else car.rpm = 4000 + input.thr * 6000 + Math.sin(now / 60) * 150;
+      else for (let k = 0; k < 4; k++) freeRev(car, input.thr, dt / 4);
       input.shift = 0; sayNote();
       applyPose(chasePose(dt), 1); placeCars(dt); updateHud();
       if (out) { setPhase('racing'); flash('Lights out!', false, 1200); if (audio) audio.cheer = 1; feel.up = 0.12; }
