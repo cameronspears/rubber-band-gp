@@ -4932,7 +4932,7 @@ const pedalTo = (p, down, dt) => clamp(p + (down ? dt / BOX.press : -dt / BOX.re
 // Lifting gives up to `eb` N of engine braking at the rear.
 // Braking feels `cl` of downforce (m², as ClA) where corners feel the game's fifth: a real F1 stops on its full downforce,
 // hitting hardest at the top and easing as it slows. Measured against Brembo's figures for real stops (see tools/brake-bench.mjs).
-const BRAKE = { rise: 0.03, fall: 0.02, abs: 0.95, max: 28000, bias: 0.64, eb: 2200, knee: 0.75, at: 0.92, top: 0.99, cl: 2.0 };   // rise, fall: line pressure time constants (s); abs: ABS target (share of grip, squared); knee, at, top: the controller brake (below)
+const BRAKE = { rise: 0.03, fall: 0.02, abs: 0.95, max: 28000, bias: 0.64, eb: 2200, knee: 0.75, at: 0.92, top: 0.99, cl: 2.0, ease: 1 };   // rise, fall: line pressure time constants (s); abs: ABS target (share of grip, squared); knee, at, top: the controller brake (below)
 // A controller trigger or a key has a few millimetres of travel and no foot behind it. Pushing newtons, a soft squeeze
 // locked the wheels: with no aids the best stop sat at 65% of the trigger and a lock at 70%, and once locked they held
 // until you let off to 15%. So a trigger asks each axle for a share of the grip it has right now (load, downforce, rain):
@@ -5140,13 +5140,18 @@ function carStep(T, c, inp, dt) {
   const out = -Math.sign(inp.steer) * angDiff(c.h + Math.atan2(c.vy, c.vx), Math.atan2(T.TZ[c.idx], T.TX[c.idx]));   // heading for the outside of the turn (rad)
   const us = A.us && c.vx > 8 ? smooth(STEER.us, 1, Math.abs(inp.steer) * (inp.steerKey ? 1 : STEER.lim)) * smooth(0, STEER.usOut, out) * (out < 1 ? 1 : 0) : 0; let brk = Math.max(inp.brk, A.esc ? us * STEER.usB : 0);   // understeer control: lifts, and with stability control to catch the rear, dabs the brake
   if (us && dR > 0) dR *= 1 - us;
-  // Brake assist (full aids, your car only): F1 brakes shed 150 km/h a second, so a new driver who squeezes at the red
+  // Brake assist (full aids, and some on a pad, keys or touch; your car only): F1 brakes shed 150 km/h a second, so a new driver who squeezes at the red
   // line and holds on stops in the middle of the road. The brakes ease off by themselves as you reach the speed the
   // corner ahead allows (the racing line's), like a driver trail-braking, down to `brakeTo` of the squeeze: hold the
   // trigger to the corner and you arrive at the right speed. Below 54 km/h they're all yours again, to stop or reverse.
   // A robot that squeezes fully at the red line and holds on to the apex, 16 corners: it stopped (under 30 km/h) at 12
   // and reached the apex at a median 11% of the corner's speed; with this, at none, and 85% (the worst 70%).
-  if (A.brakeTo && inp.aids && T.VT && c.vx > 15) { const vt = T.VT[(c.idx + Math.round(c.vx * 0.3 / T.ds)) % T.M]; brk *= lerp(A.brakeTo, 1, smooth(vt - 5, vt + 1, c.vx)); }
+  // It only eases a squeeze that began too fast for the corner `ease` s ahead (c.assist: 'eases' or 'yours', set when
+  // the press starts, cleared on release). Easing every squeeze took the brakes away on the green: a full trigger for
+  // 1 s at 150 km/h shed 11 km/h.
+  if (!(inp.brk > 0)) c.assist = null;
+  else if (!c.assist) c.assist = A.brakeTo && inp.aids && T.VT && c.vx > T.VT[(c.idx + Math.round(c.vx * BRAKE.ease / T.ds)) % T.M] - 2 ? 'eases' : 'yours';
+  if (c.assist === 'eases' && c.vx > 15) { const vt = T.VT[(c.idx + Math.round(c.vx * 0.3 / T.ds)) % T.M]; brk *= lerp(A.brakeTo, 1, smooth(vt - 5, vt + 1, c.vx)); }
   c.bp += (brk - c.bp) * Math.min(1, dt / (brk > c.bp ? BRAKE.rise : BRAKE.fall));
   if (c.bp > 0.002 && c.vx > 1) {
     if (inp.brkGrip) { const s = padBrake(c.bp); dF -= s * muF * Fzf * kb; dR -= s * muR * Fzr * 0.7; }   // a trigger: a share of each axle's grip; braking's extra grip goes to the fronts only, or the light rear locks mid-corner (measured: locked at 48% of the trigger, against 91%)
