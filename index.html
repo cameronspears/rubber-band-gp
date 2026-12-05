@@ -1267,7 +1267,7 @@ function landGeo(land, T) {   // the band's hills, or (with T) the circuit's gra
 // kerbs, gravel, walls), redrawn when the camera moves on, keeps it off them; no cards in town or on the sand.
 // Lit like the turf beneath (normal straight up), so cards and ground agree; each card's root sits in its own shade.
 const GRASS = { N: LOW ? 100 : 150, cell: 0.42, R: 30, at: new THREE.Vector2(1e9, 1e9), span: 112 };
-GRASS.mask = new THREE.WebGLRenderTarget(512, 512, { depthBuffer: true });
+GRASS.mask = new THREE.WebGLRenderTarget(512, 512, { depthBuffer: true, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter });   // mips: one blurred read says whether anything is built nearby (the edge fringe)
 GRASS.maskCam = new THREE.OrthographicCamera(-GRASS.span / 2, GRASS.span / 2, GRASS.span / 2, -GRASS.span / 2, 1, 600);
 GRASS.maskScene = new THREE.Scene(); GRASS.maskScene.overrideMaterial = new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.DoubleSide });
 GRASS.U = { tGrass: { value: null }, tGMask: { value: GRASS.mask.texture }, uGWin: { value: new THREE.Vector4(0, 0, 0, 0) }, uGCam: { value: new THREE.Vector3() }, uGN: { value: GRASS.N }, uGCell: { value: GRASS.cell }, uGR: { value: GRASS.R } };
@@ -1282,20 +1282,30 @@ texLoader.load('textures/grass_card.webp', t => { t.encoding = THREE.sRGBEncodin
         float a = texture2D(tHgt, (i + .5) / n).r, b = texture2D(tHgt, (i + vec2(1.5, .5)) / n).r, c = texture2D(tHgt, (i + vec2(.5, 1.5)) / n).r, d = texture2D(tHgt, (i + 1.5) / n).r;
         return f.x + f.y <= 1. ? a + f.x * (b - a) + f.y * (c - a) : d + (1. - f.x) * (c - d) + (1. - f.y) * (b - d); } uniform vec3 uGCam; uniform float uGN, uGCell, uGR, uSand, uUrban, uSea; varying vec2 vGUv; varying float vGRoot;
       float gh(vec2 p) { vec3 q = fract(p.xyx * .1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
-      float gmask(vec2 p) { vec2 t = vec2(p.x - uGWin.x, uGWin.y - p.y) * uGWin.z; return t.x > 0. && t.y > 0. && t.x < 1. && t.y < 1. ? texture2D(tGMask, t).r : 1.; }\n` + sh.vertexShader
+      float gmask(vec2 p) { vec2 t = vec2(p.x - uGWin.x, uGWin.y - p.y) * uGWin.z; return t.x > 0. && t.y > 0. && t.x < 1. && t.y < 1. ? textureLod(tGMask, t, 0.).r : 1.; }\n      float gnear(vec2 p) { vec2 t = vec2(p.x - uGWin.x, uGWin.y - p.y) * uGWin.z; return t.x > 0. && t.y > 0. && t.x < 1. && t.y < 1. ? textureLod(tGMask, t, 3.).r : 1.; }   // anything built within ~1 m\n` + sh.vertexShader
       .replace('#include <begin_vertex>', `#include <begin_vertex>
         vec2 cell = floor(uGCam.xz / uGCell) + vec2(mod(aIdx, uGN), floor(aIdx / uGN)) - floor(uGN * .5);
         vec2 c = (cell + vec2(gh(cell), gh(cell + 17.3))) * uGCell; float yaw = gh(cell + 5.1) * 6.2832, d = distance(c, uGCam.xz);
         vec2 dw = (c - uDistWin.xy) * uDistWin.zw; float dT = dw.x > 0. && dw.y > 0. && dw.x < 1. && dw.y < 1. ? texture2D(tDist, dw).r * 320. : 320.;
         vec2 dir = vec2(cos(yaw), sin(yaw)) * .55;   // mask probes at the card's ends
-        float bare = max(max(gmask(c), gmask(c + dir)), gmask(c - dir));                      // built on, or a card's end would be
-        float ok = (1. - step(.04, bare)) * (1. - step(.5, uUrban + uSea)) * (1. - uSand * step(30., dT + 8. * gh(cell + 2.)));
+        float fade = 1. - smoothstep(uGR * .65, uGR, d), land = (1. - step(.5, uUrban + uSea)) * (1. - uSand * step(30., dT + 8. * gh(cell + 2.)));
+        // The edge fringe: no mower or strimmer cuts right to a hard edge, so a lip of longer grass (15-25 cm) stands
+        // against every road, kerb, trap and wall foot and leans out over it. A card on grass with something built
+        // within 65 cm is moved up to that edge, turned along it and leant over it.
+        vec2 gr = vec2(0.); float root = gmask(c);
+        if (fade > 0. && root < .04 && gnear(c) > .002) for (int k = 0; k < 6; k++) { float a = float(k) * 1.0472 + yaw; vec2 o = vec2(cos(a), sin(a)); gr += o * gmask(c + o * .65); }
+        float fr = step(.2, length(gr)) * land; vec2 gn = fr > 0. ? normalize(gr) : vec2(0.);
+        if (fr > 0.) { float st = gmask(c + gn * .5) < .04 ? .48 : gmask(c + gn * .35) < .04 ? .33 : gmask(c + gn * .2) < .04 ? .18 : 0.; c += gn * st * (.75 + .25 * gh(cell + 4.2)); dir = vec2(-gn.y, gn.x) * .55; dir += gn * (gh(cell + 8.1) - .5) * .4; }
+        float bare = fr > 0. ? gmask(c) : max(max(gmask(c), gmask(c + dir)), gmask(c - dir));      // built on, or a card's end would be
+        float ok = (1. - step(.04, bare)) * land;
         float tall = smoothstep(60., 110., dT + 30. * gh(floor(c / 40.)));                       // long grass only where the mowing stops
-        float s = ok * tall * (.75 + .5 * gh(cell + 9.7)) * (1. - smoothstep(uGR * .65, uGR, d)), hgt = .38 * s;
-        if (gl_InstanceID % 2 == 1) dir = vec2(-dir.y, dir.x);   // pairs of cards cross, so a clump has body from any side
-        transformed = vec3(c.x + dir.x / .55 * position.x * hgt * 4., (position.y + .5) * hgt, c.y + dir.y / .55 * position.x * hgt * 4.);   // the strip's own 4:1 shape
+        float s = ok * max(tall, fr) * (.75 + .5 * gh(cell + 9.7)) * fade, hgt = s * mix(.38, .2, fr * (1. - tall));
+        if (gl_InstanceID % 2 == 1) dir = fr > 0. ? mat2(.64, .77, -.77, .64) * dir : vec2(-dir.y, dir.x);   // pairs of cards cross, so a clump has body from any side (a fringe's at 50 degrees, to stay by its edge)
+        float wf = mix(4., 2., fr);   // the strip's own 4:1 shape; a fringe tuft half as wide, or seen along the road it smears into a streak
+        transformed = vec3(c.x + dir.x / .55 * position.x * hgt * wf, (position.y + .5) * hgt, c.y + dir.y / .55 * position.x * hgt * wf);
+        transformed.xz += gn * (position.y + .5) * hgt * .55;   // leaning out over the edge
         transformed.y += s > 0. ? groundY(c) : -10.;   // on the ground; cards with no grass go under it
-        vGUv = vec2(uv.x * .35 + gh(cell + 3.3) * .65, uv.y); vGRoot = uv.y;   // a random 42 cm stretch of the strip
+        vGUv = vec2(uv.x * .35 * wf / 4. + gh(cell + 3.3) * .65, uv.y); vGRoot = uv.y;   // a random 42 cm stretch of the strip
         objectNormal = vec3(0., 1., 0.);`)
       .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\n objectNormal = vec3(0., 1., 0.);');
     sh.fragmentShader = 'uniform sampler2D tGrass; varying vec2 vGUv; varying float vGRoot;\n' + sh.fragmentShader
@@ -1317,10 +1327,11 @@ function updateGrass() {
   const mc = GRASS.maskCam, sv = trackGroup.userData.scenery.visible, parent = trackGroup.parent;
   mc.position.set(x, 300, z); mc.up.set(0, 0, -1); mc.lookAt(x, 0, z); mc.updateMatrixWorld();
   trackGroup.userData.scenery.visible = false; GRASS.maskScene.add(trackGroup);
+  const verges = trackGroup.userData.details.children.filter(o => o.userData.verge); verges.forEach(o => o.visible = false);   // grass grows through the verge
   const was = renderer.getRenderTarget(), cc = renderer.getClearColor(new THREE.Color()), ca = renderer.getClearAlpha();
   renderer.setRenderTarget(GRASS.mask); renderer.setClearColor(0x000000, 1); renderer.clear(); renderer.render(GRASS.maskScene, mc);
   renderer.setRenderTarget(was); renderer.setClearColor(cc, ca);
-  if (parent) parent.add(trackGroup); trackGroup.userData.scenery.visible = sv;
+  if (parent) parent.add(trackGroup); trackGroup.userData.scenery.visible = sv; verges.forEach(o => o.visible = true);
   // looking down with up = -z: texture u runs with +x from the window's west edge, v with -z from its south (+z) edge
   GRASS.U.uGWin.value.set(x - GRASS.span / 2, z + GRASS.span / 2, 1 / GRASS.span, 0);
 }
@@ -1346,6 +1357,18 @@ const TARMAC_GLSL = `vec2 P = vWorld.xz;
        diffuseColor.rgb *= 1. - .32 * (1. - smoothstep(.1, .2 + tFw, tyre)) * smoothstep(.05, .2, ls) * (1. - smoothstep(.45 + .4 * sk, .9, ls)) * (.5 + .5 * fbm(vec2(vRoad.x * 3., tS)));
      }
      diffuseColor.rgb *= 1. - .18 * smoothstep(7.1, 7.9, abs(vRoad.x)) * fbm(P / 1.3 + 2.);   // grime and rubber beside the kerbs
+     // The 30 cm past the white line, where no kerb is bolted on. No car runs there, so it stays dusty and pale, and
+     // marbles (balls of shed rubber) collect, most of all on the outside of a bend. Its very edge is never a ruled
+     // line: the roller can't compact the last few centimetres, so the lip crumbles, and soil and grass creep onto it
+     // (a ragged edge 4-30 cm deep).
+     float eD = 8. - abs(vRoad.x), noK = 1. - smoothstep(1.2, 1.8, vRoad.z);
+     if (eD < .45 && noK > 0.) { float n1 = fbm(vec2(tS * 1.4, vRoad.x > 0. ? 3. : 9.)), n2 = fbm(P * 3.1 + 5.), near = 1. - smoothstep(.1, .45, eD);
+       diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.12, 1.09, 1.03), near * noK * (.5 + .5 * fbm(P / 2.2)));   // dust
+       float mb = step(.82, hashp(floor(P * 22.))) * (1. - smoothstep(.02, .08, tFw)) * (.4 + .6 * smoothstep(0., .02, -vRoad.x * vRoad.y)) * smoothstep(.45, .6, fbm(P / 6. + 3.));
+       diffuseColor.rgb *= 1. - .6 * mb * near * noK;   // marbles
+       float lip = (1. - smoothstep(-.02, .03 + tFw, eD - (.04 + .22 * n1 * n1 + .08 * (n2 - .5)))) * noK;
+       vec3 soil = mix(vec3(.13, .1, .07), vec3(.07, .1, .035), smoothstep(.5, .7, n2)) * (.75 + .5 * fbm(P * 9.));   // crumbs and soil, or grass reaching in
+       diffuseColor.rgb = mix(diffuseColor.rgb, soil, lip); }
      if (uStreet > .5) {   // a street circuit keeps the public road's paint, worn through where the cars run
        float wear = (.4 + .45 * fbm(P / 3.1 + 11.)) * (1. - .75 * rubberM);
        float paint = (1. - smoothstep(.075, .075 + tFw, abs(vRoad.x))) * step(fract(tS / 9.), .34);   // dashed centre line, 3 m in every 9
@@ -2522,10 +2545,6 @@ function spansOf(T, add) {   // add: [[i, level below], ...] raised road whose b
   for (let i = 0; i < M; i++) if (sp[i] === 1 && isFinite(low[i])) T.L[i] = Math.max(T.L[i], Math.min(T.E[i] - low[i], SPAN_MIN + 1));   // a deck is raised, if only over a cutting: parapets and pillars
   T.span = sp; T.spanLow = low; T.abut = abut;
 }
-// Pillars under raised road, every 24 m on both sides, wherever its deck stands 1 m or more clear of the ground (a span, or
-// a bank another road's cutting has taken away): [x, z, foot, top]. The foot is just under the lowest ground beneath the
-// pillar's 1.6 m square, so on a slope it is buried on the uphill side and never stands in the air. Shared by the meshes
-// and tools/terrain-bench.mjs, so what is checked is what is built.
 // An abutment's wall and wings (the mesh, and tools/terrain-bench.mjs, which treats ground behind them as walled): at
 // the span's end, from the ground up; the wings are the bank's own cross-section, level with the road over its shoulder,
 // then falling 1 in 2, so no earth stands over them; each stops short of any road beside it. top(a): wing height a m out.
@@ -2540,17 +2559,82 @@ function abutOf(T, i, st) {
   const wing = sg => { let a = 0; while (a < flat + 2 * hi && T.gap(x + T.NX[i] * sg * (dh + a + 1), z + T.NZ[i] * sg * (dh + a + 1), hw + 1, k => lapGap(k) > 12) >= hw + 1) a += 1; return a; };
   return { x, z, gy, h, dh, aL: wing(-1), aR: wing(1), flat, top };
 }
+// Piers, as highway bridges are held up (FHWA's LRFD pier design examples; WisDOT Bridge Manual ch. 13). The deck is a
+// slab on seven precast I-girders (GIRDERS), so every pier carries a cap beam across under them, on bearings. Placed as
+// an engineer would: the raised road is cut into equal spans of at most PIER.span m (about what a 1.45 m deep girder
+// reaches), with a pier each side of every road below. Columns stand behind the lower road's barriers (hw + 11 m from
+// its centre, more past a gravel trap), never on its run-off. Where the road below runs under the deck for a long way, a
+// straddle bent reaches over it: a cap of up to PIER.beam m (as steel straddle caps at big interchanges reach) on
+// columns either side, cast round the girders' ends so it hangs only 0.4 to 1.5 m under them and keeps the headroom
+// (TxDOT's inverted-tee caps). On a skewed crossing the pier lines up with the road below (up to 45 degrees), as skewed
+// bridges are built. Low bridges get a multi-column bent (three round columns under a cap beam, the usual pier over a
+// road); a bridge with any pier over PIER.tall m gets single-column hammerheads, as viaducts do, wherever one fits.
+// Each pier: { i, x, z, ax, az (the pier's line across), sk (1 / cos skew), kind, top (the cap's top: under the
+// bearings, or the slab for an integral cap), capD, c0, c1 (the cap's ends along its line), cols: [[x, z, foot], ...] }.
+// Each column's foot is just under the lowest ground beneath it, so on a slope it is buried on the uphill side and never
+// stands in the air. Shared by the meshes and tools/terrain-bench.mjs: what is checked is what is built.
+const GIRDERS = [-9, -6, -3, 0, 3, 6, 9];   // m across the deck: 3 m apart, the outer ones 1.2 m in from the slab's edge
+const PIER = { span: 36, tall: 12, cols: [-6.4, 0, 6.4], capW: 9.6, capD: 1.2, capT: 1.6, bear: 0.08, reach: 45, beam: 56, head: 4.5 };
 function pillarsOf(T) {
-  const hw = W / 2, out = [], lapGap = (i, j) => Math.min(Math.abs(i - j), T.M - Math.abs(i - j));
-  for (let i = 0; i < T.M; i += 6) if (T.L[i] > 0.25) for (const sgn of [-1, 1]) {
-    const x = T.X[i] + T.NX[i] * sgn * (hw - 1), z = T.Z[i] + T.NZ[i] * sgn * (hw - 1);
-    if (T.gap(x, z, hw + 2.5, j => lapGap(i, j) > 12) < hw + 2.5) continue;   // never on the road it spans
-    const gy = pillarFoot(T, x, z), top = T.E[i] - 1.45; if (top - gy < 1.3) continue;   // from just below the ground up to the deck
-    out.push([x, z, gy, top]);
+  const M = T.M, hw = W / 2, w = i => (i % M + M) % M, lapGap = (i, j) => Math.min(Math.abs(i - j), M - Math.abs(i - j));
+  const top = i => T.E[i] - 1.45 - PIER.bear, need = new Uint8Array(M), plans = new Array(M), std = new Uint8Array(M);
+  const plan = (i, kind, straddle) => {   // a pier at sample i, or null where none fits
+    const other = j => lapGap(i, j) > 12; let kb = -1, db = 40;
+    T.gap(T.X[i], T.Z[i], 40, j => { if (other(j) && T.E[j] < T.E[i] - 3) { const d = Math.hypot(T.X[j] - T.X[i], T.Z[j] - T.Z[i]); if (d < db) { db = d; kb = j; } } return false; });
+    let an = Math.atan2(T.NZ[i], T.NX[i]);
+    if (kb >= 0 && !straddle) { let d = Math.atan2(T.TZ[kb], T.TX[kb]) - an; d = ((d + Math.PI / 2) % Math.PI + Math.PI) % Math.PI - Math.PI / 2; if (Math.abs(d) < Math.PI / 3) an += clamp(d, -Math.PI / 4, Math.PI / 4); }   // along a road crossing below (not one running alongside); a straddle stays square, across it
+    const ax = Math.cos(an), az = Math.sin(an), sk = 1 / Math.max(0.7, ax * T.NX[i] + az * T.NZ[i]), Q = o => [T.X[i] + ax * o, T.Z[i] + az * o], t = top(i);
+    const clear = o => { const [x, z] = Q(o); return T.gap(x, z, hw + 26, j => other(j) && T.E[j] < t && Math.hypot(T.X[j] - x, T.Z[j] - z) < hw + 11 + T.GW[j]) >= hw + 26; };   // roads below only: one passing over this deck is out of a column's way
+    const capOk = (c0, c1, bot) => { for (let o = c0; o <= c1 + 0.01; o += 2) { const [x, z] = Q(o); if (T.gap(x, z, hw + 3, j => other(j) && T.E[j] < t && T.E[j] > bot - PIER.head) < hw + 3) return false; } return true; };   // headroom over any road below
+    const cw = PIER.capW * sk, mk = (k, offs, c0, c1, capD, ct = t) => {
+      const cols = offs.map(o => { const [x, z] = Q(o); return [x, z, pillarFoot(T, x, z, k === 'hammer' ? 2 : 0.8)]; });
+      if (cols.some(c => ct - capD - c[2] < (k === 'hammer' ? 1 : -0.5)) || !capOk(c0, c1, ct - capD)) return null;   // a low bent's cap may sit half a metre into a slope
+      return { i, x: T.X[i], z: T.Z[i], ax, az, sk, kind: k, top: ct, capD, c0, c1, cols };
+    };
+    if (kind === 'hammer') return clear(0) && clear(-1.8) && clear(1.8) ? mk('hammer', [0], -cw, cw, clamp(0.3 * (t - pillarFoot(T, T.X[i], T.Z[i], 2)), 1.6, 3.4)) : null;
+    const offs = PIER.cols.map(o => o * sk);
+    if (offs.every(clear)) return mk('bent', offs, -cw, cw, PIER.capD);
+    if (!straddle) return null;
+    // Straddle: each outer column moves out past the road below, or in with the cap's end cantilevered over it (up to
+    // 9.7 m, a hammerhead's reach); the middle one goes if it can't stay. Tried nearest first, the first that fits wins.
+    // A cap reaching past the deck is integral (cast round the girder ends); one that stays under it sits on bearings.
+    const near = (o, dir, lim) => { for (let d = 0; d <= lim; d += 0.5) if (clear(o + dir * d)) return o + dir * d; return null; };
+    const opts = o => { const sg = Math.sign(o); return [near(o, sg, PIER.reach - Math.abs(o)), near(o, -sg, Math.abs(o) - 1)].filter(c => c != null).sort((a, b) => Math.abs(a - o) - Math.abs(b - o)); };
+    for (const L of opts(offs[0])) for (const R of opts(offs[2])) {
+      const cols = [L, R], mid = near(0, 1, 3) ?? near(0, -1, 3); if (mid != null && mid - L > 3 && R - mid > 3) cols.splice(1, 0, mid);
+      let gap = 0; for (let k = 1; k < cols.length; k++) gap = Math.max(gap, cols[k] - cols[k - 1]);
+      const cant = Math.max(L + cw, cw - R); if (gap > PIER.beam || cant > 9.7) continue;
+      const c0 = Math.min(-cw, L - 0.8), c1 = Math.max(cw, R + 0.8), out = c0 < -cw || c1 > cw;
+      const pl = out ? mk('straddle', cols, c0, c1, 1.15 + clamp(gap / 35, 0.4, 1.5), T.E[i] - 0.3) : mk('bent', cols, c0, c1, cant > 5 ? 1.8 : PIER.capD);   // integral: from the slab down past the girders, deeper on a longer beam
+      if (pl) return pl;
+    }
+    return null;
+  };
+  for (let i = 0; i < M; i++) if (T.L[i] > 0.25) {   // raised road with 1.3 m or more of air under its deck needs holding up
+    let lo = Infinity; for (const o of PIER.cols) lo = Math.min(lo, pillarFoot(T, T.X[i] + T.NX[i] * o, T.Z[i] + T.NZ[i] * o));
+    if (top(i) - lo < 1.3) continue; need[i] = 1; plans[i] = plan(i, 'bent', false); std[i] = plans[i] ? 1 : 0;
+  }
+  const out = []; let s0 = need.indexOf(0); if (s0 < 0) s0 = 0;
+  for (let k = 0; k < M;) {
+    if (!need[w(s0 + k)]) { k++; continue; }
+    let e = k; while (e + 1 < M && need[w(s0 + e + 1)]) e++;
+    // Fixed supports: the ground (or an abutment) at each end of the run, and a pier each side of every road below.
+    const S = [k - 1], okq = q => std[w(s0 + q)];
+    for (let q = k; q <= e; q++) if (!okq(q)) { if (q > k + 2 && okq(q - 1) && S[S.length - 1] !== q - 1) S.push(q - 1); if (q < e - 2 && okq(q + 1)) S.push(q + 1); }   // none within 8 m of the ground: that span just runs on to it
+    if (S[S.length - 1] !== e + 1) S.push(e + 1);
+    const at = S.filter(q => q >= k && q <= e).map(q => [q, plans[w(s0 + q)]]);
+    for (let n = 1; n < S.length; n++) { const a = S[n - 1], b = S[n]; if (b - a < 2) continue;
+      let over = false; for (let q = a + 1; q < b; q++) if (!okq(q)) over = true;   // over a road below: straddle bents, where they fit
+      const c = Math.ceil((b - a) * T.ds / PIER.span) - 1;
+      for (let m = 1; m <= c; m++) { const q0 = a + Math.round(m * (b - a) / (c + 1));
+        for (let d = 0; d <= (over ? 8 : 0); d++) { const q = q0 + (d & 1 ? -(d + 1) / 2 : d / 2) | 0, pl = plans[w(s0 + q)] || over && plan(w(s0 + q), 'bent', true); if (pl) { at.push([q, pl]); break; } } } }
+    const hi = Math.max(0, ...at.map(([q]) => top(w(s0 + q)) - pillarFoot(T, T.X[w(s0 + q)], T.Z[w(s0 + q)], 2)));
+    for (const [q, pl] of at) out.push(hi > PIER.tall && plan(w(s0 + q), 'hammer') || pl);   // one kind per bridge, where it fits
+    k = e + 1;
   }
   return out;
 }
-function pillarFoot(T, x, z) { let g = Infinity; for (const [a, b] of [[0, 0], [-0.8, -0.8], [0.8, -0.8], [-0.8, 0.8], [0.8, 0.8]]) g = Math.min(g, T.groundAt(x + a, z + b)); return g - 0.3; }
+function pillarFoot(T, x, z, r = 0.8) { let g = Infinity; for (const [a, b] of [[0, 0], [-r, -r], [r, -r], [-r, r], [r, r]]) g = Math.min(g, T.groundAt(x + a, z + b)); return g - 0.3; }
 // The ground round the circuit, as T.groundAt(x, z). The road sits on a graded shelf, level with it across out to
 // hw + 30 m (kerbs, gravel, barriers, pits and stands all stand on it), banked up to raised road at 1 in 2 and cut back
 // into hills at 1 in 2 (EMB below, CAP and CUT above). Between and beyond those limits the land is a membrane stretched
@@ -2877,7 +2961,25 @@ function groundEdges(T, details, gravel) {
     const top = i => trap(i) ? gravTop(i, edge(i)) : T.E[i] + (kerbSide(T, i, sg) ? 0.09 : ROAD_Y), foot = i => T.groundAt(T.X[i] + T.NX[i] * (edge(i) + sg), T.Z[i] + T.NZ[i] * (edge(i) + sg));
     const drop = Float32Array.from({ length: T.M }, (_, i) => onGround(i) ? top(i) - foot(i) : 0), wall = i => { if (!onGround(i)) return false; for (let k = -2; k <= 2; k++) if (drop[((i + k) % T.M + T.M) % T.M] > 0.5) return true; return false; };
     details.add(new THREE.Mesh(sweep(T, i => { const o = edge(i), t = sg * 0.4, y1 = top(i) + 1, y0 = Math.min(foot(i), top(i)) - 0.3; return [[o, y0], [o, y1], [o + t, y1], [o + t, y0]]; }, wall), mats.concrete));
-    wallAlong(T, i => edge(i) + sg * 0.2, 0.2, i => Math.min(foot(i), top(i)) - 0.3, i => top(i) + 1, wall); }
+    wallAlong(T, i => edge(i) + sg * 0.2, 0.2, i => Math.min(foot(i), top(i)) - 0.3, i => top(i) + 1, wall);
+    if (!T.street) { const pit = i => T.pitLane && T.pitLane(i) && Math.sign(T.pitLane(i)[0]) === sg, on = i => onGround(i) && !wall(i) && !pit(i);
+      details.add(vergeMesh(T, edge, top, sg, on)); } }
+}
+// The verge: the metre of grass beside whatever is built on the road's edge, as an edge-blend strip lying on the ground
+// (BeamNG lays the same along its roads). Wheels dropped off the edge, the mower scalping the lip and grit splashed off
+// the road leave patches of bare soil right at the edge, ragged and patchy; past them the grass is dusty and thinner
+// for up to a metre. Kept out of the grass cards' bare-ground mask (userData.verge), so tufts still grow through it.
+// Its first 30 cm rise to the top of the edge, as soil and turf bank up against a real road's side over the years: the
+// 8 cm cut face (skirts) shows only through gaps in it, so it no longer runs as one ruled dark line.
+const VERGE_W = 1.2, VERGE_BANK = 0.3;
+function vergeMesh(T, edge, top, sg, inc) {
+  const pos = [], u = [], P = (k, o, d) => { const x = T.X[k] + T.NX[k] * o, z = T.Z[k] + T.NZ[k] * o; return [x, d > 0 ? T.groundAt(x, z) + 0.012 : top(k) - 0.004, z]; };
+  for (let i = 0; i < T.M; i++) { const j = (i + 1) % T.M; if (!inc(i) || !inc(j)) continue;
+    for (const [d0, d1] of [[0, VERGE_BANK], [VERGE_BANK, VERGE_W]]) {   // across, from the edge out; laid low to high lateral, strip()'s winding (faces up)
+      const q = (k, d) => P(k, edge(k) + sg * d, d), [a, b] = sg > 0 ? [d0, d1] : [d1, d0];
+      pos.push(...q(i, a), ...q(i, b), ...q(j, a), ...q(i, b), ...q(j, b), ...q(j, a)); u.push(a, b, a, b, b, a); } }
+  const g = geoFrom(pos); g.setAttribute('aVerge', new THREE.Float32BufferAttribute(u, 1));
+  const m = new THREE.Mesh(g, mats.verge); m.receiveShadow = true; m.userData.verge = true; return m;
 }
 function wallStrip(T, off, top, bot, inc) {
   const pos = [];
@@ -2903,6 +3005,44 @@ function sweep(T, prof, inc) {
   }
   return geoFrom(pos);
 }
+// Several geometries as one (each made unindexed): one draw call for many parts.
+function mergeGeos(list) {
+  list = list.map(g => { if (g.index) g = g.toNonIndexed(); if (!g.attributes.normal) g.computeVertexNormals(); return g; });
+  const n = list.reduce((a, g) => a + g.attributes.position.array.length, 0), pos = new Float32Array(n), nor = new Float32Array(n); let k = 0;
+  for (const g of list) { pos.set(g.attributes.position.array, k); nor.set(g.attributes.normal.array, k); k += g.attributes.position.array.length; }
+  const out = new THREE.BufferGeometry(); out.setAttribute('position', new THREE.BufferAttribute(pos, 3)); out.setAttribute('normal', new THREE.BufferAttribute(nor, 3)); return out;
+}
+// The piers (pillarsOf), as one mesh, and what the car can hit of them. A bent or a straddle: round columns (1.2 m
+// across, 1.5 m on piers taller than 10 m) under a cap beam with chamfered ends. A hammerhead: one column with rounded
+// ends, 3.6 m by 1.8 m, flaring into a cap that tapers out under the outer girders. Every pier carries a bearing pad under each
+// girder, and a cast diaphragm ties the girders together over it (a straddle's integral cap is both).
+function pierMesh(T) {
+  const parts = [], { capT, bear } = PIER, m4 = new THREE.Matrix4();
+  const put = (g, x, y, z, yaw) => parts.push(g.applyMatrix4(m4.makeRotationY(yaw).setPosition(x, y, z)));
+  const shape = pts => { const s = new THREE.Shape(); pts.forEach(([x, y], k) => k ? s.lineTo(x, y) : s.moveTo(x, y)); s.closePath(); return s; };
+  const across = (pts, depth) => new THREE.ExtrudeGeometry(shape(pts), { depth, bevelEnabled: false }).translate(0, 0, -depth / 2);   // an elevation along the pier's line, given thickness
+  for (const p of pillarsOf(T)) {
+    const { x, z, ax, az, sk, top, capD, c0, c1, cols } = p, yaw = Math.atan2(-az, ax), d = top - capD, at = o => [x + ax * o, z + az * o], gy = Math.atan2(-T.NZ[p.i], T.NX[p.i]);
+    if (p.kind !== 'straddle') {
+      for (const o of GIRDERS) { const [bx, bz] = at(o * sk); put(new THREE.BoxGeometry(0.7, bear, 0.5), bx, top + bear / 2, bz, gy); }   // bearings, square to their girders
+      put(new THREE.BoxGeometry(GIRDERS[6] * 2 * sk, 1.15 - bear, 0.4), x, top + bear + (1.15 - bear) / 2, z, yaw); }   // diaphragm between the girders
+    if (p.kind !== 'hammer') {
+      const ch = Math.min(0.6, capD / 2);
+      put(across([[c0, 0], [c1, 0], [c1, -ch], [c1 - ch, -capD], [c0 + ch, -capD], [c0, -ch]], capT), x, top, z, yaw);
+      for (const [cx, cz, foot] of cols) { const h = d + 0.05 - foot, r = top - foot > 10 ? 0.75 : 0.6; if (h < 0.1) continue;
+        put(new THREE.CylinderGeometry(r, r, h, 20, 1, true), cx, foot + h / 2, cz, 0);   // open ends: one is buried, the other inside the cap
+        T.solid.push(hitCircle(cx, cz, r, foot, d)); }
+      const [mx, mz] = at((c0 + c1) / 2); T.solid.push(hitBox(mx, mz, yaw, (c1 - c0) / 2, capT / 2, d, top));
+    } else {
+      const [, , foot] = cols[0], cw = 1.8;
+      put(across([[c0, 0], [c1, 0], [c1, -1], [cw, -capD], [-cw, -capD], [c0, -1]], 2), x, top, z, yaw);
+      const h = d + 0.05 - foot, s = new THREE.Shape(); s.absarc(0.9, 0, 0.9, -Math.PI / 2, Math.PI / 2); s.absarc(-0.9, 0, 0.9, Math.PI / 2, Math.PI * 1.5);
+      put(new THREE.ExtrudeGeometry(s, { depth: h, bevelEnabled: false, curveSegments: 8 }).rotateX(-Math.PI / 2), x, foot, z, yaw);
+      T.solid.push(hitBox(x, z, yaw, 1.8, 0.9, foot, d), hitBox(x, z, yaw, c1, 1, d, top));
+    }
+  }
+  return new THREE.Mesh(parts.length ? mergeGeos(parts) : new THREE.BufferGeometry(), mats.solid);
+}
 // The racing surface's own coordinates for the tarmac shader (aRoad, see TARMAC_GLSL). Strips without it (bridge
 // shoulders) read 0 and get plain tarmac.
 const STREET_U = { on: { value: 0 }, z: { value: new Float32Array(12).fill(-1e5) } };   // street circuits: the public road's markings (TARMAC_GLSL)
@@ -2917,13 +3057,29 @@ function roadVarying(mat) {
 const mats = {
   // Flat strips face down, so only their underside casts: bridge decks still shade the road below, the road never shades itself.
   tarmac: roadVarying(scanned(std({ color: 0x858483, roughness: 0.78, side: THREE.DoubleSide, shadowSide: THREE.FrontSide }, 'tarmac', TARMAC_GLSL, TARMAC_ROUGH), 'asphalt_track', 2, { bump: 0.8, shine: 0.7 })),
-  line: std({ color: 0xf4f4f4, roughness: 0.6, side: THREE.DoubleSide, shadowSide: THREE.FrontSide }),
+  // Circuit paint (FIA 3503) is gritty so it grips like the asphalt: matte, the stones showing through it, scuffed grey by
+  // tyres and dusted. In daylight it is only 2-3 times as bright as the asphalt beside it, not paper white.
+  line: std({ color: 0xd2d0ca, roughness: 0.8, side: THREE.DoubleSide, shadowSide: THREE.FrontSide }, 'line', `vec2 P = vWorld.xz; float lFw = length(fwidth(P));
+    diffuseColor.rgb *= (.86 + .14 * fbm(P / 1.7)) * (1. + grit(P, 30., .14)) * mix(1., .62, smoothstep(.6, .8, fbm(P * 2.3 + 4.)) * (1. - smoothstep(.05, .3, lFw)));`),
   kerb: std({ map: kerbTex, roughness: 0.55, side: THREE.DoubleSide, shadowSide: THREE.FrontSide }, 'kerb', KERB_GLSL),
   runoff: gravelVarying(std({ color: 0xffffff, roughness: 0.75, side: THREE.DoubleSide, shadowSide: THREE.FrontSide }, 'runoff', RUNOFF_GLSL)),
   gravel: gravelVarying(scanned(std({ map: gravelTex, roughness: 1, side: THREE.DoubleSide, shadowSide: THREE.FrontSide }, 'gravel', GRAVEL_GLSL), 'gravel_floor', 2.25, { bump: 1 })),
   concrete: std({ color: 0xb8b4ac, side: THREE.DoubleSide }, 'concrete', CONCRETE_GLSL),
   soil: new THREE.MeshStandardMaterial({ color: 0x4a4136, roughness: 1, side: THREE.DoubleSide }),   // the cut edge of the ground under a road, a kerb or a trap
+  // vergeMesh's strip (vVerge: metres out from the edge). Blended over the turf; leaves the alpha the finishing pass reads alone.
+  verge: (m => { const b = m.onBeforeCompile; m.onBeforeCompile = sh => { b(sh);
+    sh.vertexShader = 'attribute float aVerge; varying float vVerge;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vVerge = aVerge;');
+    sh.fragmentShader = 'varying float vVerge; const float VERGE_BANK = ' + VERGE_BANK.toFixed(2) + ';\n' + sh.fragmentShader; }; return m; })(std({ roughness: 1, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
+    blending: THREE.CustomBlending, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor }, 'verge',
+    `vec2 P = vWorld.xz; float u = vVerge, n = fbm(P * 1.6), n2 = fbm(P * 5.3 + 3.);
+     float bare = (1. - smoothstep(.06 + .3 * n, .16 + .5 * n, u)) * smoothstep(.28, .5, fbm(P / 2.4 + 7.));   // soil in patches, right at the edge
+     float dust = (1. - smoothstep(.1 + .3 * n, 1.15, u + .3 * (n2 - .5))) * (.35 + .65 * smoothstep(.3, .65, fbm(P / 3.7 + 1.)));   // dusty, thinner grass, fading out in patches
+     diffuseColor = vec4(mix(vec3(.13, .135, .065) * (.85 + .3 * n2), vec3(.13, .1, .068) * (.7 + .6 * n2), bare), max(.92 * bare, .45 * dust));
+     float bank = 1. - smoothstep(VERGE_BANK - .06, VERGE_BANK, u);   // banked turf against the edge, with gaps where the cut face shows
+     diffuseColor = mix(diffuseColor, vec4(mix(vec3(.075, .115, .035), vec3(.12, .095, .065), smoothstep(.45, .7, n2)) * (.8 + .4 * n), smoothstep(.3, .42, fbm(P * 2.2 + 9.))), bank);`)),
   wall: std({ color: 0xd6d3cc, side: THREE.DoubleSide }, 'concrete', CONCRETE_GLSL),
+  joint: std({ color: 0x6a6a6c, roughness: 0.45, metalness: 0.8 }),   // a bridge's steel expansion joint
+  solid: std({ color: 0xb8b4ac }, 'concrete', CONCRETE_GLSL),   // closed, outward-facing concrete (girders, piers): one-sided, so it takes shadows without striping itself
   steel: std({ color: 0x3a3e44, roughness: 0.5, metalness: 0.5 }, 'steel', STEEL_GLSL, 'roughnessFactor = clamp(roughnessFactor + (steelM - .5) * .4, .2, 1.);'),
   // Where a wall or barrier meets the ground, the ground darkens: sky light can't reach into the corner and grime
   // collects there. A soft strip laid along the foot (u: 0 at the wall, 1 out), darkening whatever it lies on.
@@ -3074,8 +3230,8 @@ function* buildTrackMeshes(T) {   // a step (yield) before the scenery, the bigg
   const g = new THREE.Group(); const hw = W / 2;
   T.solid = [];
   const tarmac = new THREE.Mesh(strip(T, () => [-hw, hw], ROAD_Y, 14), mats.tarmac);
-  { const r = [];   // across-track position, racing line offset, on-circuit flag: same vertex order as strip()
-    for (let i = 0; i < T.M; i++) { const j = (i + 1) % T.M; r.push(-hw, T.LO[i], 1, hw, T.LO[i], 1, -hw, T.LO[j], 1, hw, T.LO[i], 1, hw, T.LO[j], 1, -hw, T.LO[j], 1); }
+  { const r = [];   // across-track position, racing line offset, on-circuit flag (2 where kerbs are bolted to the edge): same vertex order as strip()
+    for (let i = 0; i < T.M; i++) { const j = (i + 1) % T.M, a = 1 + T.kerb[i], b = 1 + T.kerb[j]; r.push(-hw, T.LO[i], a, hw, T.LO[i], a, -hw, T.LO[j], b, hw, T.LO[i], a, hw, T.LO[j], b, -hw, T.LO[j], b); }
     tarmac.geometry.setAttribute('aRoad', new THREE.Float32BufferAttribute(r, 3)); }
   const lineL = new THREE.Mesh(strip(T, () => [-hw + 0.3, -hw + 0.6], 0.08, 10), mats.line);
   const lineR = new THREE.Mesh(strip(T, () => [hw - 0.6, hw - 0.3], 0.08, 10), mats.line);
@@ -3098,31 +3254,37 @@ function* buildTrackMeshes(T) {   // a step (yield) before the scenery, the bigg
   // road it spans it on a deck. Wherever it leaves the ground there is a parapet: solid cast concrete like a highway
   // bridge rail (about 1.07 m tall; FHWA tests of the F-shape), 0.6 m thick with a sloped foot and a flat top, from
   // where the barriers end to where they start again, so a car can't leave a ramp or a bridge.
-  const para = i => T.L[i] > 0.25, o1 = hw + 1.6;
+  // On a span the deck is a 25 cm slab on precast I-girders (GIRDERS, 1.45 m deep in all, about 1/25 of a 36 m span as
+  // AASHTO sizes them), so from the side you see a thin slab edge with the girders in its shadow, and from the road below
+  // the ribs. Wherever the road stands on its bank instead the deck is a plain block, buried in the earth.
+  spansOf(T);   // the ground (groundOf, which works out the spans) is built lazily: it may not have been asked for yet
+  const para = i => T.L[i] > 0.25, o1 = hw + 1.6, wr = i => (i + T.M) % T.M, open = T.L.map((l, i) => l > 0.25 && (T.span[i] === 1 || T.E[i] - 1.45 - T.groundAt(T.X[i], T.Z[i]) > 0.8));   // on a span, or on piers with air under it
+  const gird = i => para(i) && (open[i] || open[wr(i - 1)] || open[wr(i + 1)]);   // a sample either side, tucked into the abutment or the bank
   for (const sg of [-1, 1]) {
-    const prof = i => { const e = T.E[i], bot = e - 1.45;
-      return [[o1, e + 0.04], [o1 + 0.18, e + 0.33], [o1 + 0.26, e + 1.07], [o1 + 0.56, e + 1.07], [o1 + 0.6, e + 1.0], [o1 + 0.6, bot]].map(([o, y]) => [sg * o, y]); };
+    const prof = i => { const e = T.E[i], bot = e - (gird(i) ? 0.55 : 1.45);   // on a span the slab's edge beam, with a drip under it
+      return [[o1, e + 0.04], [o1 + 0.18, e + 0.33], [o1 + 0.26, e + 1.07], [o1 + 0.56, e + 1.07], [o1 + 0.6, e + 1.0], [o1 + 0.6, bot], [o1, bot], [o1, e - 0.3]].map(([o, y]) => [sg * o, y]); };
     details.add(new THREE.Mesh(sweep(T, prof, para), mats.wall));
     wallAlong(T, () => sg * (o1 + 0.3), 0.3, i => T.E[i] - 1.45, i => T.E[i] + 1.07, para);
   }
   details.add(new THREE.Mesh(strip(T, () => [-o1, -hw], 0.06, 14, para), mats.tarmac));
   details.add(new THREE.Mesh(strip(T, () => [hw, o1], 0.06, 14, para), mats.tarmac));
-  details.add(new THREE.Mesh(strip(T, () => [-o1 - 0.6, o1 + 0.6], -1.45, 14, para), mats.concrete));   // a deck under all of it: where the bank can't reach (it slopes down to a road below), it spans on pillars
-  const pillarGeo = new THREE.BoxGeometry(1.6, 1, 1.6);
-  const pillars = pillarsOf(T).map(([x, z, gy, top]) => {
-    const m = new THREE.Mesh(pillarGeo, mats.concrete); details.add(m); T.solid.push(null);
-    const seat = gy => { m.visible = top - gy > 0.3; m.scale.y = Math.max(0.3, top - gy); m.position.set(x, (top + gy) / 2, z); T.solid[k] = hitBox(x, z, 0, 0.8, 0.8, gy, top); }, k = T.solid.length - 1;
-    seat(gy); return () => seat(pillarFoot(T, x, z));   // re-seated once the scenery's pit lane, tunnel and lakes have set the ground's last shape
-  });
+  details.add(new THREE.Mesh(strip(T, () => [-o1 - 0.6, o1 + 0.6], -1.45, 14, i => para(i) && !gird(i)), mats.concrete));   // the block's underside, on its bank
+  details.add(new THREE.Mesh(strip(T, () => [-o1, o1], -0.3, 14, gird), mats.concrete));   // the slab's underside, on a span
+  { const girder = [[0.1, -0.3], [0.1, -1.1], [0.35, -1.25], [0.35, -1.45], [-0.35, -1.45], [-0.35, -1.25], [-0.1, -1.1], [-0.1, -0.3]];   // web and bottom bulb (AASHTO-PCI bulb tee), up into the slab: its ends are buried in the abutments
+    details.add(new THREE.Mesh(mergeGeos(GIRDERS.map(o => sweep(T, i => girder.map(([x, y]) => [o + x, T.E[i] + y]), gird))), mats.solid)); }   // wound so it faces out (the normal is (-TZ, TX): +o is to the left)
+  // Expansion joints: a steel finger joint across the road where each span meets its abutment, as on every road bridge.
+  { const pos = []; for (const [i, st] of T.abut) { const q = (k, o, l) => [T.X[i] + T.NX[i] * o + T.TX[i] * l, T.E[i] + ROAD_Y + 0.012, T.Z[i] + T.NZ[i] * o + T.TZ[i] * l], l0 = st * 0.55, l1 = st * 0.9;   // over the backwall's face
+      const A = q(i, -o1, l0), B = q(i, o1, l0), C = q(i, -o1, l1), D = q(i, o1, l1); pos.push(...(st > 0 ? [...A, ...B, ...C, ...B, ...D, ...C] : [...A, ...C, ...B, ...B, ...C, ...D])); }
+    if (pos.length) details.add(new THREE.Mesh(geoFrom(pos), mats.joint)); }
   // Abutments (spansOf, abutOf): where a span ends, a cast concrete wall from the ground up to the deck holds back the bank,
   // its wings shaped like the bank's sides, cut short of any road beside it. Solid: the bank behind is out of reach.
   const dh = ABUT_W;
-  spansOf(T);   // the ground (groundOf, which works out the spans) is built lazily: it may not have been asked for yet
   for (const [i, st] of T.abut) {
     const A = abutOf(T, i, st); if (!A) continue; const { x, z, gy, h, aL, aR, flat, top } = A, sh = new THREE.Shape();
     sh.moveTo(-dh - aL, 0); sh.lineTo(dh + aR, 0); sh.lineTo(dh + aR, top(aR)); if (aR > flat) sh.lineTo(dh + flat, top(0)); sh.lineTo(dh, top(0)); sh.lineTo(dh, h); sh.lineTo(-dh, h); sh.lineTo(-dh, top(0)); if (aL > flat) sh.lineTo(-dh - flat, top(0)); sh.lineTo(-dh - aL, top(aL)); sh.closePath();
     const geo = new THREE.ExtrudeGeometry(sh, { depth: ABUT_D, bevelEnabled: false }).translate(0, 0, st > 0 ? 0.5 - ABUT_D : -0.5), yaw = Math.atan2(-T.NZ[i], T.NX[i]);   // local +z runs back along the span: the block reaches ABUT_D - 0.5 m into the bank
     const m = new THREE.Mesh(geo, mats.concrete); m.position.set(x, gy, z); m.rotation.y = yaw; details.add(m);
+    const bw = new THREE.Mesh(new THREE.BoxGeometry(2 * dh, 1.15, 0.8), mats.concrete); bw.position.set(x + T.TX[i] * st * 0.5, T.E[i] - 0.875, z + T.TZ[i] * st * 0.5); bw.rotation.y = yaw; details.add(bw);   // the backwall behind the girders' ends, on their 0.6 m seat
     T.solid.push(hitBox(x + T.TX[i] * st * (ABUT_D / 2 - 0.5), z + T.TZ[i] * st * (ABUT_D / 2 - 0.5), yaw, dh, ABUT_D / 2, gy - 1, gy + h));
     for (const [sg, a] of [[-1, aL], [1, aR]]) if (a > 0) T.solid.push(hitBox(x + T.NX[i] * sg * (dh + a / 2), z + T.NZ[i] * sg * (dh + a / 2), yaw, a / 2, 0.5, gy - 1, gy + top(a / 2)));
   }
@@ -3137,7 +3299,7 @@ function* buildTrackMeshes(T) {   // a step (yield) before the scenery, the bigg
     for (let k = 0; k < 5; k++) { const lm = new THREE.Mesh(new THREE.SphereGeometry(0.42, 12, 8), mats.light.clone()); const o = (k - 2) * 1.4; lm.position.set(T.X[i] + T.NX[i] * o - T.TX[i] * 0.5, y0 + hgt, T.Z[i] + T.NZ[i] * o - T.TZ[i] * 0.5); const halo = new THREE.Sprite(glowMat); halo.scale.setScalar(3.2); halo.visible = false; lm.add(halo); details.add(lm); gantryLights.push(lm); } }
   yield; const scenery = yield* buildScenery(T, details);
   groundEdges(T, details, gravel);   // after the scenery: its pit lane, tunnel and lake set the ground's last shape
-  pillars.forEach(f => f());
+  details.add(pierMesh(T));   // once the scenery's pit lane, tunnel and lakes have set the ground's last shape
   T.hits = solidIndex(T.solid);
   const lg = new THREE.BufferGeometry(), { lp: lv, along } = chevrons(T), nv = lv.length / 3; lg.setAttribute('position', new THREE.Float32BufferAttribute(lv, 3));
   lg.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(nv * 4), 4));
@@ -3572,7 +3734,7 @@ const FACADE_GLSL = `vec2 F = vFac.xy; float roof = vFac.z, sd = vSeed, top = vF
   float fh = STYLE == 0 ? 3.8 : STYLE == 1 ? 3.1 : STYLE == 2 ? 3.6 : 3., bw = STYLE == 0 ? 1.5 : STYLE == 1 ? 2.8 : 3.;
   vec2 cg = vec2(F.x / bw, F.y / fh), id = floor(cg), f = fract(cg), fwc = fwidth(cg);
   float aa = 1. - smoothstep(.15, .45, max(fwc.x, fwc.y));                         // fine pattern detail fades with distance
-  float crown = step(top - .9, F.y), shop = (STYLE == 2 || (STYLE == 1 && mod(floor(top * 10. + .5), 2.) > .5)) && F.y < fh * 1.15 ? 1. : 0.;
+  float crown = step(top - .9, F.y), shop = ((STYLE == 2 && abs(mod(floor(top * 10. + .5), 10.) - 7.) > .5) || (STYLE == 1 && mod(floor(top * 10. + .5), 2.) > .5)) && F.y < fh * 1.15 ? 1. : 0.;   // a block whose height ends in .7 m is a tower's upper tier: no shops
   vec2 wsz = shop > .5 ? vec2(.86, .74) : STYLE == 0 ? vec2(.94, .78) : STYLE == 1 ? vec2(.42, .56) : STYLE == 2 ? vec2(.44, .6) : vec2(.86, .6);
   float wc = STYLE == 0 ? .5 : .52;
   vec3 Nw = normalize((vec4(vNormal, 0.) * viewMatrix).xyz), Vw = normalize(cameraPosition - vWorld), Tw = normalize(cross(vec3(0., 1., 0.), Nw) + vec3(1e-5));
@@ -4232,7 +4394,7 @@ function* buildScenery(T, details) {   // yields between its biggest parts: a fr
   const rd = rng(T.M * 131 + 53), fronts = [], tone = (col, k, to = 0xe4ded2) => new THREE.Color(col).lerp(_hc.set(to), k).getHex();
   const building = (list, x, z, yaw, sx, h, sz, col, y = 0, lvl = 0, nf = null) => {
     const kit = list !== 'tower';
-    if (kit) { sx = Math.max(6, Math.round(sx / 3) * 3); sz = Math.max(6, Math.round(sz / 3) * 3); h = Math.round(h * 10) / 10; }
+    if (kit) { sx = Math.max(6, Math.round(sx / 3) * 3); sz = Math.max(6, Math.round(sz / 3) * 3); h = Math.round(h * 10) / 10; if (list === 'block' && Math.round(h * 10) % 10 === 7) h += 0.1; }   // .7 m marks a tower's upper tier (no shops)
     if (!cellsOf(x, z, yaw, sx - 2.5, sz - 2.5, k => !occ.has(k)) || !free(x, z, 0) || !rectClear(x, z, yaw, sx, sz)) return false;
     const b = { x, z, yaw, sx, sz, foot: y === 0 && (kit ? tone(col, 0.5, 0x6d675e) : 0x6d675e) }, m = mark([L[list], L.paint, L.hip, T.solid]);
     cellsOf(x, z, yaw, sx, sz, k => { occ.add(k); }); L[list].push(x, y, z, yaw, sx, h, sz, col); T.solid.push(hitBox(x, z, yaw, sx / 2, sz / 2, y, y + h));
@@ -4253,6 +4415,29 @@ function* buildScenery(T, details) {   // yields between its biggest parts: a fr
       L.paint.push(ux, y + h, uz, yaw, big ? 4 : 1.6, big ? 3.2 : 1.1, big ? 4 : 1.1, big ? 0x9a958c : 0xb9bbbd); }
     ride(b, m); return b; };
   const style = VN.town ? 'town' : 'block', fh = VN.town ? 3.1 : 3.6, cols = VN.town ? TOWN_COLS : BLOCK_COLS;
+  // Heights rise and fall in waves across a city, not house by house: neighbours are alike (10 million Dutch buildings,
+  // arXiv 2002.07848). A log offset on every height, wavelengths of 100 to 900 m, from 0.55x to 1.8x. Its own dice.
+  const rw = rng(T.M * 977 + 11), wph = [0, 1, 2, 3].map(() => rw() * TAU);
+  const hWave = (x, z) => 0.3 * Math.sin(x / 410 + wph[0]) * Math.sin(z / 370 + wph[1]) + 0.18 * Math.sin((x - z) / 190 + wph[2]) + 0.1 * Math.sin((x + 0.6 * z) / 97 + wph[3]);
+  // Office towers: a mix of glass and stone, as in any downtown. Glass comes blue, green, grey, silver or bronze; one in
+  // three is stone, stepped back as it rises (New York's 1916 setbacks). Over half step back once or twice; the top
+  // carries a lift room, a screen of glass round the plant, or a mast. Each stands on a base of shops two or three
+  // storeys high, so the street is lined with shopfronts even under the towers. y: the base's top. Returns the tiers.
+  const GLASS = [0x9fb4c4, 0xc4ccd2, 0x7f8f9c, 0x6f8fa8, 0x86a39a, 0x5d6870, 0xd2d6d8, 0x9a8a6c, 0x4f6b88];
+  const tower = (x, z, yaw, w, d, h, y) => {
+    const pk = a => a[Math.floor(rw() * a.length)], stone = rw() < 0.33, list = stone ? 'block' : 'tower', shrink = stone ? 0.78 : 0.86;
+    const col = stone ? pk([0xd9cfbd, 0xc9b79c, 0xe4ded2, 0xb9b3a8, 0x9b5a45]) : pk(GLASS), fit = v => stone ? Math.max(6, Math.round(v / 3) * 3) : v;   // stone wears the 3 m scanned bays
+    h = Math.min(h, y + (stone ? 5 : 7) * Math.min(w, d));   // no pencils: office towers stand 4 to 8 times their width
+    const steps = rw() < (stone ? 0.9 : 0.55) ? 1 + (rw() < 0.5) : 0, cuts = [0.5 + rw() * 0.2, 0.82 + rw() * 0.08].slice(2 - steps);
+    let y0 = y, sw = w, sd = d; const tiers = [];
+    for (const f of [...(steps ? cuts : []), 1]) { let y1 = y + (h - y) * f; if (stone) y1 = y0 + Math.floor(y1 - y0) + 0.7; tiers.push([list, x, y0, z, yaw, fit(sw), y1 - y0, fit(sd), col]); y0 = y1; sw *= shrink; sd *= shrink; }
+    h = y0;
+    sw /= shrink; sd /= shrink; const q = rw();   // the top tier's size
+    if (q < 0.35 && !stone) tiers.push(['tower', x, h, z, yaw, sw * 0.96, 4 + rw() * 5, sd * 0.96, col]);   // a glass screen round the plant
+    else tiers.push(['paint', x, h, z, yaw, sw * 0.45, 3 + rw() * 2, sd * 0.4, 0x8a8f95]);   // the lift room
+    if (q > 0.75) tiers.push(['paint', x, h, z, yaw, 0.5, 8 + rw() * 22, 0.5, 0x9aa0a6]);   // a mast
+    return tiers; };
+  const raise = tiers => { for (const [list, ...v] of tiers) L[list].push(...v); };
   const zebras = [], streets = [];
   // A street circuit is the city's own roads closed for the weekend: side streets run off it, shut where they meet the
   // circuit by its barrier and fence, as at Monaco, Baku or Singapore. Each has pavements, a dashed centre line, a zebra
@@ -4268,6 +4453,7 @@ function* buildScenery(T, details) {   // yields between its biggest parts: a fr
     for (let k = -2; k <= 2; k++) lay(o0 + 1.5, 3, k * 1.8, 0.6, 0.075, 0xe6e4dc);   // zebra at the mouth
     for (const e of [-1, 1]) { lay(o0 + 0.6, 0.15, e * 5.8, 0.15, 4.2, 0x2b2f33); lay(o0 + 0.45, 0.4, e * 5.8, 0.35, 1, 0x1c1f22, 3.2); }   // traffic lights
     zebras.push(T.s[i]); };
+  const SIGN = [0x1f3a2e, 0x16181b, 0x1e2a44, 0x5a1a22, 0xe8e2d0, 0xc8a24a, 0xb8322a, 0x2f6fb0, 0xf2f2f2, 0x3a7a4a];   // shop signs: dark grounds mostly, a few bright
   const AWN = [0x8a2222, 0x1f4a3a, 0x24364f, 0xb88a2a, 0x5a2f4a, 0xd8d2c4], CARS = [0xf2f2f2, 0xc7cacd, 0x1c1d20, 0x5a5e63, 0x2b4f86, 0x9b1b30, 0xe8e2d4, 0x3d6b4a, 0x7a2a1d];
   const walker = (x, z, yaw, len) => { if (DENS < 1 && rd() > DENS) return;   // phones: half the walkers
     const [ax, az] = [x - Math.sin(yaw) * len / 2, z - Math.cos(yaw) * len / 2], [bx, bz] = [x + Math.sin(yaw) * len / 2, z + Math.cos(yaw) * len / 2];
@@ -4322,7 +4508,7 @@ function* buildScenery(T, details) {   // yields between its biggest parts: a fr
       // the streets round it (each block draws the one on its low sides)
       if (inner) { paint(0, pu - wu / 2, pu + wu / 2, v0 - wv / 2, v1 + wr / 2); paint(0, u0 - wu / 2, u1 + wq / 2, pv - wv / 2, pv + wv / 2); }
       let zone = zoneOf(cx, cz, area);
-      if (!inner) { if (zone !== 'cbd' && rd() < 1 - 0.45 * DENS) continue; zone = zone === 'cbd' ? 'cbd' : 'far'; }   // past what you see in detail: the skyline only
+      if (!inner) { if (zone !== 'cbd' && rd() < 1 - DENS) continue; zone = zone === 'cbd' ? 'cbd' : 'far'; }   // past what you see in detail: whole blocks, plain (phones: half of them)
       fill(zone, u0, u1, v0, v1, inner, [wu, wq, wv, wr]);
     }
     const tp = new THREE.DataTexture(plan, pnx, pnz); tp.magFilter = tp.minFilter = THREE.LinearFilter; tp.needsUpdate = true; T.stage.push(() => { GROUND.tPlan.value.dispose(); GROUND.tPlan.value = tp; GROUND.uPlanWin.value.set(x0, z0, 1 / (pnx * PR), 1 / (pnz * PR)); });
@@ -4351,8 +4537,9 @@ function* buildScenery(T, details) {   // yields between its biggest parts: a fr
       const ring = (dep, wmin, wmax, list, cols, hOf, opts = {}) => {   // buildings along all four sides of the block, a courtyard (or gardens) behind
         let n = 0; const col0 = pick(cols);
         for (const [k, a0, a1, fixed, horiz] of [[2, iu0, iu1, iv0 + dep / 2, true], [3, iu0, iu1, iv1 - dep / 2, true], [0, iv0 + dep, iv1 - dep, iu0 + dep / 2, false], [1, iv0 + dep, iv1 - dep, iu1 - dep / 2, false]]) {
-          for (let t = a0; t < a1 - 5;) { let w = Math.min(Math.round((wmin + rd() * (wmax - wmin)) / 3) * 3, Math.floor((a1 - t) / 3) * 3); if (w < 6) break;
-            const c = t + w / 2, h = hOf(), col = opts.same && rd() < 0.6 ? col0 : pick(cols);
+          for (let t = a0; t < a1 - 5;) { const pw = opts.plot ? opts.plot * pick([0.75, 1, 1, 1, 1.25, 1.25, 2, 3]) : wmin + rd() * (wmax - wmin);   // plots: a usual width, its 3/4 and 5/4, a few merged
+            let w = Math.min(Math.round(pw / 3) * 3, Math.floor((a1 - t) / 3) * 3); if (w < 6) break;
+            const c = t + w / 2, h = horiz ? hOf(c, fixed) : hOf(fixed, c), col = opts.same && rd() < 0.6 ? col0 : pick(cols);
             if (horiz ? B(list, c, fixed, w, h, dep, col, N[k]) : B(list, fixed, c, dep, h, w, col, N[k])) n++;
             t += w + (opts.gap && rd() < opts.gap ? 3 : 0); } }
         if (iu1 - iu0 > 2 * dep + 6 && iv1 - iv0 > 2 * dep + 6) { if (inner) paint(1, iu0 + dep, iu1 - dep, iv0 + dep, iv1 - dep);   // the courtyard, gardens
@@ -4360,9 +4547,11 @@ function* buildScenery(T, details) {   // yields between its biggest parts: a fr
         return n; };
       const fl = (m, sd, min = 2, max = 60) => Math.max(min, Math.min(max, Math.round(logn(m, sd) / 3))) * 3 + 1.5;   // a storey count, as a height
       const cu = (iu0 + iu1) / 2, cv = (iv0 + iv1) / 2, bu = iu1 - iu0, bv = iv1 - iv0;
-      if (zone === 'far') { B('block', cu, cv, Math.min(bu, 18 + 3 * Math.floor(rd() * 8)), fl(VN.city ? 22 : 14, 0.45, 3, 25), Math.min(bv, 15 + 3 * Math.floor(rd() * 6)), pick(BLOCK_COLS)); return; }
-      if (zone === 'mixed') { const hm = logn(VN.city ? 19 : 15, 0.2); ring(12 + 3 * Math.floor(rd() * 2), 12, 30, CTY.style, CTY.cols, () => fl(hm, 0.08, 3), { same: true }); }   // one cornice line, as a block built in a decade
-      else if (zone === 'low') { if (rd() < 0.5) ring(9 + 3 * Math.floor(rd() * 2), 6, 9, VN.city ? 'block' : 'town', CTY.cols, () => fl(8, 0.3, 2, 4), { gap: 0.1 });   // a terrace of narrow houses
+      const wave = (u, v) => Math.exp(hWave(...at2(u, v)));
+      if (zone === 'far') { farBlock(); return; }
+      if (zone === 'mixed') { const one = rd() < 0.25, hm = logn(VN.city ? 19 : 15, one ? 0.1 : 0.15);   // a quarter built as one (one colour, one cornice line); the rest plot by plot
+        ring(12 + 3 * Math.floor(rd() * 2), 12, 30, CTY.style, CTY.cols, (u, v) => fl(hm * wave(u, v), one ? 0.04 : 0.15, 3), one ? { same: true } : { plot: VN.city ? 9 : 6 }); }
+      else if (zone === 'low') { if (VN.city || rd() < 0.5) ring(9 + 3 * Math.floor(rd() * 2), 6, 9, VN.city ? 'block' : 'town', CTY.cols, (u, v) => fl(8 * wave(u, v), 0.3, 2, 4), { gap: 0.1 });   // a terrace of narrow houses (a city centre has no villas)
         else for (let u = iu0 + 9; u < iu1 - 6; u += 18 + rd() * 6) for (let v = iv0 + 9; v < iv1 - 6; v += 18 + rd() * 6) { villa(u, v); } }
       else if (zone === 'old') {   // the old town: the block cut by lanes 4 m wide into little blocks of narrow houses, tall and close
         const nu = Math.max(1, Math.round(bu / 30)), nv = Math.max(1, Math.round(bv / 30)), su = bu / nu, sv = bv / nv;
@@ -4373,9 +4562,8 @@ function* buildScenery(T, details) {   // yields between its biggest parts: a fr
         const dd = Math.hypot(...W2(cu, cv).map((c, i) => c - dn[i])), hh = Math.min(300, logn(90, 0.55) * Math.exp(-dd / 700) + 30);
         const pu = Math.min(bu - 6, 110), pv = Math.min(bv - 6, 100);   // podiums fill their blocks: malls, hotels, stations
         const pod = B('block', cu, cv, pu, fl(10, 0.2, 2, 4), pv, pick(BLOCK_COLS));
-        if (pod) { const m = mark([L.tower, L.paint, T.solid]), tw = Math.min(pu, pv) * (0.5 + rd() * 0.25), [x, z] = at2(cu, cv);
-          const ty = ga + (rd() < 0.3 ? Math.PI / 4 : 0), td = tw * (0.7 + rd() * 0.3); L.tower.push(x, 0, z, ty, tw, hh, td, pick([0x9fb4c4, 0xc4ccd2, 0x7f8f9c, 0xb7c3c9, 0x8fa3ad]));
-          T.solid.push(hitBox(x, z, ty, tw / 2, td / 2, 0, hh)); if (rd() < 0.5) L.tower.push(x, hh, z, ga, tw * 0.7, hh * 0.12, tw * 0.6, 0x9fb4c4); L.paint.push(x, hh, z, ga, tw * 0.4, 2.5, tw * 0.3, 0x8a8f95); ride(pod, m); }
+        if (pod) { const m = mark([L.tower, L.block, L.paint, T.solid]), tw = Math.min(pu, pv) * (0.5 + rd() * 0.25), [x, z] = at2(cu, cv), h = hh * Math.exp(0.5 * hWave(x, z));
+          const ty = ga + (rd() < 0.3 ? Math.PI / 4 : 0), td = tw * (0.7 + rd() * 0.3); raise(tower(x, z, ty, tw, td, h, 0)); T.solid.push(hitBox(x, z, ty, tw / 2, td / 2, 0, h)); ride(pod, m); }
         if (inner) paint(2, iu0, iu1, iv0, iv0 + 5); }
       else if (zone === 'towers') {   // blocks of flats in their gardens (Monaco's), balconies all round
         if (inner) paint(1, iu0, iu1, iv0, iv1);
@@ -4401,6 +4589,16 @@ function* buildScenery(T, details) {   // yields between its biggest parts: a fr
       else if (zone === 'park') park(iu0 - side + 1, iu1 + side - 1, iv0 - side + 1, iv1 + side - 1, inner, live);
       else if (zone === 'square') square(iu0 - side + 2, iu1 + side - 2, iv0 - side + 2, iv1 + side - 2, inner, live);
       else if (zone === 'civic') { const k = rd(); if (k < 0.35) { church(cu, cv, Math.min(bu, bv)); if (inner) paint(2, iu0, iu1, iv0, iv1); } else if (k < 0.7) school(); else hall(); }
+      // Past what you see in detail the block is still whole: a ring of buildings round a courtyard, as in any city centre
+      // (Paris, Barcelona's Eixample), so the city reads solid from the air instead of a box dotted on each block. Plain
+      // boxes in long runs, no cornices or plant: 500 m off they're under a pixel. Lower towards the city's edge.
+      function farBlock() {
+        const dep = 12 + 3 * Math.floor(rd() * 3), edgeK = Math.exp(-Math.max(0, Math.hypot(...W2(cu, cv).map((c, i) => c - (i ? V.cz : V.cx))) - R0) / 3000), base = (VN.city ? 22 : 14) * edgeK;
+        const box = (u, v, su, sv) => { const [x, z] = at2(u, v); if (!free(x, z, 0)) return; L.block.push(x, 0, z, ga, su, fl(base * wave(u, v), 0.3, 3, 25), sv, pick(BLOCK_COLS)); };
+        if (bu < 2 * dep + 9 || bv < 2 * dep + 9) { box(cu, cv, Math.floor(bu / 3) * 3, Math.floor(bv / 3) * 3); return; }
+        for (const [a0, a1, fixed, horiz] of [[iu0, iu1, iv0 + dep / 2, true], [iu0, iu1, iv1 - dep / 2, true], [iv0 + dep, iv1 - dep, iu0 + dep / 2, false], [iv0 + dep, iv1 - dep, iu1 - dep / 2, false]])
+          for (let t = a0; t < a1 - 5;) { const w = Math.min(15 + 3 * Math.floor(rd() * 9), Math.floor((a1 - t) / 3) * 3); if (w < 6) break;
+            horiz ? box(t + w / 2, fixed, w, dep) : box(fixed, t + w / 2, dep, w); t += w; } }
       function villa(u, v) { const w = 12, d = 9 + 3 * Math.floor(rd() * 2); if (!B('town', u, v, w, 6.2 + 3 * Math.floor(rd() * 2), d, pick(TOWN_COLS))) return;
         if (inner) paint(1, u - 9, u + 9, v - 9, v + 9);
         if (rd() < 0.5) { const [x, z] = at2(u, v - d / 2 - 4); L.pool.push(x, 0.02, z, ga, 8, 0.12, 4, 0x3fa7c0); L.paint.push(x, 0, z, ga, 9.6, 0.1, 5.6, 0xe8e4da); }   // a pool on a stone terrace
@@ -4473,12 +4671,24 @@ function* buildScenery(T, details) {   // yields between its biggest parts: a fr
         for (let i = 0, run = 0; i < T.M;) {
           // In the proportions measured (see CTY): half of them narrow houses and shops, 6 or 9 m a front, two to five
           // storeys; wider blocks; a few big ones; and now and then a tower (heights lognormal, as in the data).
-          const u = r(), big = u > 0.8, len = u < 0.5 ? 6 + Math.floor(u * 4) * 3 : u < 0.8 ? 12 + (u - 0.5) * 50 : 33 + (u - 0.8) * 200, dep = (big ? 24 : u < 0.5 ? 10 : 13) + r() * (big ? 14 : 5), mid = wi(i + Math.round(len / 2 / T.ds)), o = front + row * 30 + dep / 2;
+          // A long front that isn't a tower is split into plots (Conzen's burgage plots): more buildings, more colours, as
+          // the streets rated most real have (Ewing & Handy). Heights follow the city's waves, with a little of their own.
+          const u = r(); let big = u > 0.8, len = u < 0.5 ? 6 + Math.floor(u * 4) * 3 : u < 0.8 ? 12 + (u - 0.5) * 50 : 33 + (u - 0.8) * 200, dep = (big ? 24 : u < 0.5 ? 10 : 13) + r() * (big ? 14 : 5);
           if (run >= 50 + r() * 60) { run = 0; if (row === 0) sideStreet(wi(i + 2), sg); i += 4; continue; }   // a side street every 50-110 m
           const fu = r(), zq = Math.log(fu / (1 - fu)) * 0.5513, tall = len >= 12 && rd() < (VN.city ? 0.2 : 0.14);   // a logistic stand-in for the normal
-          const fl = tall ? (VN.city ? 0 : 10 + Math.floor(rd() * 16)) : Math.max(2, Math.min(u < 0.5 ? 5 : 12, Math.round((VN.town ? 12.5 : 14) * Math.exp(0.4 * zq) / fh))), col = cols[Math.floor(r() * cols.length)];
-          const [x, z] = at(mid, 0, sg * o), list = tall ? (VN.city ? 'tower' : 'modern') : style, ht = tall ? (VN.city ? Math.min(320, logn(75, 0.55)) : fl * 3 + 1) : fl * fh + 1.2, cl = tall ? pick(VN.city ? [0x9fb4c4, 0xc4ccd2, 0x7f8f9c, 0xb7c3c9] : MODERN) : col;
-          if (building(list, x, z, yawAt(mid), len, ht, dep, cl, 0, row + 1) || building(list, x, z, yawAt(mid), len * 0.55, ht, dep * 0.7, cl, 0, row + 1)) run += len;
+          if (big && !tall) { big = false; len = 9 + 3 * Math.floor(r() * 6); dep = 13 + r() * 5; }
+          const mid = wi(i + Math.round(len / 2 / T.ds)), o = front + row * 30 + dep / 2, [x, z] = at(mid, 0, sg * o), yaw = yawAt(mid), wv = hWave(x, z), col = cols[Math.floor(r() * cols.length)];
+          let ok = false;
+          if (tall && VN.city) {   // an office tower on a base of shops
+            const ht = Math.min(320, logn(75, 0.55) * Math.exp(wv)), pb = (2 + (rw() < 0.5)) * fh + 1.2;
+            for (const k of [1, 0.55]) { const b = building('block', x, z, yaw, len * k, pb, dep * k, pick(BLOCK_COLS), 0, row + 1); if (!b) continue;
+              const m = mark([L.tower, L.block, L.paint, T.solid]); raise(tower(x, z, yaw, len * k * 0.85, dep * k * 0.85, Math.max(ht, pb + 30), pb)); T.solid.push(hitBox(x, z, yaw, len * k * 0.425, dep * k * 0.425, pb, ht)); ride(b, m); ok = true; break; }
+          } else {
+            const fl = tall ? 10 + Math.floor(rd() * 16) : Math.max(2, Math.min(u < 0.5 ? 5 : 12, Math.round((VN.town ? 12.5 : 14) * Math.exp(0.22 * zq + wv) / fh)));
+            const list = tall ? 'modern' : style, ht = tall ? fl * 3 + 1 : fl * fh + 1.2, cl = tall ? pick(MODERN) : col;
+            ok = building(list, x, z, yaw, len, ht, dep, cl, 0, row + 1) || building(list, x, z, yaw, len * 0.55, ht, dep * 0.7, cl, 0, row + 1);
+          }
+          if (ok) run += len;
           i += Math.max(1, Math.round(len / T.ds));
         }
       }
@@ -4512,7 +4722,12 @@ function* buildScenery(T, details) {   // yields between its biggest parts: a fr
     }
     if (shop) { const ac = AWN[Math.floor(rd() * AWN.length)];   // awnings over the shop windows, rolled out over the pavement
       for (let j = 0; j < nb; j++) { if (rd() < 0.25) continue; const u = -w / 2 + 1.5 + 3 * j, [ax, az] = P(u, 0.7), [vx, vz] = P(u, 1.38);
-        if (put('paint', ax, 2.95, az, by, 2.7, 0.06, 1.4, ac)) L.paint.push(vx, 2.67, vz, by, 2.7, 0.3, 0.04, ac); } }
+        if (put('paint', ax, 2.95, az, by, 2.7, 0.06, 1.4, ac)) L.paint.push(vx, 2.67, vz, by, 2.7, 0.3, 0.04, ac); }
+      // Signs: a painted board across a city shopfront under the string course, and on some a sign hung out over the
+      // pavement. Buildings that carry a name are what people remember a street by (Ewing & Handy's imageability).
+      const sc = SIGN[Math.floor(rd() * SIGN.length)];
+      if (!town) { const [gx, gz] = P(0, 0.07); L.paint.push(gx, 3.2, gz, by, w - 0.8, 0.7, 0.14, sc); }
+      if (rd() < 0.35) { const [bx, bz] = P((rd() - .5) * (w - 2), 0.55); L.paint.push(bx, town ? 3.3 : 4.6, bz, by, 0.12, 1.3, 0.8, rd() < 0.5 ? sc : SIGN[Math.floor(rd() * SIGN.length)]); } }
     ride(b, m); if (lvl !== 1 || f.g > 25) return;
     // The pavement in front: a cafe terrace outside some shops, otherwise a bench, a bin or a planter now and then.
     if (shop && rd() < 0.45) for (let u = -w / 2 + 2; u < w / 2 - 1.5; u += 2.6) { const [cx, cz] = P(u, 2.6);
