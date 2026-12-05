@@ -6017,8 +6017,12 @@ const STEER = { lim: 1.1, key: 7, kp: 2, kpB: 4, act: 30, align: 0.5, brakeHold:
 // you run wide. It gets ABS that brakes each axle to its own grip (`axle`), so you stop where you meant to, slides held
 // at 7° (`cat`), Full's brake assist and a little more traction control. A careful driver gains about 1% on Some, as in
 // GT7 and Forza, since help that keeps merit is the help players accept (Goncalves et al., CHI 2024).
+// Some, either way: on the brakes the catch tightens to `catB` (2.3°), so a hard stop mid-corner doesn't swing the rear
+// out (6.4° before, 3.1° now, pad). Past the tyres' limit the throttle spins the rears (`spin` of their grip; not on a
+// gas key, which can't feed it in), so the rear steps out under power: flooring it mid-corner, 0.9° became 1.8° on a pad
+// and 2.6° on pedals. Holding the rear brakes back while turning was tried too: longer stops, robots ran wide (82 s off).
 // A third level, Off (no aids, as in F1), was retired: Beginner and Experienced are the two that get played.
-const AIDS = { full: { hold: 0.5, abs: 1, tc: 0.94, esc: 0.1, us: 1, brakeTo: 0.2 }, cpu: { hold: 1, abs: 1, tc: 0.875, esc: 0.05, us: 1 }, some: { abs: 1, tc: 1, us: 1, cat: 0.2, hand: { axle: 1, cat: 0.12, brakeTo: 0.05, tc: 0.94 } } };
+const AIDS = { full: { hold: 0.5, abs: 1, tc: 0.94, esc: 0.1, us: 1, brakeTo: 0.2 }, cpu: { hold: 1, abs: 1, tc: 0.875, esc: 0.05, us: 1 }, some: { abs: 1, tc: 1, spin: 0.3, us: 1, cat: 0.2, catB: 0.04, hand: { axle: 1, cat: 0.12, brakeTo: 0.05, tc: 0.94, spin: 0.2 } } };
 AIDS.pro = { ...AIDS.cpu, tc: 1 };   // how rivals drive when you race on Experienced: the throttle fed in right to the tyres' limit, as a racing driver does (full aids' traction control holds them 1.5% off it)
 const AIDS_HAND = Object.fromEntries(Object.entries(AIDS).map(([k, a]) => [k, { ...a, ...a.hand }]));   // what a pad, keys or touch drives
 function newCarState(T, box = 'auto') {
@@ -6148,8 +6152,12 @@ function carStep(T, c, inp, dt) {
   // for within `tau` s; asked for more than the tyre gives, it runs away until you ease off.
   const latF = (al, fz, m) => -m * fz * Math.sin(CP.C * Math.atan(CP.B * al)), roomOf = (fy, fz, m, k = 1) => Math.sqrt(Math.max(0, k * (m * fz) ** 2 - fy * fy));   // grip left for drive or braking, within share k of the circle
   const axle = (al, fz, fxd, m) => { const fy = latF(al, fz, m), room = roomOf(fy, fz, m); return [clamp(fxd, -room * kb, room), fy]; };   // every aids level has ABS and traction control: they keep the wheels inside the friction circle
+  // Wheelspin (Experienced, `spin`): drive asked past what the rears have left spins them, and a spinning tyre trades
+  // its cornering for drive round the friction circle, so the rear steps out on the throttle and you feed it in.
+  const rearAxle = (al, fz, fxd, m) => { const fy = latF(al, fz, m), room = roomOf(fy, fz, m); if (fxd <= room) return axle(al, fz, fxd, m); const fx = Math.min(fxd, m * fz); return [fx, Math.sign(fy) * Math.sqrt(Math.max(0, (m * fz) ** 2 - fx * fx))]; };
   // Gearbox: what the engine asks of the rear tyres (traction control, if on, trims it below)
-  const tcCap = roomOf(latF(ar, Fzr, muR * A.tc), Fzr, muR * A.tc, BRAKE.abs);
+  const spin = inp.thrKey === undefined && A.spin || 0;   // wheelspin is for a foot or a trigger that can feed it in; a gas key is all or nothing
+  const tcCap = roomOf(latF(ar, Fzr, muR * A.tc), Fzr, muR * A.tc, BRAKE.abs) + spin * muR * Fzr;   // Experienced lets `spin` of the rears' grip past it
   const want = Math.sign(inp.shift || 0); inp.shift -= want;   // shift presses are used one gear at a time
   c.wspin = c.lurch = 0;
   let dF = 0, dR = 0;
@@ -6195,7 +6203,7 @@ function carStep(T, c, inp, dt) {
     c.abs = c.bp * (1 + (dF + dR) / (kb * (muF * Fzf + muR * Fzr)) / Math.max(c.bp, 1e-3));
   }
   else if (dR < 0) dR = Math.max(dR, -rR);   // and engine braking never locks the rears
-  const [Fxf, Fyf] = axle(af, Fzf, dF, muF), [Fxr, Fyr] = axle(ar, Fzr, dR, muR);
+  const [Fxf, Fyf] = axle(af, Fzf, dF, muF), [Fxr, Fyr] = rearAxle(ar, Fzr, dR, muR);
   const drag = 0.5 * rho * CP.CdA * (1 - (c.tow || 0)) * c.vx * Math.abs(c.vx) + sf.roll * Fz * clamp(c.vx, -1, 1);   // tow: less drag in another car's wake
   const cs = Math.cos(c.steer), sn = Math.sin(c.steer), hc = Math.cos(c.h), hs = Math.sin(c.h);
   const ax = (Fxr + Fxf * cs - Fyf * sn - drag) / CP.m + c.vy * c.r - g * (sx * hc + sz * hs) / nl;
@@ -6210,8 +6218,9 @@ function carStep(T, c, inp, dt) {
     const rLim = aLat * 1.1 / c.vx, beta = Math.atan2(c.vy, c.vx);
     if (!A.esc) {
       c.esc = Math.max(0, Math.abs(beta) / 0.05 - 1);
-      if (A.cat && Math.abs(beta) > A.cat) {   // the catch (some aids): a slide past `cat` rad is held there and eased back, never a spin
-        c.vy -= (c.vy - Math.tan(Math.sign(beta) * A.cat) * c.vx) * Math.min(1, dt * 6);
+      const cat = A.cat && lerp(A.cat, A.catB || A.cat, c.bp);   // on the brakes the catch tightens towards `catB`: weight thrown forward lightens the rear, and a hard stop shouldn't swap ends
+      if (A.cat && Math.abs(beta) > cat) {   // the catch (some aids): a slide past `cat` rad is held there and eased back, never a spin
+        c.vy -= (c.vy - Math.tan(Math.sign(beta) * cat) * c.vx) * Math.min(1, dt * 6);
         if (Math.abs(c.r) > rLim && Math.sign(c.r) === Math.sign(-beta)) c.r += (Math.sign(c.r) * rLim - c.r) * Math.min(1, dt * 25);
       }
     }
