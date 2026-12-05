@@ -4932,10 +4932,10 @@ function* buildScenery(T, details) {   // yields between its biggest parts: a fr
         // ...but it doesn't stop dead: past the town, a villa now and then among the trees, as on the hills over Monaco.
         const villa = hq > 0.45 && hq < 0.85 && rh() < 0.035 * DENS;
         const ok = clear && (villa || (up > 0 && blot(u, inl) < dens(u + wd / 2, ci) * up));
-        if (!ok && hq > 0.15 && drift > -0.3 && rh() < 0.3 * DENS) { const [sx2, sz2] = [x + (rh() - .5) * 8, z + (rh() - .5) * 8], sc = 6 + rh() * 7;   // scrub in patches (no hit box: nobody drives up there)
-          if (!wet(sx2, sz2, 4) && V.dist(sx2, sz2) > 80) L.lump.push(sx2, hillH(sx2, sz2) - 0.8, sz2, rh() * TAU, sc * 1.3, sc * 0.4, sc, hsl(0.2 + rh() * 0.06, 0.3, 0.1 + rh() * 0.05)); }
+        if (!ok && hq > 0.15 && drift > -0.3 && rh() < 0.3 * DENS) { const [sx2, sz2] = [x + (rh() - .5) * 8, z + (rh() - .5) * 8], sc = 3 + rh() * 2.5;   // macchia in patches: under 6 m a clump is drawn as two scanned shrubs, with no tree checks or hit box (nobody drives up there)
+          if (!wet(sx2, sz2, 4) && V.dist(sx2, sz2) > 80) L.lump.push(sx2, hillH(sx2, sz2) - 0.3, sz2, rh() * TAU, sc, 0.9 + rh() * 0.5, sc, hsl(0.2 + rh() * 0.06, 0.3, 0.14 + rh() * 0.05)); }
         if (!ok && hq > 0.2 && drift > 0.2 && rh() < 0.45 * DENS) { put('broad', x, hillH(x, z) - 0.5, z, rh() * TAU, 0.7 + rh() * 0.3, 0.38 + rh() * 0.12, 0.7 + rh() * 0.3, hsl(0.24 + rh() * 0.05, 0.34, 0.15 + rh() * 0.06)); run = 0; u += wd; continue; }   // umbrella pines in drifts
-        if (!ok && hq > 0.15 && hq < 0.6 && drift <= 0.2 && rh() < 0.4 * DENS) { put('broad', x, hillH(x, z) - 0.3, z, rh() * TAU, 0.32 + rh() * 0.08, 0.26 + rh() * 0.06, 0.32 + rh() * 0.08, hsl(0.17 + rh() * 0.03, 0.16, 0.3 + rh() * 0.06)); run = 0; u += wd; continue; }   // olive terraces, in rows along the contours
+        if (!ok && hq > 0.15 && hq < 0.6 && drift <= 0.2 && rh() < 0.18 * DENS) { put('broad', x, hillH(x, z) - 0.3, z, rh() * TAU, 0.32 + rh() * 0.08, 0.26 + rh() * 0.06, 0.32 + rh() * 0.08, hsl(0.17 + rh() * 0.03, 0.16, 0.3 + rh() * 0.06)); run = 0; u += wd; continue; }   // olive terraces, in rows along the contours
         if (!ok) { if (dens(u, ci) > 0.08 && rh() < 0.25 && !V.inside(x, z) && V.dist(x, z) > 60) { const cy = rh() < 0.6; put(cy ? 'cone' : 'broad', x, hillH(x, z) - 0.5, z, rh() * TAU, cy ? 0.9 : 0.75, cy ? 12 + rh() * 6 : 0.4, cy ? 0.9 : 0.75, hsl(0.25 + rh() * 0.06, 0.35, 0.16 + rh() * 0.06)); }   // cypress or umbrella pine in the gardens
           run = 0; u += wd; continue; }
         // On a slope the house is cut into it: its floor at the uphill ground, the downhill side a storey or two taller.
