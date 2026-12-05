@@ -2,13 +2,14 @@
 // 20 real F1 circuits, and write the standout band of each kind into FEATURED in index.html. Nothing to install
 // (three.js and the real circuits come from a CDN).
 //
-//   node tools/seed-hunt.mjs           hunt 7,500 drops and rewrite FEATURED (about 17 minutes on 4 cores the first
-//                                      time; re-runs reuse every drop already measured, so a picker change takes seconds)
+//   node tools/seed-hunt.mjs           hunt and rewrite FEATURED. After a change to the drop it re-drops only the bands that
+//                                      were near real F1 last time (about 5 minutes on 4 cores); a picker change takes seconds
+//   node tools/seed-hunt.mjs --full    re-drop all 25,500 bands (about 80 minutes on 4 cores)
 //   node tools/seed-hunt.mjs check     re-measure the current FEATURED bands: run after any change to the drop
 //
 // The drop is bit-for-bit the same in every engine (see "Every device drops the same band" in the README), so what
 // Node measures here is what every browser drops. Measured drops are kept in tools/.seed-cache.json, keyed by the exact
-// game code that made them: change that code and the cache starts again.
+// game code that made them: change that code and the cache starts again, keeping only how near real F1 each band was.
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
 import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { createHash } from 'node:crypto';
@@ -106,6 +107,10 @@ const KINDS = [
   ['Hairpins', r => r.hair * 10 + r.heavy, r => `${r.hair} hairpins`],
   ['Twisty', r => r.tot / r.km, r => `${Math.round(r.tot * 360 / r.km)}° of turning per km`],
 ];
+// A change to the drop rarely moves a band far: across a day of road-height changes, 99% of bands kept their exact
+// circuit, and every band inside real F1 afterwards had been within 0.93 of it before. So a hunt after a change
+// re-drops only bands within NEAR of real F1 last time (about 1 in 20); --full re-drops every band.
+const NEAR = 2;
 const FIT = 0;   // kinds pick only from drops inside the range of all 20 real circuits on every measure (off 0)
 function choose(all, real) {
   const Y = f1Yardstick(real), fit = all.filter(r => r.ok && Y.off(r) <= FIT), picks = [];
@@ -165,20 +170,23 @@ if (!isMainThread) {
     process.exitCode = stale ? 1 : 0;
   } else {
     const key = createHash('sha256').update(code + THREE_URL + JSON.stringify(REAL)).digest('hex').slice(0, 16), t0 = Date.now();
-    const old = existsSync(CACHE) && JSON.parse(readFileSync(CACHE, 'utf8')), cache = old && old.key === key ? old : { key, drops: {}, real: null };
+    const old = existsSync(CACHE) && JSON.parse(readFileSync(CACHE, 'utf8')), cache = old && old.key === key ? old : { key, drops: {}, real: null, last: old && old.last };
+    const full = process.argv[2] === '--full', near = c => full || !cache.last || !(c in cache.last) || cache.last[c] <= NEAR;   // last: how far each band was from real F1 when last dropped
     if (!cache.real) {
       const E = engine(threeSrc, code);
       cache.real = await Promise.all(Object.entries(REAL).map(async ([file, name]) => ({ name, ...stats(realTrack(E, await (await fetch(REAL_URL + file + '.csv')).text())) })));
     }
-    const jobs = []; for (const [size, n] of Object.entries(DROPS)) for (let s = 1; s <= n; s++) if (!cache.drops[size + '-' + s]) jobs.push([size, s]);
-    console.log(`${Object.keys(cache.drops).length} drops already measured, ${jobs.length} to drop.`);
+    const codes = Object.entries(DROPS).flatMap(([size, n]) => Array.from({ length: n }, (_, i) => size + '-' + (i + 1)));
+    const jobs = codes.filter(c => !cache.drops[c] && near(c)).map(c => [c[0], +c.slice(2)]);
+    console.log(`${Object.keys(cache.drops).length} drops already measured, ${jobs.length} to drop${full ? '' : `, ${codes.filter(c => !cache.drops[c] && !near(c)).length} far from real F1 last time left out (--full drops them too)`}.`);
     for (const r of await measureAll(threeSrc, code, jobs)) cache.drops[r.code] = r;
+    const Y = f1Yardstick(cache.real); cache.last = { ...cache.last }; for (const r of Object.values(cache.drops)) cache.last[r.code] = +Y.off(r).toFixed(2);
     writeFileSync(CACHE, JSON.stringify(cache));
-    const all = Object.entries(DROPS).flatMap(([size, n]) => Array.from({ length: n }, (_, i) => cache.drops[size + '-' + (i + 1)])), picks = choose(all, cache.real);
+    const all = codes.map(c => cache.drops[c]).filter(Boolean), picks = choose(all, cache.real);
     const paths = await measureAll(threeSrc, code, picks.map(p => [p.size, +p.code.slice(2), true]));
     for (const p of picks) p.path = paths.find(r => r.code === p.code).path;
     writeFileSync(GAME, html.replace(block, `const FEATURED = [\n${picks.map(entry).join('\n')}\n];`));
-    console.log(`${all.filter(r => r.ok).length} of ${all.length} drops raceable first time, ${Math.round((Date.now() - t0) / 1000)} s. Featured tracks written to index.html:`);
+    console.log(`${all.filter(r => r.ok).length} of ${all.length} measured drops raceable first time, ${Math.round((Date.now() - t0) / 1000)} s. Featured tracks written to index.html:`);
     for (const p of picks) console.log(`  ${p.title.padEnd(19)} ${p.code.padEnd(7)} ${p.note}${p.misses.length ? `  [outside real F1 on: ${p.misses.join(', ')}]` : ''}`);
   }
 }
