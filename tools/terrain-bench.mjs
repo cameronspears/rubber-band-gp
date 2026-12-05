@@ -9,12 +9,12 @@
 // Defects (each counted in road samples, 4 m apiece, or ground squares, 5 m, or pillars):
 //   nan      ground squares with no height (NaN): every comparison below is false for them, so they'd hide defects
 //   poke     ground above the tarmac anywhere across the road's width (land through the road)
-//   ledge    road on the ground whose edge stands 0.5 m+ over the land with no other road within 40 m: it gets a retaining
+//   ledge    road on the ground whose edge stands 0.5 m+ over the land with no other road within 40 m (not over an abutment's walled block): it gets a retaining
 //            wall (groundEdges), but only because the grading failed, not because another road needs the room
 //   deck     ground over a raised road's tarmac or parapet foot (land through a bridge; its slab is meant to sit in the bank)
-//   hang     raised road off a span with nothing under its deck: 1 m+ of air and no pillar within 12 m (a floating deck);
+//   hang     raised road off a span with nothing under its deck: 1 m+ of air and no pier within half a span (a floating deck);
 //            the first sample behind an abutment stands on its 5 m block
-//   pillar   a pillar whose foot stands 10 cm+ above the ground at any corner of its square
+//   pillar   a pier column whose foot stands 10 cm+ above the ground anywhere under it
 //   underlump  under a span, land within 1.5 m of the deck's underside (a bridge sitting on the ground), past the
 //            bank that tucks under each end
 //   cliff    ground squares within 150 m of the road steeper than 1 in 1.5 (34 degrees, past grass's angle of repose)
@@ -34,7 +34,7 @@ function engineCode() {   // as tools/seed-hunt.mjs: the game's own code, cut ou
     pick(/^const BAND_COLORS/), grab('const BAND_W = RB', '// ---------- Band rendering'), grab('const NAMES_A', '// ---------- Track meshes'), pick(/^const (MU|CP|BRAKE|AI|brakeAccel) =/)].join('\n');
 }
 globalThis.self = globalThis; new Function(readFileSync(THREE_SRC, 'utf8'))();   // the vendored build sets self.THREE, then its examples use it
-const E = new Function('THREE', engineCode() + '\nreturn { prepareBand, groundOf, spansOf, pillarsOf: typeof pillarsOf === \'function\' ? pillarsOf : null, abutOf: typeof abutOf === \'function\' ? abutOf : null, SIZES, W, LAND };')(globalThis.THREE);
+const E = new Function('THREE', engineCode() + '\nreturn { prepareBand, groundOf, spansOf, pillarsOf, PIER, abutOf: typeof abutOf === \'function\' ? abutOf : null, SIZES, W, LAND };')(globalThis.THREE);
 
 const args = process.argv.slice(2), opt = (k, d) => { const i = args.indexOf(k); return i < 0 ? d : args.splice(i, 2)[1]; };
 const DUMP = opt('--dump', null), N = +opt('--n', 50), SIZE = opt('--size', 'l'), codes = args.length ? args : Array.from({ length: N }, (_, i) => `${SIZE}-${i + 1}`);
@@ -44,26 +44,25 @@ export function lint(T) {
   const M = T.M, hw = E.W / 2, g = T.groundAt, w = i => (i % M + M) % M, lapGap = (i, k) => Math.min(Math.abs(i - k), M - Math.abs(i - k));
   const D = { nan: 0, poke: 0, ledge: 0, deck: 0, hang: 0, pillar: 0, underlump: 0, cliff: 0, crease: 0, natCliff: 0, natCrease: 0 }, worst = {}, spots = [], at = (k, v, i, x, z) => { D[k]++; spots.push([k, Math.round(x), Math.round(z)]); if (!worst[k] || v > worst[k].v) worst[k] = { v: +v.toFixed(2), i, x: Math.round(x), z: Math.round(z) }; };
   const P = (i, o) => [T.X[i] + T.NX[i] * o, T.Z[i] + T.NZ[i] * o];
-  // Pillars, from the game's own pillarsOf: a foot above the ground at any corner of its 1.6 m square floats.
-  const pillars = [];
-  const oldPillars = T => { const out = []; for (let i = 0; i < M; i += 6) if (T.L[i] > 3) for (const s of [-1, 1]) {   // before pillarsOf: what the mesh code did, for comparing
-    const [x, z] = P(i, s * (hw - 1)); if (T.gap(x, z, hw + 2.5, j => lapGap(i, j) > 12) < hw + 2.5) continue; const gy = g(x, z) - 0.3, top = T.E[i] - 1.45; if (top - gy >= 1) out.push([x, z, gy, top]); } return out; };
-  for (const [x, z, gy, top] of (E.pillarsOf || oldPillars)(T)) { let i = 0, bd = Infinity; for (let j = 0; j < M; j++) { const q = (T.X[j] - x) ** 2 + (T.Z[j] - z) ** 2; if (q < bd) { bd = q; i = j; } } pillars.push(i);
-    let miss = 0; for (const [a, b] of [[-0.8, -0.8], [0.8, -0.8], [-0.8, 0.8], [0.8, 0.8], [0, 0]]) miss = Math.max(miss, gy - g(x + a, z + b));
-    if (miss > 0.1 || top - gy < 1) at('pillar', miss, i, x, z); }
+  // Piers, from the game's own pillarsOf: a column whose foot stands above the ground anywhere under it floats.
+  const pillars = [], reach = Math.ceil(E.PIER.span / 2 / T.ds);   // a raised sample is held up by a pier within half a span
+  for (const p of E.pillarsOf(T)) { pillars.push(p.i);
+    for (const [x, z, gy] of p.cols) { const r = p.kind === 'hammer' ? 2 : 0.8; let miss = 0; for (const [a, b] of [[-r, -r], [r, -r], [-r, r], [r, r], [0, 0]]) miss = Math.max(miss, gy - g(x + a, z + b));
+      if (miss > 0.1) at('pillar', miss, p.i, x, z); } }
+  const ledges = [];   // judged once the abutments' walled ground is known
   for (let i = 0; i < M; i++) {
     const e = T.E[i], raised = T.L[i] > 0.25;
     let poke = 0; for (let o = -hw; o <= hw; o += 2) { const [x, z] = P(i, o); poke = Math.max(poke, g(x, z) - e); }
     // another road crossing over or under is not this road's ground: skip samples near a different part of the lap within 12 m of height
     if (poke > 0.05) { const [x, z] = P(i, 0); at('poke', poke, i, x, z); }
-    if (!raised) { let drop = 0; for (const s of [-1, 1]) { const [x, z] = P(i, s * (hw + 0.6)); drop = Math.max(drop, e - g(x, z)); } if (drop > 0.5) { const [x, z] = P(i, 0); if (T.gap(x, z, 40, j => lapGap(i, j) > 15) >= 40) { at('ledge', drop, i, x, z); if (drop > 0.8) D['ledge>0.8'] = (D['ledge>0.8'] || 0) + 1; } } }
+    if (!raised) { let drop = 0; for (const s of [-1, 1]) { const [x, z] = P(i, s * (hw + 0.6)); drop = Math.max(drop, e - g(x, z)); } if (drop > 0.5) { const [x, z] = P(i, 0); if (T.gap(x, z, 40, j => lapGap(i, j) > 15) >= 40) ledges.push([drop, i, x, z]); } }
     else {
       const bot = e - 1.45; let up = -1e9, air = 0;   // up: ground over the road surface; air: gap under the slab
       for (let o = -(hw + 2.2); o <= hw + 2.2; o += 2) { const [x, z] = P(i, o); const gy = g(x, z); up = Math.max(up, gy - e); air = Math.max(air, bot - gy); }
       // a lower road under a span is not ground: only flag land, i.e. spots farther than hw + 1 from any other stretch
       if (up > 0.1) { const [x, z] = P(i, 0); if (T.gap(x, z, hw + 1, j => lapGap(i, j) > 12) >= hw + 1) at('deck', up, i, x, z); }
-      if (T.span[i] === 1) { if (T.abut.some(([a]) => lapGap(a, i) <= 2)) continue; let up = 0; for (let o = -(hw + 2); o <= hw + 2; o += 2) { const [x, z] = P(i, o); up = Math.max(up, g(x, z) - (bot - 1.5)); } if (up > 0) { const [x, z] = P(i, 0); at('underlump', up, i, x, z); } }
-      else if (air > 1 && !pillars.some(p => lapGap(p, i) <= 3) && !T.abut.some(([a, st]) => w(a + st) === i)) { const [x, z] = P(i, 0); at('hang', air, i, x, z); }
+      if (T.span[i] === 1) { if (T.abut.some(([a]) => lapGap(a, i) <= 3)) continue; let up = 0; for (let o = -(hw + 2); o <= hw + 2; o += 2) { const [x, z] = P(i, o); up = Math.max(up, g(x, z) - (bot - 1.5)); } if (up > 0) { const [x, z] = P(i, 0); at('underlump', up, i, x, z); } }
+      else if (air > 1 && !pillars.some(p => lapGap(p, i) <= reach) && !T.abut.some(([a, st]) => w(a + st) === i)) { const [x, z] = P(i, 0); at('hang', air, i, x, z); }
     }
   }
   // Land shape: every ground square within 150 m of the road.
@@ -74,6 +73,8 @@ export function lint(T) {
   if (E.abutOf) for (const [i, st] of T.abut || []) { const A = E.abutOf(T, i, st); if (!A) continue;
     for (let b = 0; b < nz; b++) for (let a = 0; a < nx; a++) { const dx = x0 + a * c - A.x, dz = z0 + b * c - A.z, al = dx * T.TX[i] + dz * T.TZ[i], lt = dx * T.NX[i] + dz * T.NZ[i];
       if (Math.abs(al) <= 5 + c && Math.abs(lt) <= A.dh + (lt > 0 ? A.aR : A.aL)) walled[b * nx + a] = 1; } }
+  for (const [drop, i, x, z] of ledges) { if (walled[Math.round((z - z0) / c) * nx + Math.round((x - x0) / c)]) continue;   // an edge over an abutment's block or wing is its concrete wall
+    at('ledge', drop, i, x, z); if (drop > 0.8) D['ledge>0.8'] = (D['ledge>0.8'] || 0) + 1; }
   for (let b = 1; b < nz - 1; b++) for (let a = 1; a < nx - 1; a++) { const k = b * nx + a; sl[k] = Math.hypot(H[k + 1] - H[k - 1], H[k + nx] - H[k - nx]) / (2 * c); }
   for (let b = 2; b < nz - 2; b++) for (let a = 2; a < nx - 2; a++) {
     const k = b * nx + a, x = x0 + a * c, z = z0 + b * c, d = T.gap(x, z, 150); if (d >= 150 || d < hw + 1 || walled[k]) continue;

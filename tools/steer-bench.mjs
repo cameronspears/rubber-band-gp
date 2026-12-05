@@ -28,9 +28,9 @@ function turnIn(aids, kmh, lock, keys) {
   return { t90, use: Math.abs(rEnd * c.vx) / aLat(c.vx) };
 }
 console.log('Turn-in time to 90% of the settled turn (ms) / grip used at the end');
-console.log(''.padEnd(26) + ['full', 'some', 'off'].map(a => a.padStart(14)).join(''));
+console.log(''.padEnd(26) + ['full', 'some'].map(a => a.padStart(14)).join(''));
 for (const kmh of [80, 160, 250]) for (const [lock, keys, label] of [[0.5, 0, 'half, stick'], [1, 0, 'full, stick'], [1, 1, 'full, keys']]) {
-  const row = ['full', 'some', 'off'].map(a => { const r = turnIn(a, kmh, lock, keys); return `${Math.round(r.t90 * 1000)} ms ${Math.round(r.use * 100)}%`.padStart(14); });
+  const row = ['full', 'some'].map(a => { const r = turnIn(a, kmh, lock, keys); return `${Math.round(r.t90 * 1000)} ms ${Math.round(r.use * 100)}%`.padStart(14); });
   console.log(`${kmh} km/h, ${label}`.padEnd(26) + row.join(''));
 }
 

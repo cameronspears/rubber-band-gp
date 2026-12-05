@@ -1,4 +1,4 @@
-// Spread bench: why the field spreads out. Each Pro race (8 CPU drivers) is run in full, then each driver alone from the
+// Spread bench: why the field spreads out. Each Club race (8 CPU drivers) is run in full, then each driver alone from the
 // same grid slot. Per finishing place: gap to the winner, the gap their solo times predict (pace), time lost to traffic,
 // where they started, and the gap to the winner after laps 1 and 2.
 //
@@ -19,7 +19,7 @@ const code = [pick(/^const (TAU|clamp|lerp|smooth|angDiff) /), grab('function rn
   grab('function nearestTrack(', '// ---------- Scenery'), grab('const MU = 1.75', '// ---------- Input')].join('\n');
 const E = new Function('THREE', code + `\nreturn { simulate, SIZES, newCarState, makeRace, raceStep, standings };`)(module.exports);
 const TR = 'l-53 l-716 m-772 s-573 l-665 l-887 m-1658 s-226 m-1443 m-1997'.split(' '), SEEDS = +(process.env.SEEDS || 2), DT = 1 / 240;
-const mk = (T, k) => { const p = E.newCarState(T); p.drv = { name: 'You', code: 'YOU', talent: 3, cool: 0.9, pct: 3, grip: 0.92, react: 0.2, off: 0, side: 0, r: (n => () => (n = (n * 16807) % 2147483647) / 2147483647)(k + 7) }; return E.makeRace(T, 'pro', p, 1000 + k); };
+const mk = (T, k) => { const p = E.newCarState(T); p.drv = { name: 'You', code: 'YOU', talent: 3, cool: 0.9, pct: 3, grip: 0.92, react: 0.2, off: 0, side: 0, r: (n => () => (n = (n * 16807) % 2147483647) / 2147483647)(k + 7) }; return E.makeRace(T, 'club', p, 1000 + k); };
 const run = R => { R.lapAt = R.cars.map(() => []); while (R.t < 600 && !R.cars.every(c => c.fin)) { const l0 = R.cars.map(c => c.lapN); E.raceStep(R, null, DT); R.cars.forEach((c, i) => { if (c.lapN > l0[i]) R.lapAt[i][c.lapN] = R.t;  }); } return R; };
 const rows = Array.from({ length: 8 }, () => ({ gap: 0, solo: 0, lost: 0, grid: 0, n: 0 })); let k = 0;
 for (const t of TR) for (let s = 0; s < SEEDS; s++, k++) {

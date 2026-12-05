@@ -2,7 +2,7 @@
 // 20 real F1 circuits, and write the standout band of each kind into FEATURED in index.html. Nothing to install
 // (three.js and the real circuits come from a CDN).
 //
-//   node tools/seed-hunt.mjs           hunt 7,500 drops and rewrite FEATURED (about 10 minutes on 4 cores the first
+//   node tools/seed-hunt.mjs           hunt 7,500 drops and rewrite FEATURED (about 17 minutes on 4 cores the first
 //                                      time; re-runs reuse every drop already measured, so a picker change takes seconds)
 //   node tools/seed-hunt.mjs check     re-measure the current FEATURED bands: run after any change to the drop
 //
@@ -107,7 +107,7 @@ const KINDS = [
   ['Spaghetti junction', r => r.bridges * 10 + r.turns / r.km, (r, Y, n) => `${r.bridges} bridges, the most of ${n.toLocaleString('en')} drops`, false],
   ['Triple decker', r => (r.decks === 3) * 100 + r.bridges * 3 + r.turns / r.km, r => `Roads stacked ${['', 'one', 'two', 'three'][r.decks]} high`, false],
 ];
-const FIT = 0.5;   // f1 kinds pick from drops at most this far outside real F1 (off): about 45 of 7,500
+const FIT = 0.5;   // f1 kinds pick from drops at most this far outside real F1 (off): about 29 of 7,500
 function choose(all, real) {
   const Y = f1Yardstick(real), ok = all.filter(r => r.ok), fit = ok.filter(r => Y.off(r) <= FIT), picks = [];
   for (const [title, score, note, f1] of KINDS) {
