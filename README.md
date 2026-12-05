@@ -522,7 +522,7 @@ Measured with `node tools/sound-bench.mjs`, flat out at 12,500 rpm in the chase 
 
 The price is the chest: an even-firing V10 is smooth, so it throbs and thumps less than the V8 did. The low end that's left comes from the small differences between cylinders, which put a little sound on the crank's own rhythm. The tables below were measured on the V8 and stay as its record; the V10 holds or beats them on everything except the low end (a pushing lap: −18.2 LUFS, squeal heard as a slide starts 98% of the time, 6.9 dB louder from 150 to 300 km/h, revs 7.2 dB louder from 5,500 to 12,000 rpm).
 
-**The LFA's V10.** The F1 V10 above was the first step. The engine now plays from a table of voices, picked by ear from the same lap rendered three ways (F1 V10, Lexus LFA V10, Ferrari flat-plane V8), and the one you hear is the LFA: 4.8 litres revving to 9,500 rpm, howling around 790 Hz at the top, with a loud intake and a silencer bypass that opens high in the revs, as Yamaha tuned the LFA ([Yamaha](https://archive.yamaha.com/en/news_release/2009/20091021.html)). It sits where you get chest and edge at once; the F1 V10 screams an octave higher. A stack was tried and dropped: the LFA with the F1 V10 locked an octave above and a flat-plane V8 underneath. Subtle, nobody could hear it; bold, its top end whined. `VOICE=f1 node tools/sound-bench.mjs` measures another voice.
+**The LFA's V10.** The F1 V10 above was the first step. The engine now plays from a table of voices, picked by ear from the same lap rendered three ways (F1 V10, Lexus LFA V10, Ferrari flat-plane V8), and the one you hear is the LFA: 4.8 litres revving to 9,500 rpm, howling around 790 Hz at the top, with a loud intake and a silencer bypass that opens high in the revs, as Yamaha tuned the LFA ([Yamaha](https://archive.yamaha.com/en/news_release/2009/20091021.html)). It sits where you get chest and edge at once; the F1 V10 screams an octave higher. A stack was tried and dropped: the LFA with the F1 V10 locked an octave above and a flat-plane V8 underneath. Subtle, nobody could hear it; bold, its top end whined. `VOICE=f1 node tools/sound-bench.mjs` measures another voice. Your LFA also runs the rasp rivals' grit and clipping (`RASPY`, picked by ear): flat out at 12,500 rpm its sound centre moves from 763 to 1,019 Hz and the share above 1.5 kHz from 8.8% to 10.2%, squeal still heard in 99% of slides.
 
 | Measure | F1 V10 | LFA V10 |
 |---|---|---|
@@ -532,13 +532,16 @@ The price is the chest: an even-firing V10 is smooth, so it throbs and thumps le
 | Share below 150 Hz, a pushing lap | 3.2% | 5.5% |
 | Loudness of a pushing lap | −18.2 LUFS | −18.0 LUFS |
 
-**Every team has its own engine.** Rivals used to run your LFA with up to 1.2% of pitch between them, so a pack sounded like copies. Now each team colour has its own engine, kept race after race, the way fans could tell a Ferrari from a Renault by ear: the burbling cross-plane V8, a flat-plane V8 and the LFA's V10. Ten teams share the three, each with its own pitch, brightness and rasp, and pipes a touch its own. A 60° V12 was tried and dropped: its high, buzzy whine grated. Without it, the most top end any rival has (share of sound above 1.5 kHz) fell from 26% to 18%. Measured with `node tools/sound-bench.mjs`, each rival alone at 10,000 rpm flat out, levels evened out:
+**Every team has its own engine.** Rivals used to run your LFA with up to 1.2% of pitch between them, so a pack sounded like copies. Now every rival runs your LFA with one trait, kept by team colour race after race: stock, rasp (gritty, clipped), blap (pops and crackle off the throttle) or oomph (chest thump), each a step lower in pitch (3%, 6%, 10%) and never higher, so none is buzzier than yours. A V12, two V8s and higher-pitched LFAs were tried and dropped as buzzy; timbre alone, at one pitch, was too alike to hear. Rivals also sit under your car, not over it (as [Need for Speed Unbound](https://80.lv/articles/a-deep-dive-into-need-for-speed-unbound-s-sound-design) keeps the player's car up front): each has your car's low chest thump, with a darker, less clipped exhaust. Each rival alone at 10,000 rpm flat out:
 
-| Measure | Before | Now |
-|---|---|---|
-| How different two rivals sound (median of 28 pairs, RMS across third-octave bands) | 4.1 dB | 13.1 dB |
-| The two most alike | 1.7 dB | 4.7 dB |
-| Loudest rival against quietest | | 3.4 dB |
+| Trait | Pitch | Share above 1.5 kHz | Centroid |
+|---|---|---|---|
+| Stock | 100% | 5.8% | 989 Hz |
+| Rasp | 97% | 9.1% | 1,112 Hz |
+| Blap | 94% | 5.0% | 825 Hz |
+| Oomph | 90% | 4.0% | 615 Hz |
+
+Two rivals differ by 8.7 dB (median of 28 pairs, RMS across third-octave bands; 4.1 dB when all ran the same LFA). Off the throttle the blap car crackles: 56 spikes in 1.2 s after lifting, against 0–1 for the others. Before the darker rival mix, the stock LFA rival had 15% of its sound above 1.5 kHz; your own car has 10%.
 
 ### Sound that tells you things
 
