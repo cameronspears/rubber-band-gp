@@ -881,7 +881,18 @@ Judged by a CLIP model (ViT-L/14) on 9 identical showroom shots, old car against
 - lines of fine print along the floor, the design line and the spine;
 - gloss logos tiled into the carbon of both wings, a second sponsor on the halo, and wheel covers in team colours.
 
-Measured on 7 identical showroom shots, old against new, with the same CLIP model: "an intricate, busy livery with many sponsor logos and patterns" over "a clean, simple livery" averages 22.8% → 39.5% (1.7x), and the close-up goes 0.4% → 12.9%. The share of the frame with sharp detail goes 6.5% → 8.4% (1.3x). A close-up takes the same time to draw, give or take noise (1371 ms against 1289 ms).
+**Geometric paint, three colours.** Every team also has a third colour and one of seven geometric layers, each taken from a real car ([The Race, 2026 designer verdicts](https://www.the-race.com/formula-1/ranking-2026-f1-liveries-worst-to-best/), [2025 Las Vegas specials](https://www.the-race.com/formula-1/every-special-f1-livery-2025-vegas-grand-prix/), [Motorsport.com on test camo](https://www.motorsport.com/f1/news/why-formula-1-teams-will-run-camo-liveries-in-testing-and-how-they-work/10788151/), [Audi's R26 concept](https://www.yankodesign.com/2025/11/12/audi-r26-concept-radical-minimalism-rewrites-f1-design/)):
+- **Shockwave:** lines ripple back from the sidepod and break into a black star field, like Mercedes in 2026.
+- **Blocks:** staggered parallelograms raking back, like Racing Bulls.
+- **Fishscale:** overlapping scales graded from nose to tail, like Aston Martin's fin.
+- **Dazzle:** angular camo blocks in four tones, like Red Bull's test cars.
+- **Cuts:** sharp blocks of bare carbon and arrows that follow the pod's lines, like Audi.
+- **Chequers:** a chequered band that twists as it runs back, like Sauber's last Vegas car.
+- **Shards:** triangles breaking apart toward the tail, like Alpine.
+
+The third colour also runs in a second pinstripe and across the front wing's outer flaps. Each team gets one of four finishes: gloss, metallic with flake (Alpine's blue, Audi's titanium), satin, or holographic (Racing Bulls in Vegas).
+
+Measured on 7 identical showroom shots with the same CLIP model: "an intricate, busy livery with many sponsor logos and patterns" over "a clean, simple livery" averages 22.8% → 71.6% (3.1x), and the close-up goes 0.4% → 51.1%. The share of the frame with sharp detail goes 6.5% → 10.0% (1.5x). A close-up takes the same time to draw, give or take noise (1371 ms against 1311 ms).
 
 ### Six settings, two of them street circuits
 
