@@ -773,7 +773,19 @@ Over 300 drops (100 each of large, medium and small):
 - **The whole site is graded at once.** Each road's height used to be smoothed along the lap without looking at the parts of the lap beside it, so two roads 40 m apart could end up 30 m apart in height with no room for a slope between them. Now every pair of roads within 160 m is kept within what a 1 in 2 bank can join, and that's solved together with the smoothing and the grade limit, as a site engineer grades a whole plot rather than one road at a time.
 - **The land is a smooth sheet pinned to the roads.** Instead of pushing the hills up or down near each road, the change from the natural hills is solved as a stretched membrane (as in Hnaidi et al. 2010): held at each road's height, resting on its banks and cuttings, and easing back to the natural hills 600 m out. Beyond the detailed 5 m grid the same 1 in 2 limits still hold, so it never steps where the two grids meet.
 - **Bridge or bank, decided by whether the bank fits.** A raised road gets an earth bank where there's room for one, and a span on pillars where another road's cutting would take the bank away (the rule Galin et al. 2010 use per stretch of road). A bridge spans the road below, then room for the earth bank at each end to come down at 1 in 2, as bridge manuals draw a spill-through slope. Under a span the land stays as it was, 2 m clear of the deck.
-- **Pillars find the ground.** Each pillar's foot sits under the lowest ground beneath its square, so on a slope it's buried on the uphill side. It's placed again after the pit lane, lakes and tunnel have reshaped the ground, and wherever a deck stands 1.3 m or more clear of it.
+- **Bridges are built like real highway overpasses.** Before, a bridge was one solid slab on a square post every few metres. Now it's built the way US highway manuals draw it: a 25 cm deck slab on 7 precast concrete girders 3 m apart, 1.45 m deep in all ([FHWA LRFD superstructure example](https://www.fhwa.dot.gov/bridge/lrfd/fc_9.cfm), [WisDOT Bridge Manual ch. 13](https://wisconsindot.gov/dtsdManuals/strct/manuals/bridge/ch13.pdf)). Each pier is a concrete cap on 3 round columns, or a hammerhead (one wide column with a tapered cap) on bridges where a pier stands over 12 m tall. Girders sit on bearings, with a cross-beam over each pier, and there's a steel expansion joint and a backwall at each bridge end.
+- **Piers go where engineers would put them.** Spans are at most 36 m, split evenly, with a pier each side of a road below and columns kept clear of that road's run-off. Where the gap is too wide to fit a pier beside the road, a straddle bent spans the road with its cap tucked inside the deck, as TxDOT builds them ([TxDOT Bridge Design Manual, straddle bent caps](https://www.txdot.gov/manuals/brg/lrf/chapter-4--substructure-design/section-6--steel-straddle-bent-caps.html)). Piers turn to line up with a road crossing at an angle, up to 45°. Each column's foot sits under the lowest ground beneath it.
+
+Across 50 large drops:
+
+| | Before | After |
+|---|---|---|
+| Columns standing in another road's run-off | 487 | 0 |
+| Supports | 3,187 square posts | 1,499 piers (3,644 columns) |
+| Longest span not over a road | | 36 m |
+| Drops with a span over a road longer than 60 m | 22 | 7 (worst 136 m, where several roads cross under one deck) |
+| Bridge meshes to draw (l-1777) | 165 | 29 |
+
 - **Abutments are solid.** Each bridge end is a 5 m deep concrete block with the earth bank right up to it, not a thin wall with a hole behind it.
 - **Gravel traps fit the room.** A trap stops short of another road with room for a bank between them, counting a trap that faces it from the other side.
 - **Hairpins on hills are flatter**, as road engineers ease the grade round a switchback. The ground's 5 m squares can't follow a road that twists that fast, so the verge sank and got a retaining wall. Now a 40 m hairpin climbs at most 8%.

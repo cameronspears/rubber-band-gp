@@ -2489,10 +2489,6 @@ function spansOf(T, add) {   // add: [[i, level below], ...] raised road whose b
   for (let i = 0; i < M; i++) if (sp[i] === 2 && !isFinite(low[i])) sp[i] = 0;
   T.span = sp; T.spanLow = low; T.abut = abut;
 }
-// Pillars under raised road, every 24 m on both sides, wherever its deck stands 1 m or more clear of the ground (a span, or
-// a bank another road's cutting has taken away): [x, z, foot, top]. The foot is just under the lowest ground beneath the
-// pillar's 1.6 m square, so on a slope it is buried on the uphill side and never stands in the air. Shared by the meshes
-// and tools/terrain-bench.mjs, so what is checked is what is built.
 // An abutment's wall and wings (the mesh, and tools/terrain-bench.mjs, which treats ground behind them as walled): at
 // the span's end, from the ground up; the wings are the bank's own cross-section, level with the road over its shoulder,
 // then falling 1 in 2, so no earth stands over them; each stops short of any road beside it. top(a): wing height a m out.
@@ -2507,17 +2503,82 @@ function abutOf(T, i, st) {
   const wing = sg => { let a = 0; while (a < flat + 2 * hi && T.gap(x + T.NX[i] * sg * (dh + a + 1), z + T.NZ[i] * sg * (dh + a + 1), hw + 1, k => lapGap(k) > 12) >= hw + 1) a += 1; return a; };
   return { x, z, gy, h, dh, aL: wing(-1), aR: wing(1), flat, top };
 }
+// Piers, as highway bridges are held up (FHWA's LRFD pier design examples; WisDOT Bridge Manual ch. 13). The deck is a
+// slab on seven precast I-girders (GIRDERS), so every pier carries a cap beam across under them, on bearings. Placed as
+// an engineer would: the raised road is cut into equal spans of at most PIER.span m (about what a 1.45 m deep girder
+// reaches), with a pier each side of every road below. Columns stand behind the lower road's barriers (hw + 11 m from
+// its centre, more past a gravel trap), never on its run-off. Where the road below runs under the deck for a long way, a
+// straddle bent reaches over it: a cap of up to PIER.beam m (as steel straddle caps at big interchanges reach) on
+// columns either side, cast round the girders' ends so it hangs only 0.4 to 1.5 m under them and keeps the headroom
+// (TxDOT's inverted-tee caps). On a skewed crossing the pier lines up with the road below (up to 45 degrees), as skewed
+// bridges are built. Low bridges get a multi-column bent (three round columns under a cap beam, the usual pier over a
+// road); a bridge with any pier over PIER.tall m gets single-column hammerheads, as viaducts do, wherever one fits.
+// Each pier: { i, x, z, ax, az (the pier's line across), sk (1 / cos skew), kind, top (the cap's top: under the
+// bearings, or the slab for an integral cap), capD, c0, c1 (the cap's ends along its line), cols: [[x, z, foot], ...] }.
+// Each column's foot is just under the lowest ground beneath it, so on a slope it is buried on the uphill side and never
+// stands in the air. Shared by the meshes and tools/terrain-bench.mjs: what is checked is what is built.
+const GIRDERS = [-9, -6, -3, 0, 3, 6, 9];   // m across the deck: 3 m apart, the outer ones 1.2 m in from the slab's edge
+const PIER = { span: 36, tall: 12, cols: [-6.4, 0, 6.4], capW: 9.6, capD: 1.2, capT: 1.6, bear: 0.08, reach: 45, beam: 56, head: 4.5 };
 function pillarsOf(T) {
-  const hw = W / 2, out = [], lapGap = (i, j) => Math.min(Math.abs(i - j), T.M - Math.abs(i - j));
-  for (let i = 0; i < T.M; i += 6) if (T.L[i] > 0.25) for (const sgn of [-1, 1]) {
-    const x = T.X[i] + T.NX[i] * sgn * (hw - 1), z = T.Z[i] + T.NZ[i] * sgn * (hw - 1);
-    if (T.gap(x, z, hw + 2.5, j => lapGap(i, j) > 12) < hw + 2.5) continue;   // never on the road it spans
-    const gy = pillarFoot(T, x, z), top = T.E[i] - 1.45; if (top - gy < 1.3) continue;   // from just below the ground up to the deck
-    out.push([x, z, gy, top]);
+  const M = T.M, hw = W / 2, w = i => (i % M + M) % M, lapGap = (i, j) => Math.min(Math.abs(i - j), M - Math.abs(i - j));
+  const top = i => T.E[i] - 1.45 - PIER.bear, need = new Uint8Array(M), plans = new Array(M), std = new Uint8Array(M);
+  const plan = (i, kind, straddle) => {   // a pier at sample i, or null where none fits
+    const other = j => lapGap(i, j) > 12; let kb = -1, db = 40;
+    T.gap(T.X[i], T.Z[i], 40, j => { if (other(j) && T.E[j] < T.E[i] - 3) { const d = Math.hypot(T.X[j] - T.X[i], T.Z[j] - T.Z[i]); if (d < db) { db = d; kb = j; } } return false; });
+    let an = Math.atan2(T.NZ[i], T.NX[i]);
+    if (kb >= 0 && !straddle) { let d = Math.atan2(T.TZ[kb], T.TX[kb]) - an; d = ((d + Math.PI / 2) % Math.PI + Math.PI) % Math.PI - Math.PI / 2; if (Math.abs(d) < Math.PI / 3) an += clamp(d, -Math.PI / 4, Math.PI / 4); }   // along a road crossing below (not one running alongside); a straddle stays square, across it
+    const ax = Math.cos(an), az = Math.sin(an), sk = 1 / Math.max(0.7, ax * T.NX[i] + az * T.NZ[i]), Q = o => [T.X[i] + ax * o, T.Z[i] + az * o], t = top(i);
+    const clear = o => { const [x, z] = Q(o); return T.gap(x, z, hw + 26, j => other(j) && T.E[j] < t && Math.hypot(T.X[j] - x, T.Z[j] - z) < hw + 11 + T.GW[j]) >= hw + 26; };   // roads below only: one passing over this deck is out of a column's way
+    const capOk = (c0, c1, bot) => { for (let o = c0; o <= c1 + 0.01; o += 2) { const [x, z] = Q(o); if (T.gap(x, z, hw + 3, j => other(j) && T.E[j] < t && T.E[j] > bot - PIER.head) < hw + 3) return false; } return true; };   // headroom over any road below
+    const cw = PIER.capW * sk, mk = (k, offs, c0, c1, capD, ct = t) => {
+      const cols = offs.map(o => { const [x, z] = Q(o); return [x, z, pillarFoot(T, x, z, k === 'hammer' ? 2 : 0.8)]; });
+      if (cols.some(c => ct - capD - c[2] < (k === 'hammer' ? 1 : -0.5)) || !capOk(c0, c1, ct - capD)) return null;   // a low bent's cap may sit half a metre into a slope
+      return { i, x: T.X[i], z: T.Z[i], ax, az, sk, kind: k, top: ct, capD, c0, c1, cols };
+    };
+    if (kind === 'hammer') return clear(0) && clear(-1.8) && clear(1.8) ? mk('hammer', [0], -cw, cw, clamp(0.3 * (t - pillarFoot(T, T.X[i], T.Z[i], 2)), 1.6, 3.4)) : null;
+    const offs = PIER.cols.map(o => o * sk);
+    if (offs.every(clear)) return mk('bent', offs, -cw, cw, PIER.capD);
+    if (!straddle) return null;
+    // Straddle: each outer column moves out past the road below, or in with the cap's end cantilevered over it (up to
+    // 9.7 m, a hammerhead's reach); the middle one goes if it can't stay. Tried nearest first, the first that fits wins.
+    // A cap reaching past the deck is integral (cast round the girder ends); one that stays under it sits on bearings.
+    const near = (o, dir, lim) => { for (let d = 0; d <= lim; d += 0.5) if (clear(o + dir * d)) return o + dir * d; return null; };
+    const opts = o => { const sg = Math.sign(o); return [near(o, sg, PIER.reach - Math.abs(o)), near(o, -sg, Math.abs(o) - 1)].filter(c => c != null).sort((a, b) => Math.abs(a - o) - Math.abs(b - o)); };
+    for (const L of opts(offs[0])) for (const R of opts(offs[2])) {
+      const cols = [L, R], mid = near(0, 1, 3) ?? near(0, -1, 3); if (mid != null && mid - L > 3 && R - mid > 3) cols.splice(1, 0, mid);
+      let gap = 0; for (let k = 1; k < cols.length; k++) gap = Math.max(gap, cols[k] - cols[k - 1]);
+      const cant = Math.max(L + cw, cw - R); if (gap > PIER.beam || cant > 9.7) continue;
+      const c0 = Math.min(-cw, L - 0.8), c1 = Math.max(cw, R + 0.8), out = c0 < -cw || c1 > cw;
+      const pl = out ? mk('straddle', cols, c0, c1, 1.15 + clamp(gap / 35, 0.4, 1.5), T.E[i] - 0.3) : mk('bent', cols, c0, c1, cant > 5 ? 1.8 : PIER.capD);   // integral: from the slab down past the girders, deeper on a longer beam
+      if (pl) return pl;
+    }
+    return null;
+  };
+  for (let i = 0; i < M; i++) if (T.L[i] > 0.25) {   // raised road with 1.3 m or more of air under its deck needs holding up
+    let lo = Infinity; for (const o of PIER.cols) lo = Math.min(lo, pillarFoot(T, T.X[i] + T.NX[i] * o, T.Z[i] + T.NZ[i] * o));
+    if (top(i) - lo < 1.3) continue; need[i] = 1; plans[i] = plan(i, 'bent', false); std[i] = plans[i] ? 1 : 0;
+  }
+  const out = []; let s0 = need.indexOf(0); if (s0 < 0) s0 = 0;
+  for (let k = 0; k < M;) {
+    if (!need[w(s0 + k)]) { k++; continue; }
+    let e = k; while (e + 1 < M && need[w(s0 + e + 1)]) e++;
+    // Fixed supports: the ground (or an abutment) at each end of the run, and a pier each side of every road below.
+    const S = [k - 1], okq = q => std[w(s0 + q)];
+    for (let q = k; q <= e; q++) if (!okq(q)) { if (q > k + 2 && okq(q - 1) && S[S.length - 1] !== q - 1) S.push(q - 1); if (q < e - 2 && okq(q + 1)) S.push(q + 1); }   // none within 8 m of the ground: that span just runs on to it
+    if (S[S.length - 1] !== e + 1) S.push(e + 1);
+    const at = S.filter(q => q >= k && q <= e).map(q => [q, plans[w(s0 + q)]]);
+    for (let n = 1; n < S.length; n++) { const a = S[n - 1], b = S[n]; if (b - a < 2) continue;
+      let over = false; for (let q = a + 1; q < b; q++) if (!okq(q)) over = true;   // over a road below: straddle bents, where they fit
+      const c = Math.ceil((b - a) * T.ds / PIER.span) - 1;
+      for (let m = 1; m <= c; m++) { const q0 = a + Math.round(m * (b - a) / (c + 1));
+        for (let d = 0; d <= (over ? 8 : 0); d++) { const q = q0 + (d & 1 ? -(d + 1) / 2 : d / 2) | 0, pl = plans[w(s0 + q)] || over && plan(w(s0 + q), 'bent', true); if (pl) { at.push([q, pl]); break; } } } }
+    const hi = Math.max(0, ...at.map(([q]) => top(w(s0 + q)) - pillarFoot(T, T.X[w(s0 + q)], T.Z[w(s0 + q)], 2)));
+    for (const [q, pl] of at) out.push(hi > PIER.tall && plan(w(s0 + q), 'hammer') || pl);   // one kind per bridge, where it fits
+    k = e + 1;
   }
   return out;
 }
-function pillarFoot(T, x, z) { let g = Infinity; for (const [a, b] of [[0, 0], [-0.8, -0.8], [0.8, -0.8], [-0.8, 0.8], [0.8, 0.8]]) g = Math.min(g, T.groundAt(x + a, z + b)); return g - 0.3; }
+function pillarFoot(T, x, z, r = 0.8) { let g = Infinity; for (const [a, b] of [[0, 0], [-r, -r], [r, -r], [-r, r], [r, r]]) g = Math.min(g, T.groundAt(x + a, z + b)); return g - 0.3; }
 // The ground round the circuit, as T.groundAt(x, z). The road sits on a graded shelf, level with it across out to
 // hw + 30 m (kerbs, gravel, barriers, pits and stands all stand on it), banked up to raised road at 1 in 2 and cut back
 // into hills at 1 in 2 (EMB below, CAP and CUT above). Between and beyond those limits the land is a membrane stretched
@@ -2866,6 +2927,43 @@ function sweep(T, prof, inc) {
   }
   return geoFrom(pos);
 }
+// Several geometries as one (each made unindexed): one draw call for many parts.
+function mergeGeos(list) {
+  list = list.map(g => { if (g.index) g = g.toNonIndexed(); if (!g.attributes.normal) g.computeVertexNormals(); return g; });
+  const n = list.reduce((a, g) => a + g.attributes.position.array.length, 0), pos = new Float32Array(n), nor = new Float32Array(n); let k = 0;
+  for (const g of list) { pos.set(g.attributes.position.array, k); nor.set(g.attributes.normal.array, k); k += g.attributes.position.array.length; }
+  const out = new THREE.BufferGeometry(); out.setAttribute('position', new THREE.BufferAttribute(pos, 3)); out.setAttribute('normal', new THREE.BufferAttribute(nor, 3)); return out;
+}
+// The piers (pillarsOf), as one mesh, and what the car can hit of them. A bent or a straddle: round columns (1.2 m
+// across, 1.5 m on piers taller than 10 m) under a cap beam with chamfered ends. A hammerhead: one column with rounded
+// ends, 3.6 m by 1.8 m, flaring into a cap that tapers out under the outer girders. Every pier carries a bearing pad under each
+// girder, and a cast diaphragm ties the girders together over it (a straddle's integral cap is both).
+function pierMesh(T) {
+  const parts = [], { capT, bear } = PIER, m4 = new THREE.Matrix4();
+  const put = (g, x, y, z, yaw) => parts.push(g.applyMatrix4(m4.makeRotationY(yaw).setPosition(x, y, z)));
+  const shape = pts => { const s = new THREE.Shape(); pts.forEach(([x, y], k) => k ? s.lineTo(x, y) : s.moveTo(x, y)); s.closePath(); return s; };
+  const across = (pts, depth) => new THREE.ExtrudeGeometry(shape(pts), { depth, bevelEnabled: false }).translate(0, 0, -depth / 2);   // an elevation along the pier's line, given thickness
+  for (const p of pillarsOf(T)) {
+    const { x, z, ax, az, sk, top, capD, c0, c1, cols } = p, yaw = Math.atan2(-az, ax), d = top - capD, at = o => [x + ax * o, z + az * o], gy = Math.atan2(-T.NZ[p.i], T.NX[p.i]);
+    if (p.kind !== 'straddle') {
+      for (const o of GIRDERS) { const [bx, bz] = at(o * sk); put(new THREE.BoxGeometry(0.7, bear, 0.5), bx, top + bear / 2, bz, gy); }   // bearings, square to their girders
+      put(new THREE.BoxGeometry(GIRDERS[6] * 2 * sk, 1.15 - bear, 0.4), x, top + bear + (1.15 - bear) / 2, z, yaw); }   // diaphragm between the girders
+    if (p.kind !== 'hammer') {
+      const ch = Math.min(0.6, capD / 2);
+      put(across([[c0, 0], [c1, 0], [c1, -ch], [c1 - ch, -capD], [c0 + ch, -capD], [c0, -ch]], capT), x, top, z, yaw);
+      for (const [cx, cz, foot] of cols) { const h = d + 0.05 - foot, r = top - foot > 10 ? 0.75 : 0.6; if (h < 0.1) continue;
+        put(new THREE.CylinderGeometry(r, r, h, 20, 1, true), cx, foot + h / 2, cz, 0);   // open ends: one is buried, the other inside the cap T.solid.push(hitCircle(cx, cz, r, foot, d)); }
+      const [mx, mz] = at((c0 + c1) / 2); T.solid.push(hitBox(mx, mz, yaw, (c1 - c0) / 2, capT / 2, d, top));
+    } else {
+      const [, , foot] = cols[0], cw = 1.8;
+      put(across([[c0, 0], [c1, 0], [c1, -1], [cw, -capD], [-cw, -capD], [c0, -1]], 2), x, top, z, yaw);
+      const h = d + 0.05 - foot, s = new THREE.Shape(); s.absarc(0.9, 0, 0.9, -Math.PI / 2, Math.PI / 2); s.absarc(-0.9, 0, 0.9, Math.PI / 2, Math.PI * 1.5);
+      put(new THREE.ExtrudeGeometry(s, { depth: h, bevelEnabled: false, curveSegments: 8 }).rotateX(-Math.PI / 2), x, foot, z, yaw);
+      T.solid.push(hitBox(x, z, yaw, 1.8, 0.9, foot, d), hitBox(x, z, yaw, c1, 1, d, top));
+    }
+  }
+  return new THREE.Mesh(parts.length ? mergeGeos(parts) : new THREE.BufferGeometry(), mats.solid);
+}
 // The racing surface's own coordinates for the tarmac shader (aRoad, see TARMAC_GLSL). Strips without it (bridge
 // shoulders) read 0 and get plain tarmac.
 const STREET_U = { on: { value: 0 }, z: { value: new Float32Array(12).fill(-1e5) } };   // street circuits: the public road's markings (TARMAC_GLSL)
@@ -2887,6 +2985,8 @@ const mats = {
   concrete: std({ color: 0xb8b4ac, side: THREE.DoubleSide }, 'concrete', CONCRETE_GLSL),
   soil: new THREE.MeshStandardMaterial({ color: 0x4a4136, roughness: 1, side: THREE.DoubleSide }),   // the cut edge of the ground under a road, a kerb or a trap
   wall: std({ color: 0xd6d3cc, side: THREE.DoubleSide }, 'concrete', CONCRETE_GLSL),
+  joint: std({ color: 0x6a6a6c, roughness: 0.45, metalness: 0.8 }),   // a bridge's steel expansion joint
+  solid: std({ color: 0xb8b4ac }, 'concrete', CONCRETE_GLSL),   // closed, outward-facing concrete (girders, piers): one-sided, so it takes shadows without striping itself
   steel: std({ color: 0x3a3e44, roughness: 0.5, metalness: 0.5 }, 'steel', STEEL_GLSL, 'roughnessFactor = clamp(roughnessFactor + (steelM - .5) * .4, .2, 1.);'),
   // Where a wall or barrier meets the ground, the ground darkens: sky light can't reach into the corner and grime
   // collects there. A soft strip laid along the foot (u: 0 at the wall, 1 out), darkening whatever it lies on.
@@ -3061,31 +3161,37 @@ function* buildTrackMeshes(T) {   // a step (yield) before the scenery, the bigg
   // road it spans it on a deck. Wherever it leaves the ground there is a parapet: solid cast concrete like a highway
   // bridge rail (about 1.07 m tall; FHWA tests of the F-shape), 0.6 m thick with a sloped foot and a flat top, from
   // where the barriers end to where they start again, so a car can't leave a ramp or a bridge.
-  const para = i => T.L[i] > 0.25, o1 = hw + 1.6;
+  // On a span the deck is a 25 cm slab on precast I-girders (GIRDERS, 1.45 m deep in all, about 1/25 of a 36 m span as
+  // AASHTO sizes them), so from the side you see a thin slab edge with the girders in its shadow, and from the road below
+  // the ribs. Wherever the road stands on its bank instead the deck is a plain block, buried in the earth.
+  spansOf(T);   // the ground (groundOf, which works out the spans) is built lazily: it may not have been asked for yet
+  const para = i => T.L[i] > 0.25, o1 = hw + 1.6, wr = i => (i + T.M) % T.M, open = T.L.map((l, i) => l > 0.25 && (T.span[i] === 1 || T.E[i] - 1.45 - T.groundAt(T.X[i], T.Z[i]) > 0.8));   // on a span, or on piers with air under it
+  const gird = i => para(i) && (open[i] || open[wr(i - 1)] || open[wr(i + 1)]);   // a sample either side, tucked into the abutment or the bank
   for (const sg of [-1, 1]) {
-    const prof = i => { const e = T.E[i], bot = e - 1.45;
-      return [[o1, e + 0.04], [o1 + 0.18, e + 0.33], [o1 + 0.26, e + 1.07], [o1 + 0.56, e + 1.07], [o1 + 0.6, e + 1.0], [o1 + 0.6, bot]].map(([o, y]) => [sg * o, y]); };
+    const prof = i => { const e = T.E[i], bot = e - (gird(i) ? 0.55 : 1.45);   // on a span the slab's edge beam, with a drip under it
+      return [[o1, e + 0.04], [o1 + 0.18, e + 0.33], [o1 + 0.26, e + 1.07], [o1 + 0.56, e + 1.07], [o1 + 0.6, e + 1.0], [o1 + 0.6, bot], [o1, bot], [o1, e - 0.3]].map(([o, y]) => [sg * o, y]); };
     details.add(new THREE.Mesh(sweep(T, prof, para), mats.wall));
     wallAlong(T, () => sg * (o1 + 0.3), 0.3, i => T.E[i] - 1.45, i => T.E[i] + 1.07, para);
   }
   details.add(new THREE.Mesh(strip(T, () => [-o1, -hw], 0.06, 14, para), mats.tarmac));
   details.add(new THREE.Mesh(strip(T, () => [hw, o1], 0.06, 14, para), mats.tarmac));
-  details.add(new THREE.Mesh(strip(T, () => [-o1 - 0.6, o1 + 0.6], -1.45, 14, para), mats.concrete));   // a deck under all of it: where the bank can't reach (it slopes down to a road below), it spans on pillars
-  const pillarGeo = new THREE.BoxGeometry(1.6, 1, 1.6);
-  const pillars = pillarsOf(T).map(([x, z, gy, top]) => {
-    const m = new THREE.Mesh(pillarGeo, mats.concrete); details.add(m); T.solid.push(null);
-    const seat = gy => { m.visible = top - gy > 0.3; m.scale.y = Math.max(0.3, top - gy); m.position.set(x, (top + gy) / 2, z); T.solid[k] = hitBox(x, z, 0, 0.8, 0.8, gy, top); }, k = T.solid.length - 1;
-    seat(gy); return () => seat(pillarFoot(T, x, z));   // re-seated once the scenery's pit lane, tunnel and lakes have set the ground's last shape
-  });
+  details.add(new THREE.Mesh(strip(T, () => [-o1 - 0.6, o1 + 0.6], -1.45, 14, i => para(i) && !gird(i)), mats.concrete));   // the block's underside, on its bank
+  details.add(new THREE.Mesh(strip(T, () => [-o1, o1], -0.3, 14, gird), mats.concrete));   // the slab's underside, on a span
+  { const girder = [[0.1, -0.3], [0.1, -1.1], [0.35, -1.25], [0.35, -1.45], [-0.35, -1.45], [-0.35, -1.25], [-0.1, -1.1], [-0.1, -0.3]];   // web and bottom bulb (AASHTO-PCI bulb tee), up into the slab: its ends are buried in the abutments
+    details.add(new THREE.Mesh(mergeGeos(GIRDERS.map(o => sweep(T, i => girder.map(([x, y]) => [o + x, T.E[i] + y]), gird))), mats.solid)); }   // wound so it faces out (the normal is (-TZ, TX): +o is to the left)
+  // Expansion joints: a steel finger joint across the road where each span meets its abutment, as on every road bridge.
+  { const pos = []; for (const [i, st] of T.abut) { const q = (k, o, l) => [T.X[i] + T.NX[i] * o + T.TX[i] * l, T.E[i] + ROAD_Y + 0.012, T.Z[i] + T.NZ[i] * o + T.TZ[i] * l], l0 = st * 0.55, l1 = st * 0.9;   // over the backwall's face
+      const A = q(i, -o1, l0), B = q(i, o1, l0), C = q(i, -o1, l1), D = q(i, o1, l1); pos.push(...(st > 0 ? [...A, ...B, ...C, ...B, ...D, ...C] : [...A, ...C, ...B, ...B, ...C, ...D])); }
+    if (pos.length) details.add(new THREE.Mesh(geoFrom(pos), mats.joint)); }
   // Abutments (spansOf, abutOf): where a span ends, a cast concrete wall from the ground up to the deck holds back the bank,
   // its wings shaped like the bank's sides, cut short of any road beside it. Solid: the bank behind is out of reach.
   const dh = ABUT_W;
-  spansOf(T);   // the ground (groundOf, which works out the spans) is built lazily: it may not have been asked for yet
   for (const [i, st] of T.abut) {
     const A = abutOf(T, i, st); if (!A) continue; const { x, z, gy, h, aL, aR, flat, top } = A, sh = new THREE.Shape();
     sh.moveTo(-dh - aL, 0); sh.lineTo(dh + aR, 0); sh.lineTo(dh + aR, top(aR)); if (aR > flat) sh.lineTo(dh + flat, top(0)); sh.lineTo(dh, top(0)); sh.lineTo(dh, h); sh.lineTo(-dh, h); sh.lineTo(-dh, top(0)); if (aL > flat) sh.lineTo(-dh - flat, top(0)); sh.lineTo(-dh - aL, top(aL)); sh.closePath();
     const geo = new THREE.ExtrudeGeometry(sh, { depth: ABUT_D, bevelEnabled: false }).translate(0, 0, st > 0 ? 0.5 - ABUT_D : -0.5), yaw = Math.atan2(-T.NZ[i], T.NX[i]);   // local +z runs back along the span: the block reaches ABUT_D - 0.5 m into the bank
     const m = new THREE.Mesh(geo, mats.concrete); m.position.set(x, gy, z); m.rotation.y = yaw; details.add(m);
+    const bw = new THREE.Mesh(new THREE.BoxGeometry(2 * dh, 1.15, 0.8), mats.concrete); bw.position.set(x + T.TX[i] * st * 0.5, T.E[i] - 0.875, z + T.TZ[i] * st * 0.5); bw.rotation.y = yaw; details.add(bw);   // the backwall behind the girders' ends, on their 0.6 m seat
     T.solid.push(hitBox(x + T.TX[i] * st * (ABUT_D / 2 - 0.5), z + T.TZ[i] * st * (ABUT_D / 2 - 0.5), yaw, dh, ABUT_D / 2, gy - 1, gy + h));
     for (const [sg, a] of [[-1, aL], [1, aR]]) if (a > 0) T.solid.push(hitBox(x + T.NX[i] * sg * (dh + a / 2), z + T.NZ[i] * sg * (dh + a / 2), yaw, a / 2, 0.5, gy - 1, gy + top(a / 2)));
   }
@@ -3100,7 +3206,7 @@ function* buildTrackMeshes(T) {   // a step (yield) before the scenery, the bigg
     for (let k = 0; k < 5; k++) { const lm = new THREE.Mesh(new THREE.SphereGeometry(0.42, 12, 8), mats.light.clone()); const o = (k - 2) * 1.4; lm.position.set(T.X[i] + T.NX[i] * o - T.TX[i] * 0.5, y0 + hgt, T.Z[i] + T.NZ[i] * o - T.TZ[i] * 0.5); const halo = new THREE.Sprite(glowMat); halo.scale.setScalar(3.2); halo.visible = false; lm.add(halo); details.add(lm); gantryLights.push(lm); } }
   yield; const scenery = yield* buildScenery(T, details);
   groundEdges(T, details, gravel);   // after the scenery: its pit lane, tunnel and lake set the ground's last shape
-  pillars.forEach(f => f());
+  details.add(pierMesh(T));   // once the scenery's pit lane, tunnel and lakes have set the ground's last shape
   T.hits = solidIndex(T.solid);
   const lg = new THREE.BufferGeometry(), { lp: lv, along } = chevrons(T), nv = lv.length / 3; lg.setAttribute('position', new THREE.Float32BufferAttribute(lv, 3));
   lg.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(nv * 4), 4));
