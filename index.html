@@ -2410,10 +2410,8 @@ function buildTrack(B, line = true) {   // line: false skips the racing line, fo
     const clear = pairs.filter(([u, l]) => over[u]), nb = new Uint8Array(M); for (const [u, l] of clear) for (let k = -30; k <= 30; k++) nb[w(u + k)] = nb[w(l + k)] = 1;
     const room = []; for (let p = 0, q = G.pairs || []; p < q.length; p += 4) if (!(nb[q[p]] && nb[q[p + 1]])) room.push(q[p], q[p + 1], Math.max(0, q[p + 3] - W - 2 * RIDE.shelf) / RIDE.slope);   // by a crossing, roads too close for a bank stand over each other on a span
     const GLr = GL.map((g, i) => nb[i] ? Math.max(g, ds * Math.min(LAND.grade, (0.33 / Math.max(Math.abs(Ks[i]), 1e-6) - 2) / 130)) : g), R1 = R.slice();   // by a crossing more grade, to find the clearance: still eased on hairpins (a third more than elsewhere), whose verges sink with grade times bend, so no ledge stands there
-    const fits = Q => Q.every((r, i) => Math.abs(Q[w(i + 1)] - r) < GLr[i] * 1.25) && clear.every(([u, l]) => Math.abs(Q[u] - Q[l]) > RIDE.clear - 0.5);
-    const R0 = G.slice(); rideSolve(R0, KC, KD, GLr, room, clear, RIDE.clear);   // from the land itself: the nearest profile within every limit hugs it, half up and half dug in at each crossing, as engineers balance cut and fill
-    if (fits(R0)) R.splice(0, M, ...R0);
-    else { rideSolve(R1, KC, KD, GLr, room, clear, RIDE.clear); if (R1.every((r, i) => Math.abs(R1[w(i + 1)] - r) < GLr[i] * 1.25)) R.splice(0, M, ...R1); }   // where the limits can't all be met (a few tight braids of three roads) the road keeps its plain ramps: never a step
+    rideSolve(R1, KC, KD, GLr, room, clear, RIDE.clear);
+    if (R1.every((r, i) => Math.abs(R1[w(i + 1)] - r) < GLr[i] * 1.25)) R.splice(0, M, ...R1);   // where the limits can't all be met (a few tight braids of three roads) the road keeps its plain ramps: never a step
     for (let i = 0; i < M; i++) { G[i] = Math.min(G[i], R[i]); E[i] = R[i] - G[i]; } }   // a road let down into the land takes the land down with it
   let bridges = 0, gapRun = 99; for (let i = 0; i < M; i++) { if (over[i]) { if (gapRun > 25) bridges++; gapRun = 0; } else gapRun++; }
   // Start line: the calmest, flattest stretch
@@ -2475,7 +2473,7 @@ function spansOf(T, add) {   // add: [[i, level below], ...] raised road whose b
   if (T.span && !add) return;
   const M = T.M, w = i => (i % M + M) % M, lapGap = (i, k) => Math.min(Math.abs(i - k), M - Math.abs(i - k));
   if (!T.spanBase) { const sp = new Uint8Array(M), low = new Float32Array(M).fill(Infinity), lowD = new Float32Array(M).fill(Infinity), lowK = new Int32Array(M).fill(-1); T.spanBase = [sp, low];
-  for (let i = 0; i < M; i++) if (T.L[i] > SPAN_MIN || T.gap(T.X[i], T.Z[i], W, k => lapGap(i, k) > 12 && T.E[i] - T.E[k] > 3) < W) {   // raised, or right over another road that runs in a cutting under it
+  for (let i = 0; i < M; i++) if (T.L[i] > SPAN_MIN) {
     // As long as a real overpass: the road below and its verges, then room for the bank at each end to come down to it
     // at 1 in 2 (a spill-through slope, as bridge manuals draw it). A fixed reach left tall decks' banks crashing
     // into the road below.
@@ -2492,7 +2490,6 @@ function spansOf(T, add) {   // add: [[i, level below], ...] raised road whose b
     for (let k = 1; k <= 4 && !sp[w(i + st * k)]; k++) { sp[w(i + st * k)] = 2; low[w(i + st * k)] = low[i]; }
   }
   for (let i = 0; i < M; i++) if (sp[i] === 2 && !isFinite(low[i])) sp[i] = 0;
-  for (let i = 0; i < M; i++) if (sp[i] === 1 && isFinite(low[i])) T.L[i] = Math.max(T.L[i], Math.min(T.E[i] - low[i], SPAN_MIN + 1));   // a deck is raised, if only over a cutting: parapets and pillars
   T.span = sp; T.spanLow = low; T.abut = abut;
 }
 // Pillars under raised road, every 24 m on both sides, wherever its deck stands 1 m or more clear of the ground (a span, or
