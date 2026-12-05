@@ -2888,6 +2888,29 @@ function contact(s, px, pz, rc) {
   const dx = px - qx, dz = pz - qz, d = Math.hypot(dx, dz), depth = rc + s.r - d;
   return depth > 0 ? (d > 1e-6 ? [dx / d, dz / d, depth] : [1, 0, depth]) : null;
 }
+// Braking line chevrons, one per sample on the racing line (colours set live). Each corner sits `up` m above the
+// tarmac right under it, and each half of the arrow is cut in 16 so it bends over a crest instead of bridging it.
+function chevrons(T, up = 0.05) {
+  const mid = (u, v) => [(u[0] + v[0]) / 2, (u[1] + v[1]) / 2], split = ([p, q, r]) => { const a = mid(p, q), b = mid(q, r), c = mid(r, p); return [[p, a, c], [a, q, b], [c, b, r], [a, b, c]]; };
+  let CHEV = [[[-0.5, -1.8], [3.2, 0], [1.3, 0]], [[1.3, 0], [3.2, 0], [-0.5, 1.8]]];   // along, across (m) from the racing line point
+  for (let n = 0; n < 2; n++) CHEV = CHEV.flatMap(split);
+  const lp = [], M = T.M;
+  const hw = W / 2 + 2, roadY = (i, x, z) => {   // the tarmac's height at (x, z): found on strip()'s own triangles near sample i (widened: the widest line's arrows reach onto the kerb)
+    for (let d = -2; d <= 2; d++) { const k = ((i + d) % M + M) % M, j = (k + 1) % M, P = (q, o) => [T.X[q] + T.NX[q] * o, T.Z[q] + T.NZ[q] * o, T.E[q]];
+      for (const [p, q, r] of [[P(k, -hw), P(k, hw), P(j, -hw)], [P(k, hw), P(j, hw), P(j, -hw)]]) {
+        const den = (q[1] - r[1]) * (p[0] - r[0]) + (r[0] - q[0]) * (p[1] - r[1]), u = ((q[1] - r[1]) * (x - r[0]) + (r[0] - q[0]) * (z - r[1])) / den, v = ((r[1] - p[1]) * (x - r[0]) + (p[0] - r[0]) * (z - r[1])) / den;
+        if (u >= -1e-6 && v >= -1e-6 && u + v <= 1 + 1e-6) { const kerb = (T.kerb[k] || T.kerb[j]) && Math.abs((x - T.X[k]) * T.NX[k] + (z - T.Z[k]) * T.NZ[k]) > W / 2;   // the kerb stands 3 cm prouder
+          return p[2] * u + q[2] * v + r[2] * (1 - u - v) + (kerb ? 0.09 : ROAD_Y) + up; } } }
+    return T.E[i] + ROAD_Y + up;   // never reached: the racing line keeps 1.2 m inside the white lines
+  };
+  for (let i = 0; i < M; i++) {
+    const j = (i + 1) % M, fx = T.LX[j] - T.LX[i], fz = T.LZ[j] - T.LZ[i], fl = Math.hypot(fx, fz) || 1, ux = fx / fl, uz = fz / fl;
+    const P = ([a, b]) => { const x = T.LX[i] + ux * a - uz * b, z = T.LZ[i] + uz * a + ux * b; return [x, roadY(i, x, z), z]; };
+    for (const [p, q, r] of CHEV) lp.push(...P(p), ...P(q), ...P(r));
+  }
+  return lp;
+}
+// @chev-end
 function* buildTrackMeshes(T) {   // a step (yield) before the scenery, the biggest part, so the landing spreads over frames
   const g = new THREE.Group(); const hw = W / 2;
   T.solid = [];
@@ -2959,18 +2982,10 @@ function* buildTrackMeshes(T) {   // a step (yield) before the scenery, the bigg
   groundEdges(T, details, gravel);   // after the scenery: its pit lane, tunnel and lake set the ground's last shape
   pillars.forEach(f => f());
   T.hits = solidIndex(T.solid);
-  // Braking line chevrons (colours set live)
-  const lp = [];
-  for (let i = 0; i < T.M; i++) {
-    const j = (i + 1) % T.M, fx = T.LX[j] - T.LX[i], fz = T.LZ[j] - T.LZ[i], fl = Math.hypot(fx, fz) || 1, ux = fx / fl, uz = fz / fl, y = T.E[i] + 0.11;
-    const P = (a, b) => [T.LX[i] + ux * a - uz * b, y, T.LZ[i] + uz * a + ux * b];
-    const A = P(-0.5, -1.8), Bv = P(3.2, 0), C = P(-0.5, 1.8), D = P(1.3, 0);
-    lp.push(...A, ...Bv, ...D, ...D, ...Bv, ...C);
-  }
-  const lg = new THREE.BufferGeometry(); lg.setAttribute('position', new THREE.Float32BufferAttribute(lp, 3));
-  lg.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(T.M * 24), 4));
+  const lg = new THREE.BufferGeometry(), lv = chevrons(T); lg.setAttribute('position', new THREE.Float32BufferAttribute(lv, 3));
+  lg.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(lv.length / 3 * 4), 4));
   lineMesh = new THREE.Mesh(lg, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide }));
-  lineMesh.visible = false; lineMesh.userData.win = [];
+  lineMesh.visible = false; lineMesh.userData.win = []; lineMesh.userData.per = lv.length / 3 / T.M;   // vertices per chevron
   g.add(tarmac, lineL, lineR, details, lineMesh); g.userData.details = details; g.userData.scenery = scenery;
   g.traverse(o => { if (o.isMesh && o !== lineMesh) { o.castShadow = true; o.receiveShadow = o.material !== mats.concrete && o.material !== mats.wall; } });   // double-sided walls would shade themselves in stripes
   g.add(scenery);   // sets its own shadows
@@ -6921,15 +6936,18 @@ function updateLine() {
   if (!lineMesh) return;
   lineMesh.visible = showLine && phaseIs('racing', 'countdown', 'paused');
   if (!lineMesh.visible) return;
-  const T = track, col = lineMesh.geometry.attributes.color, arr = col.array;
-  for (const i of lineMesh.userData.win) for (let k = 0; k < 6; k++) arr[(i * 6 + k) * 4 + 3] = 0;
+  const T = track, col = lineMesh.geometry.attributes.color, arr = col.array, n = lineMesh.userData.per, old = lineMesh.userData.win;
+  for (const i of old) for (let k = 0; k < n; k++) arr[(i * n + k) * 4 + 3] = 0;
   lineCues(T, car);
   const win = [];
   for (let d = 1; d < LINE.n; d++) {
     const i = (car.idx + d) % T.M, c = LINE_COL[line.cue[d]], alpha = 0.95 * smooth(1, 3, d) * (1 - smooth(60, 90, d));
-    for (let k = 0; k < 6; k++) { const o = (i * 6 + k) * 4; arr[o] = c[0]; arr[o + 1] = c[1]; arr[o + 2] = c[2]; arr[o + 3] = alpha; }
+    for (let k = 0; k < n; k++) { const o = (i * n + k) * 4; arr[o] = c[0]; arr[o + 1] = c[1]; arr[o + 2] = c[2]; arr[o + 3] = alpha; }
     win.push(i);
   }
+  // Send the graphics card only the chevrons that changed (the whole buffer is 1-2 MB), unless the window wraps past the start line.
+  const all = old.concat(win), lo = Math.min(...all), hi = Math.max(...all), wrap = hi - lo > 2 * LINE.n;
+  col.updateRange.offset = wrap ? 0 : lo * n * 4; col.updateRange.count = wrap ? -1 : (hi - lo + 1) * n * 4;
   lineMesh.userData.win = win; col.needsUpdate = true;
 }
 // ---------- Weather you can see ----------
