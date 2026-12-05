@@ -4357,17 +4357,22 @@ function* buildScenery(T, details) {   // yields between its biggest parts: a fr
     builtReach[s][i] = o; }
   const corner = Array.from({ length: T.M }, (_, i) => Math.abs(T.K[i]));
   const clearUnder = (i, x, z, d) => T.gap(x, z, d, j => T.E[j] - T.E[i] < 4.5) >= d;   // clearOf, but a road passing overhead on a bridge is out of the way: the barrier runs on through the underpass (it stopped short of every bridge, and a car drove out under the deck)
+  const level = (i, sg, d) => { for (let q = d; q > hw + 2.2; q -= 2) { const [x, z] = at(i, 0, sg * q); if (T.E[i] - T.groundAt(x, z) > 0.6) return false; } return true; };   // the ground no more than 0.6 m under the road all the way out to it: where another road's cutting takes the shelf, the barrier stands at the top of the drop, not past a ditch
   const bars = [-1, 1].map(sg => {
     const want = Array.from({ length: T.M }, (_, i) => { let o = T.GW[i] > 0 && T.GS[i] === sg ? hw + 1.5 + T.GW[i] + 4 : T.street ? hw + 3.5 : hw + 9; if (T.GS[i] !== sg) o = Math.min(o, Math.max(hw + 3, 0.6 / Math.max(1e-4, corner[i])));
-      for (let k = -12; k <= 12; k++) if (T.L[wi(i + k)] > 0.25) o = Math.min(o, hw + 2.2 + 1.5 * Math.abs(k));   // closing in to meet a bridge's parapet, no gap between them
+      for (let k = -12; k <= 12; k++) { if (T.L[wi(i + k)] > 0.25) o = Math.min(o, hw + 2.2 + 1.5 * Math.abs(k)); if (inTun[wi(i + k)]) o = Math.min(o, hw + 3 + 1.5 * Math.abs(k)); }   // closing in to meet a bridge's parapet or a tunnel's wall, no gap between them
       if (sg === ps && T.pitLane && T.pitLane(i)) o = Math.max(o, Math.abs(T.pitLane(i)[1]) + 2.5);   // behind the pit entry and exit
       return o; });
     // Where another part of the lap runs close, the barrier moves in towards the middle between them instead of stopping:
     // a gap there was a way off the circuit (and a shortcut).
     const fit = want.map((_, i) => { let w0 = 0; for (let k = -3; k <= 3; k++) w0 = Math.max(w0, want[wi(i + k)]); for (let d = w0; d >= hw + 2.2; d -= 1) {   // from the deepest want nearby, so only something in the way pulls it in, never a neighbour's shallower trap
-      const [x, z] = at(i, 0, sg * d), [bx, bz] = at(i, 0, sg * (d + 1.5)); if (clearUnder(i, x, z, d - 0.5) && clearUnder(i, bx, bz, d + 1)) return d; } return hw + 2.2; });
-    const o = want.map((_, i) => { let s = 0, m = Infinity; for (let k = -6; k <= 6; k++) s += want[wi(i + k)]; for (let k = -3; k <= 3; k++) m = Math.min(m, fit[wi(i + k)]); return Math.min(Math.max(s / 13, T.GW[i] > 0 && T.GS[i] === sg ? want[i] : 0), m); });   // smoothed, but never in front of its own trap
-    const ok = o.map((d, i) => { const [x, z] = at(i, 0, sg * d), [bx, bz] = at(i, 0, sg * (d + 1.5)); return (T.L[i] < 0.3 || T.L[wi(i - 1)] <= 0.25 || T.L[wi(i + 1)] <= 0.25) && !inTun[i] && !(sg === ps && pitWin(i)) && clearUnder(i, x, z, d - 0.5) && clearUnder(i, bx, bz, d + 1); });   // front and back both closer to this road than any other. On a parapet's first and last sample too: the barrier ran to the sample before the parapet began, and the stretch between had neither
+      const [x, z] = at(i, 0, sg * d), [bx, bz] = at(i, 0, sg * (d + 1.5)); if (clearUnder(i, x, z, d - 0.5) && clearUnder(i, bx, bz, d + 1) && level(i, sg, d)) return d; } return hw + 2.2; });
+    const o = want.map((_, i) => { let s = 0, m = Infinity; for (let k = -6; k <= 6; k++) s += want[wi(i + k)]; for (let k = -3; k <= 3; k++) m = Math.min(m, fit[wi(i + k)]); let d = Math.min(Math.max(s / 13, T.GW[i] > 0 && T.GS[i] === sg ? want[i] : 0), m);
+      // Hard against the road's edge by the time the ground can fall away or a wall begins: behind a bridge's abutment
+      // (the smoothing let it meet the parapet 8 m late, a wedge open to the road below) and at a tunnel's mouth.
+      for (let k = -12; k <= 12; k++) { const j = wi(i + k); if (T.L[j] > 0.25 || T.span[j] === 1 || T.span[j] === 2 && !(T.GW[i] > 0 && T.GS[i] === sg)) d = Math.min(d, hw + 2.2 + 1.5 * Math.abs(k)); if (inTun[j]) d = Math.min(d, hw + 3 + 1.5 * Math.abs(k)); }
+      return d; });   // smoothed, but never in front of its own trap
+    const ok = o.map((d, i) => { const [x, z] = at(i, 0, sg * d), [bx, bz] = at(i, 0, sg * (d + 1.5)); return !(T.L[i] > 0.25 && T.L[wi(i - 1)] > 0.25 && T.L[wi(i + 1)] > 0.25) && !(inTun[i] && inTun[wi(i - 1)] && inTun[wi(i + 1)]) && !(sg === ps && pitWin(i)) && clearUnder(i, x, z, d - 0.5) && clearUnder(i, bx, bz, d + 1); });   // front and back both closer to this road than any other. On a parapet's (and a tunnel's) first and last sample too, so every stretch without one has the barrier: it ran to the sample before the parapet began, and the stretch between had neither
     return { o, ok, tyre: i => ok[i] && T.GW[i] > 0 && T.GS[i] === sg };
   });
   T.bars = bars;   // the broadcast cameras stand behind them
@@ -4393,9 +4398,10 @@ function* buildScenery(T, details) {   // yields between its biggest parts: a fr
   // road on the ground into a "bridge" with a trench under it and no parapet on l-2829, or narrowed a trap already
   // laid), the service road gives way there, as a trap does (trap fit), and the ground is graded again.
   T.R1 = T.gAcc.R1;   // graded as far out as when the road was built: a wider reach moved every bank's limits, and bridges with them, all round the lap
-  { const was = { span: T.span.slice(), L: T.L.slice(), GW: T.GW.slice(), base: T.spanBase.map(a => a.slice()), fit: T.trapFit };
+  { const dip = () => Float32Array.from({ length: 2 * T.M }, (_, q) => { const i = q >> 1, sg = q & 1 ? 1 : -1; let d = 0; for (const o of [hw + 2, hw + 5, hw + 8]) { const [x, z] = at(i, 0, sg * o); d = Math.max(d, T.E[i] - T.groundAt(x, z)); } return d; });   // how far the verge lies under the road, each side
+    const was = { span: T.span.slice(), L: T.L.slice(), GW: T.GW.slice(), base: T.spanBase.map(a => a.slice()), fit: T.trapFit, dip: dip() };
     for (let round = 0; ; round++) { yield* groundSteps(T);
-      const bad = []; for (let i = 0; i < T.M; i++) if ((T.span[i] === 1) !== (was.span[i] === 1) || T.GW[i] !== was.GW[i]) bad.push(i);
+      const bad = [], now = dip(); for (let i = 0; i < T.M; i++) if ((T.span[i] === 1) !== (was.span[i] === 1) || T.GW[i] !== was.GW[i] || [0, 1].some(k => now[2 * i + k] > 0.6 && now[2 * i + k] > was.dip[2 * i + k] + 0.3)) bad.push(i);   // or its verge dug away: the shelf of a lower road beside it, grown by its service road, made a ditch inside the barrier
       T.shelfFit = [round, bad.length];   // rounds it took, and road samples left changed (0 unless nothing gave way)
       if (!bad.length || round === 3) break;
       for (let i = 0; i < T.M; i++) { T.L[i] = was.L[i]; T.GW[i] = was.GW[i]; } T.spanBase.forEach((a, k) => a.set(was.base[k])); T.trapFit = was.fit; spansOf(T, []); T.gAcc = null;
