@@ -1176,6 +1176,27 @@ What the scores taught:
 - **Stronger haze, cloud cover, fill light and building colour were neutral.** Rendering at full resolution scored lower, at both full-frame and tile scale.
 - **The images are still too smooth.** Photos have a power-spectrum slope near −2.0 (fine detail falls off slowly). The game's ground is about −2.9 before and after this change. Closing that gap without the extra detail looking computer-made is the next problem.
 
+### Laid out to the FIA's circuit rules
+
+Where things go beside the road now follows the FIA's own rulebooks for Grade 1 circuits: [Appendix O](https://www.fia.com/sites/default/files/appendix_o_2023_published_31.08.2023.pdf) (circuit design), [Appendix H](https://www.fia.com/file/51949/download) (marshalling) and [Safety Bulletin 41](https://autourheilu.fi/site/assets/files/49408/fia_safety_bulletin_41.pdf) (tyre barriers). A bench checks it: `node tools/trackside-bench.mjs` (about 25 seconds) builds 45 drops and scores the 33 open-ground ones.
+
+- **Run-off as deep as the corner is fast.** Appendix O puts run-off "principally on the exterior of the corners", typically 30 to 100 m deep by speed. The FIA sizes it with its own crash simulation (CSAS), which isn't public, so the game uses the same idea in one line: a car leaving at its speed, 20° out (past 20° a barrier has to absorb a hit, not deflect it), sliding across gravel at its 0.7 g, needs v² sin 20° ÷ (2 × 0.7 g) to stop, held to 30 to 100 m. Traps used to go only on bends tighter than about 110 m, never deeper than 26 m. They now cover every bend under 500 m, run out to 80 m (the edge of the graded ground), and taper back to the barrier along the straight after, 1 m in every 2 m, instead of ending at a wall built across them.
+- **A bug hid most traps.** Before placing a trap the game checks that no other part of the lap is in the way. On any slope it mistook the same road 20 m further on for another one, so traps survived only on dead-flat corners.
+- **Kerbs where circuits lay them.** On the inside of a bend, and on the outside only from its middle to just past the exit, where the line runs wide. They used to line both sides of every bend, the outside of the way in included.
+- **A pit lane you can see.** The ground under the pits is levelled twice: once for the road, then again once the pits are placed. The second pass reused the first one's work, so wherever the land beside the pits wasn't flat (all 3 tracks checked) the hillside stood over the pit lane, up to 3 m on l-53, and you saw grass. It also hid the tunnel's level ground. The pit straight now has what Appendix O asks for: tarmac up to the pit wall, a debris fence on the wall, an entry lane that peels off the track over 100 m and an exit that rejoins it (each built only where it's clear of the rest of the lap), the 80 km/h limit lines, a box marked out in front of every garage, and tarmac grip in the lane (it drove like grass).
+- **Fans on the second line of protection.** Banks of fans and corner grandstands stand 4 m further back, behind a 2 m spectator fence, leaving a buffer behind the debris fence for marshals and their vehicles.
+
+| 33 open-ground circuits, 124 km | Before | Now |
+|---|---|---|
+| Corner length with at least the FIA's 30 m of run-off | 1% | 37% |
+| Corner length with the run-off its speed needs | 0% | 18% |
+| Average run-off depth (need: 71 m) | 9.5 m | 33.6 m |
+| Corners over 180 km/h with no run-off at all | 99% | 54% |
+| Kerb length on the outside of a corner's way in | 25% | 0% |
+| Ground over the pit lane, worst spot (l-53) | 3.07 m | under the tarmac |
+
+Traps also stop where their barrier couldn't stand behind them: near ramps up to a bridge, where the barrier closes in to meet the parapet, and wherever a barrier has to move in between two roads. The barrier used to drift in front of its own trap at the ends (on m-204, 43 samples of gravel lay past the barrier, by up to 18.5 m); it now only moves in for something really in the way. What's left is mostly where two parts of the lap run close together: a band lands its loops nearer each other than a real circuit's, and a trap never spills onto another road. Building a track takes 150 to 240 ms longer (the second levelling pass now does its full work), done in slices while the band falls.
+
 ### Barriers and fences built like the real thing
 
 The sponsor boards were flat coloured sheets with a word on, and the debris fence was a see-through sheet painted with big wire crosses. Up close neither looked real. Now they're built the way a Grand Prix circuit builds them:

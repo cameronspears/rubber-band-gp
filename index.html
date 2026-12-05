@@ -481,7 +481,7 @@ const SOLVER_FIX = 1.5;   // with WQ 0.25: droop within 10% of the exact elastic
 // the real F1 range (README, "Laid out like a real circuit").
 const SEG = LATEX.C / SIZES.m;
 function bandCompliance() { const lg = LG_REAL / SEG; return 1 / (4 * lg * lg * lg * G_SIM * SOLVER_FIX); }   // Darboux form: alpha = ds / (4 EI)
-const RUNOFF = { blue: 0.55 };   // painted run-off (RUNOFF_GLSL, surfaceOf): the Blue Zone's share of each trap's depth, the Red Zone behind it
+const RUNOFF = { blue: 0.55, angle: 20, slide: 0.7 * 9.81, min: 30, max: 100, reach: 80 };   // painted run-off (RUNOFF_GLSL, surfaceOf): the Blue Zone's share of each trap's depth, the Red Zone behind it. Run-off depth (buildTrack): a car leaving angle degrees out, sliding at the gravel's drag (surfaceOf, m/s^2), held to the FIA's min to max m; a trap reaches no more than reach m, inside the graded ground (groundSteps' R1)
 const BAND_COLORS = [0xd8423a, 0x2f6fd6, 0xe0a63a, 0x2fa36b, 0x9b59d0, 0xe0703a];
 
 // ---------- Renderer ----------
@@ -2403,9 +2403,12 @@ function buildTrack(B, line = true) {   // line: false skips the racing line, fo
   // whose radius grows with the speed it's taken at (FIA: R = V^2/K), so the push or lift you feel stays gentle; no climb
   // steeper than its limit (GL); every bridge at least 8 m over the road it crosses; and roads side by side still the
   // height apart their bank can span (siteGrade's room). Earlier lifts and humps are only where it starts.
-  { const R = G.map((g, i) => g + E[i]), V = Ks.map(k => Math.min(RIDE.vmax, Math.sqrt(RIDE.mu * 9.81 / Math.max(Math.abs(k) - RIDE.mu * RIDE.ca, 1e-6))));
-    for (let p = 0; p < 2; p++) { for (let i = 0; i < 2 * M; i++) { const a = w(i), b = w(i + 1), v = Math.max(V[a], 5); V[b] = Math.min(V[b], Math.sqrt(V[a] * V[a] + 2 * Math.min(RIDE.acc, RIDE.pow / v - RIDE.cd * v * v) * ds)); }   // as fast as the car gets there
-      for (let i = 2 * M; i > 0; i--) { const a = w(i), b = w(i - 1); V[b] = Math.min(V[b], Math.sqrt(V[a] * V[a] + 2 * RIDE.brake * ds)); } }   // and slows for the next corner
+  // V: a quick lap's speed at every sample (the racing line comes later, and the pick screen builds tracks without one):
+  // each bend's grip limit on its radius, then as fast as the car gets there and slowing for the next corner.
+  const V = Ks.map(k => Math.min(RIDE.vmax, Math.sqrt(RIDE.mu * 9.81 / Math.max(Math.abs(k) - RIDE.mu * RIDE.ca, 1e-6))));
+  for (let p = 0; p < 2; p++) { for (let i = 0; i < 2 * M; i++) { const a = w(i), b = w(i + 1), v = Math.max(V[a], 5); V[b] = Math.min(V[b], Math.sqrt(V[a] * V[a] + 2 * Math.min(RIDE.acc, RIDE.pow / v - RIDE.cd * v * v) * ds)); }
+    for (let i = 2 * M; i > 0; i--) { const a = w(i), b = w(i - 1); V[b] = Math.min(V[b], Math.sqrt(V[a] * V[a] + 2 * RIDE.brake * ds)); } }
+  { const R = G.map((g, i) => g + E[i]);
     const KC = V.map(v => ds * ds * Math.min(1 / RIDE.rMin, RIDE.crest * 9.81 / (v * v))), KD = V.map(v => ds * ds * Math.min(1 / RIDE.rMin, RIDE.dip * 9.81 / (v * v)));
     const clear = pairs.filter(([u, l]) => over[u]), nb = new Uint8Array(M); for (const [u, l] of clear) for (let k = -30; k <= 30; k++) nb[w(u + k)] = nb[w(l + k)] = 1;
     const room = []; for (let p = 0, q = G.pairs || []; p < q.length; p += 4) if (!(nb[q[p]] && nb[q[p + 1]])) room.push(q[p], q[p + 1], Math.max(0, q[p + 3] - W - 2 * RIDE.shelf) / RIDE.slope);   // by a crossing, roads too close for a bank stand over each other on a span
@@ -2428,11 +2431,27 @@ function buildTrack(B, line = true) {   // line: false skips the racing line, fo
   const NX = Tz.map(t => -t), NZ = Tx.slice();
   // Corners, kerbs, gravel traps
   const kerb = new Uint8Array(M), GW = new Float32Array(M), GS = new Float32Array(M);
-  for (let i = 0; i < M; i++) if (Math.abs(Kr[i]) > 1 / 220) for (let k = -3; k <= 3; k++) kerb[w(i + k)] = 1;
-  const gRaw = Kr.map(k => smooth(1 / 200, 1 / 70, Math.abs(k)));
-  const gSm = gauss(gRaw, 8);
-  const Kside = gauss(Kr, 10);
-  for (let i = 0; i < M; i++) { GW[i] = gSm[i] > 0.06 && Lr[i] < 0.5 ? 26 * Math.min(1, gSm[i] * 1.6) : 0; GS[i] = -Math.sign(Kside[i] || 1); }
+  // Kerbs where real circuits lay them (FIA Circuit Drawing Standard kerb types; every Grade 1 track walk): along the
+  // inside of a bend tighter than 220 m, and on the outside only from its middle to 24 m past its exit, where the line
+  // runs out wide. Never on the outside of the way in. One bit per side (kerbSide).
+  const bend = i => Math.abs(Kr[i]) > 1 / 220 ? Math.sign(Kr[i]) : 0, side = sg => sg > 0 ? 1 : 2;
+  for (let i = 0; i < M; i++) { const sg = bend(i); if (!sg || bend(w(i - 1)) === sg) continue;
+    let n = 1; while (n < M && bend(w(i + n)) === sg) n++;
+    for (let k = -3; k < n + 3; k++) kerb[w(i + k)] |= side(sg);
+    for (let k = n >> 1; k < n + 6; k++) kerb[w(i + k)] |= side(-sg); }
+  // Run-off on the outside of every corner, as deep as its speed asks (FIA Appendix O 7.8: "principally on the exterior
+  // of the corners", typically 30 to 100 m by approach and cornering speed). The FIA sizes it with its own simulation
+  // (CSAS); the same idea in one line: a car leaving at its speed RUNOFF.angle degrees out (past 20 a barrier must
+  // absorb, not deflect: Safety Bulletin 41), sliding on gravel, needs v^2 sin(angle) / (2 slide) to stop. The trap is
+  // that, less the kerb (1.5 m) and the tyre wall's 4 m, the deepest stretch of the corner held across it. A corner: a
+  // bend under 500 m radius, easing out to 900 m.
+  const Vr = rot(V), cSm = gauss(Kr.map(k => smooth(1 / 900, 1 / 500, Math.abs(k))), 8), Kside = gauss(Kr, 10), sa = Math.sin(RUNOFF.angle * Math.PI / 180);
+  const deep = Vr.map(v => Math.min(RUNOFF.reach, clamp(v * v * sa / (2 * RUNOFF.slide), RUNOFF.min, RUNOFF.max) - 5.5));
+  for (let i = 0; i < M; i++) { let d = 0; for (let k = -8; k <= 8; k++) d = Math.max(d, deep[w(i + k)]); GW[i] = cSm[i] > 0.06 && Lr[i] < 4 && !ov[i] ? d * Math.min(1, cSm[i] * 1.6) : 0; GS[i] = -Math.sign(Kside[i] || 1); }
+  // Run-off tapers back to the barrier line along the straights either side, 1 m in every 2 m, as at real corner exits
+  // and entries, instead of ending in a wall across it: never onto raised road, and never into the next bend's own trap.
+  for (const dir of [1, -1]) for (let n = 0; n < 2 * M; n++) { const i = w(dir > 0 ? n : -n), j = w(i - dir), t = GW[j] - ds / 2;
+    if (t > GW[i] && (GW[i] === 0 || GS[i] === GS[j]) && Lr[i] < 4 && !ov[i]) { GW[i] = t; GS[i] = GS[j]; } }
   // Corners: bends tighter than 300 m radius; same-direction pieces closer than 12 samples count once.
   let turns = 0, sign = 0, gap = 99;
   for (let i = 0; i < M; i++) { const k = Kr[i]; if (Math.abs(k) > 1 / 300) { if (Math.sign(k) !== sign || gap > 12) turns++; sign = Math.sign(k); gap = 0; } else gap++; }
@@ -2445,8 +2464,16 @@ function buildTrack(B, line = true) {   // line: false skips the racing line, fo
   // Gravel stops where another part of the lap needs the ground: 3 m short of one at the same height, instead of spilling
   // across its tarmac, and short of room for a grass bank to one higher or lower.
   // A trap facing this one across the gap takes its own room first (one already fitted, or as asked), so two shelves never meet with no room for the bank.
-  const cap = Float32Array.from(GW), room = (x, z, i) => { let hit = false; T.gap(x, z, W / 2 + 22 + 2 * 30 + 40, j => { if (!hit && idxGap(i, j) > 4) { const dh = Math.abs(E[j] - E[i]), faces = GS[j] === Math.sign((x - X[j]) * NX[j] + (z - Z[j]) * NZ[j]) ? cap[j] + 7 : 0; hit = Math.hypot(X[j] - x, Z[j] - z) < (dh < 0.3 ? W / 2 + 3 : W / 2 + 22 + 2 * dh + faces); } return false; }); return !hit; };   // at the same height (within 0.3 m: two level shelves meet without a step), 3 m short of another part of the lap; otherwise room for this trap's wall and shelf (13 m), that road's own shelf (9 m, and its trap and wall if one faces this way) and a 1 in 2 bank between them
+  const cap = Float32Array.from(GW), room = (x, z, i) => { let hit = false; T.gap(x, z, W / 2 + 22 + 2 * 30 + 40, j => { if (!hit && idxGap(i, j) > 4 && idxGap(i, j) * ds > 1.6 * Math.hypot(X[j] - x, Z[j] - z)) { const dh = Math.abs(E[j] - E[i]), faces = GS[j] === Math.sign((x - X[j]) * NX[j] + (z - Z[j]) * NZ[j]) ? cap[j] + 7 : 0; hit = Math.hypot(X[j] - x, Z[j] - z) < (dh < 0.3 ? W / 2 + 3 : W / 2 + 22 + 2 * dh + faces); } return false; }); return !hit; };   // at the same height (within 0.3 m: two level shelves meet without a step), 3 m short of another part of the lap; otherwise room for this trap's wall and shelf (13 m), that road's own shelf (9 m, and its trap and wall if one faces this way) and a 1 in 2 bank between them
+  // The tyre wall behind (4 m on: buildScenery's barriers) must still stand nearer this road than any other, as the
+  // barrier does wherever it's placed, or the trap would run on past it.
+  const wallFits = (i, d) => { const o = W / 2 + 1.5 + d + 4, ob = o + 1.5; return T.gap(X[i] + NX[i] * GS[i] * o, Z[i] + NZ[i] * GS[i] * o, o - 0.5) >= o - 0.5 && T.gap(X[i] + NX[i] * GS[i] * ob, Z[i] + NZ[i] * GS[i] * ob, ob - 0.5) >= ob - 0.5; };
+  // Near a raised stretch the barrier closes in to meet its parapet (buildScenery: 2.2 m off the edge, 1.5 m further out
+  // per sample away); the trap narrows with it, 4 m inside it for the tyre wall.
+  for (let i = 0; i < M; i++) for (let k = -12; k <= 12; k++) if (Lr[w(i + k)] > 0.25) cap[i] = Math.min(cap[i], Math.max(0, 2.2 + 1.5 * Math.abs(k) - 5.5));
   for (let i = 0; i < M; i++) { const g = GW[i]; for (let d = 0; d < g; d += 1) { const o = GS[i] * (W / 2 + 1.5 + d); if (!room(X[i] + NX[i] * o, Z[i] + NZ[i] * o, i)) { cap[i] = Math.max(0, d - 1); break; } } }
+  { const fitD = Float32Array.from(GW, (g, i) => { let d = 0; while (d < g && wallFits(i, d)) d++; return d - 1; });   // the deepest trap a wall behind fits at, sample by sample
+    for (let i = 0; i < M; i++) for (let k = -3; k <= 3; k++) if (GS[w(i + k)] === GS[i] && GW[w(i + k)] > 0) cap[i] = Math.min(cap[i], Math.max(0, fitD[w(i + k)])); }   // the barrier takes the closest of 3 samples either side
   for (let i = 0; i < M; i++) { let m = Infinity; for (let k = -6; k <= 6; k++) m = Math.min(m, cap[w(i + k)] + (Math.abs(k) > 4 ? 0 : Math.abs(k) * 2), GS[w(i + k)] === GS[i] ? cap[w(i + k)] : Infinity); GW[i] = m < 4 || GS[w(i + 1)] !== GS[i] ? 0 : m; }   // never wider than the room 6 samples either side (the ground's shelf behind the tyre wall takes the widest trap that near: groundSteps); eased in and out, no slivers, and never bridged across the road where it changes sides
   if (line) racingLine(T);
   return T;
@@ -2606,7 +2633,7 @@ function* groundSteps(T) {   // groundOf in slices of 64 road samples, so the la
   // A gravel trap and the tyre wall 4 m behind it (buildScenery's barriers, smoothed over 13 samples) stand on the level
   // shelf, so a car that runs out of gravel meets the wall at its own height: the widest trap within 6 samples, each side.
   const trap = Float32Array.from({ length: T.M }, (_, i) => { let w = 0; for (let k = -6; k <= 6; k++) { const j = ((i + k) % T.M + T.M) % T.M; if (T.GS[j] === T.GS[i]) w = Math.max(w, T.GW[j]); } return w; });
-  const key = [x0, z0, nx, nz].join(); if (T.gAcc && T.gAcc.key === key) { yield* groundPass(T, T.gAcc, nat, pads); return; }   // the sea or a pad changed: only the last pass depends on them
+  const key = [x0, z0, nx, nz, T.reach ? T.reach.map(r => r.reduce((a, b) => a + b, 0)).join() : 0].join(); if (T.gAcc && T.gAcc.key === key) { yield* groundPass(T, T.gAcc, nat, pads); return; }   // the sea or a pad changed: only the last pass depends on them. A new reach (the pit lane, the tunnel) changes the shelf, so it starts again: reusing the first pass left the hillside standing up to 3 m over the pit lane
   const n = nx * nz, D = new Float32Array(n).fill(R1 * R1), CAP = new Float64Array(n).fill(Infinity), EMB = new Float64Array(n).fill(-Infinity), CUT = new Float64Array(n).fill(Infinity), EI = new Int32Array(n), CI = new Int32Array(n);   // CUT: a cutting's slope past CAP's reach, up until it meets the hill; EI: the road whose bank set EMB
   const deckW = hw + 10;   // the deck is hw + 2.2 across: level 8 m past it, one square of the drawn ground, so its slope stays out from under
   let SPN, UC;   // UC: how high the ground may stand under each span sample over a road (Infinity elsewhere)
@@ -2839,6 +2866,7 @@ function trackOK(T) {
   }
   return true;
 }
+function kerbSide(T, i, sg) { return T.kerb[i] & (sg > 0 ? 1 : 2); }   // a kerb on the sg side of the road at sample i
 function simulate(seed, n, line) { const B = makeBand(seed, n); while (!B.settled) bandStep(B); return buildTrack(B, line); }
 // The drop is deterministic, so it is run once, before you see it; if this band would land unbuildable, the next
 // variation of it is used. The run is recorded (rec: the band after every step, at display precision), so the drop you
@@ -2900,14 +2928,14 @@ function groundEdges(T, details, gravel) {
   const hw = W / 2, onGround = i => !(T.L[i] > 0.25);   // on the ground, not a raised deck (bridges have their own sides)
   for (const gm of gravel) { const P = gm.geometry.attributes.position; for (let k = 0; k < P.count; k++) P.setY(k, Math.max(P.getY(k), T.groundAt(P.getX(k), P.getZ(k)) + 0.03)); gm.geometry.computeVertexNormals(); }
   details.add(new THREE.Mesh(skirts(T, () => [-hw, hw], k => T.E[k] + ROAD_Y, onGround), mats.soil));
-  for (const sg of [-1, 1]) details.add(new THREE.Mesh(skirts(T, () => [sg * hw, sg * (hw + 1.5)], k => T.E[k] + 0.09, i => T.kerb[i] && onGround(i)), mats.soil));
+  for (const sg of [-1, 1]) details.add(new THREE.Mesh(skirts(T, () => [sg * hw, sg * (hw + 1.5)], k => T.E[k] + 0.09, i => kerbSide(T, i, sg) && onGround(i)), mats.soil));
   if (T.pitLane) details.add(new THREE.Mesh(skirts(T, T.pitLane, k => T.E[k] + 0.05), mats.soil));
   const gravTop = (k, o) => Math.max(T.E[k] + 0.03, T.groundAt(T.X[k] + T.NX[k] * o, T.Z[k] + T.NZ[k] * o) + 0.03);   // as the trap's vertices were laid
   details.add(new THREE.Mesh(skirts(T, i => T.GW[i] > 0 ? (T.GS[i] > 0 ? [hw + 1.5, hw + 1.5 + T.GW[i]] : [-hw - 1.5 - T.GW[i], -hw - 1.5]) : null, gravTop, onGround), mats.soil));
   // Retaining walls: where the ground falls away past the last thing built beside the road (another part of the lap runs
   // close below, or a bridge's ground dips), a concrete wall holds it up and stands 1 m proud of it, as a barrier.
-  for (const sg of [-1, 1]) { const trap = i => T.GW[i] > 0 && T.GS[i] === sg, edge = i => sg * (trap(i) ? hw + 1.5 + T.GW[i] : T.kerb[i] ? hw + 1.5 : hw);
-    const top = i => trap(i) ? gravTop(i, edge(i)) : T.E[i] + (T.kerb[i] ? 0.09 : ROAD_Y), foot = i => T.groundAt(T.X[i] + T.NX[i] * (edge(i) + sg), T.Z[i] + T.NZ[i] * (edge(i) + sg));
+  for (const sg of [-1, 1]) { const trap = i => T.GW[i] > 0 && T.GS[i] === sg, edge = i => sg * (trap(i) ? hw + 1.5 + T.GW[i] : kerbSide(T, i, sg) ? hw + 1.5 : hw);
+    const top = i => trap(i) ? gravTop(i, edge(i)) : T.E[i] + (kerbSide(T, i, sg) ? 0.09 : ROAD_Y), foot = i => T.groundAt(T.X[i] + T.NX[i] * (edge(i) + sg), T.Z[i] + T.NZ[i] * (edge(i) + sg));
     const drop = Float32Array.from({ length: T.M }, (_, i) => onGround(i) ? top(i) - foot(i) : 0), wall = i => { if (!onGround(i)) return false; for (let k = -2; k <= 2; k++) if (drop[((i + k) % T.M + T.M) % T.M] > 0.5) return true; return false; };
     details.add(new THREE.Mesh(sweep(T, i => { const o = edge(i), t = sg * 0.4, y1 = top(i) + 1, y0 = Math.min(foot(i), top(i)) - 0.3; return [[o, y0], [o, y1], [o + t, y1], [o + t, y0]]; }, wall), mats.concrete));
     wallAlong(T, i => edge(i) + sg * 0.2, 0.2, i => Math.min(foot(i), top(i)) - 0.3, i => top(i) + 1, wall); }
@@ -3131,7 +3159,7 @@ function chevrons(T, up = 0.05) {
     for (let d = -2; d <= 2; d++) { const k = ((i + d) % M + M) % M, j = (k + 1) % M, P = (q, o) => [T.X[q] + T.NX[q] * o, T.Z[q] + T.NZ[q] * o, T.E[q]];
       for (const [p, q, r] of [[P(k, -hw), P(k, hw), P(j, -hw)], [P(k, hw), P(j, hw), P(j, -hw)]]) {
         const den = (q[1] - r[1]) * (p[0] - r[0]) + (r[0] - q[0]) * (p[1] - r[1]), u = ((q[1] - r[1]) * (x - r[0]) + (r[0] - q[0]) * (z - r[1])) / den, v = ((r[1] - p[1]) * (x - r[0]) + (p[0] - r[0]) * (z - r[1])) / den;
-        if (u >= -1e-6 && v >= -1e-6 && u + v <= 1 + 1e-6) { const kerb = (T.kerb[k] || T.kerb[j]) && Math.abs((x - T.X[k]) * T.NX[k] + (z - T.Z[k]) * T.NZ[k]) > W / 2;   // the kerb stands 3 cm prouder
+        if (u >= -1e-6 && v >= -1e-6 && u + v <= 1 + 1e-6) { const l = (x - T.X[k]) * T.NX[k] + (z - T.Z[k]) * T.NZ[k], kerb = (kerbSide(T, k, l) || kerbSide(T, j, l)) && Math.abs(l) > W / 2;   // the kerb stands 3 cm prouder
           return p[2] * u + q[2] * v + r[2] * (1 - u - v) + (kerb ? 0.09 : ROAD_Y) + up; } } }
     return T.E[i] + ROAD_Y + up;   // never reached: the racing line keeps 1.2 m inside the white lines
   };
@@ -3154,8 +3182,8 @@ function* buildTrackMeshes(T) {   // a step (yield) before the scenery, the bigg
   const lineR = new THREE.Mesh(strip(T, () => [hw - 0.6, hw - 0.3], 0.08, 10), mats.line);
   revealMeshes = [tarmac, lineL, lineR];
   const details = new THREE.Group();
-  details.add(new THREE.Mesh(strip(T, () => [hw, hw + 1.5], 0.09, 2, i => T.kerb[i]), mats.kerb));
-  details.add(new THREE.Mesh(strip(T, () => [-hw - 1.5, -hw], 0.09, 2, i => T.kerb[i]), mats.kerb));
+  details.add(new THREE.Mesh(strip(T, () => [hw, hw + 1.5], 0.09, 2, i => kerbSide(T, i, 1)), mats.kerb));
+  details.add(new THREE.Mesh(strip(T, () => [-hw - 1.5, -hw], 0.09, 2, i => kerbSide(T, i, -1)), mats.kerb));
   // Gravel traps (painted run-off on PAINT_VENUES), in 7 bands across so each lies on the ground where a bank or a bend lifts it above the road's level.
   const gravel = [];
   for (let q = 0; q < 7; q++) { const go = i => { if (!(T.GW[i] > 0)) return null; const a = hw + 1.5 + T.GW[i] * q / 7, b = hw + 1.5 + T.GW[i] * (q + 1) / 7; return T.GS[i] > 0 ? [a, b] : [-b, -a]; }, gm = new THREE.Mesh(strip(T, go, 0.03, 8), T.paint ? mats.runoff : mats.gravel), r = [];
@@ -4037,9 +4065,27 @@ function* buildScenery(T, details) {   // yields between its biggest parts: a fr
   for (const k of stands[gs > 0 ? 1 : 0]) grandstand(wi(k), gs, hw + 14, [0x2f6fd6, 0xd8423a, 0x2f6fd6, 0xe0a63a, 0x2f6fd6][(k + 32) / 10]);
   const pitWin = i => pit && (i >= T.M - 50 || i <= 22);
   if (pit) {   // pit lane, pit wall and a row of team garages with glass above
-    T.pitLane = i => pitWin(i) ? [ps * (hw + 5.6), ps * (hw + 19.5)] : null;
+    // Pit entry and exit, as every pit lane has (FIA Appendix O 7.9): a lane the fast lane's 6.8 m wide that peels off the
+    // track edge over the 100 m before the pit wall and rejoins it over the 100 m after, with the barrier behind it.
+    // Each is built only where it's clear of the rest of the lap; without one the lane starts at the wall, as before.
+    const LINK = 25, link = i => { const a = wi(i - (T.M - 50 - LINK)), b = wi(i - 23), t = a < LINK ? a / LINK : b < LINK ? 1 - b / LINK : -1;
+      if (t < 0) return null; const o = hw + 5.6 * smooth(0, 1, t); return [o, o + 6.8]; };
+    const linkOK = [T.M - 50 - LINK, 23].map(i0 => Array.from({ length: LINK }, (_, k) => wi(i0 + k)).every(i => { const o = link(i)[1] + 1, [x, z] = at(i, 0, ps * o); return clearOf(x, z, o - 0.5) && T.L[i] < 0.3; }));
+    const lane = i => pitWin(i) ? [hw + 5.6, hw + 19.5] : link(i) && linkOK[wi(i - 23) < LINK ? 1 : 0] ? link(i) : null;
+    T.pitLane = i => { const l = lane(i); return l && [ps * l[0], ps * l[1]]; };
+    T.pitPaved = i => pitWin(i) ? [ps * hw, ps * (hw + 19.5)] : T.pitLane(i);   // what drives as tarmac (surfaceOf): the lane, and in front of the pit wall the apron
+    for (let i = 0; i < T.M; i += 2) { const l = !pitWin(i) && lane(i); if (l) keep.push([...at(i, 0, ps * (l[0] + l[1]) / 2), 7]); }   // buildings, lots and trees keep off the entry and exit and the barrier behind them
     details.add(new THREE.Mesh(strip(T, T.pitLane, 0.05, 14), mats.tarmac));
-    details.add(new THREE.Mesh(strip(T, i => pitWin(i) ? [ps * (hw + 12.4), ps * (hw + 12.7)] : null, 0.07, 10), mats.line));
+    details.add(new THREE.Mesh(strip(T, i => pitWin(i) ? [ps * hw, ps * (hw + 5)] : null, 0.05, 14), mats.tarmac));   // paved up to the pit wall, as on every Grade 1 pit straight
+    details.add(new THREE.Mesh(strip(T, i => pitWin(i) ? [ps * (hw + 12.4), ps * (hw + 12.7)] : null, 0.07, 10), mats.line));   // fast lane | working lane
+    details.add(new THREE.Mesh(strip(T, i => { const l = !pitWin(i) && lane(i); return l && l[0] > hw + 0.6 ? [ps * (l[0] - 0.3), ps * l[0]] : null; }, 0.07, 10), mats.line));   // the line drivers mustn't cross in and out
+    // Painted on the lane: the speed limit lines where it starts and ends (80 km/h between them, F1 Sporting Regulations
+    // 34.7), and each team's box in front of its garage. Quads at (sample, along, from, to off the centre, along length).
+    { const pos = [], uv = [], quad = (i, a0, a1, o0, o1) => { const y = T.E[i] + 0.075, P = (a, o) => { const [x, z] = at(i, a, ps * o); return [x, y, z]; }, A = P(a0, o0), B = P(a0, o1), C = P(a1, o0), D = P(a1, o1);
+        if (ps > 0) pos.push(...A, ...B, ...C, ...B, ...D, ...C); else pos.push(...A, ...C, ...B, ...B, ...C, ...D); uv.push(0, 0, 1, 0, 0, 1, 1, 0, 1, 1, 0, 1); };
+      quad(wi(T.M - 50), 0, 0.4, hw + 5.6, hw + 19.5); quad(22, T.ds - 0.4, T.ds, hw + 5.6, hw + 19.5);
+      for (let k = -48; k <= 20; k += 3) for (const a of [-5.4, 5.3]) quad(wi(k), a, a + 0.12, hw + 12.7, hw + 19.5);
+      details.add(new THREE.Mesh(geoFrom(pos, uv), mats.line)); }
     details.add(new THREE.Mesh(trackFace(T, i => ps * (hw + 5), 0, 1.1, pitWin, 8, ps > 0), mats.concrete));
     wallAlong(T, () => ps * (hw + 5), 0.2, () => 0, () => 1.1, pitWin);
     for (let k = -48, n = 0; k <= 20; k += 3, n++) {
@@ -4070,18 +4116,20 @@ function* buildScenery(T, details) {   // yields between its biggest parts: a fr
   for (let i = 0; i < T.M; i++) for (const s of [0, 1]) { const sg = s ? -1 : 1; let o = edge;
     if (T.GW[i] > 0 && T.GS[i] * sg > 0) o += T.GW[i];
     if (inTun[i]) o = Math.max(o, hw + 6);
-    if (sg === ps && pitWin(i)) o = Math.max(o, hw + 20.5);
+    if (sg === ps && T.pitLane && T.pitLane(i)) o = Math.max(o, Math.abs(T.pitLane(i)[1]) + 1);
     builtReach[s][i] = o; }
   T.reach = builtReach; yield* groundSteps(T);   // the shelf now reaches past the pit lane and the tunnel too
   const corner = Array.from({ length: T.M }, (_, i) => Math.abs(T.K[i]));
   const bars = [-1, 1].map(sg => {
     const want = Array.from({ length: T.M }, (_, i) => { let o = T.GW[i] > 0 && T.GS[i] === sg ? hw + 1.5 + T.GW[i] + 4 : T.street ? hw + 3.5 : hw + 9; if (T.GS[i] !== sg) o = Math.min(o, Math.max(hw + 3, 0.6 / Math.max(1e-4, corner[i])));
       for (let k = -12; k <= 12; k++) if (T.L[wi(i + k)] > 0.25) o = Math.min(o, hw + 2.2 + 1.5 * Math.abs(k));   // closing in to meet a bridge's parapet, no gap between them
+      if (sg === ps && T.pitLane && T.pitLane(i)) o = Math.max(o, Math.abs(T.pitLane(i)[1]) + 2.5);   // behind the pit entry and exit
       return o; });
     // Where another part of the lap runs close, the barrier moves in towards the middle between them instead of stopping:
     // a gap there was a way off the circuit (and a shortcut).
-    const fit = want.map((w0, i) => { for (let d = w0; d >= hw + 2.2; d -= 1) { const [x, z] = at(i, 0, sg * d), [bx, bz] = at(i, 0, sg * (d + 1.5)); if (clearOf(x, z, d - 0.5) && clearOf(bx, bz, d + 1)) return d; } return hw + 2.2; });
-    const o = want.map((_, i) => { let s = 0, m = Infinity; for (let k = -6; k <= 6; k++) s += want[wi(i + k)]; for (let k = -3; k <= 3; k++) m = Math.min(m, fit[wi(i + k)]); return Math.min(s / 13, m); });
+    const fit = want.map((_, i) => { let w0 = 0; for (let k = -3; k <= 3; k++) w0 = Math.max(w0, want[wi(i + k)]); for (let d = w0; d >= hw + 2.2; d -= 1) {   // from the deepest want nearby, so only something in the way pulls it in, never a neighbour's shallower trap
+      const [x, z] = at(i, 0, sg * d), [bx, bz] = at(i, 0, sg * (d + 1.5)); if (clearOf(x, z, d - 0.5) && clearOf(bx, bz, d + 1)) return d; } return hw + 2.2; });
+    const o = want.map((_, i) => { let s = 0, m = Infinity; for (let k = -6; k <= 6; k++) s += want[wi(i + k)]; for (let k = -3; k <= 3; k++) m = Math.min(m, fit[wi(i + k)]); return Math.min(Math.max(s / 13, T.GW[i] > 0 && T.GS[i] === sg ? want[i] : 0), m); });   // smoothed, but never in front of its own trap
     const ok = o.map((d, i) => { const [x, z] = at(i, 0, sg * d), [bx, bz] = at(i, 0, sg * (d + 1.5)); return T.L[i] < 0.3 && !inTun[i] && !(sg === ps && pitWin(i)) && clearOf(x, z, d - 0.5) && clearOf(bx, bz, d + 1); });   // front and back both closer to this road than any other
     return { o, ok, tyre: i => ok[i] && T.GW[i] > 0 && T.GS[i] === sg };
   });
@@ -4118,6 +4166,7 @@ function* buildScenery(T, details) {   // yields between its biggest parts: a fr
     face(0, fh, fo, 0, fh); face(fh, fh + 0.72, i => fo(i) - sg * 0.72, fh, fh + 1.02);
     for (let i = 0; i < T.M; i++) if (inc(i)) { pushI(i, 0, fo(i) + sg * 0.065, 0, 0.12, fh, 0.12); const [x, z] = at(i, 0, fo(i) + sg * 0.05); L.arm.push(x, fh - 0.04, z, yawAt(i) + (sg > 0 ? 0 : Math.PI), 1, 1, 1, 0x9aa0a6); }
   };
+  if (pit) debris(ps, () => ps * (hw + 5.15), pitWin, 3.6);   // the pit wall carries the debris fence too (FIA Appendix H 2.2)
   bars.forEach((b, s) => { const sg = s ? 1 : -1, off = i => sg * b.o[i], back = i => sg * (b.o[i] + 0.15), ads = i => b.ok[i] && !b.tyre(i);
     const face = trackFace(T, off, by, 1, ads, adLen, sg > 0); if (T.street) { const uv = face.attributes.uv; for (let v = 0; v < uv.count; v++) uv.setY(v, uv.getY(v) * 4 / 3 - 1 / 3); }   // the banner's 75 cm, the block below it
     g.add(new THREE.Mesh(face, M.ads), new THREE.Mesh(trackFace(T, back, by, 1, ads, adLen, sg < 0), M.back), new THREE.Mesh(strip(T, i => ads(i) ? [off(i), back(i)].sort((p, q) => p - q) : null, 1, 4), M.back));   // and its top edge
@@ -4241,7 +4290,7 @@ function* buildScenery(T, details) {   // yields between its biggest parts: a fr
   let nStand = 0, nBank = 0;
   for (const [, ap] of apex.slice(0, 10)) {
     const sg = T.GS[ap], b = bars[sg > 0 ? 1 : 0];
-    const o = b.o[ap] + 5, [sx, sz] = at(ap, 0, sg * (o + 4));
+    const o = b.o[ap] + 7, [sx, sz] = at(ap, 0, sg * (o + 4));   // behind the barrier, its debris fence and a 4 m buffer for the marshals and their vehicles (FIA: spectators on the second line of protection)
     if (nStand < 3 && b.ok[ap] && rectClear(sx, sz, yawAt(ap), 39.6, 12.6) && free(sx, sz, 22)) grandstand(ap, sg, o, [0x2f6fd6, 0xd8423a, 0xe0a63a][nStand++]);
     const ci = wi(ap + 6), co = b.o[ci] + 4, [cx, cz] = at(ci, 0, sg * co);
     if (b.ok[ci] && free(cx, cz, 3) && rectClear(cx, cz, yawAt(ci), 2.6, 2.6)) {   // scaffold, deck, camera and operator, facing the corner
@@ -4250,9 +4299,12 @@ function* buildScenery(T, details) {   // yields between its biggest parts: a fr
       const [px, pz] = at(ci, 0.3, sg * co); person(px, 6.2, pz, face(ci, sg), 1); keep.push([cx, cz, 4]);
     }
     if (nBank >= 6 || T.stands.some(([x, z]) => Math.hypot(x - sx, z - sz) < 10)) continue;
-    nBank++; const deep = 6 + r() * 12;
+    nBank++; const deep = 6 + r() * 12, inBank = i => b.ok[i] && Math.abs(lapGap(i, ap)) <= 20, sf = i => sg * (b.o[i] + 6);
+    // A spectator fence 2 m tall, 6 m behind the barrier: the buffer between it and the debris fence is the marshals'.
+    { const geo = trackFace(T, sf, 0, 2, inBank, 0.66, sg < 0), uv = geo.attributes.uv; for (let v = 0; v < uv.count; v++) uv.setY(v, 2 * uv.getY(v)); g.add(new THREE.Mesh(geo, M.fence));
+      for (let k = -20; k <= 20; k++) if (inBank(wi(ap + k))) pushI(wi(ap + k), 0, sf(wi(ap + k)) + sg * 0.06, 0, 0.08, 2, 0.08); }
     for (let k = -20; k <= 20; k++) { const i = wi(ap + k); if (!b.ok[i]) continue;
-      for (let n = 0; n < 6 * DENS; n++) { const o = b.o[i] + 3 + r() * deep, [x, z] = at(i, (r() - .5) * T.ds, sg * o); if (clearOf(x, z, o - 1)) person(x, 0, z, face(i, sg) + (r() - .5) * 0.9, 0.95 + r() * 0.1); } }
+      for (let n = 0; n < 6 * DENS; n++) { const o = b.o[i] + 7 + r() * deep, [x, z] = at(i, (r() - .5) * T.ds, sg * o); if (clearOf(x, z, o - 1)) person(x, 0, z, face(i, sg) + (r() - .5) * 0.9, 0.95 + r() * 0.1); } }
     keep.push([...at(ap, 0, sg * (b.o[ap] + 12)), 20]);
   }
 
@@ -5796,7 +5848,9 @@ function surfaceOf(T, c) {
     return { name: 'tarmac', mu: MU * mu, roll: 0.012 + 0.004 * Math.min(1, Math.max(0, Wf - WX.tex)), bump: 0, aq: aqLift(wx.tyre, Wf, v), aqR: aqLift(wx.tyre, WX.tex + Math.max(0, Wf - WX.tex) * 0.35, v), W: Wf };   // film slows the car a little
   }
   const damp = wx ? wx.soak : 0;
-  if (a <= hw + 1.5 && T.kerb[c.idx]) return { name: 'kerb', mu: MU * 0.95 * (wx ? wx.tyre.dry : 1) * lerp(1, 0.55, damp), roll: 0.015, bump: 0.6 };   // wet paint is slippery
+  const pp = T.pitPaved && T.pitPaved(c.idx);
+  if (pp && c.lat * Math.sign(pp[0]) >= Math.abs(pp[0]) - 0.1 && c.lat * Math.sign(pp[0]) <= Math.abs(pp[1])) return { name: 'tarmac', mu: MU * (wx ? wx.tyre.dry : 1), roll: 0.012, bump: 0, aq: 0, aqR: 0 };   // the pit lane and its apron
+  if (a <= hw + 1.5 && kerbSide(T, c.idx, c.lat)) return { name: 'kerb', mu: MU * 0.95 * (wx ? wx.tyre.dry : 1) * lerp(1, 0.55, damp), roll: 0.015, bump: 0.6 };   // wet paint is slippery
   const g = T.GW[c.idx] > 0 && c.lat * T.GS[c.idx] > 0 ? (a - hw - 1.5) / T.GW[c.idx] : 2;   // across a run-off trap, 0 at the kerb to 1 at its back
   if (g < 1 && T.paint) return { name: 'runoff', mu: MU * 0.9 * lerp(1, 0.6, damp), roll: g < RUNOFF.blue ? 0.1 : 0.25, bump: 0.15 };   // abrasive paint: the deeper red zone drags hardest
   if (g < 1) return { name: 'gravel', mu: 0.8, roll: 0.6 + 0.1 * damp, bump: 1 };   // a gravel bed drags about 0.7 g (it was 0.25 g, and cars skated across): it bites, though a fast car still reaches the tyres
