@@ -1293,7 +1293,7 @@ const groundMat = lit(new THREE.MeshStandardMaterial({ map: grassTex, color: new
   sh.fragmentShader = 'uniform float uSand, uSea, uUrban; uniform sampler2D tDist, tPlan; uniform vec4 uPlanWin; uniform vec4 uDistWin, uSeaDir, uHarb; uniform vec2 uSeaC; float wetM; vec2 ripG;\nuniform sampler2D tRefl; uniform mat4 uReflMat; uniform float uRefl;\n' + sh.fragmentShader
     .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n if (wetM > 0.) normal = normalize(mix(normal, normalize((viewMatrix * vec4(-ripG.x, 1., -ripG.y, 0.)).xyz), wetM));')
     .replace('#include <output_fragment>', `if (uRefl > 0. && wetM > 0.) { vec4 rc = uReflMat * vec4(vWorld, 1.); vec2 ruv = rc.xy / rc.w + ripG * vec2(.025, .1);   // ripples smear a reflection along the line of sight: tall streaks under each hull   // the mirror, through the ripples
-      vec4 rf = texture2D(tRefl, ruv); float hit = step(.5, rf.a) * step(0., ruv.x) * step(ruv.x, 1.) * step(0., ruv.y) * step(ruv.y, 1.);   // alpha: cleared to 0, 1 where something was drawn. Not a depth texture: with one the ground asked for 17 textures, graphics cards allow a shader 16, and the grass went blank
+      vec4 rf = texture2D(tRefl, ruv); float hit = float(rf.a > 0.) * step(0., ruv.x) * step(ruv.x, 1.) * step(0., ruv.y) * step(ruv.y, 1.);   // alpha is 1 less the sky's share (lit): exactly 0 on the sky, which the water mirrors by itself. Not a depth texture: with one the ground asked for 17 textures, graphics cards allow a shader 16, and the grass went blank
       float Fr = .02 + .98 * pow(1. - max(dot(normalize(cameraPosition - vWorld), normalize(vec3(-ripG.x, 1., -ripG.y))), 0.), 5.);
       outgoingLight = mix(outgoingLight, rf.rgb, hit * Fr * wetM * uRefl); }
     #include <output_fragment>`); }; }
@@ -1911,7 +1911,7 @@ function reflPass() {
   c.position.set(cam.position.x, 2 * y - cam.position.y, cam.position.z); c.up.set(_ru.x, -_ru.y, _ru.z); c.lookAt(_rd.set(c.position.x + _rd.x, c.position.y - _rd.y, c.position.z + _rd.z)); c.updateMatrixWorld();
   c.projectionMatrix.copy(cam.projectionMatrix); c.projectionMatrixInverse.copy(cam.projectionMatrixInverse);
   REFL.u.uReflMat.value.copy(_rbias).multiply(c.projectionMatrix).multiply(c.matrixWorldInverse);
-  const au = renderer.shadowMap.autoUpdate; renderer.shadowMap.autoUpdate = false; const ca = renderer.getClearAlpha(); renderer.setClearAlpha(0); renderer.setRenderTarget(REFL.rt); renderer.render(scene, c); renderer.setClearAlpha(ca); renderer.shadowMap.autoUpdate = au;
+  const au = renderer.shadowMap.autoUpdate; renderer.shadowMap.autoUpdate = false; renderer.setRenderTarget(REFL.rt); renderer.render(scene, c); renderer.shadowMap.autoUpdate = au;
   REFL.u.tRefl.value = REFL.rt.texture;
 }
 function drawFrame() {

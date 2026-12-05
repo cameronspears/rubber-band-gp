@@ -177,7 +177,7 @@ Done in the barrier thread (see "No way off the circuit" in the README):
   - after the regrade, any sample whose span, trap width or verge changed removes the service road near it (60 m, then 150, then 400) and grades again. `T.shelfFit = [rounds, samples left]`; the second number must be 0.
   - **The bench never sees this pass.** terrain-bench measures the first grade only. escape-bench prints shelfFit.
 - **Barrier rules** (`bars` in buildScenery): boards also cover each end of a tyre wall; the barrier overlaps a parapet's and a tunnel's first sample; it is hard against the edge behind an abutment (`T.span === 2`); roads overhead don't stop it (`clearUnder`); it stands where the ground is still level (`level`); its collision wall is at least as tall as drawn (`top`).
-- **Grass:** the ground shader is at the 16-texture limit. Adding one sampler to `groundMat` blanks the grass on cards that enforce it. The harbour mirror now reads its hit mask from the mirror's alpha instead of a depth texture.
+- **Grass:** the ground shader is at the 16-texture limit. Adding one sampler to `groundMat` blanks the grass on cards that enforce it. The harbour mirror now reads its hit mask from the mirror's alpha (0 only on the sky) instead of a depth texture.
 - `above.mjs` needs Playwright. The same check runs without it through the Chrome on the machine; see how escape-bench starts Chrome.
 
 Not done: section 7 (cliffs, the l-5736 ledge, hangs). The l-5736 ledge is 0.51 m against a 0.5 m threshold, on a 46 m bend where the road's grade goes from 17% to 7% in 30 m; capping the verge's `sink` did not move it.
