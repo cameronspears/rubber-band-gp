@@ -4599,21 +4599,25 @@ const carGeo = (() => {
   P.push([new THREE.BoxGeometry(0.03, 0.06, 0.12).translate(-2.33, 0.31, 0), 'lamp']);
   return bake(P);
 })();
-// The driver's helmet, matched to photographs of race-worn Bell and Arai lids: a long shell with a fuller chin bar
-// and a flatter brow, under a visor that covers the whole face from the forehead to the chin bar and wraps back to
-// pivots by the ears, 5 mm proud of the shell on its own edge. Across its top runs a sponsor strip; under that the
+// The driver's helmet, matched to photographs of race-worn Bell and Arai lids (shape in helmR), under a visor that covers the whole face from the forehead to the chin bar and wraps back to
+// pivots by the ears, 7 mm proud of the shell on its own edge. Across its top runs a sponsor strip; under that the
 // smoked tint (an iridium mirror on some drivers), and below it the clear plastic over the paint, ending in a clear lip
 // that stands off the chin. Chrome pivot knobs, clear tear-off tabs, a painted crown intake and a little spoiler at
 // the back. The paint (helmPaint) is candy metallic in the team's colour under a hard clearcoat, with decals.
 // The head leans out in corners, nods under braking and looks where the wheel points (placeCar).
 const HEAD = { x: 0.36, y: 0.6, lean: 0.004, nod: 0.003, look: 0.5 };   // neck pivot (m); lean, nod: rad per m/s²; look: share of steering angle
 const HELM = { c: 0.12, A: 1.5, vTop: a => 0.5 - 0.36 * smooth(0.95, 1.5, Math.abs(a)), vBot: a => -0.3 + 0.34 * smooth(0.8, 1.5, Math.abs(a)) };   // shell centre above the neck (m); visor half-width and edges (rad), by azimuth
-// Shell radius toward azimuth a (0 = straight ahead, + toward the driver's right) and elevation e: an ellipsoid 30 cm
-// long, 25.6 cm wide and 29 cm tall, its chin pushed forward.
+// Shell radius toward azimuth a (0 = straight ahead, + toward the driver's right) and elevation e, traced from photos of
+// race helmets side-on and head-on: a tall dome; cheeks that taper in to a chin bar about 70% of the full width; a
+// flat, wide cut underneath where the padding sits, sloping down from the nape to a chin bar that juts forward under
+// a flattish face. 34 cm long with the chin, 27 cm wide, 31 cm tall. (Not an egg: an ellipsoid closes in underneath
+// and reads as a ball on the driver.)
 function helmR(a, e) {
-  const d = [Math.cos(e) * Math.cos(a), Math.sin(e), Math.cos(e) * Math.sin(a)];
-  const rx = d[0] > 0 ? 0.152 + 0.016 * smooth(-0.05, -0.5, e) * d[0] ** 2 : 0.148, ry = d[1] > 0 ? 0.145 : 0.17;
-  return 1 / Math.hypot(d[0] / rx, d[1] / ry, d[2] / 0.128);
+  const ca = Math.cos(a), sa = Math.abs(Math.sin(a)), fr = Math.max(ca, 0), bk = Math.max(-ca, 0), ce = Math.cos(e), se = Math.abs(Math.sin(e)), p = 2.4, lo = e < 0 ? smooth(-0.05, -1, e) : 0;
+  const rx = (ca > 0 ? 0.153 : 0.158) + (e < 0 ? 0.05 * smooth(-0.2, -0.8, e) * fr ** 4 : 0), rz = 0.133 * (1 - 0.12 * lo - 0.1 * lo * fr * fr);   // plan view: half length (the chin out front), half width (narrowing down the cheeks)
+  const rh = 1 / ((Math.abs(ca) / rx) ** p + (sa / rz) ** p) ** (1 / p) * (e < 0 ? 1 - 0.05 * smooth(-0.2, -1, e) * bk : 1);   // the nape tucks in
+  const n = e >= 0 ? 2.2 + 0.4 * sa : 6 - 2 * bk, rt = e >= 0 ? 0.158 : 0.15 + 0.018 * ce * ca;   // squarer below the brim; height of the crown, depth of the cut
+  return 1 / ((ce / rh) ** n + (se / rt) ** n) ** (1 / n);
 }
 const helmP = (a, e, lift = 0) => { const r = helmR(a, e) + lift; return new THREE.Vector3(r * Math.cos(e) * Math.cos(a), HELM.c + r * Math.sin(e), r * Math.cos(e) * Math.sin(a)); };
 // A surface sampled on a grid: f(i / nu, j / nv) gives each point; wrap joins the last column to the first.
@@ -4626,13 +4630,13 @@ function gridGeo(nu, nv, f, wrap) {
 const helmetGeo = (() => {
   const P = [], V = (u, v, lift) => { const a = (u * 2 - 1) * HELM.A; return helmP(a, lerp(HELM.vBot(a), HELM.vTop(a), v), lift); };
   const onShell = (a, e, lift, g) => { const p = helmP(a, e, lift), n = p.clone().setY(p.y - HELM.c).normalize(); return g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), n)).translate(p.x, p.y, p.z); };
-  P.push([gridGeo(48, 32, (u, v) => helmP(u * TAU, (v - 0.5) * Math.PI), true), 'helmet']);
-  P.push([gridGeo(56, 14, (u, v) => V(u, v, 0.005)), 'visor']);
+  P.push([gridGeo(48, 40, (u, v) => helmP(u * TAU, (v - 0.5) * Math.PI), true), 'helmet']);
+  P.push([gridGeo(56, 14, (u, v) => V(u, v, 0.007)), 'visor']);
   // The visor's edge: a strip from the shell up to the visor all the way round its outline.
   const edge = t => { t = (t % 1 + 1) % 1; return t < 0.5 ? [t * 2, 0] : [1 - (t - 0.5) * 2, 1]; };   // bottom edge left to right, then the top back
-  P.push([gridGeo(112, 1, (u, v) => { const [eu, ev] = edge(u); return V(eu, ev, v * 0.0055 - 0.001); }, true), 'dark']);
+  P.push([gridGeo(112, 1, (u, v) => { const [eu, ev] = edge(u); return V(eu, ev, v * 0.0075 - 0.001); }, true), 'dark']);
   // The clear lip along the visor's bottom edge, standing 1.5 cm off the chin bar, and the tear-off tabs at its top corners.
-  P.push([gridGeo(40, 2, (u, v) => { const a = (u * 2 - 1) * 1.05; return helmP(a, HELM.vBot(a) - v * 0.1, 0.005 + v * v * 0.012); }), 'clear', false]);
+  P.push([gridGeo(40, 2, (u, v) => { const a = (u * 2 - 1) * 1.05; return helmP(a, HELM.vBot(a) - v * 0.1, 0.007 + v * v * 0.012); }), 'clear', false]);
   for (const s of [1, -1]) P.push([onShell(s * 1.2, 0.36, 0.007, new THREE.BoxGeometry(0.024, 0.0008, 0.034).rotateY(s * 0.4)), 'clear']);
   // Pivot plates by the ears with a chrome knob, and the tab the driver lifts the visor by, low on the left.
   for (const s of [1, -1]) P.push([onShell(s * HELM.A, 0.09, 0.004, new THREE.CylinderGeometry(0.02, 0.023, 0.007, 24)), 'carbon'],
@@ -4641,9 +4645,9 @@ const helmetGeo = (() => {
   // Crown intake: a low painted ridge on the forehead with a dark mouth facing forward.
   { const p = helmP(0, 1.12, -0.006); P.push([new THREE.SphereGeometry(1, 24, 10).scale(0.055, 0.011, 0.03).rotateZ(-0.4).translate(p.x, p.y, p.z), 'helmet'],
     [new THREE.CircleGeometry(1, 20).scale(0.01, 0.004, 1).rotateY(Math.PI / 2).rotateZ(-0.4).translate(p.x + 0.042, p.y + 0.012, p.z), 'dark']); }
-  // Rear spoiler: a short aerofoil on two fences at the back of the crown, where the airflow leaves the helmet for the airbox.
-  { const p = helmP(Math.PI, 0.5, -0.004); P.push([wing(0.06, 0.006, 0.15, -0.25).translate(p.x + 0.01, p.y + 0.012, 0), 'carbon']);
-    P.push([plate([[p.x + 0.02, p.y - 0.01], [p.x - 0.05, p.y - 0.035], [p.x - 0.055, p.y + 0.03], [p.x + 0.01, p.y + 0.025]], 0.004).translate(0, 0, 0.075), 'carbon', true]); }
+  // Rear spoiler: a small lip on two little fences at the back of the crown, where the airflow leaves the helmet for the airbox.
+  { const p = helmP(Math.PI, 0.42, -0.006); P.push([wing(0.035, 0.005, 0.13, -0.35).translate(p.x + 0.008, p.y + 0.006, 0), 'carbon']);
+    P.push([plate([[p.x + 0.012, p.y - 0.012], [p.x - 0.03, p.y - 0.006], [p.x - 0.03, p.y + 0.016], [p.x + 0.008, p.y + 0.014]], 0.003).translate(0, 0, 0.064), 'carbon', true]); }
   return bake(P);
 })();
 // Helmet paint, shared by the shell and the clear visor over it (so the paint shows through the visor where it isn't
@@ -4674,8 +4678,9 @@ const HELM_GLSL = `
     if (aa > 2.75 && e > -.05 && e < .3) { vec2 uv = vec2(.06 + (.5 + sign(a) * (3.1416 - aa) / .78) * .38, .04 + (e + .05) / .35 * .28); col = mix(col, m > .5 ? base : team, texture2D(tLivery, uv).a); }   // race number at the back
     float vent = hb(aa, .2) * max(hb(e + .44, .011), hb(e + .51, .011));                 // chin vents
     vent = max(vent, hs(.012 - length(vec2(aa - .28, e - .58))));                        // breather holes over the brow
-    float lining = hs(-.1 - .03 * max(d.x, 0.) - (o.y - ${HELM.c.toFixed(3)}));          // the padded lining and collar under the shell's edge
-    fx.x = max(vent, lining); fx.y *= 1. - fx.x; col = mix(col, vec3(.015), fx.x);
+    float cut = o.y - ${HELM.c.toFixed(3)} + .15 + .018 * d.x * step(0., -d.y);          // height above the shell's bottom edge (m)
+    float trim = hs(.016 - cut), pad = hs(.008 - cut);                                   // a black rubber trim round the edge, the padded roll showing under it
+    fx.x = max(vent, trim); fx.y *= 1. - fx.x; col = mix(col, vec3(.015), max(vent, trim)); col = mix(col, team * .12 + .015, pad);
     return col;
   }`;
 function helmPaint(mat, visor) {
