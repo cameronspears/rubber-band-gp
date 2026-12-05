@@ -808,7 +808,7 @@ Across 50 large drops:
 
 - **Abutments are solid.** Each bridge end is a 5 m deep concrete block with the earth bank right up to it, not a thin wall with a hole behind it.
 - **Gravel traps fit the room.** A trap stops short of another road with room for a bank between them, counting a trap that faces it from the other side.
-- **Hairpins on hills are flatter**, as road engineers ease the grade round a switchback. The ground's 5 m squares can't follow a road that twists that fast, so the verge sank and got a retaining wall. Now a 40 m hairpin climbs at most 8%.
+- **Hairpins on hills are flatter**, as road engineers ease the grade round a switchback. The ground's 5 m squares can't follow a road that twists that fast, so the verge sank and got a retaining wall. Now a 40 m hairpin climbs at most 6%.
 
 - **Hairpins by bridges are eased too.** Near a crossing the road may climb harder to find room, but a hairpin there still gets a curve-eased grade, so its verge doesn't sink into a ledge.
 - **The coast goes on the low side.** In the ocean town the sea faces the lap's low side, as a harbour front is a town's lowest street, and the water sits a few metres under the lowest road near it. The hills sink to the sea only past the road's banks, and the slope down to the water widens where the land stands high. Before, the sea faced a random way and flattened the land under the road after it was graded, leaving the banks standing as a block of land (l-79203). Steep drops after the sea on 16 coast tracks: 905 → 0.

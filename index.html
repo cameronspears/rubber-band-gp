@@ -2359,7 +2359,7 @@ function buildTrack(B, line = true) {   // line: false skips the racing line, fo
   let G = gauss(X.map((x, i) => ground(x, Z[i])), 16);
   // Flatter through tight bends, as road engineers ease the grade round a switchback: a bend on a hill twists the road
   // faster than the ground's 5 m squares can follow, so the verge sinks (groundSteps); this keeps that sink under 0.28 m.
-  const GL = Ks.map(k => ds * Math.min(LAND.grade, Math.max(0.02, (0.28 / Math.max(Math.abs(k), 1e-6) - 2) / 130)));
+  const GL = Ks.map(k => ds * Math.min(LAND.grade, Math.max(0.02, (0.25 / Math.max(Math.abs(k), 1e-6) - 2) / 130)));
   for (let pass = 0; pass < 3; pass++) gradeClamp(G, GL, w);
   G = gauss(G, 12);
   G = siteGrade(X, Z, G, GL, ds, w, gauss);
@@ -2409,9 +2409,11 @@ function buildTrack(B, line = true) {   // line: false skips the racing line, fo
     const KC = V.map(v => ds * ds * Math.min(1 / RIDE.rMin, RIDE.crest * 9.81 / (v * v))), KD = V.map(v => ds * ds * Math.min(1 / RIDE.rMin, RIDE.dip * 9.81 / (v * v)));
     const clear = pairs.filter(([u, l]) => over[u]), nb = new Uint8Array(M); for (const [u, l] of clear) for (let k = -30; k <= 30; k++) nb[w(u + k)] = nb[w(l + k)] = 1;
     const room = []; for (let p = 0, q = G.pairs || []; p < q.length; p += 4) if (!(nb[q[p]] && nb[q[p + 1]])) room.push(q[p], q[p + 1], Math.max(0, q[p + 3] - W - 2 * RIDE.shelf) / RIDE.slope);   // by a crossing, roads too close for a bank stand over each other on a span
-    const GLr = GL.map((g, i) => nb[i] ? Math.max(g, ds * Math.min(LAND.grade, (0.36 / Math.max(Math.abs(Ks[i]), 1e-6) - 2) / 130)) : g), R1 = R.slice();   // by a crossing more grade, to find the clearance: still eased on hairpins (a third more than elsewhere), whose verges sink with grade times bend, so no ledge stands there
-    rideSolve(R1, KC, KD, GLr, room, clear, RIDE.clear);
-    if (R1.every((r, i) => Math.abs(R1[w(i + 1)] - r) < GLr[i] * 1.25)) R.splice(0, M, ...R1);   // where the limits can't all be met (a few tight braids of three roads) the road keeps its plain ramps: never a step
+    const GLr = GL.map((g, i) => nb[i] ? Math.max(g, ds * Math.min(LAND.grade, (0.33 / Math.max(Math.abs(Ks[i]), 1e-6) - 2) / 130)) : g), R1 = R.slice();   // by a crossing more grade, to find the clearance: still eased on hairpins (a third more than elsewhere), whose verges sink with grade times bend, so no ledge stands there
+    const fits = Q => Q.every((r, i) => Math.abs(Q[w(i + 1)] - r) < GLr[i] * 1.25) && clear.every(([u, l]) => Math.abs(Q[u] - Q[l]) > RIDE.clear - 0.5);
+    const R0 = G.slice(); rideSolve(R0, KC, KD, GLr, room, clear, RIDE.clear);   // from the land itself: the nearest profile within every limit hugs it, half up and half dug in at each crossing, as engineers balance cut and fill
+    if (fits(R0)) R.splice(0, M, ...R0);
+    else { rideSolve(R1, KC, KD, GLr, room, clear, RIDE.clear); if (R1.every((r, i) => Math.abs(R1[w(i + 1)] - r) < GLr[i] * 1.25)) R.splice(0, M, ...R1); }   // where the limits can't all be met (a few tight braids of three roads) the road keeps its plain ramps: never a step
     for (let i = 0; i < M; i++) { G[i] = Math.min(G[i], R[i]); E[i] = R[i] - G[i]; } }   // a road let down into the land takes the land down with it
   let bridges = 0, gapRun = 99; for (let i = 0; i < M; i++) { if (over[i]) { if (gapRun > 25) bridges++; gapRun = 0; } else gapRun++; }
   // Start line: the calmest, flattest stretch
@@ -2472,15 +2474,15 @@ const SPAN_REACH = 22;   // m from the road below's centre to an abutment's bank
 function spansOf(T, add) {   // add: [[i, level below], ...] raised road whose bank the ground found no room for (groundSteps)
   if (T.span && !add) return;
   const M = T.M, w = i => (i % M + M) % M, lapGap = (i, k) => Math.min(Math.abs(i - k), M - Math.abs(i - k));
-  if (!T.spanBase) { const sp = new Uint8Array(M), low = new Float32Array(M).fill(Infinity); T.spanBase = [sp, low];
-  for (let i = 0; i < M; i++) if (T.L[i] > SPAN_MIN) {
+  if (!T.spanBase) { const sp = new Uint8Array(M), low = new Float32Array(M).fill(Infinity), lowD = new Float32Array(M).fill(Infinity), lowK = new Int32Array(M).fill(-1); T.spanBase = [sp, low];
+  for (let i = 0; i < M; i++) if (T.L[i] > SPAN_MIN || T.gap(T.X[i], T.Z[i], W, k => lapGap(i, k) > 12 && T.E[i] - T.E[k] > 3) < W) {   // raised, or right over another road that runs in a cutting under it
     // As long as a real overpass: the road below and its verges, then room for the bank at each end to come down to it
     // at 1 in 2 (a spill-through slope, as bridge manuals draw it). A fixed reach left tall decks' banks crashing
     // into the road below.
     const dw = W / 2 + 10;   // the deck and the level ground beside it: on a skew crossing its edge comes nearer the road below than its middle does
     T.gap(T.X[i], T.Z[i], SPAN_REACH + dw + 2 * 30, k => { const h = T.E[i] - T.E[k]; if (lapGap(i, k) > 12 && h > 3) { const dx = T.X[k] - T.X[i], dz = T.Z[k] - T.Z[i], o = clamp(dx * T.NX[i] + dz * T.NZ[i], -dw, dw);
-      if (Math.hypot(dx - T.NX[i] * o, dz - T.NZ[i] * o) < SPAN_REACH + 2 * (h - 1.45)) { sp[i] = 1; low[i] = Math.min(low[i], T.E[k]); } } return false; });
-  } }
+      if (Math.hypot(dx - T.NX[i] * o, dz - T.NZ[i] * o) < SPAN_REACH + 2 * (h - 1.45)) { sp[i] = 1; low[i] = Math.min(low[i], T.E[k]); const d = Math.hypot(dx, dz); if (d < lowD[i]) { lowD[i] = d; lowK[i] = k; } } } return false; });
+  } T.spanRoad = [lowK, lowD]; }   // a real road passing under: its nearest sample (its level settles later), and how far off it runs
   const sp = T.spanBase[0].slice(), low = T.spanBase[1].slice();
   for (const [i, lv] of add || []) { T.spanBase[0][i] = sp[i] = 1; T.spanBase[1][i] = low[i] = Math.min(low[i], lv); }
   for (let i = 0; i < M; i++) if (sp[i] === 1) for (let k = 2; k <= 6; k++) if (sp[w(i + k)] === 1) { for (let q = 1; q < k; q++) { const j = w(i + q); sp[j] = 1; low[j] = Math.min(low[i], low[w(i + k)]); T.L[j] = Math.max(T.L[j], Math.min(T.L[i], T.L[w(i + k)])); } break; }   // no bank islands, or road left on the ground, a few metres long between two spans: one deck, on pillars all along
@@ -2490,6 +2492,7 @@ function spansOf(T, add) {   // add: [[i, level below], ...] raised road whose b
     for (let k = 1; k <= 4 && !sp[w(i + st * k)]; k++) { sp[w(i + st * k)] = 2; low[w(i + st * k)] = low[i]; }
   }
   for (let i = 0; i < M; i++) if (sp[i] === 2 && !isFinite(low[i])) sp[i] = 0;
+  for (let i = 0; i < M; i++) if (sp[i] === 1 && isFinite(low[i])) T.L[i] = Math.max(T.L[i], Math.min(T.E[i] - low[i], SPAN_MIN + 1));   // a deck is raised, if only over a cutting: parapets and pillars
   T.span = sp; T.spanLow = low; T.abut = abut;
 }
 // An abutment's wall and wings (the mesh, and tools/terrain-bench.mjs, which treats ground behind them as walled): at
@@ -2606,7 +2609,7 @@ function* groundSteps(T) {   // groundOf in slices of 64 road samples, so the la
   const key = [x0, z0, nx, nz].join(); if (T.gAcc && T.gAcc.key === key) { yield* groundPass(T, T.gAcc, nat, pads); return; }   // the sea or a pad changed: only the last pass depends on them
   const n = nx * nz, D = new Float32Array(n).fill(R1 * R1), CAP = new Float64Array(n).fill(Infinity), EMB = new Float64Array(n).fill(-Infinity), CUT = new Float64Array(n).fill(Infinity), EI = new Int32Array(n), CI = new Int32Array(n);   // CUT: a cutting's slope past CAP's reach, up until it meets the hill; EI: the road whose bank set EMB
   const deckW = hw + 10;   // the deck is hw + 2.2 across: level 8 m past it, one square of the drawn ground, so its slope stays out from under
-  let SPN;
+  let SPN, UC;   // UC: how high the ground may stand under each span sample over a road (Infinity elsewhere)
   const put = (i, only) => { const ci = Math.round((T.X[i] - x0) / c), cj = Math.round((T.Z[i] - z0) / c), j = (i + 1) % T.M;   // one stretch of road's limits on the squares near it (only: just these)
     const ux = T.X[j] - T.X[i], uz = T.Z[j] - T.Z[i], ul = Math.hypot(ux, uz) || 1, tx = ux / ul, tz = uz / ul;   // this sample's stretch of road, to the next
     const sink = VERGE + (130 * Math.abs(T.GR[i]) + 2) * Math.abs(T.K[i]) + 16 * Math.max(0, T.GR[j] - T.GR[i]) / ul;   // a bend on a hill twists, and a dip curves, faster than the ground's 8 m squares can follow: sink the verge just enough there (measured). A crest needs none: the squares' chords pass under it
@@ -2620,9 +2623,11 @@ function* groundSteps(T) {   // groundOf in slices of 64 road samples, so the la
       const run = built + SHOULDER;   // everything built beside the road (kerbs, a trap and its tyre wall, the pit lane) stands on the level shelf, one square of the grid past its edge
       const ovc = Math.max(0, ov - lat * Math.max(Math.abs(T.K[i]), Math.abs(T.K[j])) * ul);   // on a bend's outside the stretches fan apart: a spot between two is past both their ends but beside the road all the same
       { const cp = road + (ovc + Math.max(0, lat - hw - Math.max(10, run))) * 0.5; if (d2 < R0 * R0 || lat < hw + run + 6) { if (cp < CAP[k]) { CAP[k] = cp; CI[k] = i; } } else CUT[k] = Math.min(CUT[k], cp); }   // a wide trap's shelf reaches past R0
-      if (SPN[i] && SPN[j]) { if (ov < 0.5 && lat < deckW) { if (road - 3.45 < CAP[k]) { CAP[k] = road - 3.45; CI[k] = i; } } else CUT[k] = Math.min(CUT[k], road - 1.45 - 2 + Math.max(0, Math.hypot(ov, lat) - deckW) * 0.5); }   // past the deck's edge that clearance climbs back to the hill at 1 in 2, as a cutting does, instead of stepping   // the last stretch onto an abutment stands on its bank, as the first one off it does   // a span stands on pillars over the land as it is, 2 m clear of the deck's underside; the road below cuts its own way through
+      if (SPN[i] && SPN[j]) { const uc = Math.min(road - 3.45, (isFinite(UC[i] + UC[j]) ? lerp(UC[i], UC[j], clamp(al / ul, 0, 1)) : Math.min(UC[i], UC[j]))); if (ovc < 0.5 && lat < deckW) { if (uc < CAP[k]) { CAP[k] = uc; CI[k] = i; } } else CUT[k] = Math.min(CUT[k], uc + Math.max(0, Math.hypot(ov, lat) - deckW) * 0.5); }   // past the deck's edge that clearance climbs back to the hill at 1 in 2, as a cutting does, instead of stepping   // the last stretch onto an abutment stands on its bank, as the first one off it does   // a span stands on pillars over the land as it is, 2 m clear of the deck's underside; the road below cuts its own way through
       else { const em = road - Math.max(0, Math.hypot(ov, lat) - hw - run) * 0.5; if (em > EMB[k]) { EMB[k] = em; EI[k] = i; } } } };   // elsewhere the road stands on earth graded up to it, 1 in 2 down to the land   // elsewhere the road stands on earth graded up to it, 1 in 2 down to the land
-  spansOf(T); SPN = T.span.map(v => v === 1);
+  const under = () => { const [lk, ld] = T.spanRoad; UC = new Float64Array(T.M);   // the ground under a deck over a road: a spill-through slope, down at 1 in 2 to the road below's verge, never a trench along the deck
+    for (let i = 0; i < T.M; i++) UC[i] = T.span[i] === 1 && lk[i] >= 0 ? Math.min(T.E[i] - 3.45, T.E[lk[i]] - VERGE + 0.5 * Math.max(0, ld[i] - W / 2 - 3)) : Infinity; };
+  spansOf(T); SPN = T.span.map(v => v === 1); under();
   for (let i = 0; i < T.M; i++) { if ((i & 63) === 63) yield; put(i, null); }
   // Bridge or bank, decided by whether the bank fits (as Galin et al. 2010 decide per sample): raised road whose bank
   // another road's cutting takes away stands on a span instead, over the land as it is. Then the ground again, but only
@@ -2631,7 +2636,7 @@ function* groundSteps(T) {   // groundOf in slices of 64 road samples, so the la
     const bySpan = new Uint8Array(T.M); for (let i = 0; i < T.M; i++) if (T.span[i] === 1) for (let q = -40; q <= 40; q++) bySpan[(i + q + T.M) % T.M] = 1;   // by a bridge, a road at grass level whose bank another road's cutting takes 8 m+ away stands on the bridge too: a longer span, as engineers lengthen one over a cutting
     yield; const add = new Map(); for (let k = 0; k < n; k++) if (EMB[k] > CAP[k] + 0.3 && Math.min(Math.abs(EI[k] - CI[k]), T.M - Math.abs(EI[k] - CI[k])) > 6) for (let q = -3; q <= 3; q++) { const i = (EI[k] + q + T.M) % T.M; if ((T.L[i] > SPAN_MIN || T.L[i] > SPAN_MIN / 2 && T.E[i] - CAP[k] > SPAN_MIN || T.E[i] - CAP[k] > 2 * SPAN_MIN && bySpan[i]) && T.span[i] !== 1) { add.set(i, Math.min(add.get(i) ?? Infinity, CAP[k])); if (T.L[i] <= SPAN_MIN / 2) T.L[i] = Math.max(T.L[i], T.E[i] - CAP[k]); } }   // and 12 m either way: a span grown one stretch at a time would take a round per stretch. A bank meeting its own span's clearance (within 6 samples along the lap) is an abutment's wall, not a clash
     if (!add.size) break;
-    const was = SPN; spansOf(T, [...add]); SPN = T.span.map(v => v === 1);
+    const was = SPN; spansOf(T, [...add]); SPN = T.span.map(v => v === 1); under();
     const changed = []; for (let i = 0; i < T.M; i++) if (SPN[i] !== was[i]) changed.push(i);
     const only = new Uint8Array(n), near = new Uint8Array(T.M);
     for (const i of changed) { const ci = Math.round((T.X[i] - x0) / c), cj = Math.round((T.Z[i] - z0) / c);
@@ -4718,7 +4723,8 @@ function* buildScenery(T, details) {   // yields between its biggest parts: a fr
   if (VN.hillside) {
     const E = V.ext + 2600, c = 40, n = Math.ceil(2 * E / c), pos = [], col = [], idx = [], cc = new THREE.Color();
     for (let b = 0; b <= n; b++) for (let a = 0; a <= n; a++) { const x = V.cx - E + a * c, z = V.cz - E + b * c, h = hillH(x, z);
-      pos.push(x, T.groundAt(x, z) + h - 1.5, z); cc.setHex(0x6b7346).lerp(_hc.setHex(0x8a8170), clamp(0.5 * Math.sin(x / 90) * Math.sin(z / 110) + 0.3 * (h / 260), 0, 0.7)); col.push(cc.r, cc.g, cc.b);   // macchia scrub, bare rock higher up
+      let g0 = T.groundAt(x, z); if (V.dist(x, z) < 400) for (let u = -c; u <= c; u += 10) for (let v = -c; v <= c; v += 10) g0 = Math.min(g0, T.groundAt(x + u, z + v));   // the lowest ground under the squares it corners: a flat 40 m face never spans a dip (a road under a bridge) above the land
+      pos.push(x, g0 + h - 1.5, z); cc.setHex(0x6b7346).lerp(_hc.setHex(0x8a8170), clamp(0.5 * Math.sin(x / 90) * Math.sin(z / 110) + 0.3 * (h / 260), 0, 0.7)); col.push(cc.r, cc.g, cc.b);   // macchia scrub, bare rock higher up
       if (a < n && b < n) { const p = b * (n + 1) + a; idx.push(p, p + n + 1, p + 1, p + 1, p + n + 1, p + n + 2); } }
     const hg = new THREE.BufferGeometry(); hg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); hg.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); hg.setIndex(idx); hg.computeVertexNormals();
     const hill = new THREE.Mesh(hg, M.hills); hill.receiveShadow = true; g.add(hill);
