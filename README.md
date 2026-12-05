@@ -532,13 +532,13 @@ The price is the chest: an even-firing V10 is smooth, so it throbs and thumps le
 | Share below 150 Hz, a pushing lap | 3.2% | 5.5% |
 | Loudness of a pushing lap | −18.2 LUFS | −18.0 LUFS |
 
-**Every team has its own engine.** Rivals used to run your LFA with up to 1.2% of pitch between them, so a pack sounded like copies. Now each team colour has its own engine, kept race after race, the way fans could tell a Ferrari from a Renault by ear: a silky 60° V12 like the 1990s Ferraris, the burbling cross-plane V8, a flat-plane V8 and the LFA's V10. Ten teams share the four, each with its own pitch, brightness and rasp, and pipes a touch its own. Measured with `node tools/sound-bench.mjs`, each rival alone at 10,000 rpm flat out, levels evened out:
+**Every team has its own engine.** Rivals used to run your LFA with up to 1.2% of pitch between them, so a pack sounded like copies. Now each team colour has its own engine, kept race after race, the way fans could tell a Ferrari from a Renault by ear: the burbling cross-plane V8, a flat-plane V8 and the LFA's V10. Ten teams share the three, each with its own pitch, brightness and rasp, and pipes a touch its own. A 60° V12 was tried and dropped: its high, buzzy whine grated. Without it, the most top end any rival has (share of sound above 1.5 kHz) fell from 26% to 18%. Measured with `node tools/sound-bench.mjs`, each rival alone at 10,000 rpm flat out, levels evened out:
 
 | Measure | Before | Now |
 |---|---|---|
-| How different two rivals sound (median of 28 pairs, RMS across third-octave bands) | 4.1 dB | 14.8 dB |
-| The two most alike | 1.7 dB | 4.4 dB |
-| Loudest rival against quietest | | 3.3 dB |
+| How different two rivals sound (median of 28 pairs, RMS across third-octave bands) | 4.1 dB | 13.1 dB |
+| The two most alike | 1.7 dB | 4.7 dB |
+| Loudest rival against quietest | | 3.4 dB |
 
 ### Sound that tells you things
 
