@@ -1193,14 +1193,15 @@ Where things go beside the road now follows the FIA's own rulebooks for Grade 1 
 - **A bug hid most traps.** Before placing a trap the game checks that no other part of the lap is in the way. On any slope it mistook the same road 20 m further on for another one, so traps survived only on dead-flat corners.
 - **Kerbs where circuits lay them.** On the inside of a bend, and on the outside only from its middle to just past the exit, where the line runs wide. They used to line both sides of every bend, the outside of the way in included.
 - **A pit lane you can see.** The ground under the pits is levelled twice: once for the road, then again once the pits are placed. The second pass reused the first one's work, so wherever the land beside the pits wasn't flat (all 3 tracks checked) the hillside stood over the pit lane, up to 3 m on l-53, and you saw grass. It also hid the tunnel's level ground. The pit straight now has what Appendix O asks for: tarmac up to the pit wall, a debris fence on the wall, an entry lane that peels off the track over 100 m and an exit that rejoins it (each built only where it's clear of the rest of the lap), the 80 km/h limit lines, a box marked out in front of every garage, and tarmac grip in the lane (it drove like grass).
+- **Marshals at their posts.** Each marshal post has three marshals in orange overalls beside the hut, who turn to follow you but never cheer, and the three 6 kg extinguishers Appendix H asks of every post. A recovery crane, boom stowed, waits behind the barrier before each of the six biggest stops.
 - **Fans on the second line of protection.** Banks of fans and corner grandstands stand 4 m further back, behind a 2 m spectator fence, leaving a buffer behind the debris fence for marshals and their vehicles.
 
 | 33 open-ground circuits, 124 km | Before | Now |
 |---|---|---|
-| Corner length with at least the FIA's 30 m of run-off | 1% | 37% |
-| Corner length with the run-off its speed needs | 0% | 18% |
-| Average run-off depth (need: 71 m) | 9.5 m | 33.6 m |
-| Corners over 180 km/h with no run-off at all | 99% | 54% |
+| Corner length with at least the FIA's 30 m of run-off | 1% | 41% |
+| Corner length with the run-off its speed needs | 0% | 21% |
+| Average run-off depth (need: 71 m) | 9.5 m | 35.8 m |
+| Corners over 180 km/h with no run-off at all | 99% | 51% |
 | Kerb length on the outside of a corner's way in | 25% | 0% |
 | Ground over the pit lane, worst spot (l-53) | 3.07 m | under the tarmac |
 
