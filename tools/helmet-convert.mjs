@@ -5,7 +5,7 @@
 //
 // Used on "F1 Helmet ZhouGuanyu 24" by Miopass (Sketchfab, CC BY 4.0). Part names and piece numbers below are that
 // model's: the shell and spoiler take the game's paint, the visor its tint, the chin guard and crown vents clear
-// plastic, pivot knobs chrome, chin vents and harness clips carbon. Each part is simplified with meshoptimizer.
+// plastic, pivot knobs chrome, chin vents and harness clips dark. Each part is simplified with meshoptimizer.
 // Converts the Sketchfab glb into lib/helmet.js: shape only, in the game's head frame, simplified with meshoptimizer.
 import fs from 'node:fs'; import * as THREE from 'three'; import { MeshoptSimplifier as MS } from 'meshoptimizer'; import { toCreasedNormals } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 const [SRC, OUT] = process.argv.slice(2), TARGET = { main: 3400, inside: 400, visor: 1200, clear: 300, spoiler: 450, bits: 400, chrome: 160 };
@@ -42,7 +42,7 @@ await MS.ready;
 const simp = ({ pos, idx }, tris) => { if (idx.length / 3 <= tris) return { pos, idx }; const [o, err] = MS.simplify(idx, pos, 3, tris * 3, 0.02, ['LockBorder']); console.log('  ', idx.length / 3, '->', o.length / 3, 'tris, error', err.toFixed(4)); return { pos, idx: o }; };
 const G = pieces(weld(parts.glass)), C = pieces(weld(parts.Component));
 console.log('glass pieces', G.map(p => p.idx.length / 3).join(' '), '\ncomponent pieces', C.map(p => p.idx.length / 3).join(' '));
-const out = { helmet: [simp(weld(parts.main), TARGET.main), simp(C[0], TARGET.spoiler)], dark: [simp(weld(parts.inside), TARGET.inside)], visor: [simp(G[0], TARGET.visor)], clear: [simp(join(G.slice(1)), TARGET.clear)], carbon: [simp(join([3, 4, 5, 6, 9, 10].map(i => C[i])), TARGET.bits)], chrome: [simp(join([1, 2, 7, 8].map(i => C[i])), TARGET.chrome)] };
+const out = { helmet: [simp(weld(parts.main), TARGET.main), simp(C[0], TARGET.spoiler)], dark: [simp(weld(parts.inside), TARGET.inside)], visor: [simp(G[0], TARGET.visor)], clear: [simp(join(G.slice(1)), TARGET.clear)], dark2: [simp(join([3, 4, 5, 6, 9, 10].map(i => C[i])), TARGET.bits)], chrome: [simp(join([1, 2, 7, 8].map(i => C[i])), TARGET.chrome)] };
 // Pack per material: normals creased at 40 degrees (smooth shell, sharp edges on the spoiler and trims), re-indexed.
 const verts = [], norms = [], index = [], groups = [];
 for (const [key, list] of Object.entries(out)) {
@@ -51,7 +51,7 @@ for (const [key, list] of Object.entries(out)) {
   const P = cg.attributes.position.array, N = cg.attributes.normal.array, base = verts.length / 3, vmap = new Map(), start = index.length / 3;
   for (let i = 0; i < P.length / 3; i++) { const k = [...P.slice(3 * i, 3 * i + 3), ...N.slice(3 * i, 3 * i + 3)].map(x => Math.round(x * 1e5)).join();
     if (!vmap.has(k)) { vmap.set(k, verts.length / 3); verts.push(...P.slice(3 * i, 3 * i + 3)); norms.push(...N.slice(3 * i, 3 * i + 3)); } index.push(vmap.get(k)); }
-  groups.push([key, start, index.length / 3 - start]);
+  groups.push([key.replace(/2$/, ''), start, index.length / 3 - start]);
 }
 const B = bbox(verts), lo = B.min, ext = B.getSize(new THREE.Vector3()), q = new Uint16Array(verts.length);
 for (let i = 0; i < verts.length; i++) q[i] = Math.round((verts[i] - lo.getComponent(i % 3)) / ext.getComponent(i % 3) * 65535);
