@@ -6017,12 +6017,13 @@ const STEER = { lim: 1.1, key: 7, kp: 2, kpB: 4, act: 30, align: 0.5, brakeHold:
 // you run wide. It gets ABS that brakes each axle to its own grip (`axle`), so you stop where you meant to, slides held
 // at 7° (`cat`), Full's brake assist and a little more traction control. A careful driver gains about 1% on Some, as in
 // GT7 and Forza, since help that keeps merit is the help players accept (Goncalves et al., CHI 2024).
-// Some, either way: on the brakes the catch tightens to `catB` (2.3°), so a hard stop mid-corner doesn't swing the rear
-// out (6.4° before, 3.1° now, pad). Past the tyres' limit the throttle spins the rears (`spin` of their grip; not on a
-// gas key, which can't feed it in), so the rear steps out under power: flooring it mid-corner, 0.9° became 1.8° on a pad
-// and 2.6° on pedals. Holding the rear brakes back while turning was tried too: longer stops, robots ran wide (82 s off).
+// Some, either way: on the brakes the catch tightens to `catB` (4.6°), so a hard stop mid-corner doesn't swing the rear
+// out (6.4° before, 4.9° now, pad; 2.3° felt overcorrected). Past the tyres' limit the throttle spins the rears (`spin`
+// of their grip; not on a gas key, which can't feed it in), so the rear steps out under power: flooring it mid-corner,
+// 0.9° became 3.3° on a pad and 4.1° on pedals. At spin 0.8 pedals fall off a cliff (17.8°, nearly round).
+// Holding the rear brakes back while turning was tried too: longer stops, robots ran wide (82 s off).
 // A third level, Off (no aids, as in F1), was retired: Beginner and Experienced are the two that get played.
-const AIDS = { full: { hold: 0.5, abs: 1, tc: 0.94, esc: 0.1, us: 1, brakeTo: 0.2 }, cpu: { hold: 1, abs: 1, tc: 0.875, esc: 0.05, us: 1 }, some: { abs: 1, tc: 1, spin: 0.3, us: 1, cat: 0.2, catB: 0.04, hand: { axle: 1, cat: 0.12, brakeTo: 0.05, tc: 0.94, spin: 0.2 } } };
+const AIDS = { full: { hold: 0.5, abs: 1, tc: 0.94, esc: 0.1, us: 1, brakeTo: 0.2 }, cpu: { hold: 1, abs: 1, tc: 0.875, esc: 0.05, us: 1 }, some: { abs: 1, tc: 1, spin: 0.6, us: 1, cat: 0.2, catB: 0.08, hand: { axle: 1, cat: 0.12, brakeTo: 0.05, tc: 0.94, spin: 0.45 } } };
 AIDS.pro = { ...AIDS.cpu, tc: 1 };   // how rivals drive when you race on Experienced: the throttle fed in right to the tyres' limit, as a racing driver does (full aids' traction control holds them 1.5% off it)
 const AIDS_HAND = Object.fromEntries(Object.entries(AIDS).map(([k, a]) => [k, { ...a, ...a.hand }]));   // what a pad, keys or touch drives
 function newCarState(T, box = 'auto') {
