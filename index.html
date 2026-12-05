@@ -1232,7 +1232,7 @@ const grassTex = canvasTex(256, 256, (g, w, h) => { g.fillStyle = '#6c8548'; g.f
 // Venue ground, faded in with the venue (uSand, uSea): desert sand from 26-46 m off the tarmac, past a watered verge,
 // and the sea up to a beach. tDist holds each spot's distance to the track (0..320 m) and whether it's in the infield
 // (venueMap), over the window uDistWin; uSeaDir is the coast's facing (xy), offset (z) and wave phase (w).
-const GROUND = { uSand: { value: 0 }, uSea: { value: 0 }, uUrban: { value: 0 }, tDist: { value: new THREE.DataTexture(new Uint8Array([255, 0]), 1, 1, THREE.RGFormat) }, uDistWin: { value: new THREE.Vector4(0, 0, 1, 1) }, uSeaDir: { value: new THREE.Vector4(1, 0, 1e9, 0) }, uSeaC: { value: new THREE.Vector2() },
+const GROUND = { uSand: { value: 0 }, uSea: { value: 0 }, uUrban: { value: 0 }, tDist: { value: new THREE.DataTexture(new Uint8Array([255, 0]), 1, 1, THREE.RGFormat) }, uDistWin: { value: new THREE.Vector4(0, 0, 1, 1) }, uSeaDir: { value: new THREE.Vector4(1, 0, 1e9, 0) }, uSeaC: { value: new THREE.Vector2() }, uHarb: { value: new THREE.Vector4() },
   tHgt: { value: new THREE.DataTexture(new Float32Array(1), 1, 1, THREE.RedFormat, THREE.FloatType) }, uHgtWin: { value: new THREE.Vector4(0, 0, 1, 0) },
   tPlan: { value: new THREE.DataTexture(new Uint8Array(4), 1, 1) }, uPlanWin: { value: new THREE.Vector4(0, 0, 0, 0) } };   // the city's ground plan (buildScenery): roads, lawns, squares, gravel paths   // the ground's height (groundOf's grid: x0, z0, cell, then cells across and down)
 GROUND.tDist.value.needsUpdate = true; GROUND.tHgt.value.needsUpdate = true; GROUND.tPlan.value.needsUpdate = true;
@@ -1263,11 +1263,13 @@ const groundMat = lit(new THREE.MeshStandardMaterial({ map: grassTex, color: new
        float w = dm.y > .5 ? -1e3 : min(dot(q, uSeaDir.xy) - uSeaDir.z - 150. * sin(u / 700. + uSeaDir.w) - 60. * sin(u / 230. + 2.3 * uSeaDir.w), dT - 70.) + (fbm(P / 17.) - .5) * 6.;
        wetM = uSea * smoothstep(-.5, .5, w);
        sd = max(sd, uSea * smoothstep(-16., -9., w) * (1. - wetM));   // a strip of beach
-       sea = mix(vec3(.03, .17, .17), vec3(.004, .03, .075), smoothstep(0., 70., w)) * (.9 + .2 * fbm(P / 60. + uTime * .05));   // turquoise shallows, the Mediterranean's deep clear blue (low in nutrients: NASA Ocean Color)
+       float hb = uHarb.w * (1. - smoothstep(uHarb.y - 10., uHarb.y + 10., abs(u - uHarb.x))) * (1. - smoothstep(uHarb.z - 10., uHarb.z + 6., w));   // inside the harbour: still water, deep at the quays, greener (nutrients pool where water stays: Mediterranean marina studies)
+       sea = mix(mix(vec3(.03, .17, .17), vec3(.004, .04, .11), smoothstep(0., 70., w)), vec3(.011, .05, .048), hb) * (.9 + .2 * fbm(P / 60. + uTime * .05));   // turquoise shallows, the Mediterranean's deep clear blue (low in nutrients: NASA Ocean Color)
        // A calm harbour's chop: four short wind waves (deep-water speeds, sqrt(g k)), each faded out once it's smaller than
        // a few pixels, where its slopes turn into roughness instead (Bruneton et al. 2010), so far water doesn't sparkle.
+       float gm = (.25 + 1.2 * smoothstep(.35, .7, fbm(P / 150. + uTime * .008))) * (1. - .45 * hb);   // glassy slicks and rippled cat's paws, 20-200 m across (Cox & Munk: films damp the short waves); calmer inside the harbour
        for (int i = 0; i < 4; i++) { float fi = float(i), lam = 7.3 * pow(.56, fi), k = 6.2832 / lam; vec2 dd = vec2(cos(.7 + 2.3 * fi), sin(.7 + 2.3 * fi));
-         ripG += dd * (.075 - .013 * fi) * (.4 + 1.2 * fbm(P / (11. * lam) + fi * 3.1)) * cos(dot(dd, P) * k - sqrt(9.81 * k) * uTime + 5. * fbm(P / (4. * lam) + fi * 7.3)) * (1. - smoothstep(lam / 30., lam / 10., fw)); } }   // in patches, crests wandering: one clean sine read as stripes across the bay
+         ripG += gm * dd * (.075 - .013 * fi) * (.4 + 1.2 * fbm(P / (11. * lam) + fi * 3.1)) * cos(dot(dd, P) * k - sqrt(9.81 * k) * uTime + 5. * fbm(P / (4. * lam) + fi * 7.3)) * (1. - smoothstep(lam / 30., lam / 10., fw)); } }   // in patches, crests wandering: one clean sine read as stripes across the bay
      // Street circuits: run-off tarmac to the wall (11.5 m off the centreline), 0.6 m paving slabs on the pavement to
      // the building line, then streets and squares, with a small park here and there.
      if (uUrban > 0.) { float park = smoothstep(.62, .68, fbm(P / 140. + 3.)) * step(46., dT);
@@ -1288,9 +1290,9 @@ const groundMat = lit(new THREE.MeshStandardMaterial({ map: grassTex, color: new
      diffuseColor.rgb = mix(mix(mix(diffuseColor.rgb, sand, sd), urbC, urb), sea, wetM);
      sFade *= (1. - wetM) * (1. - urb); }`, false, `roughnessFactor = mix(roughnessFactor, .05 + .17 * smoothstep(.4, 5., fw), wetM);`);
 { const b = groundMat.onBeforeCompile; groundMat.onBeforeCompile = sh => { b(sh); Object.assign(sh.uniforms, GROUND, REFL.u);
-  sh.fragmentShader = 'uniform float uSand, uSea, uUrban; uniform sampler2D tDist, tPlan; uniform vec4 uPlanWin; uniform vec4 uDistWin, uSeaDir; uniform vec2 uSeaC; float wetM; vec2 ripG;\nuniform sampler2D tRefl, tReflD; uniform mat4 uReflMat; uniform float uRefl, uReflRev;\n' + sh.fragmentShader
+  sh.fragmentShader = 'uniform float uSand, uSea, uUrban; uniform sampler2D tDist, tPlan; uniform vec4 uPlanWin; uniform vec4 uDistWin, uSeaDir, uHarb; uniform vec2 uSeaC; float wetM; vec2 ripG;\nuniform sampler2D tRefl, tReflD; uniform mat4 uReflMat; uniform float uRefl, uReflRev;\n' + sh.fragmentShader
     .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n if (wetM > 0.) normal = normalize(mix(normal, normalize((viewMatrix * vec4(-ripG.x, 1., -ripG.y, 0.)).xyz), wetM));')
-    .replace('#include <output_fragment>', `if (uRefl > 0. && wetM > 0.) { vec4 rc = uReflMat * vec4(vWorld, 1.); vec2 ruv = rc.xy / rc.w + ripG * .06;   // the mirror, through the ripples
+    .replace('#include <output_fragment>', `if (uRefl > 0. && wetM > 0.) { vec4 rc = uReflMat * vec4(vWorld, 1.); vec2 ruv = rc.xy / rc.w + ripG * vec2(.025, .1);   // ripples smear a reflection along the line of sight: tall streaks under each hull   // the mirror, through the ripples
       float rd = texture2D(tReflD, ruv).r, hit = (uReflRev > .5 ? step(1e-7, rd) : 1. - step(.9999999, rd)) * step(0., ruv.x) * step(ruv.x, 1.) * step(0., ruv.y) * step(ruv.y, 1.);
       float Fr = .02 + .98 * pow(1. - max(dot(normalize(cameraPosition - vWorld), normalize(vec3(-ripG.x, 1., -ripG.y))), 0.), 5.);
       outgoingLight = mix(outgoingLight, texture2D(tRefl, ruv).rgb, hit * Fr * wetM * uRefl); }
@@ -3713,20 +3715,37 @@ const YACHT = (() => {
     for (const g of parts) { pos.set(g.attributes.position.array, k * 3); col.set(g.attributes.color.array, k * 3); k += g.attributes.position.count; }
     const out = new THREE.BufferGeometry(); out.setAttribute('position', new THREE.BufferAttribute(pos, 3)); out.setAttribute('color', new THREE.BufferAttribute(col, 3)); out.computeVertexNormals(); return out; };
   const side = (pts, w) => new THREE.ExtrudeGeometry(new THREE.Shape(pts.map(([x, y]) => new THREE.Vector2(x, y))), { depth: w, bevelEnabled: false }).translate(0, 0, -w / 2);
-  const make = (Lh, B, fb, decks, mast) => {
-    const h = Lh / 2, dr = Lh * 0.05, plan = [[-h, -B * 0.46], [Lh * 0.12, -B / 2], [Lh * 0.34, -B * 0.4], [h, 0], [Lh * 0.34, B * 0.4], [Lh * 0.12, B / 2], [-h, B * 0.46]];
-    const hullG = new THREE.ExtrudeGeometry(new THREE.Shape(plan.map(([x, y]) => new THREE.Vector2(x, y))), { depth: fb + dr, bevelEnabled: false }).rotateX(-Math.PI / 2).translate(0, -dr, 0);
-    const hull = paint(hullG, 0xffffff); hull.computeVertexNormals();
-    const parts = []; let y = fb;
-    for (const [a, f, ht, wb] of decks) { const x0 = a * Lh, x1 = f * Lh, rk = ht * 0.9, w = B * wb;
+  // The hull, lofted from stations as a naval architect draws it: half-beam from a flat transom to a fine bow, the sheer
+  // rising a third towards the bow, a raked stem (the keel line climbs to the deck over the last fifth), sections that
+  // flare from a round bilge to the deck edge. A dark band of hull windows below the deck and a dark boot-top at the
+  // waterline, by vertex colour (the instance colour tints the rest: white, navy, grey).
+  const loft = (Lh, B, fb, dr, win) => { const N = 28, P = [], C = [], hw = (t) => 0.5 * B * (t < 0.55 ? 0.92 + 0.08 * smooth(0, 0.3, t) : Math.sqrt(Math.max(0, (1 - t) / 0.45))),
+      yd = t => fb * (1 + 0.32 * Math.pow(smooth(0.45, 1, t), 1.5)), yk = t => lerp(-dr, yd(t), Math.pow(smooth(0.8, 1, t), 1.3));
+    const sec = t => { const w = hw(t), d = yd(t), k = yk(t), x = (t - 0.5) * Lh; return [[x, d, w], [x, d * 0.55, w * 0.99], [x, Math.max(k, 0.08 * fb), w * 0.93], [x, Math.max(k, -0.05 * fb), w * 0.92], [x, lerp(k, 0, 0.35), w * 0.62], [x, k, 0]]; };
+    const col = (y0, y1, t) => { const y = (y0 + y1) / 2; return win && t > 0.12 && t < 0.62 && y > fb * 0.5 && y < fb * 0.8 ? 0.07 : y < 0.12 * fb && y > -0.12 * fb ? 0.12 : 1; };
+    const tri = (a, b, c, v) => { P.push(...a, ...b, ...c); for (let i = 0; i < 3; i++) C.push(v, v, v); };
+    for (let i = 0; i < N; i++) { const t0 = i / N, t1 = (i + 1) / N, A = sec(t0), Bs = sec(t1);
+      for (const sg of [1, -1]) for (let j = 0; j < A.length - 1; j++) { const p = (q, k) => [q[k][0], q[k][1], sg * q[k][2]], a = p(A, j), b = p(A, j + 1), c = p(Bs, j), d = p(Bs, j + 1), v = col(A[j][1], A[j + 1][1], t0);
+        if (sg > 0) { tri(a, b, c, v); tri(c, b, d, v); } else { tri(a, c, b, v); tri(c, d, b, v); } }
+      const a = [A[0][0], A[0][1], A[0][2]], b = [A[0][0], A[0][1], -A[0][2]], c = [Bs[0][0], Bs[0][1], Bs[0][2]], d = [Bs[0][0], Bs[0][1], -Bs[0][2]];
+      tri(a, c, b, 0.93); tri(b, c, d, 0.93); }   // the deck
+    const T = sec(0); for (let j = 0; j < T.length - 1; j++) tri([T[j][0], T[j][1], T[j][2]], [T[j][0], T[j][1], -T[j][2]], [T[j + 1][0], T[j + 1][1], T[j + 1][2]], 1), tri([T[j + 1][0], T[j + 1][1], T[j + 1][2]], [T[j][0], T[j][1], -T[j][2]], [T[j + 1][0], T[j + 1][1], -T[j + 1][2]], 1);   // the transom
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3)); g.computeVertexNormals(); return g; };
+  // Decks stack about 3 m apart, each one's front further back from the bow and more steeply raked than the one below
+  // (the wheelhouse glazed all round), the aft ends stepping back little: open aft decks under the overhangs.
+  const make = (Lh, B, fb, decks, arch) => {
+    const hull = loft(Lh, B, fb, Lh * 0.045, Lh > 30), parts = []; let y = fb;
+    decks.forEach(([a, f, ht, wb], k) => { const x0 = a * Lh, x1 = f * Lh, rk = ht * (1 + 0.5 * k), w = B * wb, top = k === decks.length - 1;
       parts.push(paint(side([[x0, y], [x1, y], [x1 - rk, y + ht], [x0 + 0.2, y + ht]], w), 0xf3f2ee));
-      parts.push(paint(side([[x0 + 0.6, y + ht * 0.3], [x1 - rk * 0.3 - 0.15, y + ht * 0.3], [x1 - rk * 0.85 - 0.15, y + ht * 0.82], [x0 + 0.6, y + ht * 0.82]], w + 0.08), 0x10161c));
-      y += ht; }
-    if (mast) parts.push(paint(new THREE.BoxGeometry(mast[1], mast[2], mast[1] * 0.5).translate(mast[0] * Lh, y + mast[2] / 2, 0), 0xe8e8e6));
-    const hullOut = new THREE.BufferGeometry(); hullOut.setAttribute('position', hull.attributes.position); hullOut.computeVertexNormals();
-    return { hull: hullOut, sup: join(parts) }; };
-  return { small: make(15, 4.3, 1.3, [[-0.34, 0.22, 1.05, 0.86], [-0.16, 0.08, 0.95, 0.74]]),
-    big: make(70, 12, 3.6, [[-0.43, 0.31, 3.1, 0.92], [-0.33, 0.23, 3, 0.86], [-0.21, 0.17, 3, 0.8], [-0.06, 0.13, 2.6, 0.62]], [0.02, 3, 5]) };
+      parts.push(paint(side([[x0 + 0.6, y + ht * (top ? 0.22 : 0.3)], [x1 - rk * 0.25 - 0.1, y + ht * (top ? 0.22 : 0.3)], [x1 - rk * 0.88 - 0.1, y + ht * 0.86], [x0 + 0.6, y + ht * 0.86]], w + 0.08), 0x10161c));
+      parts.push(paint(side([[x0 - 0.4, y + ht - 0.25], [x1 - rk + 0.3, y + ht - 0.25], [x1 - rk + 0.3, y + ht], [x0 - 0.4, y + ht]], w + 0.5), 0xf6f5f1));   // the deck edge overhangs
+      y += ht; });
+    if (arch) { const [ax, ah] = arch, x = ax * Lh, w = B * 0.5;   // the radar arch over the sun deck
+      for (const z of [-w / 2, w / 2]) parts.push(paint(new THREE.BoxGeometry(1.4, ah, 0.5).translate(x, y + ah / 2, z), 0xeceae4));
+      parts.push(paint(new THREE.BoxGeometry(2.2, 0.6, w + 0.5).translate(x, y + ah, 0), 0xeceae4), paint(new THREE.BoxGeometry(0.3, 2.2, 0.3).translate(x, y + ah + 1.4, 0), 0x9aa0a6)); }
+    return { hull, sup: join(parts) }; };
+  return { small: make(15, 3.9, 1.3, [[-0.34, 0.2, 1.05, 0.86], [-0.14, 0.06, 0.95, 0.74]]),
+    big: make(70, 11.8, 3.4, [[-0.44, 0.28, 3.1, 0.93], [-0.36, 0.2, 3.1, 0.87], [-0.27, 0.13, 3, 0.8], [-0.12, 0.06, 2.7, 0.62]], [-0.02, 3.4]) };
 })();
 const PROP = {
   box: new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0),
@@ -4078,7 +4097,7 @@ function sceneryMats() {
   const digit = d => std({ map: canvasTex(128, 96, (g, w, h) => { g.fillStyle = '#f4f4f4'; g.fillRect(0, 0, w, h); g.strokeStyle = '#151a1f'; g.lineWidth = 8; g.strokeRect(4, 4, w - 8, h - 8); g.fillStyle = '#151a1f'; g.font = font(76); g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(d, w / 2, h / 2 + 4); }) });
   return scnMats = {
     paint: std({ color: 0xffffff, roughness: 0.8 }),
-    hull: std({ color: 0xffffff, roughness: 0.22 }, 'hull'), deck: std({ color: 0xffffff, roughness: 0.3, vertexColors: true }, 'deck'),   // gelcoat and painted steel: glossy
+    hull: std({ color: 0xffffff, roughness: 0.22, vertexColors: true, side: THREE.DoubleSide }, 'hull'), deck: std({ color: 0xffffff, roughness: 0.3, vertexColors: true }, 'deck'),   // gelcoat and painted steel: glossy
     built: std({ color: 0xffffff, roughness: 0.85 }, 'built', BUILT_GLSL),
     // Photo-scanned steel roller shutters on the garages (CC0, Poly Haven "Painted Metal Shutter", 2 m), tinted by
     // each team's colour. (Scanned concrete and corrugated iron were tried on the buildings and bridges: a blind judge
@@ -4234,7 +4253,7 @@ function* buildScenery(T, details) {   // yields between its biggest parts: a fr
   if (VN.sea) { let best = Infinity; for (let k = 0; k < 24; k++) { const a = sea.a + k / 24 * TAU, [c, y] = seaFit(a); if (c < best - 1e-6) { best = c; sea.a0 = a; sea.y = y; } } sea.a = sea.a0; }
   const sdx = Math.cos(sea.a), sdz = Math.sin(sea.a), shoreAt = (x, z) => shoreOf(sea.a, x, z);
   const wet = (x, z, m = 0) => !!VN.sea && !V.inside(x, z) && shoreAt(x, z) > -m && V.dist(x, z) > 70 - m;
-  { const dist = V.tex(); T.stage.push(() => { GROUND.tDist.value.dispose(); GROUND.tDist.value = dist; GROUND.uDistWin.value.set(...V.win); GROUND.uSeaDir.value.set(sdx, sdz, sea.off, sea.ph); GROUND.uSeaC.value.set(V.cx, V.cz); }); }
+  { const dist = V.tex(); T.stage.push(() => { GROUND.tDist.value.dispose(); GROUND.tDist.value = dist; GROUND.uDistWin.value.set(...V.win); GROUND.uSeaDir.value.set(sdx, sdz, sea.off, sea.ph); GROUND.uSeaC.value.set(V.cx, V.cz); GROUND.uHarb.value.set(0, 0, 0, 0); }); }
   if (VN.sea) {   // the land comes down to the water: no hills out at sea
     // The water lies at sea.y, not at a fixed zero that a hillside lap could stand 90 m above. The hills sink to it only
     // past the road's banks (R1 = hw + 110), so the ground the road was graded on stays put: sinking it under a bridge
@@ -5076,11 +5095,14 @@ function* buildScenery(T, details) {   // yields between its biggest parts: a fr
     const arm = (u, s0, s1, w, y0, y1, col) => { const [x, z] = SP(u, (s0 + s1) / 2); L.paint.push(x, y0 - T.groundAt(x, z), z, out, s1 - s0, y1 - y0, w, col); };
     const boat = (x, z, yaw, len, hullC) => {   // a yacht of length len, by the model nearest its size
       const big = len >= 34, k = len / (big ? 70 : 15), sy = big ? k ** 0.7 : k ** 0.85, sz = big ? k ** 0.8 : k ** 0.9, y = sY - 0.05 - T.groundAt(x, z);
-      L[big ? 'syacht' : 'yacht'].push(x, y, z, yaw, k, sy, sz, hullC); L[big ? 'ssup' : 'ysup'].push(x, y, z, yaw, k, sy, sz, 0xffffff); };
+      L[big ? 'syacht' : 'yacht'].push(x, y, z, yaw, k, sy, sz, hullC); L[big ? 'ssup' : 'ysup'].push(x, y, z, yaw, k, sy, sz, 0xffffff);
+      if (big) { const fx = Math.cos(yaw), fz = -Math.sin(yaw), q = hr(), fc = q < 0.55 ? 0xb3202a : q < 0.7 ? 0xc8102e : q < 0.85 ? 0x0b3d91 : 0x1f6b3a, sx = x - fx * len * 0.485, sz2 = z - fz * len * 0.485, fy = y + 3.4 * sy;   // the ensign on its staff at the stern: about half of big yachts fly Cayman's red ensign (The Islander)
+        L.paint.push(sx, fy, sz2, yaw, 0.12, 3, 0.12, 0xd8d8d4, sx - fx * 0.7, fy + 1.6, sz2 - fz * 0.7, yaw, 1.4, 0.9, 0.05, fc); } };
     const hullC = () => { const q = hr(); return q < 0.72 ? 0xf6f6f3 : q < 0.88 ? 0x1b2a44 : q < 0.96 ? 0x6e7378 : 0x1d1f22; };   // white mostly, navy the usual alternative, some grey (SuperyachtNews)
     if (H) { const { u0, HW, D } = H, sP = 0.42 * D, uA = u0 - HW, uB = u0 + HW, uT = uB - 0.3 * HW, sM = D - 0.42 * D, fill = Math.min(1, 0.45 + 0.6 * DENS);
       const ROCK = [0x9c968a, 0xa8a294, 0x8e897e, 0xb3ac9c];
-      for (let u = uA; u < uB; u += 10) { seg(u, Math.min(u + 10, uB), -4, 12, sY - 1.5, sY + 1.5, 0xcdc3ae); seg(u, Math.min(u + 10, uB), 1.6, 0.8, sY + 1.5, sY + 1.75, 0xe4ddcc); }   // the quay and its coping
+      for (let u = uA; u < uB; u += 10) { seg(u, Math.min(u + 10, uB), -4, 12, sY - 1.5, sY + 1.5, 0xcdc3ae); seg(u, Math.min(u + 10, uB), 1.6, 0.8, sY + 1.5, sY + 1.75, 0xe4ddcc); seg(u, Math.min(u + 10, uB), 2.06, 0.12, sY - 0.5, sY + 0.28, 0x3b3d33); }   // the quay, its coping, and the wet dark band at the water (the tide moves 17 cm at Monaco: Rouch 1956)
+      for (let u = uA + 8; u < uT; u += 12) seg(u, Math.min(u + 12, uT), D - 8.06, 0.12, sY - 0.5, sY + 0.32, 0x3b3d33);
       arm(uA, -6, D + 8, 16, sY - 1.5, sY + 3.2, 0x9f998c); arm(uA - 6.5, -6, D + 8, 2.2, sY + 3.2, sY + 5.6, 0xd8d0bd);   // the breakwater's root and its parapet
       for (let u = uA; u < uT; u += 12) { seg(u, Math.min(u + 12, uT), D, 16, sY - 1.5, sY + 3.2, 0x9f998c); seg(u, Math.min(u + 12, uT), D + 6.5, 2.2, sY + 3.2, sY + 5.6, 0xd8d0bd); }
       arm(uB, -6, sM, 12, sY - 1.5, sY + 2.6, 0xa39d90); arm(uB + 5, -6, sM, 1.8, sY + 2.6, sY + 4.4, 0xd8d0bd);   // the mole
@@ -5108,6 +5130,7 @@ function* buildScenery(T, details) {   // yields between its biggest parts: a fr
       for (const [ua, sd] of [[uA + 8, 1], [uB - 6, -1]]) for (let ss = 12; ss < (sd > 0 ? sP + 30 : sM - 12);) { const len = 22 + 20 * hr(), beam = (len >= 34 ? 12 * (len / 70) ** 0.8 : 4.3 * (len / 15) ** 0.9);
         ss += beam / 2; const [tx, tz] = tang(ua), [px, pz] = SP(ua + sd * len / 2, ss); if (hr() < fill) boat(px, pz, yawOf(sd * tx, sd * tz), len, hullC()); ss += beam / 2 + 2; }
       for (let k = 0; k < 8; k++) { const [px, pz] = SP(uA + 60 + hr() * (2 * HW - 160), sP + 12 + hr() * (D - sP - 140)); boat(px, pz, hr() * TAU, 8 + hr() * 4, 0xf6f6f3); }   // tenders crossing the basin
+      T.stage.push(() => GROUND.uHarb.value.set(u0, HW, D, 1));
       T.harbour = { u0, HW, D, sY, SP, cam: [SP(uT - 10, D + 2), SP(uA, D * 0.6)] }; }
     // Landmarks, one per zone, each standing out by size, shape or colour (Lynch 1960; Raubal & Winter 2002): a limestone
     // headland past the breakwater's root, its cliffs some 55 m sheer from the sea, an old town on top round a palace and
