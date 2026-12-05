@@ -6580,8 +6580,8 @@ const ENGINE_WORKLET = `
 // CEIL: the master's ceiling, -1 dBFS after the 0.5 master gain at full volume (ASWG-R001's true-peak limit), so a hit can
 // rise a long way over the engine instead of being squashed into the same level as everything else.
 // Rivals are darker and less clipped than your car, so the pack sits under you instead of buzzing over you (as Need for Speed Unbound keeps the player's car up front).
-const RDARK = 0.3, RDRIVE = 0.5, RASPY = 2.2, CAB = 3500, WHOOSH = 100, VERB = 0.14, SLAP = 0.6;   // RASPY: your engine's grit and clipping (picked by ear); CAB: a speaker's roll-off after it, crunch without fizz
-const ASYM = 0.5, REV = 0.85, LIFT = 0.45, BODY = 0.5, WIND = 1.9, ROAD = 0.6, CEIL = 1.78, RAWG = 0.6, KNEE = 0.12, SQ = 0.6, RAWD = 5, sr = sampleRate, C = 343, RIVALS = 8, REF = 9, CROWD = RIVALS;   // speed of sound (m/s); a rival REF m away is as loud as you
+const RDARK = 0.3, RDRIVE = 0.5, RASPY = 2.2, CAB = 3500, WHOOSH = 100, VERB = 0.09, SLAP = 0.4;   // RASPY: your engine's grit and clipping (picked by ear); CAB: a speaker's roll-off after it, crunch without fizz
+const ASYM = 0.5, REV = 0.85, LIFT = 0.45, BODY = 0.5, WIND = 1.2, ROAD = 0.6, CEIL = 1.78, RAWG = 0.6, KNEE = 0.12, SQ = 0.6, RAWD = 5, sr = sampleRate, C = 343, RIVALS = 8, REF = 9, CROWD = RIVALS;   // speed of sound (m/s); a rival REF m away is as loud as you
 let seed = 22222; const rnd = () => (seed = (seed * 1664525 + 1013904223) | 0) / 2147483648;   // cheap noise, -1..1
 const sat = x => x > 3 ? 1 : x < -3 ? -1 : x * (27 + x * x) / (27 + 9 * x * x);              // cheap tanh
 // An overrun pop: unburnt fuel lighting in the hot pipe. A burst of three sharp kicks under 2 ms apart (pops come as
