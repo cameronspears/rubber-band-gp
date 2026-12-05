@@ -4599,14 +4599,15 @@ const carGeo = (() => {
   P.push([new THREE.BoxGeometry(0.03, 0.06, 0.12).translate(-2.33, 0.31, 0), 'lamp']);
   return bake(P);
 })();
-// The driver's helmet, after a modern F1 lid (Bell HP77, Arai GP-7): a long carbon shell, not a ball, with a fuller chin
-// bar and a flatter brow; a visor 5 mm proud of the shell on its own rubber edge, swinging from pivot plates by the
-// ears; an air intake on the crown and a little spoiler at the back. The paint (helmPaint) is clearcoated pearl in the
-// team's colour, with a sponsor strip over the visor. The visor is clear plastic over that paint, tinted and coated
-// with an iridium mirror in the eye port, so it flashes blue to gold as it turns to the sky.
+// The driver's helmet, matched to photographs of race-worn Bell and Arai lids: a long shell with a fuller chin bar
+// and a flatter brow, under a visor that covers the whole face from the forehead to the chin bar and wraps back to
+// pivots by the ears, 5 mm proud of the shell on its own edge. Across its top runs a sponsor strip; under that the
+// smoked tint (an iridium mirror on some drivers), and below it the clear plastic over the paint, ending in a clear lip
+// that stands off the chin. Chrome pivot knobs, clear tear-off tabs, a painted crown intake and a little spoiler at
+// the back. The paint (helmPaint) is candy metallic in the team's colour under a hard clearcoat, with decals.
 // The head leans out in corners, nods under braking and looks where the wheel points (placeCar).
 const HEAD = { x: 0.36, y: 0.6, lean: 0.004, nod: 0.003, look: 0.5 };   // neck pivot (m); lean, nod: rad per m/s²; look: share of steering angle
-const HELM = { c: 0.12, vTop: a => 0.4 - 0.3 * smooth(1.05, 1.45, Math.abs(a)), vBot: a => -0.2 + 0.25 * smooth(0.85, 1.45, Math.abs(a)) };   // shell centre above the neck (m); visor edges (rad of elevation) by azimuth
+const HELM = { c: 0.12, A: 1.5, vTop: a => 0.5 - 0.36 * smooth(0.95, 1.5, Math.abs(a)), vBot: a => -0.3 + 0.34 * smooth(0.8, 1.5, Math.abs(a)) };   // shell centre above the neck (m); visor half-width and edges (rad), by azimuth
 // Shell radius toward azimuth a (0 = straight ahead, + toward the driver's right) and elevation e: an ellipsoid 30 cm
 // long, 25.6 cm wide and 29 cm tall, its chin pushed forward.
 function helmR(a, e) {
@@ -4623,20 +4624,23 @@ function gridGeo(nu, nv, f, wrap) {
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals(); return g;
 }
 const helmetGeo = (() => {
-  const P = [], V = (u, v, lift) => { const a = (u * 2 - 1) * 1.45; return helmP(a, lerp(HELM.vBot(a), HELM.vTop(a), v), lift); };
+  const P = [], V = (u, v, lift) => { const a = (u * 2 - 1) * HELM.A; return helmP(a, lerp(HELM.vBot(a), HELM.vTop(a), v), lift); };
+  const onShell = (a, e, lift, g) => { const p = helmP(a, e, lift), n = p.clone().setY(p.y - HELM.c).normalize(); return g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), n)).translate(p.x, p.y, p.z); };
   P.push([gridGeo(48, 32, (u, v) => helmP(u * TAU, (v - 0.5) * Math.PI), true), 'helmet']);
-  P.push([gridGeo(48, 10, (u, v) => V(u, v, 0.005)), 'visor']);
+  P.push([gridGeo(56, 14, (u, v) => V(u, v, 0.005)), 'visor']);
   // The visor's edge: a strip from the shell up to the visor all the way round its outline.
   const edge = t => { t = (t % 1 + 1) % 1; return t < 0.5 ? [t * 2, 0] : [1 - (t - 0.5) * 2, 1]; };   // bottom edge left to right, then the top back
-  P.push([gridGeo(96, 1, (u, v) => { const [eu, ev] = edge(u); return V(eu, ev, v * 0.0055 - 0.001); }, true), 'dark']);
-  // Pivot plates by the ears, each with its screw, and the tab the driver lifts the visor by, low on the left.
-  for (const s of [1, -1]) {
-    const p = helmP(s * 1.45, 0.075, 0.004), n = p.clone().setY(p.y - HELM.c).normalize(), q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), n);
-    P.push([new THREE.CylinderGeometry(0.019, 0.022, 0.007, 20).applyQuaternion(q).translate(p.x, p.y, p.z), 'carbon'], [new THREE.CylinderGeometry(0.006, 0.006, 0.009, 10).applyQuaternion(q).translate(p.x, p.y, p.z), 'rim']);
-  }
-  { const p = helmP(-0.78, -0.17, 0.008); P.push([new THREE.BoxGeometry(0.022, 0.012, 0.006).rotateY(-0.78).translate(p.x, p.y - 0.004, p.z), 'dark']); }
-  // Crown intake: a carbon scoop on the forehead with its dark mouth facing forward.
-  { const p = helmP(0, 1.0, -0.006); P.push([new THREE.SphereGeometry(1, 20, 10).scale(0.045, 0.017, 0.032).rotateZ(-0.55).translate(p.x, p.y, p.z), 'carbon'], [new THREE.CircleGeometry(1, 16).scale(0.012, 0.007, 1).rotateY(Math.PI / 2).rotateZ(-0.55).translate(p.x + 0.03, p.y + 0.012, p.z), 'dark']); }
+  P.push([gridGeo(112, 1, (u, v) => { const [eu, ev] = edge(u); return V(eu, ev, v * 0.0055 - 0.001); }, true), 'dark']);
+  // The clear lip along the visor's bottom edge, standing 1.5 cm off the chin bar, and the tear-off tabs at its top corners.
+  P.push([gridGeo(40, 2, (u, v) => { const a = (u * 2 - 1) * 1.05; return helmP(a, HELM.vBot(a) - v * 0.1, 0.005 + v * v * 0.012); }), 'clear', false]);
+  for (const s of [1, -1]) P.push([onShell(s * 1.2, 0.36, 0.007, new THREE.BoxGeometry(0.024, 0.0008, 0.034).rotateY(s * 0.4)), 'clear']);
+  // Pivot plates by the ears with a chrome knob, and the tab the driver lifts the visor by, low on the left.
+  for (const s of [1, -1]) P.push([onShell(s * HELM.A, 0.09, 0.004, new THREE.CylinderGeometry(0.02, 0.023, 0.007, 24)), 'carbon'],
+    [onShell(s * HELM.A, 0.09, 0.008, new THREE.SphereGeometry(0.011, 16, 6, 0, TAU, 0, Math.PI / 2).scale(1, 0.55, 1)), 'chrome'], [onShell(s * (HELM.A - 0.17), 0.02, 0.008, new THREE.CylinderGeometry(0.0045, 0.0045, 0.006, 10)), 'chrome']);
+  P.push([onShell(-0.9, HELM.vBot(-0.9) + 0.02, 0.009, new THREE.BoxGeometry(0.022, 0.006, 0.012).rotateY(0.9)), 'dark']);
+  // Crown intake: a low painted ridge on the forehead with a dark mouth facing forward.
+  { const p = helmP(0, 1.12, -0.006); P.push([new THREE.SphereGeometry(1, 24, 10).scale(0.055, 0.011, 0.03).rotateZ(-0.4).translate(p.x, p.y, p.z), 'helmet'],
+    [new THREE.CircleGeometry(1, 20).scale(0.01, 0.004, 1).rotateY(Math.PI / 2).rotateZ(-0.4).translate(p.x + 0.042, p.y + 0.012, p.z), 'dark']); }
   // Rear spoiler: a short aerofoil on two fences at the back of the crown, where the airflow leaves the helmet for the airbox.
   { const p = helmP(Math.PI, 0.5, -0.004); P.push([wing(0.06, 0.006, 0.15, -0.25).translate(p.x + 0.01, p.y + 0.012, 0), 'carbon']);
     P.push([plate([[p.x + 0.02, p.y - 0.01], [p.x - 0.05, p.y - 0.035], [p.x - 0.055, p.y + 0.03], [p.x + 0.01, p.y + 0.025]], 0.004).translate(0, 0, 0.075), 'carbon', true]); }
@@ -4644,41 +4648,64 @@ const helmetGeo = (() => {
 })();
 // Helmet paint, shared by the shell and the clear visor over it (so the paint shows through the visor where it isn't
 // tinted). In the head's own frame: a, e the azimuth and elevation round the shell centre; px one pixel in radians.
+// fx returns how matte (vents, lining) and how metallic (the candy flake in the team colour) each point is.
 const HELM_GLSL = `
-  vec3 helmPaint(vec3 o, vec3 team, float px, out float matte) {
+  #define hb(x, hw) clamp(min(((hw) - abs(x)) / px + .5, 2. * (hw) / px), 0., 1.)
+  #define hs(x) clamp((x) / px + .5, 0., 1.)
+  #define sq(x, y, n) pow(pow(abs(x), n) + pow(abs(y), n), 1. / n)
+  vec3 helmPaint(vec3 o, vec3 team, float px, out vec2 fx) {
     vec3 d = normalize(o - vec3(0., ${HELM.c.toFixed(3)}, 0.)); float a = atan(d.z, d.x), e = asin(clamp(d.y, -1., 1.)), aa = abs(a);
-    #define hb(x, hw) clamp(min(((hw) - abs(x)) / px + .5, 2. * (hw) / px), 0., 1.)
-    #define hs(x) clamp((x) / px + .5, 0., 1.)
     vec3 base = dot(team, vec3(.2126, .7152, .0722)) > .55 ? vec3(.025) : vec3(.86, .86, .84);
     float crown = e - (.62 - .55 * smoothstep(.7, 2.8, aa) + .05 * sin(aa * 3.));       // the team colour pours over the top and down the back
     float swoosh = e - (-.28 + .42 * smoothstep(.55, 2.4, aa));                          // a band from the chin bar sweeping back up into it
     float m = max(hs(crown), hb(swoosh, .055) * step(.5, aa));
-    m = max(m, hs(-.32 - e) * hs(1.15 - aa));                                            // chin bar
+    m = max(m, hs(-.38 - e) * hs(1.2 - aa));                                             // chin bar
     vec3 col = mix(base, team, m);
+    float low = hs(-(swoosh + .075)) * hs(aa - 1.3);                                   // the lower back in a deep shade of the team colour
+    col = mix(col, team * .38, low); m = max(m, low);
     col = mix(col, vec3(.85, .62, .1), .9 * max(hb(crown, .007), hb(abs(swoosh) - .07, .005) * step(.62, aa)));   // gold pinstripes
-    matte = 0.;
-    if (e > .44 && e < .6 && aa < .88) { col = vec3(.02); vec2 uv = vec2(.5 - a / 1.76, .66 + (e - .44) / .16 * .32); col = mix(col, vec3(.9), texture2D(tLivery, uv).a); }   // sponsor strip over the visor
+    fx = vec2(0., m * .55);
+    if (e > .33 && e < .49 && aa < 1.0) { col = vec3(.02); fx.y = 0.; col = mix(col, vec3(.92), texture2D(tLivery, vec2(.5 - a / 2., .66 + (e - .33) / .16 * .32)).a); }   // sponsor strip across the visor top
+    float side = (2.65 - aa) / 1.05;                                                     // the team sponsor along each side of the crown
+    if (side > 0. && side < 1. && e > .2 && e < .44) col = mix(col, m > .5 ? base : team, texture2D(tLivery, vec2(a > 0. ? side : 1. - side, .34 + (e - .2) / .24 * .3)).a);
+    float ov = sq((aa - 1.15) / .3, (e + .42) / .1, 2.);                                 // the maker's oval on the chin bar
+    if (ov < 1.15) { col = mix(col, vec3(.08), hs(1.15 - ov)); col = mix(col, vec3(.93), hs(1. - ov)); float u = (aa - .87) / .56;
+      col = mix(col, vec3(.75, .08, .08), texture2D(tLivery, vec2(.45 + .52 * (a > 0. ? 1. - u : u), .04 + (e + .52) / .2 * .28)).a * step(ov, 1.)); fx.y *= hs(ov - 1.15); }
     if (aa > 2.75 && e > -.05 && e < .3) { vec2 uv = vec2(.06 + (.5 + sign(a) * (3.1416 - aa) / .78) * .38, .04 + (e + .05) / .35 * .28); col = mix(col, m > .5 ? base : team, texture2D(tLivery, uv).a); }   // race number at the back
-    float vent = hb(aa, .2) * max(hb(e + .36, .011), hb(e + .43, .011));                 // chin vents
-    float lining = hs(-.1 - .03 * max(d.x, 0.) - (o.y - ${HELM.c.toFixed(3)}));                  // the padded lining and collar under the shell's edge
-    matte = max(vent, lining); col = mix(col, vec3(.015), matte);
+    float vent = hb(aa, .2) * max(hb(e + .44, .011), hb(e + .51, .011));                 // chin vents
+    vent = max(vent, hs(.012 - length(vec2(aa - .28, e - .58))));                        // breather holes over the brow
+    float lining = hs(-.1 - .03 * max(d.x, 0.) - (o.y - ${HELM.c.toFixed(3)}));          // the padded lining and collar under the shell's edge
+    fx.x = max(vent, lining); fx.y *= 1. - fx.x; col = mix(col, vec3(.015), fx.x);
     return col;
   }`;
 function helmPaint(mat, visor) {
-  const b = mat.onBeforeCompile; mat.customProgramCacheKey = () => 'lit-helm-' + (visor ? 'visor' : 'shell');
+  const b = mat.onBeforeCompile; mat.customProgramCacheKey = () => 'lit-helm-' + (visor ? 'visor' : 'shell') + (mat.iridescence > 0 ? '-irid' : '');
   mat.onBeforeCompile = sh => { b(sh); sh.uniforms.tLivery = { value: LIVERY_TEX };
     sh.vertexShader = 'varying vec3 vObj;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vObj = position;');
     sh.fragmentShader = 'varying vec3 vObj; uniform sampler2D tLivery;\n' + HELM_GLSL + sh.fragmentShader
       .replace('#include <map_fragment>', `#include <map_fragment>
-        vec3 hd = normalize(vObj - vec3(0., ${HELM.c.toFixed(3)}, 0.)); float hpx = max(1e-4, length(fwidth(hd))), hMatte;
-        diffuseColor.rgb = helmPaint(vObj, diffuseColor.rgb, hpx, hMatte);
-        ${visor ? `float ha = atan(hd.z, hd.x), he = asin(clamp(hd.y, -1., 1.)), sq = pow(pow(abs(ha) / .95, 6.) + pow(abs(he - .12) / .23, 6.), 1. / 6.);
-        float tint = clamp((1. - sq) / (hpx * 1.4) + .5, 0., 1.);   // the eye port, edge antialiased
-        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.3, .35, .44), tint);` : ''}`)
+        vec3 hd = normalize(vObj - vec3(0., ${HELM.c.toFixed(3)}, 0.)); float hpx = max(1e-4, length(fwidth(hd))); vec2 hfx;
+        diffuseColor.rgb = helmPaint(vObj, diffuseColor.rgb, hpx, hfx);
+        ${visor ? `float ha = atan(hd.z, hd.x), he = asin(clamp(hd.y, -1., 1.));
+        float tint = clamp((1. - sq(ha / 1.22, (he - .075) / .245, 8.)) / (hpx * 1.4) + .5, 0., 1.) * step(he, .33);   // the tinted band under the strip, edge antialiased
+        #ifdef USE_IRIDESCENCE
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.32, .36, .42), tint);   // iridium: a thin metal mirror under a coloured film
+        #else
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.012, .013, .015), tint);   // smoked: dark glass, only its surface reflects
+        #endif` : ''}`)
       .replace('#include <metalnessmap_fragment>', `#include <metalnessmap_fragment>
-        roughnessFactor = mix(roughnessFactor, .85, hMatte);${visor ? ' metalnessFactor = mix(metalnessFactor, 1., tint); roughnessFactor = mix(roughnessFactor, .035, tint);' : ''}`)
+        metalnessFactor = hfx.y; roughnessFactor = mix(mix(roughnessFactor, .22, hfx.y), .85, hfx.x);${visor ? `
+        #ifdef USE_IRIDESCENCE
+          metalnessFactor = mix(metalnessFactor, 1., tint);
+        #else
+          metalnessFactor *= 1. - tint;
+        #endif
+        roughnessFactor = mix(roughnessFactor, .07, tint);   // a touch of blur: the sky's clouds read as smears, not grime` : ''}`)
       .replace('#include <lights_physical_fragment>', `#include <lights_physical_fragment>
-        material.clearcoat *= 1. - hMatte;${visor ? ' material.iridescence *= tint;' : ''}`); };
+        material.clearcoat *= 1. - hfx.x;${visor ? `
+        #ifdef USE_IRIDESCENCE
+          material.iridescence *= tint;
+        #endif` : ''}`); };
   return mat;
 }
 // Wheel, built like the real thing: an 18-inch rim (457 mm) with a thin metal lip and the flat aero cover F1 has run
@@ -4779,7 +4806,8 @@ const SIDEWALL = COMPOUND.map((_, k) => [0, 0.04, 0.15, 1].map(b => sidewallTex(
 const carMats = { carbon: carStd({ color: 0x141518, roughness: 0.6, envMapIntensity: 0.8 }), dark: carStd({ color: 0x08090a, roughness: 0.9 }),
   tyre: carStd({ map: TREAD[0].map, roughnessMap: TREAD[0].data, bumpMap: TREAD[0].data, bumpScale: 0.15, roughness: 1, envMapIntensity: 0.6 }, true), sidewall: carStd({ map: SIDEWALL[0][0], roughness: 0.55, envMapIntensity: 0.5 }, true),
   rim: carStd({ color: 0x9a9fa5, roughness: 0.3, metalness: 0.9 }, true), cover: carStd({ color: 0x1b1d21, roughness: 0.45, metalness: 0.3 }, true),
-  mirror: carStd({ color: 0xc8ccd0, roughness: 0.04, metalness: 1, envMapIntensity: 1.2 }) };   // mirror glass shows the sky
+  mirror: carStd({ color: 0xc8ccd0, roughness: 0.04, metalness: 1, envMapIntensity: 1.2 }),   // mirror glass shows the sky
+  chrome: carStd({ color: 0xe2e5e8, roughness: 0.12, metalness: 1 }), clear: carStd({ color: 0xe8eef2, roughness: 0.04, transparent: true, opacity: 0.3, depthWrite: false }) };
 // Livery, painted by the shader in the car's own frame (x forward, y up, z across): a contrasting nose, a pinstriped
 // sweep rising along the sidepods, a spine stripe over the engine cover, and sponsor names and the race number as
 // decals projected from the side and from above, like every real F1 car's wrap. Accent: white on dark paint, black on light.
@@ -4844,14 +4872,14 @@ function bakeCarAO(color) {   // color: one already painted, so the bake adds no
   o.filter = `blur(${0.25 * PX}px)`; o.drawImage(src, 0, 0);   // ...over a wide soft one
   return CAR_AO.mat = new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(out), color: 0x000000, transparent: true, depthWrite: false });
 }
-const helmShell = (team, visor) => carMat(helmPaint(lit(new THREE.MeshPhysicalMaterial({ color: team, roughness: 0.3, clearcoat: 1, clearcoatRoughness: 0.03, envMap: CAR_ENV.tex, envMapIntensity: 0.9,
-  ...visor && { iridescence: 1, iridescenceIOR: 1.8, iridescenceThicknessRange: [250, 650] } }), 'helm', null, 1), visor));
+const helmShell = (team, visor, irid) => carMat(helmPaint(lit(new THREE.MeshPhysicalMaterial({ color: team, roughness: 0.3, clearcoat: 1, clearcoatRoughness: 0.03, envMap: CAR_ENV.tex, envMapIntensity: 0.9,
+  ...irid && { iridescence: 1, iridescenceIOR: 1.8, iridescenceThicknessRange: [250, 650] } }), 'helm', null, 1), visor));
 function makeCar(color, ghost) {
   const g = new THREE.Group(), body = new THREE.Group(), ghostMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.32, depthWrite: false });
   if (!paintCache.has(color)) {   // race liveries are deep and saturated: the band's hue at paint depth, under a thin hard clearcoat
     const hsl = new THREE.Color(color).getHSL({}), base = hsl.s < 0.2 ? new THREE.Color(color) : new THREE.Color().setHSL(hsl.h, Math.max(hsl.s, 0.8), Math.min(hsl.l, 0.42));   // white, silver and black stay as they are
     paintCache.set(color, { paint: carMat(livery(lit(new THREE.MeshPhysicalMaterial({ color: base, vertexColors: true, roughness: 0.42, clearcoat: 1, clearcoatRoughness: 0.04, envMap: CAR_ENV.tex, envMapIntensity: 0.8 }), 'paint', null, 1))),
-      helmet: helmShell(base, false), visor: helmShell(base, true) });   // the helmet in team colours (black on a white car)
+      helmet: helmShell(base, false), visor: helmShell(base, true, (hsl.h * 5.3) % 1 > 0.5) });   // some drivers run an iridium visor, the rest smoked   // the helmet in team colours (black on a white car)
   }
   const lamp = new THREE.MeshBasicMaterial({ color: 0x3a0806 }), mats = { ...carMats, ...paintCache.get(color), lamp };
   const mesh = (b) => { const m = new THREE.Mesh(b.geo, ghost ? ghostMat : b.keys.map(k => mats[k])); m.castShadow = !ghost; return m; };
