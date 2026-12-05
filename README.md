@@ -1198,10 +1198,10 @@ Where things go beside the road now follows the FIA's own rulebooks for Grade 1 
 
 | 33 open-ground circuits, 124 km | Before | Now |
 |---|---|---|
-| Corner length with at least the FIA's 30 m of run-off | 1% | 37% |
-| Corner length with the run-off its speed needs | 0% | 18% |
-| Average run-off depth (need: 71 m) | 9.5 m | 33.6 m |
-| Corners over 180 km/h with no run-off at all | 99% | 54% |
+| Corner length with at least the FIA's 30 m of run-off | 1% | 41% |
+| Corner length with the run-off its speed needs | 0% | 21% |
+| Average run-off depth (need: 71 m) | 9.5 m | 35.8 m |
+| Corners over 180 km/h with no run-off at all | 99% | 51% |
 | Kerb length on the outside of a corner's way in | 25% | 0% |
 | Ground over the pit lane, worst spot (l-53) | 3.07 m | under the tarmac |
 
