@@ -5079,7 +5079,7 @@ function* buildScenery(T, details) {   // yields between its biggest parts: a fr
   // inner face, as on Monaco's T. A few more ride at anchor off the coast, as some 180 do in race week (Riviera Radio).
   // (u, s): metres along the coast and out to sea from the shoreline, the coordinates shoreAt() is drawn in.
   if (VN.sea) {
-    const hr = rng(T.M * 433 + 7), wv = u => 150 * Math.sin(u / 700 + sea.ph) + 60 * Math.sin(u / 230 + 2.3 * sea.ph);
+    const hr = rng(T.M * 433 + 7), fr = rng(T.M * 433 + 11), wv = u => 150 * Math.sin(u / 700 + sea.ph) + 60 * Math.sin(u / 230 + 2.3 * sea.ph);
     const SP = (u, s) => { const a = sea.off + wv(u) + s; return [V.cx + a * sdx - u * sdz, V.cz + a * sdz + u * sdx]; };
     const yawOf = (dx, dz) => Math.atan2(-dz, dx), sY = sea.y, out = yawOf(sdx, sdz);
     const tang = u => { const [x0, z0] = SP(u - 2, 0), [x1, z1] = SP(u + 2, 0), l = Math.hypot(x1 - x0, z1 - z0); return [(x1 - x0) / l, (z1 - z0) / l]; };
@@ -5096,7 +5096,7 @@ function* buildScenery(T, details) {   // yields between its biggest parts: a fr
     const boat = (x, z, yaw, len, hullC) => {   // a yacht of length len, by the model nearest its size
       const big = len >= 34, k = len / (big ? 70 : 15), sy = big ? k ** 0.7 : k ** 0.85, sz = big ? k ** 0.8 : k ** 0.9, y = sY - 0.05 - T.groundAt(x, z);
       L[big ? 'syacht' : 'yacht'].push(x, y, z, yaw, k, sy, sz, hullC); L[big ? 'ssup' : 'ysup'].push(x, y, z, yaw, k, sy, sz, 0xffffff);
-      if (big) { const fx = Math.cos(yaw), fz = -Math.sin(yaw), q = hr(), fc = q < 0.55 ? 0xb3202a : q < 0.7 ? 0xc8102e : q < 0.85 ? 0x0b3d91 : 0x1f6b3a, sx = x - fx * len * 0.485, sz2 = z - fz * len * 0.485, fy = y + 3.4 * sy;   // the ensign on its staff at the stern: about half of big yachts fly Cayman's red ensign (The Islander)
+      if (big) { const fx = Math.cos(yaw), fz = -Math.sin(yaw), q = fr(), fc = q < 0.55 ? 0xb3202a : q < 0.7 ? 0xc8102e : q < 0.85 ? 0x0b3d91 : 0x1f6b3a, sx = x - fx * len * 0.485, sz2 = z - fz * len * 0.485, fy = y + 3.4 * sy;   // the ensign on its staff at the stern: about half of big yachts fly Cayman's red ensign (The Islander)
         L.paint.push(sx, fy, sz2, yaw, 0.12, 3, 0.12, 0xd8d8d4, sx - fx * 0.7, fy + 1.6, sz2 - fz * 0.7, yaw, 1.4, 0.9, 0.05, fc); } };
     const hullC = () => { const q = hr(); return q < 0.72 ? 0xf6f6f3 : q < 0.88 ? 0x1b2a44 : q < 0.96 ? 0x6e7378 : 0x1d1f22; };   // white mostly, navy the usual alternative, some grey (SuperyachtNews)
     if (H) { const { u0, HW, D } = H, sP = 0.42 * D, uA = u0 - HW, uB = u0 + HW, uT = uB - 0.3 * HW, sM = D - 0.42 * D, fill = Math.min(1, 0.45 + 0.6 * DENS);
@@ -5178,7 +5178,7 @@ function* buildScenery(T, details) {   // yields between its biggest parts: a fr
         L.paint.push(x, 44.5, z, yaw, w + 0.9, 0.9, w + 0.9, pale); L.hip.push(x, 45.4, z, yaw, w + 0.6, 6.5, w + 0.6, 0xb05f40);
         T.campanile = [x, z]; break found; }
     }
-    for (let k = 0; k < 10 * DENS; k++) { const [px, pz] = SP((hr() - 0.5) * (V.ext * 2 + 1600), 380 + hr() * 700); if (open(px, pz)) boat(px, pz, out + Math.PI + (hr() - 0.5) * 0.6, 45 + 70 * hr(), hullC()); }   // at anchor, bows to the sea breeze
+    for (let k = 0; k < 10 * DENS; k++) { const [px, pz] = SP((hr() - 0.5) * (V.ext * 2 + 1600), 380 + hr() * 700); if (open(px, pz)) boat(px, pz, out + (hr() - 0.5) * 0.6, 45 + 70 * hr(), hullC()); }   // at anchor, bows into the onshore sea breeze
     V.cells((x, z, d) => { const px = x + (r() - .5) * 8, pz = z + (r() - .5) * 8;
       if (!wet(px, pz, 4) && wet(px + sdx * 26, pz + sdz * 26) && d > hw + 30 && r() < 0.8) put('palm', px, 0, pz, r() * TAU, 0.8, 1.2 + r() * 0.5, 0.8, hsl(0.2 + r() * 0.06, 0.42, 0.22 + r() * 0.08)); });   // a promenade of palms
   }
