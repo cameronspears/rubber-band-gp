@@ -334,6 +334,7 @@ body.touch #help { display: none; }
   </div>
   <div class="opts" role="group" aria-label="Settings">
     <div class="opt" data-opt="vol" data-label="Volume"></div>
+    <div class="opt" data-opt="mix" data-label="Sound"></div>
     <div class="opt" data-opt="line" data-label="Braking line"></div>
     <div class="opt" data-opt="box" data-label="Gearbox"></div>
     <div class="opt" data-opt="aids" data-label="Driving aids"></div>
@@ -350,6 +351,7 @@ body.touch #help { display: none; }
   <h2 id="settingsTitle">Settings</h2>
   <div class="opts" role="group" aria-labelledby="settingsTitle">
     <div class="opt" data-opt="vol" data-label="Volume"></div>
+    <div class="opt" data-opt="mix" data-label="Sound"></div>
     <div class="opt" data-opt="line" data-label="Braking line"></div>
     <div class="opt pad-only" data-opt="rumble" data-label="Rumble" hidden></div>
     <div class="opt ps-only" data-opt="trig" data-label="PS5 triggers" hidden></div>
@@ -748,7 +750,7 @@ float cloudField(vec2 uv) { vec2 st = (uv - uCloudWin.xy) * uCloudWin.z;
   return st.x > .001 && st.y > .001 && st.x < .999 && st.y < .999 ? texture2D(tCloud, st).r : fbm(uv); }
 // Tunnels (TUN): a 2 m mask of where the lap runs under a roof, faded over the first 16 m inside each portal. Inside,
 // sun and sky are shut out and the tunnel's own lamps light everything, car included.
-uniform sampler2D tTun; uniform vec4 uTunWin; uniform vec3 uLamp;
+uniform sampler2D tTun; uniform vec4 uTunWin; uniform vec3 uLamp; uniform vec4 uLampP[24];
 // Sky light at this pixel, from the track's baked volume (SKYV); weight 0 outside it, fading at its edges and top.
 uniform sampler3D tSkyA, tSkyB, tSkyC; uniform sampler2D tSkyBase; uniform vec4 uSkyWin; uniform vec3 uSkyGrid; uniform float uSunK, uSkyFade;
 float skyVolume(vec3 n, out vec3 E) { E = vec3(0.); if (uSkyWin.z == 0.) return 0.;
@@ -788,8 +790,19 @@ function bakeClouds() {   // cloud-space point above the camera (sun-ray offset,
 }
 // Tunnel lighting, owned by the track on show (setTunnel): mask texture, its window, lamp light, and a CPU copy of
 // the mask for the camera's eye adaptation. Empty until a track with a tunnel is built.
-const TUN = { u: { tTun: { value: null }, uTunWin: { value: new THREE.Vector4(0, 0, 0, 0) }, uLamp: { value: new THREE.Vector3(0.95, 1, 1.08) } }, data: null, nx: 0, nz: 0, adapt: 1 };
-function setTunnel(data, nx, nz, win) {
+// The lamps near the car light as real lamps do (uLampP: TUN.NL of them, xyz and a weight that fades the ends of the
+// set in and out as it slides along), so pools of light lie under each one and bands of light sweep over the car;
+// the rest of the tunnel's lamps, and their bounce off the tiles, stay one even fill.
+const TUN = { u: { tTun: { value: null }, uTunWin: { value: new THREE.Vector4(0, 0, 0, 0) }, uLamp: { value: new THREE.Vector3(0.95, 1, 1.08) }, uLampP: { value: Array.from({ length: 24 }, () => new THREE.Vector4()) } }, NL: 24, data: null, nx: 0, nz: 0, adapt: 1, lamps: null, n: 0 };
+function aimTunnelLamps(x, z) {   // the 12 lamp pairs nearest (x, z), a fraction of a lamp at each end of the set
+  const P = TUN.u.uLampP.value, L = TUN.lamps, n = TUN.n; if (!L) return P.forEach(v => v.w = 0);
+  let best = 0, bd = Infinity; for (let i = 0; i < n; i++) { const d = (L[3 * i] - x) ** 2 + (L[3 * i + 2] - z) ** 2; if (d < bd) { bd = d; best = i; } }
+  const i1 = Math.min(n - 1, best + 1), f = ((x - L[3 * best]) * (L[3 * i1] - L[3 * best]) + (z - L[3 * best + 2]) * (L[3 * i1 + 2] - L[3 * best + 2])) / Math.max(1e-6, (L[3 * i1] - L[3 * best]) ** 2 + (L[3 * i1 + 2] - L[3 * best + 2]) ** 2);
+  const c = best + clamp(f, -1, 1), h = TUN.NL / 4, k0 = Math.round(c) - h + 1;   // c: where (x, z) sits, in lamps
+  for (let k = 0; k < TUN.NL / 2; k++) { const i = k0 + k, w = i < 0 || i >= n ? 0 : clamp(h - Math.abs(i - c), 0, 1);
+    for (const s of [0, 1]) { const j = s * n + clamp(i, 0, n - 1); P[2 * k + s].set(L[3 * j], L[3 * j + 1], L[3 * j + 2], w); } }
+}
+function setTunnel(data, nx, nz, win, lamps = null, n = 0) { TUN.lamps = lamps; TUN.n = n; aimTunnelLamps(0, 0);
   if (TUN.u.tTun.value) TUN.u.tTun.value.dispose();
   const t = new THREE.DataTexture(data || new Uint8Array(1), data ? nx : 1, data ? nz : 1, THREE.RedFormat); t.unpackAlignment = 1; t.magFilter = t.minFilter = THREE.LinearFilter; t.needsUpdate = true;
   TUN.u.tTun.value = t; TUN.u.uTunWin.value.set(...(data ? win : [0, 0, 0, 0])); Object.assign(TUN, { data, nx, nz, win });
@@ -1077,7 +1090,10 @@ function lit(mat, key, frag, moving, rough) {   // moving: 1 the car body, 2 its
         // and dims sky reflections by as much as the sky is hidden.
         + '#if NUM_HEMI_LIGHTS > 0\n for (int i = 0; i < NUM_HEMI_LIGHTS; i++) irradiance -= skyW * getHemisphereLightIrradiance(hemisphereLights[i], geometry.normal);\n#endif\n'
         + 'radiance *= mix(1., clamp(dot(skyE, vec3(.2126, .7152, .0722)) / max(dot(iblOpen, vec3(.2126, .7152, .0722)), 1e-4), 0., 1.), skyW);\n'
-        + 'iblIrradiance = mix(iblOpen, skyE, skyW) * (1. - .97 * tunM); radiance = radiance * (1. - .85 * tunM) + tunM * uLamp * .35; irradiance = irradiance * (1. - .97 * tunM) + tunM * uLamp + uFlood * fldE * uFloodC * (1. - tunM);   // one dial for sky fill; tunnel lamps; floodlight bounce\n#include <lights_fragment_end>');
+        // Each near lamp: a 1.1 m LED bar facing down, its light 4 times stronger straight down than sideways.
+        + 'if (tunM > 0.) for (int i = 0; i < 24; i++) { vec4 lp = uLampP[i]; if (lp.w <= 0.) continue; vec3 Lw = lp.xyz - vWorld; float d2 = max(dot(Lw, Lw), .5); vec3 l = Lw * inversesqrt(d2);\n'
+        + '  IncidentLight il; il.direction = normalize((viewMatrix * vec4(l, 0.)).xyz); il.color = uLamp * (lp.w * tunM * 7. * (.25 + .75 * clamp(l.y, 0., 1.)) / d2); il.visible = true; RE_Direct(il, geometry, material, reflectedLight); }\n'
+        + 'iblIrradiance = mix(iblOpen, skyE, skyW) * (1. - .97 * tunM); radiance = radiance * (1. - .85 * tunM) + tunM * uLamp * .2; irradiance = irradiance * (1. - .97 * tunM) + tunM * uLamp * .45 + uFlood * fldE * uFloodC * (1. - tunM);   // one dial for sky fill; tunnel lamps; floodlight bounce\n#include <lights_fragment_end>');
     // Opaque surfaces tell the finishing pass how much of their light is sky fill (alpha = 1 - share), so ambient
     // occlusion darkens only that part: a sunlit wall stays sunlit right down to its foot, its shady side does not.
     if (!mat.transparent) sh.fragmentShader = sh.fragmentShader.replace('#include <output_fragment>', `float skyShare = dot(reflectedLight.indirectDiffuse + reflectedLight.indirectSpecular, vec3(.2126, .7152, .0722)) / max(1e-5, dot(outgoingLight, vec3(.2126, .7152, .0722)));
@@ -1445,6 +1461,37 @@ const boardGLSL = uLen => `vec2 aq = vec2(vUv.x * ${uLen.toFixed(1)}, vWorld.y);
    diffuseColor.rgb *= 1. - .18 * smoothstep(.55, .9, fbm(vec2(aq.x * 2.3, aq.y * .4) + 5.)) * aNear;
    diffuseColor.rgb *= mix(vec3(.5, .46, .4), vec3(1.), smoothstep(.0, .5, vWorld.y - .3 * fbm(vec2(aq.x * 1.7, 0.))));
    diffuseColor.rgb *= 1. - .55 * smoothstep(.62, .85, fbm(aq * vec2(.35, 3.) + 9.)) * (1. - smoothstep(.25, .75, vWorld.y)) * step(.6, fbm(vec2(aq.x / 9., 1.)));`;
+// The banner over the guardrail (BANNER): seams where each 5.3 m banner overlaps the next, a hem top and bottom with a
+// brass eyelet every 50 cm and a black cable tie through it round the rail, the W-beam's ridges showing through the
+// stretched mesh, the cloth pulled taut between ties, and sun fading. On street circuits the banner hangs on a concrete
+// block (vUv.y < 0). adH is the cloth's relief in metres, turned into shading by ADS_NORMAL; it fades out before it
+// could shimmer, as the eyelets fade into the hem's average.
+const ADS_GLSL = `float am = vUv.x * 32., av = vUv.y, amw = fwidth(am), adNear = 1. - smoothstep(.004, .02, amw), adH = 0.;
+   vec3 adSat = diffuseColor.rgb; diffuseColor.rgb = mix(adSat, vec3(dot(adSat, vec3(.3, .55, .15))), .12 + .1 * fbm(vec2(am / 7., 3.)));   // sun-faded print
+   float sp = fract(am / 5.3333) * 5.3333, sd = min(sp, 5.3333 - sp);
+   diffuseColor.rgb *= 1. - .5 * (1. - smoothstep(.004, .012 + amw, sd)) - .12 * (1. - smoothstep(.01, .05 + amw, sd)) * step(sp, 2.);   // the joint, and the overlapping edge's shadow
+   float hem = min(av, 1. - av) * .75;   // metres from the nearest edge
+   vec2 ep = vec2((fract(am / .5) - .5) * .5, hem - .035); float er = length(ep);
+   diffuseColor.rgb *= 1. - .1 * (1. - smoothstep(.024, .028 + amw, hem));   // the folded hem, two layers thick
+   diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.03), (1. - smoothstep(.0035, .0035 + amw, abs(ep.x))) * step(ep.y, 0.) * step(0., hem) * adNear);   // cable tie over the edge
+   diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.72, .66, .5), (1. - smoothstep(.011, .011 + amw, er)) * adNear);   // eyelet
+   diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.05), (1. - smoothstep(.006, .006 + amw, er)) * adNear);   // its hole, the tie through it
+   float hm = av * .75; adH = (.004 * cos(hm / .75 * 4. * 6.2832) + .003 * sin(3.1416 * fract(am / .5)) * smoothstep(.2, .02, hem)) * adNear;
+   if (av < 0.) { vec2 cq = vec2(am, vWorld.y); adH = 0.; diffuseColor.rgb = vec3(.56, .55, .52) * (.8 + .3 * fbm(cq * 1.7)) * (1. + grit(cq, 9., .1)); diffuseColor.rgb *= 1. - .5 * (1. - smoothstep(.01, .02 + amw, min(fract(am / 2.5) * 2.5, 2.5 - fract(am / 2.5) * 2.5))); }   // concrete blocks, 2.5 m each
+`;
+// Relief from a height in metres (Mikkelsen's surface-gradient bump, as three's bumpmap): for ADS_GLSL's cloth.
+const ADS_NORMAL = `{ vec3 bx = dFdx(-vViewPosition), by = dFdy(-vViewPosition), r1 = cross(by, normal), r2 = cross(normal, bx); float det = dot(bx, r1) * faceDirection;
+   normal = normalize(abs(det) * normal - sign(det) * (dFdx(adH) * r1 + dFdy(adH) * r2)); }`;
+// Chain-link debris fence (FIA Standard 3502): 50 mm diamonds of 4 mm wire, and steel cables every 50 cm, as on the
+// Geobrugg fences homologated for Grade 1 circuits. vUv is metres (along, up from the road). Each wire is a box filter of
+// its own width over the pixel, worked out exactly (PULSE), so a close fence shows every wire and a far one fades to
+// the see-through grey haze real chain-link becomes, without crawling.
+const FENCE_GLSL = `#define PT(x, w) (floor(x) * (w) + clamp(fract(x) - 1. + (w), 0., (w)))
+   #define PULSE(x, w, f) ((PT((x) + .5 * (f), w) - PT((x) - .5 * (f), w)) / max(f, 1e-4))
+   vec2 fp = vec2(vUv.x * .66, vUv.y); float d1 = (fp.x + fp.y) * 14.142, d2 = (fp.x - fp.y) * 14.142, cy = fp.y * 2.;
+   float c1 = PULSE(d1, .08, fwidth(d1)), c2 = PULSE(d2, .08, fwidth(d2)), mesh = 1. - (1. - c1) * (1. - c2), cab = PULSE(cy, .02, fwidth(cy));
+   diffuseColor.rgb = mix(vec3(.6, .62, .64) * (.85 + .3 * fbm(fp * vec2(.4, 1.5))), vec3(.3, .31, .33), cab / max(.001, max(mesh * .9, cab))) * mix(.55, 1., smoothstep(.05, .7, fp.y));
+   diffuseColor.a = max(mesh * .9, cab);`;
 const contactTex = canvasTex(64, 4, (g, w, h) => { const gr = g.createLinearGradient(0, 0, w, 0); gr.addColorStop(0, '#fff'); gr.addColorStop(0.3, '#999'); gr.addColorStop(1, '#000'); g.fillStyle = gr; g.fillRect(0, 0, w, h); });
 // Painted run-off on the modern circuits (PAINT_VENUES: parkland, desert), after Paul Ricard, where it was laid instead
 // of gravel traps: so it goes where the traps go (outside each corner, as deep as the bend asks, never onto other road),
@@ -2888,6 +2935,29 @@ function contact(s, px, pz, rc) {
   const dx = px - qx, dz = pz - qz, d = Math.hypot(dx, dz), depth = rc + s.r - d;
   return depth > 0 ? (d > 1e-6 ? [dx / d, dz / d, depth] : [1, 0, depth]) : null;
 }
+// Braking line chevrons, one per sample on the racing line (colours set live). Each corner sits `up` m above the
+// tarmac right under it, and each half of the arrow is cut in 16 so it bends over a crest instead of bridging it.
+function chevrons(T, up = 0.05) {
+  const mid = (u, v) => [(u[0] + v[0]) / 2, (u[1] + v[1]) / 2], split = ([p, q, r]) => { const a = mid(p, q), b = mid(q, r), c = mid(r, p); return [[p, a, c], [a, q, b], [c, b, r], [a, b, c]]; };
+  let CHEV = [[[-0.5, -1.8], [3.2, 0], [1.3, 0]], [[1.3, 0], [3.2, 0], [-0.5, 1.8]]];   // along, across (m) from the racing line point
+  for (let n = 0; n < 2; n++) CHEV = CHEV.flatMap(split);
+  const lp = [], M = T.M;
+  const hw = W / 2 + 2, roadY = (i, x, z) => {   // the tarmac's height at (x, z): found on strip()'s own triangles near sample i (widened: the widest line's arrows reach onto the kerb)
+    for (let d = -2; d <= 2; d++) { const k = ((i + d) % M + M) % M, j = (k + 1) % M, P = (q, o) => [T.X[q] + T.NX[q] * o, T.Z[q] + T.NZ[q] * o, T.E[q]];
+      for (const [p, q, r] of [[P(k, -hw), P(k, hw), P(j, -hw)], [P(k, hw), P(j, hw), P(j, -hw)]]) {
+        const den = (q[1] - r[1]) * (p[0] - r[0]) + (r[0] - q[0]) * (p[1] - r[1]), u = ((q[1] - r[1]) * (x - r[0]) + (r[0] - q[0]) * (z - r[1])) / den, v = ((r[1] - p[1]) * (x - r[0]) + (p[0] - r[0]) * (z - r[1])) / den;
+        if (u >= -1e-6 && v >= -1e-6 && u + v <= 1 + 1e-6) { const kerb = (T.kerb[k] || T.kerb[j]) && Math.abs((x - T.X[k]) * T.NX[k] + (z - T.Z[k]) * T.NZ[k]) > W / 2;   // the kerb stands 3 cm prouder
+          return p[2] * u + q[2] * v + r[2] * (1 - u - v) + (kerb ? 0.09 : ROAD_Y) + up; } } }
+    return T.E[i] + ROAD_Y + up;   // never reached: the racing line keeps 1.2 m inside the white lines
+  };
+  for (let i = 0; i < M; i++) {
+    const j = (i + 1) % M, fx = T.LX[j] - T.LX[i], fz = T.LZ[j] - T.LZ[i], fl = Math.hypot(fx, fz) || 1, ux = fx / fl, uz = fz / fl;
+    const P = ([a, b]) => { const x = T.LX[i] + ux * a - uz * b, z = T.LZ[i] + uz * a + ux * b; return [x, roadY(i, x, z), z]; };
+    for (const [p, q, r] of CHEV) lp.push(...P(p), ...P(q), ...P(r));
+  }
+  return lp;
+}
+// @chev-end
 function* buildTrackMeshes(T) {   // a step (yield) before the scenery, the biggest part, so the landing spreads over frames
   const g = new THREE.Group(); const hw = W / 2;
   T.solid = [];
@@ -2959,18 +3029,10 @@ function* buildTrackMeshes(T) {   // a step (yield) before the scenery, the bigg
   groundEdges(T, details, gravel);   // after the scenery: its pit lane, tunnel and lake set the ground's last shape
   pillars.forEach(f => f());
   T.hits = solidIndex(T.solid);
-  // Braking line chevrons (colours set live)
-  const lp = [];
-  for (let i = 0; i < T.M; i++) {
-    const j = (i + 1) % T.M, fx = T.LX[j] - T.LX[i], fz = T.LZ[j] - T.LZ[i], fl = Math.hypot(fx, fz) || 1, ux = fx / fl, uz = fz / fl, y = T.E[i] + 0.11;
-    const P = (a, b) => [T.LX[i] + ux * a - uz * b, y, T.LZ[i] + uz * a + ux * b];
-    const A = P(-0.5, -1.8), Bv = P(3.2, 0), C = P(-0.5, 1.8), D = P(1.3, 0);
-    lp.push(...A, ...Bv, ...D, ...D, ...Bv, ...C);
-  }
-  const lg = new THREE.BufferGeometry(); lg.setAttribute('position', new THREE.Float32BufferAttribute(lp, 3));
-  lg.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(T.M * 24), 4));
+  const lg = new THREE.BufferGeometry(), lv = chevrons(T); lg.setAttribute('position', new THREE.Float32BufferAttribute(lv, 3));
+  lg.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(lv.length / 3 * 4), 4));
   lineMesh = new THREE.Mesh(lg, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide }));
-  lineMesh.visible = false; lineMesh.userData.win = [];
+  lineMesh.visible = false; lineMesh.userData.win = []; lineMesh.userData.per = lv.length / 3 / T.M;   // vertices per chevron
   g.add(tarmac, lineL, lineR, details, lineMesh); g.userData.details = details; g.userData.scenery = scenery;
   g.traverse(o => { if (o.isMesh && o !== lineMesh) { o.castShadow = true; o.receiveShadow = o.material !== mats.concrete && o.material !== mats.wall; } });   // double-sided walls would shade themselves in stripes
   g.add(scenery);   // sets its own shadows
@@ -3255,7 +3317,14 @@ const PROP = {
   tent: new THREE.SphereGeometry(1, 7, 3, 0, TAU, 0, Math.PI / 2),
   lump: (() => { const g = new THREE.IcosahedronGeometry(1, 0), p = g.attributes.position, n = g.attributes.normal; for (let i = 0; i < p.count; i++) { const v = new THREE.Vector3(p.getX(i), p.getY(i) * 0.8 + 0.25, p.getZ(i)).normalize(); n.setXYZ(i, v.x, v.y, v.z); } return g.translate(0, 0.8, 0); })(),   // hedges and wood canopies: 20 faces, rounded normals
   board: new THREE.PlaneGeometry(1.5, 1.1),
-  disc: new THREE.CylinderGeometry(1, 1, 1, 20).translate(0, 0.5, 0),   // fountains, drums: radius 1, 1 tall
+  // A rolled steel I-section (HEA-like: flanges 7% of the depth, web 8% of the width) in a unit box, flanges facing
+  // the track (local z), so a 12 cm post reads as a real beam, not a square stick, as the light rakes along a fence.
+  ibeam: merge([new THREE.BoxGeometry(1, 1, 0.07).translate(0, 0.5, 0.465), new THREE.BoxGeometry(1, 1, 0.07).translate(0, 0.5, -0.465), new THREE.BoxGeometry(0.08, 1, 0.86).translate(0, 0.5, 0)]),
+  // The debris fence's top arm, leaning 45 degrees in over the track (local -z) from the post head, 1 m long, with a
+  // gusset plate where it meets the post, as on Geobrugg's FIA-homologated fences.
+  arm: merge([new THREE.BoxGeometry(0.1, 1.02, 0.1).translate(0, 0.51, 0).rotateX(-Math.PI / 4), new THREE.BoxGeometry(0.012, 0.32, 0.32).translate(0, 0.02, -0.12)]),
+  disc: new THREE.CylinderGeometry(1, 1, 1, 20).translate(0, 0.5, 0),
+  jet: new THREE.CylinderGeometry(0.5, 0.5, 1, 16).rotateZ(Math.PI / 2).translate(0, 0.5, 0),   // a jet fan: a steel drum along local x   // fountains, drums: radius 1, 1 tall
   dome: new THREE.SphereGeometry(1, 20, 8, 0, TAU, 0, Math.PI / 2),
   cone: new THREE.ConeGeometry(1, 1, 7, 1, true).translate(0, 0.5, 0),
   yacht: (() => { const sh = new THREE.Shape([[-7, -1.9], [4, -1.9], [7.5, 0], [4, 1.9], [-7, 1.9]].map(([x, y]) => new THREE.Vector2(x, y)));
@@ -3288,6 +3357,49 @@ const VENUES = {
   city: { name: 'City', street: true, city: true, tunnel: true, copses: 0, hills: { r: [9000, 21000], h: [100, 380], cols: [0x587d3c, 0x3d5a33] } },
 };
 const ADS = [['RUBBER BAND GP', '#d8423a', '#ffffff'], ['TWANG', '#151a1f', '#ffd23a'], ['SNAPBACK TYRES', '#2f6fd6', '#ffffff'], ['LATEX', '#f4f4f4', '#151a1f'], ['LOOPWELL', '#2fa36b', '#ffffff'], ['ELASTICA', '#7b3fb8', '#ffffff']];
+// Trackside banners, each 5.3 m of printed PVC mesh over 0.75 m of guardrail (BANNER), drawn the way real circuit
+// signage is laid out: a mark and a wordmark, set big for a TV camera 50 m away, a line of small print, and a safe
+// margin at each end where the next banner's edge overlaps. The shader adds the eyelets, cable ties, seams and wear.
+const BANNER = { y0: 0.25 };   // the guardrail under the banners runs from 25 cm to 1 m, open underneath, on posts every 2 m
+function sponsorArt(g, w, h) {
+  const cw = w / ADS.length, F = (px, wt = 800, it = '') => `${it} ${wt} ${px}px "Atkinson Hyperlegible Next", system-ui, sans-serif`;
+  const word = (t, x, y, px, col, o = {}) => { g.save(); g.font = F(px, o.wt, o.it); g.fillStyle = col; g.textAlign = o.align || 'left'; g.textBaseline = 'middle';
+    if (o.track) g.letterSpacing = o.track + 'px'; g.fillText(t, x, y, o.max); const m = g.measureText(t).width; g.restore(); return Math.min(m, o.max || 1e9); };
+  ADS.forEach(([t, bg, fg], k) => {
+    const x0 = k * cw, cx = x0 + cw / 2, cy = h / 2;
+    g.save(); g.beginPath(); g.rect(x0, 0, cw, h); g.clip();
+    g.fillStyle = bg; g.fillRect(x0, 0, cw, h);
+    if (k === 0) {   // the series: a white band loop mark, wordmark, and the round's name in small type
+      const gr = g.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, '#e2483f'); gr.addColorStop(1, '#b8322b'); g.fillStyle = gr; g.fillRect(x0, 0, cw, h);
+      g.strokeStyle = fg; g.lineWidth = 15; g.beginPath(); g.ellipse(x0 + 190, cy, 92, 54, -0.35, 0, TAU); g.stroke(); g.lineWidth = 9; g.beginPath(); g.ellipse(x0 + 205, cy + 4, 62, 30, 0.5, 0, TAU); g.stroke();
+      word('RUBBER BAND', x0 + 330, cy - 14, 92, fg, { it: 'italic', max: 760 }); word('GRAND PRIX', x0 + 334, cy + 54, 40, '#ffd9d4', { track: 14, max: 600 });
+      g.fillStyle = fg; g.fillRect(x0 + 1110, 40, 4, h - 80); word('WORLD', x0 + 1140, cy - 22, 34, fg, { wt: 700, track: 6 }); word('SERIES', x0 + 1140, cy + 22, 34, fg, { wt: 700, track: 6 });
+    } else if (k === 1) {   // a drinks brand: yellow italic wordmark with speed slashes, a tagline
+      for (let q = 0; q < 3; q++) { g.fillStyle = ['#ffd23a', '#e8b820', '#c99a12'][q]; g.beginPath(); const sx = x0 + 120 + q * 46; g.moveTo(sx + 40, 34); g.lineTo(sx + 70, 34); g.lineTo(sx + 30, h - 34); g.lineTo(sx, h - 34); g.fill(); }
+      word('TWANG', x0 + 300, cy - 4, 150, fg, { it: 'italic', wt: 800, max: 640 }); word('ENERGY', x0 + 960, cy - 26, 42, '#f4f4f4', { wt: 700, track: 10 }); word('Stay tense.', x0 + 960, cy + 30, 36, '#9aa0a6', { wt: 500 });
+    } else if (k === 2) {   // the tyre maker: a tread ring, the name, "official tyre supplier"
+      const gr = g.createLinearGradient(x0, 0, x0 + cw, 0); gr.addColorStop(0, '#2a62c2'); gr.addColorStop(1, '#3a7ee6'); g.fillStyle = gr; g.fillRect(x0, 0, cw, h);
+      g.fillStyle = '#151a1f'; g.beginPath(); g.arc(x0 + 150, cy, 74, 0, TAU); g.fill(); g.fillStyle = gr; g.beginPath(); g.arc(x0 + 150, cy, 36, 0, TAU); g.fill();
+      g.strokeStyle = '#ffd23a'; g.lineWidth = 7; g.beginPath(); g.arc(x0 + 150, cy, 54, 0, TAU); g.stroke();
+      g.fillStyle = '#2a2d33'; for (let a = 0; a < 24; a++) { g.save(); g.translate(x0 + 150, cy); g.rotate(a / 24 * TAU); g.fillRect(-4, -78, 8, 12); g.restore(); }
+      word('SNAPBACK', x0 + 270, cy - 18, 104, fg, { max: 600 }); word('TYRES', x0 + 878, cy - 18, 104, '#ffd23a', { wt: 500, max: 330 });
+      word('OFFICIAL TYRE SUPPLIER', x0 + 276, cy + 56, 30, '#d6e4fb', { wt: 700, track: 9, max: 900 });
+    } else if (k === 3) {   // a white board with a fine black wordmark and a teardrop, the quiet one every circuit has
+      g.fillStyle = '#151a1f'; g.fillRect(x0, h - 26, cw, 26); g.fillStyle = '#d8423a'; g.fillRect(x0, h - 26, 260, 26);
+      g.fillStyle = '#151a1f'; g.beginPath(); g.moveTo(x0 + 330, cy - 70); g.bezierCurveTo(x0 + 390, cy - 10, x0 + 380, cy + 50, x0 + 330, cy + 50); g.bezierCurveTo(x0 + 280, cy + 50, x0 + 270, cy - 10, x0 + 330, cy - 70); g.fill();
+      word('LATEX', x0 + 420, cy - 12, 120, fg, { wt: 300, track: 36, max: 640 }); word('SINCE 1931', x0 + 1080, cy - 12, 28, '#555c63', { wt: 700, track: 8, max: 260 });
+    } else if (k === 4) {   // a bank: an endless-loop mark and a sentence-case name
+      g.strokeStyle = fg; g.lineWidth = 16; g.lineCap = 'round'; g.beginPath(); for (let a = 0; a <= 64; a++) { const th = a / 64 * TAU, d = 1 + Math.sin(th) ** 2; g[a ? 'lineTo' : 'moveTo'](x0 + 190 + 110 * Math.cos(th) / d, cy + 110 * Math.sin(th) * Math.cos(th) / d); } g.stroke();
+      word('Loopwell', x0 + 340, cy - 6, 124, fg, { wt: 700, max: 620 }); g.fillStyle = 'rgba(255,255,255,.55)'; g.fillRect(x0 + 1000, 48, 3, h - 96);
+      word('Banking that', x0 + 1030, cy - 20, 32, fg, { wt: 500 }); word('bounces back', x0 + 1030, cy + 22, 32, fg, { wt: 500 });
+    } else {   // a watchmaker: deep violet to plum, a fine crown of arcs, spaced capitals
+      const gr = g.createRadialGradient(cx, cy, 20, cx, cy, cw * 0.6); gr.addColorStop(0, '#8a4fc6'); gr.addColorStop(1, '#4a2178'); g.fillStyle = gr; g.fillRect(x0, 0, cw, h);
+      g.strokeStyle = '#e8d6a0'; g.lineWidth = 5; for (let q = -2; q <= 2; q++) { g.beginPath(); g.arc(cx + q * 26, cy - 34, 22, Math.PI * 1.1, Math.PI * 1.9); g.stroke(); }
+      word('ELASTICA', cx, cy + 14, 78, fg, { align: 'center', wt: 400, track: 30, max: 900 }); word('GENÈVE', cx, cy + 62, 24, '#e8d6a0', { align: 'center', wt: 700, track: 16 });
+    }
+    g.restore();
+  });
+}
 const SHIRTS = [0xf2f2f2, 0x1c1d20, 0x2b3e5c, 0x6b7076, 0xd9d0bd, 0x3d5a3a];   // white, black, navy, grey, beige, olive
 const TENT_COLS = [0x3f6e4a, 0x2f5d8a, 0x8a8f95, 0xd8703a, 0x5b6b3a, 0xe0c25a, 0x9b3b32, 0x2a6f78, 0xd9d6cf];
 const TOWN_COLS = [0xe8c48a, 0xf0d8b0, 0xe5a68a, 0xd98a6a, 0xf2e6c8, 0xe9b9a8, 0xf4f0e6, 0xd9b47a];   // ochre, cream, salmon, terracotta, pale yellow, pink, white, sand
@@ -3527,14 +3639,11 @@ let scnMats = null;   // made on first use: the sponsor boards need the web font
 function sceneryMats() {
   if (scnMats) return scnMats;
   const font = px => `800 ${px}px "Atkinson Hyperlegible Next", system-ui, sans-serif`;
-  const ads = canvasTex(4096, 128, (g, w, h) => { const cw = w / ADS.length; ADS.forEach(([t, bg, fg], k) => {
-    g.fillStyle = bg; g.fillRect(k * cw, 0, cw, h); g.fillStyle = fg; g.font = font(80); g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(t, k * cw + cw / 2, h / 2 + 4, cw - 70);
-    g.fillStyle = 'rgba(0,0,0,.3)'; g.fillRect(k * cw, 0, 3, h); }); });
+  const ads = canvasTex(8192, 192, sponsorArt);   // 256 px a metre, 2x what it was: legible from a car's length away
   const tyres = canvasTex(256, 64, (g, w, h) => {   // tyre wall under a red and white conveyor belt, bolted every metre
     g.fillStyle = '#16171a'; g.fillRect(0, 0, w, h);
     for (let k = 0; k < 4; k++) { g.fillStyle = k % 2 ? '#f2f2f2' : '#d42a24'; g.fillRect(k * 64 + 1, 4, 62, 48); g.fillStyle = 'rgba(0,0,0,.35)'; for (const y of [10, 46]) for (const x of [8, 56]) g.fillRect(k * 64 + x, y, 3, 3); }
     g.fillStyle = '#2a2b2f'; for (let x = 0; x < w; x += 16) { g.beginPath(); g.arc(x + 8, 60, 7, 0, TAU); g.fill(); } });
-  const fence = canvasTex(64, 64, (g, w, h) => { g.strokeStyle = '#b9bec4'; g.lineWidth = 4; g.beginPath(); g.moveTo(0, 0); g.lineTo(w, h); g.moveTo(w, 0); g.lineTo(0, h); g.stroke(); }, 1, 5);   // 65 mm wire diamonds, five rows up the fence
   const rows = canvasTex(64, 64, (g, w, h) => { g.fillStyle = '#ffffff'; g.fillRect(0, 0, w, h); g.fillStyle = '#cfcfcf'; for (let y = 0; y < h; y += 8) g.fillRect(0, y, w, 3); speckle(g, w, h, 300, ['#e4e4e4', '#f7f7f7'], 2); });
   const digit = d => std({ map: canvasTex(128, 96, (g, w, h) => { g.fillStyle = '#f4f4f4'; g.fillRect(0, 0, w, h); g.strokeStyle = '#151a1f'; g.lineWidth = 8; g.strokeRect(4, 4, w - 8, h - 8); g.fillStyle = '#151a1f'; g.font = font(76); g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(d, w / 2, h / 2 + 4); }) });
   return scnMats = {
@@ -3547,12 +3656,13 @@ function sceneryMats() {
     glaze: std({ color: 0x18202a, roughness: 0.05, metalness: 0.2, envMapIntensity: 1.4 }, 'glaze', GLAZE_GLSL, 'roughnessFactor = mix(roughnessFactor, .5, frameM);'),
     steel: std({ color: 0xffffff, roughness: 0.5, metalness: 0.5 }, 'steel', STEEL_GLSL, 'roughnessFactor = clamp(roughnessFactor + (steelM - .5) * .4, .2, 1.);'),
     leaf: mats.leaf,
-    ads: std({ map: ads, roughness: 0.5 }, 'ads', boardGLSL(32)),
-    back: std({ map: canvasTex(4, 4, (g, w, h) => { g.fillStyle = '#8a8f95'; g.fillRect(0, 0, w, h); }) }, 'back', boardGLSL(32)),
+    ads: (m => { const b = m.onBeforeCompile; m.onBeforeCompile = sh => { b(sh); sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n' + ADS_NORMAL); }; return m; })(std({ map: ads, roughness: 0.55 }, 'ads', ADS_GLSL + boardGLSL(32))),
+    back: std({ color: 0xffffff, roughness: 0.5, metalness: 0.5 }, 'steel', STEEL_GLSL, 'roughnessFactor = clamp(roughnessFactor + (steelM - .5) * .4, .2, 1.);'),   // the guardrail's galvanised back
     tyres: std({ map: tyres, roughness: 0.7 }, 'tyres', boardGLSL(4)),
-    // Blended, not alpha-tested: mipmapped wires fade to a haze with distance, as real chain-link does, instead of
+    // Blended, not alpha-tested: filtered wires fade to a haze with distance, as real chain-link does, instead of
     // crawling. Measured frame-to-frame shimmer while driving: alpha-test +9.5%, alpha-to-coverage +21%, blended +5.6%.
-    fence: std({ map: fence, transparent: true, depthWrite: false, side: THREE.DoubleSide, roughness: 0.4, metalness: 0.6 }, 'fence'),
+    // (The 1-pixel map is only there so three passes the shader its UVs.)
+    fence: std({ map: canvasTex(1, 1, g => { g.fillStyle = '#fff'; g.fillRect(0, 0, 1, 1); }), transparent: true, depthWrite: false, side: THREE.DoubleSide, roughness: 0.4, metalness: 0.6 }, 'fence', FENCE_GLSL),
     field: lit(new THREE.MeshStandardMaterial({ map: rows, vertexColors: true, color: new THREE.Color().setScalar(0.75), roughness: 1, envMapIntensity: 0.4, side: THREE.DoubleSide }), 'field'),
     hills: (m => { const b = m.onBeforeCompile; m.onBeforeCompile = sh => { b(sh); Object.assign(sh.uniforms, HILL); sh.fragmentShader = 'uniform float uSnow;\n' + sh.fragmentShader.replace('#include <color_fragment>', '').replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n' + HILL_BUMP); }; return m; })(lit(new THREE.MeshStandardMaterial({ vertexColors: true, color: new THREE.Color().setScalar(0.7), roughness: 1, envMapIntensity: 0.4, side: THREE.DoubleSide }), 'hills', HILL_GLSL)),
     shore: std({ color: 0x8c8a5a }),
@@ -3577,7 +3687,7 @@ function sceneryMats() {
       for (let k = 0; k < 400; k++) { g.fillStyle = `rgba(${200 + Math.random() * 40 | 0},${195 + Math.random() * 35 | 0},${180 + Math.random() * 30 | 0},.5)`; g.fillRect((k % 12) * w / 12, y(1 + Math.floor(k / 12) * 0.2 + 0.2), w / 12, h * 0.2 / 7.2); }
       g.fillStyle = '#b3ac9b'; for (let x = 0; x <= w; x += w / 12) g.fillRect(x - 1, y(4.6), 2, y(1) - y(4.6)); for (let m = 1; m <= 4.6; m += 0.2) g.fillRect(0, y(m) - 1, w, 2);
       g.fillStyle = '#5f5c55'; g.fillRect(0, y(5), w, y(4.6) - y(5));
-      const gr = g.createLinearGradient(0, y(2.4), 0, h); gr.addColorStop(0, 'rgba(40,36,30,0)'); gr.addColorStop(1, 'rgba(40,36,30,.55)'); g.fillStyle = gr; g.fillRect(0, y(2.4), w, h - y(2.4)); }), roughness: 0.35, side: THREE.DoubleSide }),
+      const gr = g.createLinearGradient(0, y(2.4), 0, h); gr.addColorStop(0, 'rgba(40,36,30,0)'); gr.addColorStop(1, 'rgba(40,36,30,.55)'); g.fillStyle = gr; g.fillRect(0, y(2.4), w, h - y(2.4)); }), roughness: 0.35 }),   // one-sided, so it takes the sun's shadow cleanly at the portals
     // Two-rail steel barrier (Armco): two corrugated W-beams on posts, see-through between them.
     armco: std({ map: canvasTex(128, 64, (g, w, h) => { g.clearRect(0, 0, w, h);
       for (const y0 of [6, 34]) { const gr = g.createLinearGradient(0, y0, 0, y0 + 22); gr.addColorStop(0, '#d9dde0'); gr.addColorStop(0.3, '#8e959b'); gr.addColorStop(0.55, '#e8ebed'); gr.addColorStop(0.8, '#7d848a'); gr.addColorStop(1, '#c9ced2'); g.fillStyle = gr; g.fillRect(0, y0, w, 22); }
@@ -3629,11 +3739,11 @@ function venueMap(T) {
 }
 // Vertical face along the track at lateral offset off(i) (signed), y0..y1 above the road, u running along the lap.
 // `flip` turns it to face the other way.
-function trackFace(T, off, y0, y1, inc, uLen, flip) {
+function trackFace(T, off, y0, y1, inc, uLen, flip, offTop = off) {   // offTop: where the top edge stands, for a face that leans
   const pos = [], uv = [];
   for (let i = 0; i < T.M; i++) {
     const j = (i + 1) % T.M; if (!inc(i) || !inc(j)) continue;
-    const p = (k, y) => [T.X[k] + T.NX[k] * off(k), T.E[k] + y, T.Z[k] + T.NZ[k] * off(k)], u0 = (flip ? -T.s[i] : T.s[i]) / uLen, u1 = u0 + (flip ? -T.ds : T.ds) / uLen;   // flipped faces run the other way, so text still reads left to right
+    const p = (k, y) => { const o = y === y1 ? offTop(k) : off(k); return [T.X[k] + T.NX[k] * o, T.E[k] + y, T.Z[k] + T.NZ[k] * o]; }, u0 = (flip ? -T.s[i] : T.s[i]) / uLen, u1 = u0 + (flip ? -T.ds : T.ds) / uLen;   // flipped faces run the other way, so text still reads left to right
     const A = p(i, y1), Bq = p(i, y0), C = p(j, y1), D = p(j, y0);
     if (flip) { pos.push(...A, ...C, ...Bq, ...Bq, ...C, ...D); uv.push(u0, 1, u1, 1, u0, 0, u0, 0, u1, 1, u1, 0); }
     else { pos.push(...A, ...Bq, ...C, ...C, ...Bq, ...D); uv.push(u0, 1, u0, 0, u1, 1, u1, 1, u0, 0, u1, 0); }
@@ -3642,13 +3752,13 @@ function trackFace(T, off, y0, y1, inc, uLen, flip) {
 }
 function* buildScenery(T, details) {   // yields between its biggest parts: a frame each (landSteps)
   const M = sceneryMats(), V = venueMap(T), VN = VENUES[T.venue], hw = W / 2, r = rng(T.M * 131 + 17), r0 = r, g = new THREE.Group(), s0 = T.solid.length;   // solids from here on stand on the ground: lifted onto it at the end
-  const L = { fan: [], fanSit: [], crew: [], paint: [], door: [], glaze: [], steel: [], hip: [], car: [], tent: [], lump: [], pine: [], broad: [], palm: [], cone: [], yacht: [], tower: [], town: [], block: [], lamp: [], d1: [], d2: [], d3: [], walk: [], iron: [], bird: [], modern: [], pool: [], basin: [], disc: [], dome: [] };
+  const L = { ibeam: [], arm: [], fan: [], fanSit: [], crew: [], paint: [], door: [], glaze: [], steel: [], hip: [], car: [], tent: [], lump: [], pine: [], broad: [], palm: [], cone: [], yacht: [], tower: [], town: [], block: [], lamp: [], jet: [], walk: [], iron: [], bird: [], modern: [], pool: [], basin: [], disc: [], dome: [] };
   const wi = i => (i % T.M + T.M) % T.M, yawAt = i => -Math.atan2(T.TZ[i], T.TX[i]);
   const at = (i, along, off) => [T.X[i] + T.TX[i] * along + T.NX[i] * off, T.Z[i] + T.TZ[i] * along + T.NZ[i] * off];
   const clearOf = (x, z, d) => T.gap(x, z, d) >= d;
   // Nothing stands on the road or its kerbs, at any height: a box footprint is checked every 3 m or less, anything else
   // by the radius it spreads to (a pine's lowest tier, a tent). Whatever would clip is simply not put.
-  const edge = hw + 1.5, FOOT = { car: 2.3, tent: 1, lump: 1, pine: 5.6, broad: 6.5, palm: 4.5, cone: 1, yacht: 7, tower: 0.7, d1: 0.8, d2: 0.8, d3: 0.8 };
+  const edge = hw + 1.5, FOOT = { car: 2.3, tent: 1, lump: 1, pine: 5.6, broad: 6.5, palm: 4.5, cone: 1, yacht: 7, tower: 0.7 };
   const rectClear = (x, z, yaw, sx, sz) => { const c = Math.cos(yaw), s = Math.sin(yaw), na = Math.ceil(sx / 3), nb = Math.ceil(sz / 3), pad = edge + Math.hypot(sx / na, sz / nb) / 2;
     for (let a = 0; a <= na; a++) for (let b = 0; b <= nb; b++) { const u = (a / na - 0.5) * sx, v = (b / nb - 0.5) * sz; if (!clearOf(x + c * u + s * v, z - s * u + c * v, pad)) return false; } return true; };
   const BOXY = new Set(['paint', 'door', 'glaze', 'steel']), GREEN = new Set(['pine', 'broad', 'palm', 'cone', 'lump']);   // boxes, told apart only by what they're made of; trees and hedges
@@ -3656,9 +3766,14 @@ function* buildScenery(T, details) {   // yields between its biggest parts: a fr
   const offBuilt = (x, z, rad) => { const R = 40 + rad;
     return T.gap(x, z, R, j => { const dx = x - T.X[j], dz = z - T.Z[j], l = dx * T.NX[j] + dz * T.NZ[j];
       return Math.abs(dx * T.TX[j] + dz * T.TZ[j]) < T.ds && Math.abs(l) < builtReach[l > 0 ? 0 : 1][j] + rad; }) >= R; };
+  // Parked cars keep CAR_OFF m clear of the tarmac and out of the pit lane and paddock: a road car beside a race track
+  // reads as one that wandered on. inPits: on the pit side of a pit-lane sample, within the garages and team trucks.
+  const CAR_OFF = 12, inPits = (x, z) => { if (!T.pitLane) return false; let hit = false;
+    T.gap(x, z, hw + 50, j => { const pl = !hit && T.pitLane(j); if (pl) { const dx = x - T.X[j], dz = z - T.Z[j], l = dx * T.NX[j] + dz * T.NZ[j]; hit = Math.abs(dx * T.TX[j] + dz * T.TZ[j]) < 3 * T.ds && l * pl[0] > 0; } return false; }); return hit; };
   const put = (list, x, y, z, yaw, sx, sy, sz, col) => {
     const foot = list === 'broad' && sy >= .95 ? 9.3 * sy : FOOT[list] * Math.max(sx, sz);   // a mature broadleaf is drawn as the jacaranda scan (IMP_USE): its crown spreads 9.3 m per unit of height scale
     if (BOXY.has(list) ? !rectClear(x, z, yaw, sx, sz) : !clearOf(x, z, edge + foot)) return false;
+    if (list === 'car' && (!clearOf(x, z, hw + CAR_OFF) || inPits(x, z))) return false;
     if (builtReach && GREEN.has(list) && !offBuilt(x, z, foot)) return false;
     L[list].push(x, y, z, yaw, sx, sy, sz, col);
     const S = T.solid;   // and whatever the car could reach is solid
@@ -3780,18 +3895,32 @@ function* buildScenery(T, details) {   // yields between its biggest parts: a fr
       for (const o of [hw + 6, hw + 4.5, hw + 3]) { for (const sg of [-1, 1]) if (!done && !inTun[i] && T.L[i] < 0.3 && poleFits(i, sg * o) && poleFits(wi(i + 2), sg * o) && poleFits(wi(i - 2), sg * o)) { pole(i, sg, o); done = true; } if (done) break; }
       if (!done) { lamps.push([T.X[i], T.E[i] + 12, T.Z[i], 0, 0]); lampAt.push(i); }
       mark(i); } }
+  // Sponsor banners zip-tied over a steel guardrail (BANNER), as at most Grand Prix circuits: a double W-beam from 25 cm
+  // to 1 m on posts every 2 m, open underneath; on street circuits, over concrete blocks down to the road. A whole
+  // number of six-banner runs fits the lap, so no banner is cut in half at the line.
+  const adLen = T.len / Math.max(1, Math.round(T.len / 32)), by = T.street ? 0 : BANNER.y0, pushI = (i, along, o, y, sx, sy, sz, yaw = yawAt(i)) => { const [x, z] = at(i, along, o); L.ibeam.push(x, y, z, yaw, sx, sy, sz, 0x9aa0a6); };
+  // Debris fence, as at every Grade 1 circuit (FIA Standard 3502, Geobrugg's homologated design): chain-link and cables
+  // (FENCE_GLSL) on I-beam posts every 4 m, with the top metre leaning 45 degrees in over the track on an arm from each
+  // post. Its posts are what the eye counts at speed: about 20 a second flicker past at 300 km/h, the strongest single
+  // cue to how fast you're going. fo(i): the mesh's offset; the posts stand just behind it.
+  const debris = (sg, fo, inc, fh) => {
+    const face = (y0, y1, oT, v0, v1) => { const geo = trackFace(T, fo, y0, y1, inc, 0.66, sg < 0, oT), uv = geo.attributes.uv; for (let v = 0; v < uv.count; v++) uv.setY(v, lerp(v0, v1, uv.getY(v))); g.add(new THREE.Mesh(geo, M.fence)); };
+    face(0, fh, fo, 0, fh); face(fh, fh + 0.72, i => fo(i) - sg * 0.72, fh, fh + 1.02);
+    for (let i = 0; i < T.M; i++) if (inc(i)) { pushI(i, 0, fo(i) + sg * 0.065, 0, 0.12, fh, 0.12); const [x, z] = at(i, 0, fo(i) + sg * 0.05); L.arm.push(x, fh - 0.04, z, yawAt(i) + (sg > 0 ? 0 : Math.PI), 1, 1, 1, 0x9aa0a6); }
+  };
   bars.forEach((b, s) => { const sg = s ? 1 : -1, off = i => sg * b.o[i], back = i => sg * (b.o[i] + 0.15), ads = i => b.ok[i] && !b.tyre(i);
-    g.add(new THREE.Mesh(trackFace(T, off, 0, 1, ads, 32, sg > 0), M.ads), new THREE.Mesh(trackFace(T, back, 0, 1, ads, 32, sg < 0), M.back));
+    const face = trackFace(T, off, by, 1, ads, adLen, sg > 0); if (T.street) { const uv = face.attributes.uv; for (let v = 0; v < uv.count; v++) uv.setY(v, uv.getY(v) * 4 / 3 - 1 / 3); }   // the banner's 75 cm, the block below it
+    g.add(new THREE.Mesh(face, M.ads), new THREE.Mesh(trackFace(T, back, by, 1, ads, adLen, sg < 0), M.back), new THREE.Mesh(strip(T, i => ads(i) ? [off(i), back(i)].sort((p, q) => p - q) : null, 1, 4), M.back));   // and its top edge
+    if (!T.street) for (let i = 0; i < T.M; i++) if (ads(i) && ads(wi(i + 1))) { pushI(i, T.ds / 2, sg * (b.o[i] + 0.2), 0, 0.1, 0.92, 0.1); pushI(i, T.ds / 2, sg * (b.o[i] + 0.16), 0.38, 0.14, 0.5, 0.04); }   // rail posts and the blocks that space the rail off them
     g.add(new THREE.Mesh(trackFace(T, off, 0, 1.1, b.tyre, 4, sg > 0), M.tyres), new THREE.Mesh(strip(T, i => b.tyre(i) ? [sg * b.o[i], sg * (b.o[i] + 1.2)].sort((p, q) => p - q) : null, 1.1, 4), M.tyres));
-    g.add(new THREE.Mesh(trackFace(T, i => sg * (b.o[i] + 1.2), 1.1, 4.4, b.tyre, 0.66, sg < 0), M.fence));
     wallAlong(T, i => sg * (b.o[i] + 0.075), 0.1, () => -3, () => 1, ads); wallAlong(T, i => sg * (b.o[i] + 0.6), 0.6, () => -3, () => 1.1, b.tyre, 0.05);   // boards bounce a little, tyres soak it up; reaching below the ground, so a car climbing a bank can't slip over
-    for (let i = 0; i < T.M; i += 3) if (b.tyre(i)) box(i, 0, sg * (b.o[i] + 1.25), 0, 0.14, 4.5, 0.14, 0x9aa0a6, 'steel');   // fence posts
-    // Debris fence behind the boards too, as at every Grade 1 circuit. Its posts every 4 m are what the eye counts at
-    // speed: about 20 a second flicker past at 300 km/h, the strongest single cue to how fast you're going.
-    const fh = T.street ? 6 : 3.6;   // street circuits: the FIA's 6 m fence, homologated for 2025
-    g.add(new THREE.Mesh(trackFace(T, i => sg * (b.o[i] + 0.3), 1, fh, ads, 0.66, sg < 0), M.fence));
-    for (let i = 0; i < T.M; i++) if (ads(i)) box(i, 0, sg * (b.o[i] + 0.3), 0, 0.12, fh + 0.1, 0.12, 0x9aa0a6, 'steel');
-    for (let i = 20 + s * 35; i < T.M; i += 70) if (b.ok[i]) { box(i, 0, sg * (b.o[i] + 3.5), 0, 2.4, 2.5, 2.4, 0xf2f2f2); box(i, 0, sg * (b.o[i] + 3.5), 2.5, 2.8, 0.3, 2.8, 0xf28a1a); }   // marshal posts
+    debris(sg, i => sg * (b.o[i] + 1.2), b.tyre, 4.4);   // behind the tyres
+    debris(sg, i => sg * (b.o[i] + 0.3), ads, T.street ? 6 : 3.6);   // street circuits: the FIA's 6 m fence, homologated for 2025
+    // Marshal posts: a white hut with a window band facing the track, an orange roof that overhangs it, and beside it the
+    // light panel on a steel post that shows the flags, as along every F1 lap.
+    for (let i = 20 + s * 35; i < T.M; i += 70) if (b.ok[i]) { const o = b.o[i] + 3.5;
+      box(i, 0, sg * o, 0, 2.4, 2.5, 2.4, 0xf2f2f2); box(i, 0, sg * (o - 1.21), 1.15, 2, 0.75, 0.04, 0xffffff, 'glaze'); box(i, 0, sg * (o - 0.15), 2.5, 2.9, 0.18, 3.1, 0xf28a1a);
+      box(i, 1.9, sg * (o - 1.4), 0, 0.08, 2.4, 0.08, 0x9aa0a6, 'steel'); box(i, 1.9, sg * (o - 1.45), 2.2, 0.62, 0.62, 0.1, 0x202226, 'steel'); }
   });
   yield;
   g.children.forEach(m => { m.castShadow = true; m.receiveShadow = m.material !== M.fence; });   // the double-sided fence would shade itself in stripes
@@ -3845,21 +3974,36 @@ function* buildScenery(T, details) {   // yields between its biggest parts: a fr
   // where the walls meet the roof, and in an ocean town the outside of the bend open to daylight through a row of
   // piers. Buildings (or rock) sit on top. Its lighting mask (TUN) shuts sun and sky out of everything inside.
   if (inTun.some(v => v)) {
-    const T0 = inTun.indexOf(1), T1 = inTun.lastIndexOf(1), tin = i => inTun[i] === 1, wo = hw + 3, roofY = 7.2, top = 8.6;
+    const T0 = inTun.indexOf(1), T1 = inTun.lastIndexOf(1), tin = i => inTun[i] === 1, wo = hw + 3, roofY = 7.2, top = 8.6, tg = new THREE.Group(), lamps = [];
     let ks = 0; for (let i = T0; i <= T1; i++) ks += T.K[i]; const open = VN.sea ? (ks > 0 ? -1 : 1) : 0;   // the outside of the bend
     for (const sg of [-1, 1]) {
-      if (sg !== open) g.add(new THREE.Mesh(trackFace(T, () => sg * wo, 0, roofY, tin, 2.4, sg > 0), M.tiles));
-      g.add(new THREE.Mesh(trackFace(T, () => sg * (wo - 0.15), 0.3, 0.95, tin, 2.5, sg > 0), M.armco));
-      g.add(new THREE.Mesh(trackFace(T, i => sg * (wo - 0.1), 0.35, 1.05, i => tin(i) && Math.floor(i / 12) % 3 === (sg > 0 ? 0 : 1), 32, sg > 0), M.ads));
-      if (sg !== open) g.add(new THREE.Mesh(trackFace(T, () => sg * (wo + 1.2), 0, top, tin, 8, sg < 0), mats.concrete));   // the outside of the box
+      if (sg !== open) tg.add(new THREE.Mesh(trackFace(T, () => sg * wo, 0, roofY, tin, 2.4, sg > 0), M.tiles));
+      tg.add(new THREE.Mesh(trackFace(T, () => sg * (wo - 0.15), 0.3, 0.95, tin, 2.5, sg > 0), M.armco));
+      tg.add(new THREE.Mesh(trackFace(T, i => sg * (wo - 0.1), 0.35, 1.05, i => tin(i) && Math.floor(i / 12) % 3 === (sg > 0 ? 0 : 1), 32, sg > 0), M.ads));
+      if (sg !== open) tg.add(new THREE.Mesh(trackFace(T, () => sg * (wo + 1.2), 0, top, tin, 8, sg < 0), mats.concrete));   // the outside of the box
       wallAlong(T, () => sg * wo, 0.15, () => 0, () => roofY, tin);
       for (let i = T0; i <= T1; i++) {
-        const [x, z] = at(i, 0, sg * (hw + 1.6)); L.lamp.push(x, roofY - 0.45, z, yawAt(i), 1.1, 0.3, 0.45, 0xffffff);   // a lamp every 4 m, each side
+        const [x, z] = at(i, 0, sg * (hw + 1.6)); L.lamp.push(x, roofY - 0.45, z, yawAt(i), 1.1, 0.3, 0.45, 0xffffff); lamps.push(x, T.E[i] + roofY - 0.5, z);   // a lamp every 4 m, each side; each one lights (TUN.lamps)
+        L.steel.push(x, roofY - 0.15, z, yawAt(i), 4.05, 0.15, 0.3, 0x55595e);   // the cable tray the lamps hang from
         if (sg === open && i % 2 === 0) { const [px, pz] = at(i, 0, sg * (wo + 0.6)); L.paint.push(px, 0, pz, yawAt(i), 1.4, roofY, 1.6, 0xd8d2c4); }   // piers
+        // Safety fittings at the spacing the EU's tunnel directive (2004/54/EC) sets: an emergency exit sign every 25 m
+        // on the walls, about 1.5 m up, and an emergency station (phone, extinguisher, a lit blue SOS sign) every 150 m.
+        if (sg !== open && (i - T0) % 6 === 3) { const [ex, ez] = at(i, 0, sg * (wo - 0.06)); L.lamp.push(ex, 1.6, ez, yawAt(i), 0.6, 0.3, 0.06, 0x1fbf4f); }
+        if (sg !== open && (i - T0) % 37 === 18 && i < T1 - 6) { const [sx, sz] = at(i, 0, sg * (wo - 0.1)), [bx, bz] = at(i, 0, sg * (wo - 0.05));
+          L.paint.push(sx, 1.1, sz, yawAt(i), 1.1, 1.6, 0.2, 0xd8661e); L.lamp.push(bx, 3, bz, yawAt(i), 1.1, 0.5, 0.1, 0x2a6cff); }
       }
     }
-    g.add(new THREE.Mesh(strip(T, i => tin(i) ? [-wo - 1.2, wo + 1.2] : null, roofY, 6), mats.concrete), new THREE.Mesh(strip(T, i => tin(i) ? [-wo - 1.2, wo + 1.2] : null, top, 6), mats.concrete));
-    for (const e of [T0, T1]) { const [x, z] = at(e, 0, 0); L.paint.push(x, roofY, z, yawAt(e), 1.4, top - roofY + 0.4, 2 * wo + 2.6, 0xcfc8b8); }   // portal lintels
+    // Jet fans in pairs under the roof every 100 m or so, as longitudinal ventilation hangs them, on steel hangers.
+    for (let i = T0 + 8; i < T1 - 6; i += 25) for (const o of [-3, 3]) { const [x, z] = at(i, 0, o); L.jet.push(x, roofY - 1.6, z, yawAt(i), 4.2, 1.1, 1.1, 0x9aa0a6);
+      for (const a of [-1.4, 1.4]) { const [hx, hz] = at(i, a, o); L.steel.push(hx, roofY - 0.5, hz, yawAt(i), 0.08, 0.5, 0.08, 0x55595e); } }
+    tg.add(new THREE.Mesh(strip(T, i => tin(i) ? [-wo - 1.2, wo + 1.2] : null, roofY, 6), mats.concrete), new THREE.Mesh(strip(T, i => tin(i) ? [-wo - 1.2, wo + 1.2] : null, top, 6), mats.concrete));
+    // The box casts the sun's shadow like any building: without it, sun came in through the roof wherever the
+    // buildings on top left a gap, in shafts across the road near each portal.
+    tg.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = o.material !== mats.concrete && o.material !== M.armco && o.material !== M.ads; } }); g.add(tg);   // double-sided faces would shade themselves in stripes
+    // Portals: a concrete head wall round each mouth, its piers covering the hollow between the tiles and the box
+    // (which showed open, end on, as you drove in) and its lintel over the roof's edge.
+    for (const e of [T0, T1]) { const [x, z] = at(e, 0, 0); L.paint.push(x, roofY, z, yawAt(e), 1.4, top - roofY + 0.4, 2 * wo + 4, 0xcfc8b8);   // lintel
+      for (const sg of [-1, 1]) { const [px, pz] = at(e, 0, sg * (wo + 0.9)); L.paint.push(px, 0, pz, yawAt(e), 1.4, top + 0.4, 2, 0xcfc8b8); } }   // piers, wo - 0.1 to wo + 1.9
     // On top: a row of buildings in town, a rocky spur in the mountains.
     for (let i = T0 + 3; i < T1 - 3; i += 7) { const [x, z] = at(i, 0, 0);
       if (T.street) { const fl = 4 + Math.floor(r() * 6), bh = fl * (VN.town ? 3.1 : 3.6) + 1, sz = 2 * wo + 6; L[VN.town ? 'town' : 'block'].push(x, top, z, yawAt(i), 26, bh, sz, (VN.town ? TOWN_COLS : BLOCK_COLS)[Math.floor(r() * 6)]);
@@ -3870,17 +4014,17 @@ function* buildScenery(T, details) {   // yields between its biggest parts: a fr
     x0 -= 20; z0 -= 20; const c = 2, nx = Math.ceil((x1 + 20 - x0) / c), nz = Math.ceil((z1 + 20 - z0) / c), data = new Uint8Array(nx * nz);
     for (let i = T0; i < T1; i++) for (let q = 0; q < 4; q++) { const f = q / 4, k = Math.min(i - T0 + f, T1 - i - f), v = Math.round(255 * clamp(k / 4, 0, 1));
       for (let o = -wo - 0.5; o <= wo + 0.5; o += 1) { const x = lerp(T.X[i], T.X[i + 1], f) + lerp(T.NX[i], T.NX[i + 1], f) * o, z = lerp(T.Z[i], T.Z[i + 1], f) + lerp(T.NZ[i], T.NZ[i + 1], f) * o, a = Math.floor((x - x0) / c), b = Math.floor((z - z0) / c); data[b * nx + a] = Math.max(data[b * nx + a], v); } }
-    T.stage.push(() => setTunnel(data, nx, nz, [x0, z0, 1 / (nx * c), 1 / (nz * c)])); T.tunnel = [T0, T1];
+    T.stage.push(() => setTunnel(data, nx, nz, [x0, z0, 1 / (nx * c), 1 / (nz * c)], new Float32Array(lamps), T1 - T0 + 1)); T.tunnel = [T0, T1];
   }
 
   yield;
   // Corners: braking boards on the way in, a bank of fans on the outside.
-  const apex = [];
+  const apex = [], signs = [];
   for (let i = 0; i < T.M; i++) { let lo = true, hi = 0; for (let k = -25; k <= 25; k++) if (T.VT[wi(i + k)] < T.VT[i]) lo = false; for (let k = -90; k < 0; k++) hi = Math.max(hi, T.VT[wi(i + k)]); if (lo && hi - T.VT[i] > 12) apex.push([hi - T.VT[i], i]); }
   apex.sort((a, b) => b[0] - a[0]);
   for (const [, ap] of apex) {
     const sg = T.GS[ap], b = bars[sg > 0 ? 1 : 0];
-    for (let d = 1; d <= 3; d++) { const i = wi(ap - 12 - d * 25), [x, z] = at(i, 0, sg * (hw + 5)); if (b.ok[i] && clearOf(x, z, hw + 4)) { box(i, 0, sg * (hw + 5), 0, 0.12, 2.2, 0.12, 0x8a8f95, 'steel'); put('d' + d, x, 2.1, z, Math.atan2(-T.TX[i], -T.TZ[i]), 1, 1, 1, 0xffffff); } }
+    for (let d = 1; d <= 3; d++) { const i = wi(ap - 12 - d * 25), [x, z] = at(i, 0, sg * (hw + 5)); if (b.ok[i] && clearOf(x, z, hw + 4)) { const s = { x, z, yaw: Math.atan2(-T.TX[i], -T.TZ[i]), d }; signs.push(s); T.solid.push(Object.assign(hitCircle(x, z, 0.4, 0, 2.7), { sign: s })); } }
   }
   // The biggest stops get a grandstand round the outside where one fits, as every famous circuit has at its big
   // corners, or else a bank of standing fans; a TV camera tower watches each of the first ten from beyond the apex.
@@ -4472,11 +4616,50 @@ function* buildScenery(T, details) {   // yields between its biggest parts: a fr
   props(PROP.box, M.lamp, onGround(L.lamp), g, false); props(PROP.box, M.iron, onGround(L.iron), g, false); props(BIRD_GEO, M.bird, onGround(L.bird), g, false); props(PROP.box, M.pool, onGround(L.pool), g, false); props(PROP.disc, M.pool, onGround(L.basin), g, false);
   let nearList = null; T.stage.push(() => { NEAR.list = nearList; NEAR.at.x = 1e9; NEAR.g = g; if (NEAR.wood) g.add(NEAR.wood, NEAR.leaf); });   // the near trees live with the rest of the scenery
   yield;
-  for (const [geo, mat, list] of [[PROP.box, M.built, L.paint], [PROP.box, M.door, L.door], [PROP.box, M.glaze, L.glaze], [PROP.box, M.steel, L.steel], [M.fanGeo, M.fan, L.fan], [M.fanGeo, M.crew, L.crew], [M.fanSitGeo, M.fanSit, L.fanSit], [M.fanGeo, M.walk, L.walk], [ROOF_GEO, M.roof, L.hip], [PROP.car, M.paint, L.car], [PROP.tent, M.paint, L.tent], ...(IMPOSTOR.imp_shrub1 ? [] : [[PROP.lump, mats.bush, L.lump]]),
+  for (const [geo, mat, list] of [[PROP.box, M.built, L.paint], [PROP.box, M.door, L.door], [PROP.box, M.glaze, L.glaze], [PROP.box, M.steel, L.steel], [PROP.ibeam, M.steel, L.ibeam], [PROP.arm, M.steel, L.arm], [M.fanGeo, M.fan, L.fan], [M.fanGeo, M.crew, L.crew], [M.fanSitGeo, M.fanSit, L.fanSit], [M.fanGeo, M.walk, L.walk], [ROOF_GEO, M.roof, L.hip], [PROP.car, M.paint, L.car], [PROP.tent, M.paint, L.tent], ...(IMPOSTOR.imp_shrub1 ? [] : [[PROP.lump, mats.bush, L.lump]]),
     ...(IMPOSTOR.imp_quiver ? [] : [[PROP.palm, M.frond, L.palm], [TREE_GEO.trunk, mats.trunk, L.palm.map((v, k) => k % 8 === 7 ? 0xffffff : v)]]),
-    ...impostorLists(L, (x, z) => clearOf(x, z, edge + 4) && (!builtReach || offBuilt(x, z, 4)) ? (T.solid.push(hitCircle(x, z, 0.5, 0, 6)), true) : false).map(([key, list]) => (key === NEAR.key && (nearList = list), (T.trees = T.trees || []).push(list), [M.impGeo[key], M[key], list])), [PROP.yacht, M.paint, L.yacht], [PROP.box, M.tower, L.tower], [PROP.box, M.town, L.town], [PROP.box, M.block, L.block], [PROP.box, M.modern, L.modern], [PROP.disc, M.built, L.disc], [PROP.dome, M.built, L.dome], ...[1, 2, 3].map(d => [PROP.board, M.digits[d - 1], L['d' + d]])]) { if (list.length && mat.userData.want) want([mat.userData.want]); props(geo, mat, onGround(list), g); yield; }
+    ...impostorLists(L, (x, z) => clearOf(x, z, edge + 4) && (!builtReach || offBuilt(x, z, 4)) ? (T.solid.push(hitCircle(x, z, 0.5, 0, 6)), true) : false).map(([key, list]) => (key === NEAR.key && (nearList = list), (T.trees = T.trees || []).push(list), [M.impGeo[key], M[key], list])), [PROP.yacht, M.paint, L.yacht], [PROP.box, M.tower, L.tower], [PROP.box, M.town, L.town], [PROP.box, M.block, L.block], [PROP.box, M.modern, L.modern], [PROP.disc, M.built, L.disc], [PROP.jet, M.steel, L.jet], [PROP.dome, M.built, L.dome]]) { if (list.length && mat.userData.want) want([mat.userData.want]); props(geo, mat, onGround(list), g); yield; }
   for (let k = s0; k < T.solid.length; k++) { const so = T.solid[k], gy = T.groundAt(so.x, so.z); so.y0 += gy; so.y1 += gy; }
+  T.signs = brakeSigns(T, signs, M, g);
   return g;
+}
+// Braking boards (3, 2, 1 to the corner) stand on breakaway posts, as real ones do: a car that runs wide knocks one
+// flying and loses only the board's 15 kg of momentum, instead of stopping dead against it. The post stands behind the
+// board and ends at its middle, so it never shows through the number. One state per board: up, flying or down.
+const SIGN = { m: 15, mid: 1.3 }, _sq = new THREE.Quaternion(), _sy = new THREE.Quaternion(), _sa = new THREE.Vector3(), _sp = new THREE.Vector3(), _sm = new THREE.Matrix4(), _sl = new THREE.Matrix4(), _ss = new THREE.Vector3();
+function brakeSigns(T, list, M, g) {
+  const n = list.length, poles = new THREE.InstancedMesh(PROP.box, M.steel, Math.max(1, n)), boards = M.digits.map((m, d) => new THREE.InstancedMesh(PROP.board, m, Math.max(1, list.filter(s => s.d === d + 1).length))), used = [0, 0, 0], grey = new THREE.Color(0x8a8f95), white = new THREE.Color(0xffffff);
+  for (const im of [poles, ...boards]) { im.count = 0; im.frustumCulled = false; im.castShadow = im.receiveShadow = true; if (im.material.userData.depth) im.customDepthMaterial = im.material.userData.depth; g.add(im); }   // a few dozen boards: cheaper to draw than to cull
+  list.forEach((s, k) => { Object.assign(s, { k, b: boards[s.d - 1], bk: used[s.d - 1]++, gy: T.groundAt(s.x, s.z) }); poles.setColorAt(k, grey); s.b.setColorAt(s.bk, white); });
+  poles.count = n; boards.forEach((b, d) => { b.count = used[d]; });
+  const S = { list, poles, reset() { for (const s of list) { Object.assign(s, { st: 'up', p: [s.x, s.gy + SIGN.mid, s.z], v: [0, 0, 0], ax: [1, 0, 0], a: 0, w: 0 }); signPose(S, s); } } };
+  S.reset(); return S;
+}
+function signPose(S, s) {
+  _sm.compose(_sp.set(...s.p), _sq.setFromAxisAngle(_sa.set(...s.ax), s.a).multiply(_sy.setFromAxisAngle(UP, s.yaw)), _ss.set(1, 1, 1));
+  S.poles.setMatrixAt(s.k, _sl.makeTranslation(0, -SIGN.mid, -0.08).scale(_ss.set(0.12, 2.1, 0.12)).premultiply(_sm));
+  s.b.setMatrixAt(s.bk, _sl.makeTranslation(0, 0.8, 0).premultiply(_sm));
+  S.poles.instanceMatrix.needsUpdate = s.b.instanceMatrix.needsUpdate = true;
+}
+// A car at world velocity V hits board s: the board takes off a little slower than the car, tumbling end over end.
+function knockSign(s, V) {
+  const sp = Math.hypot(V[0], V[1]), k = CP.m / (CP.m + SIGN.m);
+  s.st = 'flying'; s.v = [V[0] * 0.7, 3 + sp * 0.08, V[1] * 0.7]; s.ax = sp > 0.1 ? [V[1] / sp, 0, -V[0] / sp] : [1, 0, 0]; s.w = -(2 + sp * 0.15);
+  V[0] *= k; V[1] *= k;
+}
+function signsTick(T, dt) {
+  const S = T && T.signs; if (!S) return;
+  for (const s of S.list) { if (s.st !== 'flying') continue;
+    const drag = Math.exp(-1.5 * dt); s.v[0] *= drag; s.v[2] *= drag; s.v[1] -= 9.8 * dt;
+    s.p[0] += s.v[0] * dt; s.p[1] += s.v[1] * dt; s.p[2] += s.v[2] * dt; s.a += s.w * dt;
+    const gy = T.groundAt(s.p[0], s.p[2]), low = gy + 0.05 + SIGN.mid * Math.abs(Math.cos(s.a));   // the lowest end of the board touches down
+    if (s.p[1] < low && s.v[1] < 0) {
+      s.p[1] = low;
+      if (s.v[1] > -2.5) { s.st = 'down'; s.a = Math.round(s.a / Math.PI - 0.5) * Math.PI + Math.PI / 2; s.p[1] = gy + 0.08; }   // settles flat on the grass
+      else { s.v[1] *= -0.3; s.v[0] *= 0.5; s.v[2] *= 0.5; s.w *= 0.6; }
+    }
+    signPose(S, s);
+  }
 }
 
 // ---------- Car ----------
@@ -4956,7 +5139,7 @@ const pedalTo = (p, down, dt) => clamp(p + (down ? dt / BOX.press : -dt / BOX.re
 // Lifting gives up to `eb` N of engine braking at the rear.
 // Braking feels `cl` of downforce (m², as ClA) where corners feel the game's fifth: a real F1 stops on its full downforce,
 // hitting hardest at the top and easing as it slows. Measured against Brembo's figures for real stops (see tools/brake-bench.mjs).
-const BRAKE = { rise: 0.03, fall: 0.02, abs: 0.95, max: 28000, bias: 0.64, eb: 2200, knee: 0.75, at: 0.92, top: 0.99, cl: 2.0 };   // rise, fall: line pressure time constants (s); abs: ABS target (share of grip, squared); knee, at, top: the controller brake (below)
+const BRAKE = { rise: 0.03, fall: 0.02, abs: 0.95, max: 28000, bias: 0.64, eb: 2200, knee: 0.75, at: 0.92, top: 0.99, cl: 2.0, ease: 1 };   // rise, fall: line pressure time constants (s); abs: ABS target (share of grip, squared); knee, at, top: the controller brake (below)
 // A controller trigger or a key has a few millimetres of travel and no foot behind it. Pushing newtons, a soft squeeze
 // locked the wheels: with no aids the best stop sat at 65% of the trigger and a lock at 70%, and once locked they held
 // until you let off to 15%. So a trigger asks each axle for a share of the grip it has right now (load, downforce, rain):
@@ -5164,13 +5347,18 @@ function carStep(T, c, inp, dt) {
   const out = -Math.sign(inp.steer) * angDiff(c.h + Math.atan2(c.vy, c.vx), Math.atan2(T.TZ[c.idx], T.TX[c.idx]));   // heading for the outside of the turn (rad)
   const us = A.us && c.vx > 8 ? smooth(STEER.us, 1, Math.abs(inp.steer) * (inp.steerKey ? 1 : STEER.lim)) * smooth(0, STEER.usOut, out) * (out < 1 ? 1 : 0) : 0; let brk = Math.max(inp.brk, A.esc ? us * STEER.usB : 0);   // understeer control: lifts, and with stability control to catch the rear, dabs the brake
   if (us && dR > 0) dR *= 1 - us;
-  // Brake assist (full aids, your car only): F1 brakes shed 150 km/h a second, so a new driver who squeezes at the red
+  // Brake assist (full aids, and some on a pad, keys or touch; your car only): F1 brakes shed 150 km/h a second, so a new driver who squeezes at the red
   // line and holds on stops in the middle of the road. The brakes ease off by themselves as you reach the speed the
   // corner ahead allows (the racing line's), like a driver trail-braking, down to `brakeTo` of the squeeze: hold the
   // trigger to the corner and you arrive at the right speed. Below 54 km/h they're all yours again, to stop or reverse.
   // A robot that squeezes fully at the red line and holds on to the apex, 16 corners: it stopped (under 30 km/h) at 12
   // and reached the apex at a median 11% of the corner's speed; with this, at none, and 85% (the worst 70%).
-  if (A.brakeTo && inp.aids && T.VT && c.vx > 15) { const vt = T.VT[(c.idx + Math.round(c.vx * 0.3 / T.ds)) % T.M]; brk *= lerp(A.brakeTo, 1, smooth(vt - 5, vt + 1, c.vx)); }
+  // It only eases a squeeze that began too fast for the corner `ease` s ahead (c.assist: 'eases' or 'yours', set when
+  // the press starts, cleared on release). Easing every squeeze took the brakes away on the green: a full trigger for
+  // 1 s at 150 km/h shed 11 km/h.
+  if (!(inp.brk > 0)) c.assist = null;
+  else if (!c.assist) c.assist = A.brakeTo && inp.aids && T.VT && c.vx > T.VT[(c.idx + Math.round(c.vx * BRAKE.ease / T.ds)) % T.M] - 2 ? 'eases' : 'yours';
+  if (c.assist === 'eases' && c.vx > 15) { const vt = T.VT[(c.idx + Math.round(c.vx * 0.3 / T.ds)) % T.M]; brk *= lerp(A.brakeTo, 1, smooth(vt - 5, vt + 1, c.vx)); }
   c.bp += (brk - c.bp) * Math.min(1, dt / (brk > c.bp ? BRAKE.rise : BRAKE.fall));
   if (c.bp > 0.002 && c.vx > 1) {
     if (inp.brkGrip) { const s = padBrake(c.bp); dF -= s * muF * Fzf * kb; dR -= s * muR * Fzr * 0.7; }   // a trigger: a share of each axle's grip; braking's extra grip goes to the fronts only, or the light rear locks mid-corner (measured: locked at 48% of the trigger, against 91%)
@@ -5242,6 +5430,7 @@ function hitScenery(T, c, V) {
     const rx = Math.cos(c.h) * ox, rz = Math.sin(c.h) * ox, px = c.x + rx, pz = c.z + rz;
     T.hits(px, pz, CAR_HIT.r, s => {
       if (Math.min(s.y1, c.y + CAR_HIT.h) - Math.max(s.y0, c.y) < 0.15) return;   // under a deck or a roof, over a kerb-high ledge
+      if (s.sign) { if (s.sign.st === 'up' && contact(s, px, pz, CAR_HIT.r)) { knockSign(s.sign, V); c.hit = Math.max(c.hit || 0, 4); hard = Math.max(hard, 0.01); } return; }   // breakaway: knocked flying, not a wall
       const n = contact(s, c.x + rx, c.z + rz, CAR_HIT.r); if (!n) return;
       c.x += n[0] * n[2]; c.z += n[1] * n[2];
       const vx = V[0] - c.r * rz, vz = V[1] + c.r * rx, vn = vx * n[0] + vz * n[1];   // velocity of the touching point
@@ -5388,7 +5577,7 @@ const AI = { brake: 1.12, look0: 9, lookV: 0.4, lead: 0.1, lim: W / 2 - 1.2, gap
 const PACE = [[0, 0.97], [1.48, 0.92], [3.39, 0.87], [5.63, 0.82], [8.16, 0.77], [11.03, 0.72]];   // 0.97: the braking line's plan, at 97% of the grip
 const gripFor = pct => { for (let i = 1; i < PACE.length; i++) if (pct <= PACE[i][0]) return lerp(PACE[i - 1][1], PACE[i][1], (pct - PACE[i - 1][0]) / (PACE[i][0] - PACE[i - 1][0])); return PACE[PACE.length - 1][1]; };
 // The field: pace range (% off the limit) for each level, fastest to slowest.
-const FIELDS = { club: [4, 8.5], pro: [1.2, 4.5], elite: [0, 2] };
+const FIELDS = { club: [5.25, 7.25], pro: [1.85, 3.85], elite: [0, 2] };   // 2% from fastest to slowest, about a real F1 grid's spread: wider fields put the quickest out of sight
 // Talent orders them; cool is consistency (1 = never wobbles).
 const RIVALS = [
   { name: 'Marta Snell', code: 'SNE', talent: 0, cool: 0.88 },
@@ -5404,7 +5593,7 @@ function makeRace(T, field, player, seed) {
   const r = rng(seed), cars = [player], laps = field === 'solo' ? 0 : Math.max(2, Math.round(210 / T.VT.reduce((t, v, i) => t + T.LS[i] / v, 0)));   // about 3.5 minutes at braking-line pace
   if (field !== 'solo') {
     const [lo, hi] = FIELDS[field], cols = TEAM_COLS.filter(c => c !== T.color);
-    const quali = RIVALS.map(p => { const pct = Math.max(0, lerp(lo, hi, p.talent / (RIVALS.length - 1)) + (r() - 0.5) * 2.4); return { p, pct, q: pct + r() * 0.8 }; });   // talent plus a little form on the day
+    const quali = RIVALS.map(p => { const pct = Math.max(0, lerp(lo, hi, p.talent / (RIVALS.length - 1)) + (r() - 0.5) * 1); return { p, pct, q: pct + r() * 0.8 }; });   // talent plus a little form on the day
     quali.sort((a, b) => a.q - b.q);   // qualifying: fastest at the front, give or take; you start at the back
     quali.reverse().forEach(({ p, pct }, k) => cars.unshift({ ...newCarState(T), drv: { ...p, color: cols[p.talent % cols.length], pct, grip: gripFor(pct), react: 0.18 + r() * 0.15, off: 0, side: 0, r: rng(seed * 31 + k) } }));
   }
@@ -5827,6 +6016,7 @@ const OPTS = {
   vol: { n: () => 11, get: () => muted ? 0 : Math.round(volume / 10), set: i => i ? setSound(i * 10, false) : setSound(volume, true), text: i => [i ? i * 10 + '%' : 'Off', ''] },
   line: { n: () => 2, get: () => +showLine, set: i => { if (i !== +showLine) toggleLine(); }, text: i => i ? ['On', 'Where to brake'] : ['Off', 'Learn it yourself'], wrap: true },
   trig: { n: () => 2, get: () => +!!ds.dev, set: i => { if (i !== +!!ds.dev) toggleTriggers(); }, text: i => i ? ['On', 'Brake firms up'] : ['Off', 'Plain triggers'], wrap: true },
+  mix: { n: () => 2, get: () => +(mix === 'raw'), set: i => { mix = i ? 'raw' : 'clean'; store.set('rbgp-mix', mix); }, text: i => i ? ['Raw', 'Squashed and driven'] : ['Clean', 'Full range'], wrap: true },
   rumble: { n: () => 3, get: () => RUMBLES.indexOf(rumble), set: i => { while (RUMBLES[i] !== rumble) cycleRumble(); }, text: i => [['Full', 'Soft', 'Off'][i], ''], wrap: true },
 };
 function stepOpt(el, d, wrapAlways) {   // A always wraps round; left and right stop at the ends of a long scale like volume
@@ -6127,7 +6317,9 @@ if (navigator.hid) {
 // says, and the exhaust is loudest behind a car. Your own engine echoes off the walls, barriers and stands actually
 // beside you, flutters under bridge decks, and rings in a short room tail when you're boxed in.
 const ENGINE_WORKLET = `
-const ASYM = 0.5, RASP = 0.6, REV = 0.85, LIFT = 0.45, BODY = 0.5, CARVE = 0.75, WIND = 3.3, ROAD = 0.6, sr = sampleRate, C = 343, RIVALS = 8, REF = 9, CROWD = RIVALS;   // speed of sound (m/s); a rival REF m away is as loud as you
+// CEIL: the master's ceiling, -1 dBFS after the 0.5 master gain at full volume (ASWG-R001's true-peak limit), so a hit can
+// rise a long way over the engine instead of being squashed into the same level as everything else.
+const ASYM = 0.5, RASP = 0.6, REV = 0.85, LIFT = 0.45, BODY = 0.5, CARVE = 0.75, WIND = 3.3, ROAD = 0.6, CEIL = 1.78, RAWG = 0.9, sr = sampleRate, C = 343, RIVALS = 8, REF = 9, CROWD = RIVALS;   // speed of sound (m/s); a rival REF m away is as loud as you
 let seed = 22222; const rnd = () => (seed = (seed * 1664525 + 1013904223) | 0) / 2147483648;   // cheap noise, -1..1
 const sat = x => x > 3 ? 1 : x < -3 ? -1 : x * (27 + x * x) / (27 + 9 * x * x);              // cheap tanh
 const tap = (b, p, m) => { const i = Math.floor(p), f = p - i; return b[i & m] * (1 - f) + b[(i + 1) & m] * f; };   // fractional delay read
@@ -6154,6 +6346,7 @@ class Rival {
       x: 0, y: 0, z: 0, vx: 0, vz: 0, fx: 1, fz: 0, live: 0, g: 0, gT: 0, dL: 0, dR: 0, gL: 0, gR: 0, src: 0, aL: 1, aR: 1, mL: 0, mR: 0, oL: 0, oR: 0, aS: 1, i: 0 });
     this.pipeL = new Pipe(0.0021 + k * 0.00006, 0.0052 + k * 0.00011); this.pipeR = new Pipe(0.0025 + k * 0.00005, 0.0059 + k * 0.00009);
     this.jit = Float32Array.from({ length: 8 }, () => 1 + rnd() * 0.18); this.roar = new SVF();
+    this.tune = 1 + [-1, 0.6, -0.3, 1, -0.7, 0.2, 0.8, -0.5, 0][k] * 0.012;   // no two engines quite alike: a pack at the same speed beats like separate cars, not one drone
     this.buf = new Float32Array(65536);   // 1.36 s of travel at 48 kHz: 468 m
   }
   engine() {
@@ -6179,7 +6372,7 @@ class Car extends AudioWorkletProcessor {
   }
   constructor() {
     super();
-    Object.assign(this, { ph: 0, slot: 0, a0: 0, a1: 0, b0: 0, b1: 0, w: 0.2, w0: 0.2, pop: 0, gph: 0, kph: 0, gain: 0, wasCut: 0, bark: 0, hit: 0, hph: 0, kerb: 0, hl: 0, hr: 0, rpm: 4000, t: 0,
+    Object.assign(this, { ph: 0, slot: 0, a0: 0, a1: 0, b0: 0, b1: 0, w: 0.2, w0: 0.2, pop: 0, gph: 0, kph: 0, gain: 0, wasCut: 0, bark: 0, hit: 0, hph: 0, hf: 90, crack: 0, deb: 0, dk: 0, duck: 0, duckS: 0, mfL: 0, mfR: 0, rph: 0, flut: 0, cEnv: 0, raw: 0, rawS: 0, view: [10.5, 1], kerb: 0, hl: 0, hr: 0, rpm: 4000, t: 0,
       wOn: 0, wGain: 0, cv: 0, hv: 0, msgT: 0, tun: 0, tunT: 0, ambV: -1, ambT: 0, ambG: 0, gull: 0, gullF: 0, chirp: 0, chirpF: 0, chirpD: 0, bell: 0, horn: 0, hph2: 0, aph: 0, lx: 0, ly: 0, lz: 0, lvx: 0, lvy: 0, lvz: 0, rx: 1, rz: 0, n: 0, env: [0, 0, 0, 0, 0], eL: 0, eR: 0, egL: 0, egR: 0, eU: 0, egU: 0, rlL: 0, rlR: 0 });
     this.pipeL = new Pipe(0.0021, 0.0052); this.pipeR = new Pipe(0.0025, 0.0059);
     this.er = new Float32Array(16384); this.ei = 0;              // your car, for wall echoes (up to 55 m away)
@@ -6188,19 +6381,22 @@ class Car extends AudioWorkletProcessor {
     this.jit = Float32Array.from({ length: 8 }, () => 1 + rnd() * 0.18);   // cylinder-to-cylinder spread
     this.rivals = Array.from({ length: RIVALS + 1 }, (_, k) => new Rival(k));   // the last voice is the crowd
     Object.assign(this.rivals[CROWD], { crowd: true, ex: 0, exT: 0.15, mur: 0, dir: 1, aS: 1, roarG: 0 }); this.rivals[CROWD].hum = new SVF();
-    for (const k of ['grit', 'box', 'windL', 'windR', 'cvL', 'cvR', 'cwL', 'cwR', 'body', 'road', 'gravel', 'q1', 'q2', 'q3', 'popf', 'surf', 'hiss', 'rumble', 'swish', 'gust']) this[k] = new SVF();
+    for (const k of ['grit', 'box', 'windL', 'windR', 'cvL', 'cvR', 'cwL', 'cwR', 'body', 'road', 'gravel', 'q1', 'q2', 'q3', 'popf', 'surf', 'hiss', 'rumble', 'swish', 'gust', 'crk', 'debf', 'scrub', 'fan']) this[k] = new SVF(); this.fph = [0, 0];
     this.port.onmessage = e => {
       const d = e.data;
-      if (typeof d === 'number') { this.hit = Math.max(this.hit, Math.min(1, d / 25)); return; }
+      // A hit (impact speed, m/s): a thud whose pitch sinks, a bright crack of carbon, and for a crash, bits skittering away
+      // while everything else drops and dulls for a moment, as if the driver's ears rang (the film trick in Rush and Ford v Ferrari).
+      if (typeof d === 'number') { const s = Math.min(1, d / 25); this.hit = Math.max(this.hit, s); this.hf = 70 + 40 * s; this.crack = Math.max(this.crack, s);
+        if (d > 12) { this.duck = Math.max(this.duck, Math.min(1, (d - 8) / 17)); this.deb = Math.max(this.deb, 0.4 + 0.6 * s); } return; }
       // A frame of the world: the camera (position, velocity, facing), the rivals, and what's beside and above your car.
       [this.lx, this.ly, this.lz, this.lvx, this.lvy, this.lvz] = d.L; this.rx = -d.L[7]; this.rz = d.L[6];
-      this.wOn = d.on; this.env = d.env; this.n = Math.min(RIVALS, d.n); this.msgT = this.t; this.tunT = d.tun || 0; this.ambV = d.amb[0]; this.ambT = d.amb[1];
+      this.wOn = d.on; this.env = d.env; this.n = Math.min(RIVALS, d.n); this.msgT = this.t; this.tunT = d.tun || 0; this.ambV = d.amb[0]; this.ambT = d.amb[1]; if (d.V) this.view = d.V; this.raw = d.raw ? 1 : 0;
       const cr = this.rivals[CROWD]; cr.live = !!d.crowd; if (cr.live) { [cr.x, cr.y, cr.z, cr.exT] = d.crowd; cr.vx = cr.vz = 0; }
       for (let k = 0; k < RIVALS; k++) {
         const v = this.rivals[k], c = d.cars, o = k * 10; v.live = k < this.n;
         if (!v.live) continue;
         v.x = c[o]; v.y = c[o + 1]; v.z = c[o + 2]; v.vx = c[o + 3]; v.vz = c[o + 4]; v.fx = c[o + 5]; v.fz = c[o + 6];
-        v.rpmT = toSynth(c[o + 7]); v.loadT = c[o + 8]; v.cut = c[o + 9] > 0.5; v.v = Math.hypot(v.vx, v.vz);
+        v.rpmT = toSynth(c[o + 7]) * v.tune; v.loadT = c[o + 8]; v.cut = c[o + 9] > 0.5; v.v = Math.hypot(v.vx, v.vz);
       }
     };
   }
@@ -6264,23 +6460,33 @@ class Car extends AudioWorkletProcessor {
     this.wasCut = cut;
     // Per-block filter targets
     const srpmT = toSynth(rpmT), fire = srpmT / 15;
-    const toneF = 300 + 2800 * load * load + 1100 * (srpmT / 8800);        // the exhaust opens up under load
+    // Where you hear your own car from (as Gran Turismo and Forza remix by camera): onboard, the airbox over your head and
+    // the gearbox under you, with the exhaust's dull front side; outside, the pipes point at you from behind, bright, and the
+    // mechanical sounds fade faster with distance than the exhaust does.
+    const [vd, vb] = this.view, onb = Math.min(1, Math.max(0, (4 - vd) / 2));
+    const exM = Math.sqrt(9 / Math.max(9, vd)) * (1 - 0.15 * onb), mechM = 1.8 * onb + (1 - onb) * Math.min(1, 7 / Math.max(1, vd));
+    const toneM = (0.85 + 0.3 * Math.max(0, vb)) * (1 - onb) + 0.7 * onb;
+    const toneF = (300 + 2800 * load * load + 1100 * (srpmT / 8800)) * toneM;   // the exhaust opens up under load
     this.pipeL.tone.set(toneF, 0.8); this.pipeR.tone.set(toneF * 1.08, 0.8);
     const lump = Math.max(0, 1 - (srpmT - 1800) / 2500) * (1 - 0.6 * load); // cam overlap: lopey at low revs
     this.grit.set(2600 + 1200 * load, 0.9);
     this.box.set(fire * 2, 2.2); this.body.set(80, 0.6);                                           // airbox howl at twice firing
     this.windL.set(80 + 10 * v, 0.7); this.windR.set(88 + 9.6 * v, 0.7);   // a low rush of air (rolling off above about 900 Hz at 300 km/h), not a hiss
     this.road.set(surf === 2 ? 260 : surf === 3 ? 400 : 110 + 1.4 * v, surf >= 2 ? 0.9 : 0.7);
-    this.gravel.set(2200, 0.8); this.popf.set(1100, 0.8); this.surf.set(380, 0.5); this.hiss.set(3200, 0.7); this.rumble.set(110, 0.6); this.swish.set(700, 0.5); this.gust.set(520, 0.5);
+    this.gravel.set(2200, 0.8); this.crk.set(2400, 0.6); this.debf.set(3800, 1.5); this.scrub.set(650, 0.9); this.popf.set(1100, 0.8); this.surf.set(380, 0.5); this.hiss.set(3200, 0.7); this.rumble.set(110, 0.6); this.fan.set(260, 0.9); this.swish.set(700, 0.5); this.gust.set(520, 0.5);
     const wob = Math.sin(this.t * 31) * 0.03 + Math.sin(this.t * 13.7) * 0.02;
     this.q1.set(1080 * (1 + wob), 24); this.q2.set(1370 * (1 - wob), 24); this.q3.set(1690 * (1 + wob * 0.6), 20);
-    const sq = Math.sqrt((surf <= 1 ? 1 : 0) * Math.min(1, Math.max(0, slip - 0.02) * 5) * Math.min(1, v / 8));   // square root: the first hint of a slide is already heard
+    const sq = Math.sqrt((surf <= 1 ? 1 : 0) * Math.min(1, Math.max(0, slip - 0.02) * 5) * Math.min(1, v / 8));
+    // Slicks scrub before they squeal: a rough rubbery tearing that is already full a third of the way to the squeal
+    const scr = surf <= 1 ? Math.sqrt(Math.min(1, Math.max(0, slip - 0.02) * 12)) * Math.min(1, v / 15) : 0;
+    // A crash: everything but the crash itself drops up to 10 dB and dulls to about 500 Hz, then comes back over about a second
+    const muf = this.duckS > 1e-3 ? pole(500 * Math.pow(36, 1 - this.duckS)) : 1;   // square root: the first hint of a slide is already heard
     // While the tyres slide, the engine steps aside in their band (about 1 to 1.9 kHz), as a mixer ducks under dialogue
     this.cvL.set(1350, 0.9); this.cvR.set(1350, 0.9); this.cwL.set(1350, 0.9); this.cwR.set(1350, 0.9); const cvT = CARVE * Math.min(1, 2 * sq);   // full depth by a quarter of the way into a slide
     // Speed you hear: wind grows as v^3 (aerodynamic noise power goes as v^6) and tyre roar as v^1.5 (30 dB per decade, the
     // tyre/road noise rule), so each doubling of speed adds 18 and 9 dB. Grass and gravel are loud at any speed.
-    const windG = WIND * sp * sp * sp, roadG = surf >= 2 ? (surf === 2 ? 1.2 : 1.4) * Math.min(1, v / 25) * (0.4 + sp) : ROAD * sp ** 1.5;
-    const gearG = 0.012 * (1 - 0.7 * load) * Math.min(1, v / 15), gearF = v * 31;
+    const windG = WIND * sp * sp * sp * (1 + 0.25 * onb), roadG = surf >= 2 ? (surf === 2 ? 1.2 : 1.4) * Math.min(1, v / 25) * (0.4 + sp) : ROAD * sp ** 1.5;
+    const gearG = 0.012 * (1 - 0.7 * load) * Math.min(1, v / 15) * mechM, gearF = v * 31;
     const kerbG = surf === 1 ? 0.35 * Math.min(1, v / 15) : 0, kerbF = v / 1.0;
     // Echoes off what's beside and above you: a wall d m away answers 2d / 343 s later, quieter the further it is.
     const [sl, ql, sr2, qr, up] = this.env, echo = (d, q) => d > 0 ? 0.55 * q * 6 / (6 + 2 * d) : 0;
@@ -6290,7 +6496,9 @@ class Car extends AudioWorkletProcessor {
     const far = 4 / C * sr; if (Math.abs(tEL - this.eL) > far) { gEL = 0; if (this.egL < 0.005) this.eL = tEL; } if (Math.abs(tER - this.eR) > far) { gER = 0; if (this.egR < 0.005) this.eR = tER; }
     if (Math.abs(tEU - this.eU) > far) { gEU = 0; if (this.egU < 0.005) this.eU = tEU; }
     const boxed = Math.min(1, (sl > 0 && sl < 15 ? 0.3 : 0) + (sr2 > 0 && sr2 < 15 ? 0.3 : 0) + (up > 0 ? 0.6 : 0));
-    const send = 0.03 + 0.2 * boxed + 0.3 * this.tun, aE = pole(3500), fbk = 0.72 + 0.17 * this.tun, damp = 0.35 - 0.17 * this.tun;   // a tunnel rings for about 3 s, its tail darker
+    // A tiled road tunnel rings for 5 to 10 s, longest in the bass (BASt report B80); ours, short and open at both ends,
+    // about 4.9 s (measured: it was 1.8), its tail darker, and fed so its energy stays as it was: longer, not louder.
+    const send = 0.03 + 0.2 * boxed + 0.28 * this.tun, aE = pole(3500), fbk = 0.72 + 0.235 * this.tun, damp = 0.35 - 0.2 * this.tun;
     for (let k = 0; k < this.n; k++) this.aim(this.rivals[k]);
     const cr = this.rivals[CROWD]; if (cr.live) { this.aim(cr); cr.dir = 1; cr.aS = 1; cr.gT *= 2.2; cr.hum.set(700 + 900 * cr.ex, 0.8); cr.roar.set(2400, 2); }   // a crowd, not an exhaust: no directivity
     for (let k = this.n; k < RIVALS; k++) this.rivals[k].gT = 0; if (!cr.live) cr.gT = 0;
@@ -6319,11 +6527,11 @@ class Car extends AudioWorkletProcessor {
       const drive = 1.6 + 2 * load;
       // Louder as it revs and as you open the throttle: sportiness follows how much the level jumps with load (SAE 2006-01-0098)
       const lev = (1 - REV + REV * (rpm / 8800) ** 2) * (1 - LIFT + LIFT * load);
-      let exL = this.pipeL.run((pl + 0.2 * pr) * wob, extra, drive) * lev, exR = this.pipeR.run((pr + 0.2 * pl) * wob, extra, drive) * lev;
+      let exL = this.pipeL.run((pl + 0.2 * pr) * wob, extra, drive) * lev * exM, exR = this.pipeR.run((pr + 0.2 * pl) * wob, extra, drive) * lev * exM;
       // The chest thump: the pulses' low end (about 40-160 Hz), clipped so its harmonics carry it on small speakers too
-      this.body.run(pl - pr); const bod = sat(this.body.bp * 8) * BODY * (0.35 + 0.65 * load) * lev;
+      this.body.run(pl - pr); const bod = sat(this.body.bp * 8) * BODY * (0.35 + 0.65 * load) * lev * (exM + 0.3 * onb);
       this.cv += (cvT - this.cv) * 0.002; if (this.cv > 1e-3) { this.cvL.run(exL); this.cvR.run(exR); exL -= this.cv * this.cvL.bp / 0.9; exR -= this.cv * this.cvR.bp / 0.9; }
-      const box = this.box.run(pulse) * (0.1 + 0.3 * load) * (rpm / 8800);
+      const box = this.box.run(pulse) * (0.1 + 0.3 * load) * (rpm / 8800) * mechM;
       this.gph += gearF / sr; if (this.gph >= 1) this.gph -= 1;
       const gear = Math.sin(this.gph * 6.2832) * gearG;
       this.kph += kerbF / sr; if (this.kph >= 1) this.kph -= 1;
@@ -6331,8 +6539,15 @@ class Car extends AudioWorkletProcessor {
       let road = (roadG > 0 ? this.road.run(rnd()) * roadG : 0) + this.kerb;
       if (surf === 3 && Math.random() < 0.004 * sp + 0.0005) road += this.gravel.run(rnd() * 2) * 0.5;
       const squeal = sq > 0 ? (this.q1.run(nz) + this.q2.run(rnd()) * 0.8 + this.q3.run(rnd()) * 0.5) * sq * 0.3 : 0;
-      let thump = 0; if (this.hit > 0.001) { this.hph += 55 / sr; thump = (Math.sin(this.hph * 6.2832) + rnd() * 0.4) * this.hit * 0.6; this.hit *= 0.9995; }
-      const ctr = gear + road + thump;
+      let scrub = 0; if (scr > 0) { this.flut += (rnd() - this.flut) * 0.01; scrub = this.scrub.run(rnd()) * (0.6 + 2 * Math.abs(this.flut)) * scr * 0.22; }   // flutter: the tearing's grit
+      // The hit, kept out of the duck and the engine's clipping so it lands clean
+      let fx = 0;
+      if (this.hit > 0.001) { this.hf += (38 - this.hf) * 0.0006; this.hph += this.hf / sr; fx += (Math.sin(this.hph * 6.2832) + rnd() * 0.3) * this.hit * 0.9; this.hit *= 0.99975; }
+      if (this.crack > 0.001) { fx += this.crk.run(rnd()) * this.crack * 2.2; this.crack *= 0.9985; }
+      if (this.deb > 0.002) { if (Math.random() < 30 * this.deb / sr) this.dk = 0.5 + Math.random() * 0.5; fx += this.debf.run(rnd()) * this.dk * this.deb * 0.8; this.dk *= 0.99; this.deb *= 0.99996; }
+      this.duck *= 0.99997; this.duckS += (this.duck - this.duckS) * 0.01;
+      if (this.duckS > 0.05) { this.rph += 3100 / sr; fx += Math.sin(this.rph * 6.2832) * 0.012 * this.duckS * this.duckS; }   // the faint ring in your ears
+      const ctr = gear + road + scrub;
       let wl = windG > 0 ? this.windL.run(rnd()) * windG : 0, wr = windG > 0 ? this.windR.run(rnd()) * windG : 0;   // rushing air: everything below the corner, falling away above it
       if (this.cv > 1e-3 && windG > 0) { this.cwL.run(wl); this.cwR.run(wr); wl -= this.cv * this.cwL.bp / 0.9; wr -= this.cv * this.cwR.bp / 0.9; }   // the wind steps aside for the squeal too
       let l = ctr + exL * 0.5 + exR * 0.24 + box * 0.9 + bod + wl + squeal * 0.8, r = ctr + exR * 0.5 + exL * 0.24 + box * 0.7 + bod + wr + squeal;
@@ -6358,12 +6573,26 @@ class Car extends AudioWorkletProcessor {
       const B = this.fb, Lf = this.fL, lp = this.flp, fi = this.fi, o0 = B[(fi + Lf[0]) & 4095], o1 = B[4096 + ((fi + Lf[1]) & 4095)], o2 = B[8192 + ((fi + Lf[2]) & 4095)], o3 = B[12288 + ((fi + Lf[3]) & 4095)];
       const inR = (me * this.gain + (wL + wR) * 0.5 * this.wGain) * send, hh = (o0 + o1 + o2 + o3) * 0.5;
       lp[0] += (o0 - hh - lp[0]) * damp; lp[1] += (o1 - hh - lp[1]) * damp; lp[2] += (o2 - hh - lp[2]) * damp; lp[3] += (o3 - hh - lp[3]) * damp;   // Householder mix, damped
-      B[fi] = inR + lp[0] * fbk; B[4096 + fi] = inR + lp[1] * fbk; B[8192 + fi] = lp[2] * fbk; B[12288 + fi] = lp[3] * fbk; this.fi = (fi + 1) & 4095;   // about 1 s to fade 60 dB, 3 s in a tunnel
+      B[fi] = inR + lp[0] * fbk; B[4096 + fi] = inR + lp[1] * fbk; B[8192 + fi] = lp[2] * fbk; B[12288 + fi] = lp[3] * fbk; this.fi = (fi + 1) & 4095;   // under 1 s to fade 60 dB, about 5 s in a tunnel
       this.ei = (ei + 1) & 16383;
       l += this.rlL + this.rlR * 0.3 + deck; r += this.rlR + this.rlL * 0.3 + deck;
       this.gain += (on - this.gain) * 0.0005; this.wGain += (this.wOn - this.wGain) * 0.0005; this.t += 1 / sr; this.tun += (this.tunT - this.tun) * 0.0002; this.ambG += (this.ambT - this.ambG) * 0.00005;
-      const L0 = this.ambG > 1e-4 ? this.ambience() * this.ambG * (1 - 0.8 * this.tun) : 0;   // the tunnel shuts the outside out
-      l = sat((l * this.gain + wL * this.wGain + (o0 + o2) * 0.6 + L0) * 0.9) * 0.72; r = sat((r * this.gain + wR * this.wGain + (o1 + o3) * 0.6 + L0) * 0.9) * 0.72;
+      let L0 = this.ambG > 1e-4 ? this.ambience() * this.ambG * (1 - 0.8 * this.tun) : 0;   // the tunnel shuts the outside out
+      // and has its own sound: the jet fans' roar under the roof, with their blade tone (about 200 Hz, a 1.25 m fan at
+      // 1,480 rpm with 8 blades), two fans a hair apart in speed so it beats slowly, as a pair does.
+      if (this.tun > 1e-3 && this.ambG > 1e-4) { const f = this.fph; f[0] = (f[0] + 197 / sr) % 1; f[1] = (f[1] + 197.6 / sr) % 1;
+        L0 += (this.fan.run(rnd()) * 0.5 + (Math.sin(f[0] * 6.2832) + Math.sin(f[1] * 6.2832)) * 0.012 + Math.sin(f[0] * 12.5664) * 0.006) * this.tun * this.ambG; }
+      let ml = (l * this.gain + wL * this.wGain + (o0 + o2) * 0.6 + L0) * 0.648, mr = (r * this.gain + wR * this.wGain + (o1 + o3) * 0.6 + L0) * 0.648;
+      if (muf < 1) { this.mfL += (ml - this.mfL) * muf; this.mfR += (mr - this.mfR) * muf; const g = 1 - 0.68 * this.duckS; ml = this.mfL * g; mr = this.mfR * g; } else { this.mfL = ml; this.mfR = mr; }
+      ml += fx * this.gain; mr += fx * this.gain;
+      // Raw (after DICE's War Tapes): the whole mix squashed hard and driven into lopsided clipping, like a camera on the pit wall
+      this.rawS += (this.raw - this.rawS) * 0.0005;
+      if (this.rawS > 1e-3) {
+        const pk = Math.max(Math.abs(ml), Math.abs(mr)); this.cEnv += (pk - this.cEnv) * (pk > this.cEnv ? 0.02 : 0.00015);   // about 1 ms on, 140 ms off
+        const g = this.cEnv > 0.1 ? Math.pow(0.1 / this.cEnv, 0.8) : 1, k = this.rawS;   // 5:1 over the knee
+        ml += ((sat(ml * g * 4 + 0.2) - sat(0.2)) * RAWG - ml) * k; mr += ((sat(mr * g * 4 + 0.2) - sat(0.2)) * RAWG - mr) * k;
+      }
+      l = CEIL * sat(ml / CEIL); r = CEIL * sat(mr / CEIL);
       this.hl += (l - this.hl) * 0.002; this.hr += (r - this.hr) * 0.002; L[n] = l - this.hl; R[n] = r - this.hr;   // final DC block
     }
     return true;
@@ -6371,6 +6600,7 @@ class Car extends AudioWorkletProcessor {
 }
 registerProcessor('car-audio', Car);`;
 let audio = null, muted = false, volume = clamp(store.get('rbgp-volume') ?? 100, 0, 100);   // volume: 0 to 100, kept between visits
+let mix = store.get('rbgp-mix') === 'raw' ? 'raw' : 'clean';   // the master: clean, or raw (squashed and driven, after Battlefield's War Tapes)
 // Volume follows the ear, not the meter: the gain is its square, so 50% sounds about half as loud (-12 dB). 100% is the
 // level the game always had.
 const soundGain = () => muted ? 0 : 0.5 * (volume / 100) ** 2;
@@ -6439,6 +6669,20 @@ function gridRev(g, dt, lit) {
   g.rpm += (target - g.rpm) * (1 - Math.exp(-dt / (target > g.rpm ? 0.06 : 0.3)));   // revs leap up and fall away
   return [g.rpm, up ? (hold ? 0.85 + 0.1 * Math.sin(g.ph * 4.7) : 1) : 0];
 }
+// The launch, heard. A real F1 clutch slips off the line with the revs held near launch revs, dipping as it bites and
+// flaring with wheelspin, until the car is quick enough for the clutch to lock. The automatic's physics has no clutch, so
+// its revs would fall to idle at lights out and every car would climb in lockstep. Each car keeps its own launch revs
+// (g.hold, from the grid) until its real revs catch up. Sound only, like gridRev.
+function launchRev(g, c, dt) {
+  if (g.done) return c.rpm;
+  g.ph ??= Math.random() * 9; g.go ||= c.thr > 0.1;   // a driver still reacting holds the revs on the clutch (an idle one doesn't)
+  if (!g.go) { g.rpm += ((g.idle ? c.rpm : g.hold) - g.rpm) * (1 - Math.exp(-dt / 0.05)); return Math.max(c.rpm, g.rpm); }
+  g.t = (g.t || 0) + dt;
+  const bite = 1 - 0.13 * Math.exp(-(((g.t - 0.25) / 0.18) ** 2)), target = c.thr < 0.1 ? c.rpm : (g.hold + 300 * Math.sin(g.t * 9 + g.ph)) * bite;   // a lift mid-launch lets the revs go
+  g.rpm += (target - g.rpm) * (1 - Math.exp(-dt / 0.05));
+  if ((g.t > 0.4 && c.vx > 3 && c.rpm >= g.rpm) || c.gear > 1 || g.t > 5) g.done = true;   // rolling, and the clutch has caught up
+  return Math.max(c.rpm, g.rpm);
+}
 const camFwd = new THREE.Vector3();
 function updateAudio(active) {
   if (!audio) return; const t = audio.ac.currentTime, c = car;
@@ -6447,27 +6691,36 @@ function updateAudio(active) {
   const e = audio.engine;
   if (e) {
     const p = e.parameters, set = (k, v, tc) => p.get(k).setTargetAtTime(v, t, tc);
-    set('rpm', c ? Math.max(2600, c.rpm) : 4000, 0.02); set('load', c ? Math.max(c.thr, c.blipT > 0 ? 0.9 : 0) : 0, c && c.blipT > 0 ? 0.008 : 0.03); set('speed', c ? Math.abs(c.vx) : 0, 0.05); set('slip', c ? Math.max(c.slip, 0.02 + 0.15 * smooth(0.15, 0.6, c.abs || 0)) : 0, 0.04);   // the tyres sing as ABS starts holding back: braking into a turn is asking more than they have. Revs floor at 2,600, where the synth is voiced
+    const now = performance.now(), dt = audio.last ? Math.max(0.001, (now - audio.last.t) / 1000) : 1, cp = cam.position, A = audio.cars;
+    const onGrid = phaseIs('flyin', 'countdown'), lit = phaseIs('countdown') ? Math.min(5, Math.floor(phaseT)) : 0;
+    // A fresh set of rhythms for every start, kept through the launch; yours too, unless you work the clutch yourself
+    audio.grid = onGrid ? audio.grid || [] : phaseIs('racing') ? audio.grid : null;
+    if (onGrid) audio.me = { rpm: c ? c.rpm : 4000, hold: Math.max(9600, c ? c.rpm : 0), idle: !c || c.rpm < 6000 };
+    else if (!audio.grid) audio.me = null;
+    const myRpm = c && audio.me && !onGrid && c.box !== 'clutch' ? launchRev(audio.me, c, dt) : c ? c.rpm : 4000;
+    set('rpm', Math.max(2600, myRpm), 0.02); set('load', c ? Math.max(c.thr, c.blipT > 0 ? 0.9 : 0) : 0, c && c.blipT > 0 ? 0.008 : 0.03); set('speed', c ? Math.abs(c.vx) : 0, 0.05); set('slip', c ? Math.max(c.slip, 0.02 + 0.15 * smooth(0.15, 0.6, c.abs || 0)) : 0, 0.04);   // the tyres sing as ABS starts holding back: braking into a turn is asking more than they have. Revs floor at 2,600, where the synth is voiced
     p.get('cut').setValueAtTime(c && c.shiftT > 0 ? 1 : 0, t); p.get('on').setValueAtTime(on && c.eng !== 'off' ? 1 : 0, t); p.get('surf').setValueAtTime(c ? SURF_CODE[c.surf] || 0 : 0, t);
     if (c && c.hit) e.port.postMessage(c.hit);
     // The world, once a frame: the camera is the listener, and the worklet works out the air between it and each rival.
-    const now = performance.now(), dt = audio.last ? Math.max(0.001, (now - audio.last.t) / 1000) : 1, cp = cam.position, A = audio.cars;
     const lv = audio.last ? [cp.x - audio.last.x, cp.y - audio.last.y, cp.z - audio.last.z].map(d => clamp(d / dt, -120, 120)) : [0, 0, 0];
     audio.last = { t: now, x: cp.x, y: cp.y, z: cp.z };
     cam.getWorldDirection(camFwd); const fl = Math.hypot(camFwd.x, camFwd.z) || 1;
-    let n = 0; const onGrid = phaseIs('flyin', 'countdown'), lit = phaseIs('countdown') ? Math.min(5, Math.floor(phaseT)) : 0;
-    audio.grid = onGrid ? audio.grid || [] : null;   // a fresh set of rhythms for every start
+    let n = 0;
     if (race && c) for (const o of race.cars) {
       if (o === car || n >= 8) continue; const v = o.prev ? [(o.x - o.prev.x) * 240, (o.z - o.prev.z) * 240] : [Math.cos(o.h) * o.vx, Math.sin(o.h) * o.vx];
-      const [rpm, load] = onGrid ? gridRev(audio.grid[n] ||= {}, dt, lit) : [o.rpm, o.shiftT > 0 ? 0 : Math.max(o.thr, o.blipT > 0 ? 0.9 : 0)];
+      const [rpm, load] = onGrid ? gridRev(audio.grid[n] ||= {}, dt, lit) : [audio.grid && audio.grid[n] ? launchRev(audio.grid[n], o, dt) : o.rpm, o.shiftT > 0 ? 0 : Math.max(o.thr, o.blipT > 0 ? 0.9 : 0)];
       A.set([o.x, o.y + 0.6, o.z, v[0], v[1], Math.cos(o.h), Math.sin(o.h), rpm, load, o.shiftT > 0 ? 1 : 0], n++ * 10);
     }
     audio.cheer = Math.max(0.15, audio.cheer * Math.exp(-dt / 3));   // lights out and the flag set it to 1
     const st = track && track.stands && track.stands.length ? track.stands.reduce((a, s) => [a[0] + s[0] / track.stands.length, a[1] + s[1] / track.stands.length, a[2] + s[2] / track.stands.length], [0, 0, 0]) : null;
     const env = on && track ? soundEnv(track, c) : [0, 0, 0, 0, 0], tun = c && on ? tunnelAt(c.x, c.z) : 0;
     if (tun > 0.5) env[4] = 7.2 - c.y;   // the tunnel roof answers like a deck overhead
-    e.port.postMessage({ on: on ? 1 : 0, crowd: st && [st[0], st[2], st[1], Math.min(1, audio.cheer)], L: [cp.x, cp.y, cp.z, ...lv, camFwd.x / fl, camFwd.z / fl], n, cars: A, env, tun,
-      amb: [track ? VENUE_KEYS.indexOf(track.venue) : -1, track && !phaseIs('pick', 'settings', 'featured', 'chase', 'dropping') ? (muted ? 0 : 1) : 0] });
+    // Where the camera hears your car from: how far, and how far behind it (+1 straight behind, where the pipes point)
+    const vd = c ? Math.hypot(cp.x - c.x, cp.y - c.y, cp.z - c.z) : 10.5, vb = c ? -((cp.x - c.x) * Math.cos(c.h) + (cp.z - c.z) * Math.sin(c.h)) / Math.max(vd, 0.1) : 1;
+    // As the lights come on the crowd hushes and the place falls away under the revs, so lights out lands on a held breath
+    const hush = lit > 0 ? 1 : 0;
+    e.port.postMessage({ on: on ? 1 : 0, crowd: st && [st[0], st[2], st[1], hush ? 0.02 : Math.min(1, audio.cheer)], V: [vd, vb], raw: mix === 'raw', L: [cp.x, cp.y, cp.z, ...lv, camFwd.x / fl, camFwd.z / fl], n, cars: A, env, tun,
+      amb: [track ? VENUE_KEYS.indexOf(track.venue) : -1, track && !phaseIs('pick', 'settings', 'featured', 'chase', 'dropping') ? (muted ? 0 : hush ? 0.3 : 1) : 0] });
   }
   if (audio.basic) { const b = audio.basic, rpm = c ? c.rpm : 4000; b.o.frequency.setTargetAtTime((1800 + (rpm - 4000) * 0.82) / 15, t, 0.03); b.f.frequency.setTargetAtTime(600 + (c ? c.thr : 0) * 2000, t, 0.05); b.g.gain.setTargetAtTime(on && c.eng !== 'off' ? 0.05 + (c ? c.thr : 0) * 0.06 : 0, t, 0.08); }
 }
@@ -6566,6 +6819,7 @@ function startRace() {
   rivalGhost = chaseK >= 0 ? rivalLap(chaseK) : null;   // driven before the weather resets: it runs the rain on
   if (rivalMesh) { scene.remove(rivalMesh); rivalMesh = null; }
   if (rivalGhost) { const m = new THREE.MeshBasicMaterial({ color: LADDER[chaseK].col, transparent: true, opacity: 0.45, depthWrite: false }); rivalMesh = makeCar(0xffffff, true); rivalMesh.traverse(o => { if (o.isMesh) o.material = m; }); rivalMesh.visible = false; scene.add(rivalMesh); }
+  if (track.signs) track.signs.reset();   // every race starts with the braking boards standing
   wxInit(track, weather, seed);   // the same link always brings the same rain
   race = makeRace(track, field, car, (Math.random() * 1e9) | 0);
   for (const c of race.cars) if (c.drv) { c.mesh = makeCar(c.drv.color, false); scene.add(c.mesh); }
@@ -6846,9 +7100,10 @@ const camLook = new THREE.Vector3(); let camSnap = true, flyFrom = null, camH = 
 // it, as in real tracking shots. What smears a car on film is vibration between camera and car. Shaking the camera's
 // aim did it but rotated the whole view, costing far scenery detail; so the car's own chassis chatters instead (stiff
 // F1 suspension at speed), reprojected through its own motion, and the camera holds steady at speed so temporal AA
-// keeps far detail. Measured above 200 km/h: the car visibly blurs in 37% of frames (aim shake gave 44%).
+// keeps far detail. The chatter is kept to what a real F1 chassis does: a few millimetres at top speed. An 8 cm
+// chatter blurred the car more (37% of frames above 200 km/h) but made it bounce like a road car on a cobbled street.
 const CAM_SPRING = { w: 4.5, z: 0.7, max: 1.8 };   // natural frequency (rad/s), damping ratio, furthest lag (m)
-const CAM_SHAKE = { on: true, chatter: 0.08 };   // master switch for kerb jolts and chassis chatter (off for still captures); chatter heave at full speed (m)
+const CAM_SHAKE = { on: true, chatter: 0.005 };   // master switch for kerb jolts and chassis chatter (off for still captures); chatter heave at full speed (m): peaks about 4 mm, F1 ride height is about 30 mm
 // Vibration is band-limited (9-18 Hz, under the 30 fps limit), not fresh noise every frame: three sines per axis at
 // unrelated phases. It looks the same at any refresh rate, and temporal AA can follow it.
 const camShake = t => [0, 1, 2, 3, 4].map(i => (Math.sin(TAU * 8.7 * t + i * 1.7) + Math.sin(TAU * 13.1 * t + i * 4.1) + Math.sin(TAU * 18.3 * t + i * 2.3)) / 3.6);
@@ -7049,15 +7304,18 @@ function updateLine() {
   if (!lineMesh) return;
   lineMesh.visible = showLine && phaseIs('racing', 'countdown', 'paused');
   if (!lineMesh.visible) return;
-  const T = track, col = lineMesh.geometry.attributes.color, arr = col.array;
-  for (const i of lineMesh.userData.win) for (let k = 0; k < 6; k++) arr[(i * 6 + k) * 4 + 3] = 0;
+  const T = track, col = lineMesh.geometry.attributes.color, arr = col.array, n = lineMesh.userData.per, old = lineMesh.userData.win;
+  for (const i of old) for (let k = 0; k < n; k++) arr[(i * n + k) * 4 + 3] = 0;
   lineCues(T, car);
   const win = [];
   for (let d = 1; d < LINE.n; d++) {
     const i = (car.idx + d) % T.M, c = LINE_COL[line.cue[d]], alpha = 0.95 * smooth(1, 3, d) * (1 - smooth(60, 90, d));
-    for (let k = 0; k < 6; k++) { const o = (i * 6 + k) * 4; arr[o] = c[0]; arr[o + 1] = c[1]; arr[o + 2] = c[2]; arr[o + 3] = alpha; }
+    for (let k = 0; k < n; k++) { const o = (i * n + k) * 4; arr[o] = c[0]; arr[o + 1] = c[1]; arr[o + 2] = c[2]; arr[o + 3] = alpha; }
     win.push(i);
   }
+  // Send the graphics card only the chevrons that changed (the whole buffer is 1-2 MB), unless the window wraps past the start line.
+  const all = old.concat(win), lo = Math.min(...all), hi = Math.max(...all), wrap = hi - lo > 2 * LINE.n;
+  col.updateRange.offset = wrap ? 0 : lo * n * 4; col.updateRange.count = wrap ? -1 : (hi - lo + 1) * n * 4;
   lineMesh.userData.win = win; col.needsUpdate = true;
 }
 // ---------- Weather you can see ----------
@@ -7326,7 +7584,7 @@ function frame(now) {
     case 'paused': break;
     case 'setup': stepSetup(dt); if (setup && setup.back !== 'paused') applyPose(overviewPose(dt), follow(dt)); break;
   }
-  padFeel(dt, now);
+  padFeel(dt, now); if (phase !== 'paused') signsTick(track, dt);
   if (!phaseIs('racing', 'countdown', 'results', 'replay') && cam.fov !== 55) { cam.fov = 55; cam.updateProjectionMatrix(); }
   if (car && track) updateLine();
   updateAudio(phaseIs('countdown', 'racing', 'flyin', 'results', 'replay'));
@@ -7337,6 +7595,7 @@ function frame(now) {
   const close = car && (phaseIs('flyin', 'countdown', 'racing', 'paused', 'results', 'replay') || (setup && setup.back === 'paused'));
   post.blur = phaseIs('racing', 'countdown', 'results', 'replay');
   post.dof = lerp(post.dof, close ? 0 : 1, phase === 'flyin' ? Math.min(1, phaseT / 1.5) : follow(dt, 4));   // focus pulls out to full scale for the race
+  if (TUN.lamps) { const p = cam.position; close ? aimTunnelLamps((p.x + car.x) / 2, (p.z + car.z) / 2) : aimTunnelLamps(p.x, p.z); }   // the lamps between the camera and the car
   if (close) aimSun(car.x + Math.cos(car.h) * 45, car.z + Math.sin(car.h) * 45, camMode === 2 ? 95 : 80, 60, car.y);
   else { const lift = overview.y / Math.max(SUN_DIR.y, 0.47); aimSun(overview.x - SUN_DIR.x * lift, overview.z - SUN_DIR.z * lift, overview.ext * 1.25 + overview.span * 2 + 80, overview.y + overview.span, track ? track.gMid : 0); }   // centred on the band's shadow: watch them meet as it lands (a low sun throws it far off: the box stays on the circuit)
   weatherLook(phase === 'paused' ? 0 : dt);
