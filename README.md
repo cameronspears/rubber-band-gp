@@ -34,6 +34,8 @@ Every band is new, so a lap time on its own means nothing. What does mean someth
 
 Seven rivals stand between you and the limit, from Lars Pimm (16% off) to Marta Snell (1.5% off). Beat a rival's pace on 3 different bands to pass them. The track screen shows the next rival's time on that band, and in Solo their ghost races you. Following the braking line perfectly gets you past the first two. After that you have to brake later than the line. Clean laps only, and rewound laps don't count. Your pace on the start screen is the average of your 5 best bands.
 
+**How hard the rivals are.** Pick Solo (a ghost), Club, Pro or Elite under **Rivals**, in **Settings** on the start screen or on the track screen before you race. Settings also holds driving aids and the gearbox, so everything you set once is in one place.
+
 **Today's band** is the same track for everyone each day. Set a clean lap and share your result: a row of squares showing which rivals you beat, with no spoilers.
 
 ### Time of day
@@ -348,7 +350,7 @@ The brakes bite in 33 ms, but from the chase camera you couldn't tell. A real F1
 - **The nose drops in the same frames the brakes bite.** The body pitches 1° per g on a spring driven by this instant's braking force, not a smoothed copy, so it lands slightly past its mark as the weight hits the front tyres and bobs past level when you let go. Power squats it the other way.
 - **Capped at 1° since the suspension started working** (see [The car model](#the-car-model)): any deeper and the front wing would dip into the tarmac now that the wheels stay on the road. Measured now: deepest dive 4.1 px (1.1°), visible by 100 ms. Before the cap it was 14.0 px (3.8°), visible by 67 ms.
 - **You see the car ahead brake.** Rivals pitch the same way, so their noses dip before the gap closes.
-- **The tyres sing at the limit.** Braking into a turn harder than the tyres can take used to be silent until the car slid. Now the tyres start to squeal as ABS holds back, louder the more it does: on a robot lap that's 9% of the time, all of it braking into turns.
+- **The tyres used to sing at the limit.** The tyres squealed as ABS held back, louder the more it did. The tonal squeal has since been removed at a play tester's request (see the sound notes); the low tyre scrub still tells you the tyres are sliding, along with the controller's rumble.
 
 The car's physics are untouched, so the CPU drivers and the braking line behave exactly as before.
 
@@ -386,7 +388,11 @@ A held gas key on Off also launches cleanly: 0 to 100 km/h in 2.19 s instead of 
 - **The more you turn off, the more a good driver gains.** A careful driver laps about 0.6% faster than Full on Some and 1.5% faster on Off; a clumsy one loses the most on Off. Gran Turismo 7's [manual](https://gran-turismo.com/us/gt7/manual/drivingoption/03) warns that its aids cost speed, and Forza pays a bonus for each one you switch off. On both levels a careful driver beats Full, since players accept help that keeps the sense of earning it ([Gonçalves et al., CHI 2024](https://techandpeople.github.io/downloads/2024_chi_balancing.pdf)). DiRT Rally 2.0 grades its assists the same way, [from 0 to 5](https://racinggames.gg/article/dirt-rally-20-driving-assists-guide-which-driving-assists-should-you-turn-off-first) instead of on or off.
 - **Tried and dropped:** a hidden copy of Full under both, after Forza's [Normal steering](https://support.forza.net/hc/en-us/articles/4409761195923-FH5-Wheel-Setup-and-Tuning): nobody spun, but nothing you did had a consequence. And an Off that spins: a clumsy controller driver spun about 6 times a lap, a step too far above Some.
 
-**Front wing.** The rear tyres have 20% more grip than the fronts, so the car always runs out of front grip first and pushes wide. That keeps a controller driver out of spins, so it stays the default (Low). Like a real team trimming its front wing, you can add front grip: Mid gives the fronts 5% more, High 10%. The braking line and brake assist plan with your wing. On the handling bench (a careful controller driver, Some, 36 laps): laps 878 s on Low, 863 s on Mid, 852 s on High; time off the road 26 s, 6 s, 0 s; but the rear steps out more (held in a slide 2 s, 4 s, 24 s). With aids off, a clumsy driver goes off the road 461 s on High against 180 s on Low. Rivals keep their own setup.
+**More grip, for everyone.** The car used to run out of front grip first and push wide. A play tester on a controller found it understeery, tried a front wing setting (5% or 10% more front grip), loved the sharper end, and asked for that as the car. With only the fronts raised the rear came loose, so both axles now have 8% more grip and the rear keeps its 20% margin: the same balance as before, just grippier. It's the car itself, so the rivals, the braking line and the brake assist all use it: rivals drive the same car you do. Before, with the extra grip on your car only, a careful controller driver lapped 4.1% faster than the car's best lap the rival levels are set from, quicker than every level. Now they lap 1.3% faster than it, so Elite (0 to 2% off it) is close. On the handling bench (36 laps a robot, against the version before): a careful controller driver spends 0 s off the road on Some (was 24 s) and 9 s on Off (was 24 s), a clumsy one 38 s on Off (was 57 s), and every handling move stays under 7.1°. A wheel with no aids spins more, 28 times (was 10). Planned braking still counts on the old grip: braking at the new one gained rivals only 0.1% and put one corner too fast on the line bench.
+
+**Fewer tyre marks.** Marks are laid only when a tyre clearly slides (slip over 6%, was 3%). With the extra grip, a robot on Some lays marks 3.0% of the time (was 6.8%), on Off 4.6% (was 12.2%).
+
+**Calm steering at speed.** On a controller the stick's curve steepens from 120 to 250 km/h, the steering linearity setting from the F1 games made automatic. A twitch of the thumb on a fast straight barely moves the car, while full lock still asks for all the grip, so fast corners lose nothing. At 280 km/h a 10% nudge asked for 4% of the tyres' grip, now 0.3%; a 25% nudge 20%, now 5%. Below 120 km/h nothing changes. Keys and wheels are untouched.
 
 Measured with `node tools/handling-bench.mjs`, 36 laps per robot, lap time against Full:
 
@@ -454,7 +460,7 @@ What makes the car honest without aids:
 - **Wider rear tyres.** The rears grip 20% more than the fronts, as on a real F1 car. The car is stable at a steady speed and only steps out when you ask too much of it.
 - **Engine braking.** Lifting slows the rear wheels, so a sudden lift mid-corner moves the car.
 - **The wheel helps you catch a slide.** When the rear steps out past 3°, the front wheels drift towards where the car is going, the way a castored wheel does in your hands. You add the rest of the opposite lock.
-- **You can hear and feel it.** The tyres squeal as a wheel starts to lock or spin. On a controller, the throttle trigger shakes with wheelspin, the brake judders as the wheels lock, and the left grip squirms when the car slides.
+- **You can hear and feel it.** The tyres scrub as a wheel starts to lock or spin. On a controller, the throttle trigger shakes with wheelspin, the brake judders as the wheels lock, and the left grip squirms when the car slides.
 
 The CPU drivers match you. When you drive with full aids, so do they. With some or no aids, they drive the way a racing driver would without them: the throttle fed in right to the tyres' limit, which full aids' traction control holds them about 1.5% short of (2% in a storm). Same car either way, no extra grip and no catch-up, and 0 spins over 60 races. Your pace and the rivals' ladder are still measured against the full-aids limit lap, so saved results keep their meaning.
 
@@ -522,7 +528,7 @@ Measured with `node tools/sound-bench.mjs`, flat out at 12,500 rpm in the chase 
 
 The price is the chest: an even-firing V10 is smooth, so it throbs and thumps less than the V8 did. The low end that's left comes from the small differences between cylinders, which put a little sound on the crank's own rhythm. The tables below were measured on the V8 and stay as its record; the V10 holds or beats them on everything except the low end (a pushing lap: −18.2 LUFS, squeal heard as a slide starts 98% of the time, 6.9 dB louder from 150 to 300 km/h, revs 7.2 dB louder from 5,500 to 12,000 rpm).
 
-**The LFA's V10.** The F1 V10 above was the first step. The engine now plays from a table of voices, picked by ear from the same lap rendered three ways (F1 V10, Lexus LFA V10, Ferrari flat-plane V8), and the one you hear is the LFA: 4.8 litres revving to 9,500 rpm, howling around 790 Hz at the top, with a loud intake and a silencer bypass that opens high in the revs, as Yamaha tuned the LFA ([Yamaha](https://archive.yamaha.com/en/news_release/2009/20091021.html)). It sits where you get chest and edge at once; the F1 V10 screams an octave higher. A stack was tried and dropped: the LFA with the F1 V10 locked an octave above and a flat-plane V8 underneath. Subtle, nobody could hear it; bold, its top end whined. `VOICE=f1 node tools/sound-bench.mjs` measures another voice.
+**The LFA's V10.** The F1 V10 above was the first step. The engine now plays from a table of voices, picked by ear from the same lap rendered three ways (F1 V10, Lexus LFA V10, Ferrari flat-plane V8), and the one you hear is the LFA: 4.8 litres revving to 9,500 rpm, howling around 790 Hz at the top, with a loud intake and a silencer bypass that opens high in the revs, as Yamaha tuned the LFA ([Yamaha](https://archive.yamaha.com/en/news_release/2009/20091021.html)). It sits where you get chest and edge at once; the F1 V10 screams an octave higher. A stack was tried and dropped: the LFA with the F1 V10 locked an octave above and a flat-plane V8 underneath. Subtle, nobody could hear it; bold, its top end whined. `VOICE=f1 node tools/sound-bench.mjs` measures another voice. Your LFA also runs the rasp rivals' grit and clipping (`RASPY`, picked by ear): flat out at 12,500 rpm its sound centre moves from 763 to 1,019 Hz and the share above 1.5 kHz from 8.8% to 10.2%, squeal still heard in 99% of slides.
 
 | Measure | F1 V10 | LFA V10 |
 |---|---|---|
@@ -531,6 +537,17 @@ The price is the chest: an even-firing V10 is smooth, so it throbs and thumps le
 | Rasp throb at 9,000 rpm | 8.3% | 18.0% |
 | Share below 150 Hz, a pushing lap | 3.2% | 5.5% |
 | Loudness of a pushing lap | −18.2 LUFS | −18.0 LUFS |
+
+**Every team has its own engine.** Rivals used to run your LFA with up to 1.2% of pitch between them, so a pack sounded like copies. Now every rival runs your LFA with one trait, kept by team colour race after race: stock, rasp (gritty, clipped), blap (pops and crackle off the throttle) or oomph (chest thump), each a step lower in pitch (3%, 6%, 10%) and never higher, so none is buzzier than yours. A V12, two V8s and higher-pitched LFAs were tried and dropped as buzzy; timbre alone, at one pitch, was too alike to hear. Rivals also sit under your car, not over it (as [Need for Speed Unbound](https://80.lv/articles/a-deep-dive-into-need-for-speed-unbound-s-sound-design) keeps the player's car up front): each has your car's low chest thump, with a darker, less clipped exhaust. Each rival alone at 10,000 rpm flat out:
+
+| Trait | Pitch | Share above 1.5 kHz | Centroid |
+|---|---|---|---|
+| Stock | 100% | 5.8% | 989 Hz |
+| Rasp | 97% | 9.1% | 1,112 Hz |
+| Blap | 94% | 5.0% | 825 Hz |
+| Oomph | 90% | 4.0% | 615 Hz |
+
+Two rivals differ by 8.7 dB (median of 28 pairs, RMS across third-octave bands; 4.1 dB when all ran the same LFA). Off the throttle the blap car crackles: 56 spikes in 1.2 s after lifting, against 0–1 for the others. Before the darker rival mix, the stock LFA rival had 15% of its sound above 1.5 kHz; your own car has 10%.
 
 ### Sound that tells you things
 
@@ -545,6 +562,8 @@ Racing studios agree that the mix matters more than any one sound: Need for Spee
 | Loudness of a lap (ASWG-R001 asks −18 ± 2 for portable) | −19.2 LUFS | −18.6 LUFS |
 
 Two changes. When the tyres slide, the engine and the wind step out of their band (1 to 1.9 kHz, up to 12 dB), the way a film mix ducks music under dialogue, and the squeal starts sooner (it follows the square root of the slide). Wind now grows as speed cubed, because aerodynamic noise power goes as the sixth power of speed, and tyre roar as speed to the 1.5, the 30 dB per decade of tyre/road noise. It's a low rush of air, rolling off above about 900 Hz at 300 km/h, so it whooshes rather than hisses. At top speed it's louder than the engine, as it is in an open cockpit, which is what it takes to pass the 5 dB that changes how fast drivers think they're going.
+
+**Squeal removed.** A play tester couldn't stand the tonal squeal, so it's gone, along with the engine and wind stepping aside for it. Before, the squeal was heard over the mix in 99% of sliding moments (8.6 dB over everything else in its band); now there is none, and a pushing lap is 0.5 dB quieter (−17.1 to −17.6 LUFS). The low rubbery scrub stays: on a controller it's how you hear the tyres let go.
 
 ### Revs you feel
 
@@ -883,7 +902,7 @@ tools/race-bench.mjs        Measures race craft: whole races, who touches whom, 
 tools/spread-bench.mjs      Measures why the field spreads out: each race against every driver alone, pace against traffic
 tools/gearbox-bench.mjs     Measures the gearboxes: launches, shift points, downshifts, and robots that shift like people
 tools/frame-bench.mjs       Measures frame time: races in real Chrome at a MacBook Air's screen size and times every pass
-tools/sound-bench.mjs       Measures the sound: a robot's lap through the game's own synth, for loudness, squeal and speed you hear
+tools/sound-bench.mjs       Measures the sound: a robot's lap through the game's own synth, for loudness, scrub and speed you hear
 tools/fit-grade.py          Fits the colour grade to reference photos: lightness, contrast, shadows, strongest colours, colourfulness, road colour
 tools/sky-encode.py         Turns a photographed sky (.hdr) into the game's dawn and sunset sky textures
 textures/                   Photo-scanned ground, road, gravel, bark, shutters and facades (CC0), and the tree atlases, 27 MB
