@@ -6759,26 +6759,30 @@ class SVF {   // zero-delay state-variable filter; set() once per block, run() p
   run(x) { const v1 = this.a * (this.s1 + this.g * (x - this.s2)), v2 = this.s2 + this.g * v1; this.s1 = 2 * v1 - this.s1; this.s2 = 2 * v2 - this.s2; this.bp = v1; return v2; }
 }
 // A hit, built from what a real one is made of (Codemasters records carbon fibre crushed against Armco for its F1 games;
-// BOOM's ROAD RAGE library splits crashes into layers): the dry crunch of carbon splintering (a dense crackle of tiny
-// fractures, thinning out), the dull thump of the car's mass (low noise, not a tone), a short bark of the steel barrier,
+// BOOM's ROAD RAGE library splits crashes into layers): the crunch of carbon breaking (a few big breaks inside one
+// solid crunch: a thinning crackle of tiny fractures sounded like frying fat), the dull thump of the car's mass (low noise, not a tone), a short bark of the steel barrier,
 // shards skittering away, and the grind of sliding along the wall. s: 0..1, impact speed over 25 m/s; a harder hit
 // is longer and fuller, not only louder, as a 160 mph crash differs from a 40 mph one (Need for Speed's audio team).
+const CLP = pole(2500);
 class Crash {
-  constructor() { this.lo = new SVF(); this.lo.set(120, 0.8); this.md = new SVF(); this.md.set(520, 0.8); this.hi = new SVF(); this.hi.set(1900, 0.7); this.sh = new SVF(); this.gr = new SVF(); this.gr.set(750, 1.2);
-    this.s = 0; this.t = 1e9; this.ck = 0; this.sk = 0; this.fl = 0; this.m = [0, 0, 0]; this.mf = [0, 0, 0]; this.mp = [0, 0, 0]; }
+  constructor() { this.lo = new SVF(); this.lo.set(110, 0.8); this.md = new SVF(); this.md.set(420, 0.7); this.hi = new SVF(); this.hi.set(1500, 0.8); this.sh = new SVF(); this.gr = new SVF(); this.gr.set(480, 1);
+    this.s = 0; this.t = 1e9; this.cl = 0; this.ck = 0; this.sk = 0; this.fl = 0; this.gn = 0; this.cr = []; this.m = [0, 0, 0]; this.mf = [0, 0, 0]; this.mp = [0, 0, 0]; }
   hit(s) { if (s < this.s * Math.exp(-this.t / (sr * 0.3))) return;   // a nudge mid-crash doesn't restart it
-    this.s = s; this.t = 0; this.tc = sr * (0.02 + 0.13 * s); this.tm = sr * (0.03 + 0.09 * s);
+    this.s = s; this.t = 0; this.tc = sr * (0.025 + 0.1 * s); this.tm = sr * (0.04 + 0.1 * s);
+    this.cr = Array.from({ length: 1 + Math.round(3 * s) }, (_, i) => i ? sr * 0.13 * s * Math.random() : 0).sort((a, b) => a - b);   // a few big breaks, not a sizzle of small ones
     [300, 830, 1720].forEach((f, i) => { this.mf[i] = f * (0.9 + 0.2 * Math.random()) / sr; this.m[i] = s * s * (0.5 - 0.12 * i) * (0.6 + 0.4 * Math.random()); }); }
   run() {
     const s = this.s, t = this.t++; if (s <= 0 || t > sr * 2.5) return 0;
     const a = Math.min(1, t / (sr * 0.001));
-    const thump = sat(this.lo.run(rnd()) * 14 * s) * 0.9 * a * Math.exp(-t / this.tm);   // the mass: clipped, so it carries on small speakers
-    if (Math.random() < 6000 * s * Math.exp(-t / this.tc) / sr) this.ck = (0.4 + 0.6 * Math.random()) * (Math.random() < 0.5 ? -1 : 1);   // a fracture
-    this.ck *= 0.8; const fr = rnd() * this.ck; this.hi.run(fr); this.md.run(fr); const crunch = (this.hi.bp * 4 + this.md.bp * 6) * Math.sqrt(s);
+    const thump = sat(this.lo.run(rnd()) * 16 * s) * a * Math.exp(-t / this.tm);   // the mass: clipped, so it carries on small speakers
+    if (this.cr.length && t >= this.cr[0]) { this.cr.shift(); this.ck = 0.6 + 0.4 * Math.random(); }
+    this.ck *= 0.9985; this.gn += (rnd() - this.gn) * 0.05;                         // each break lands and dies in about 15 ms; gn: the crunch's coarse grain
+    const x = rnd() * (this.ck + a * Math.exp(-t / this.tc) * (0.5 + 2 * Math.abs(this.gn)));
+    this.md.run(x); this.hi.run(x); this.cl += (sat((this.md.bp * 5 + this.hi.bp * 1.5) * 1.5) - this.cl) * CLP; const crunch = this.cl * s * 1.1;   // rolled off above 2.5 kHz: no sizzle
     let bark = 0; for (let i = 0; i < 3; i++) if (this.m[i] > 1e-4) { this.mp[i] += this.mf[i]; bark += Math.sin(this.mp[i] * 6.2832) * this.m[i] * Math.exp(-t / (sr * 0.06)); }
-    let shard = 0; if (s > 0.3 && t > sr * 0.02) { if (Math.random() < 22 * s * Math.exp(-t / (sr * 0.45 * s)) / sr) { this.sk = 0.3 + 0.7 * Math.random(); this.sh.set(1800 + 3200 * Math.random(), 4); }
-      this.sk *= 0.9993; this.sh.run(rnd()); shard = this.sh.bp * this.sk * 0.8 * s; }
-    let grind = 0; if (s > 0.4) { this.fl += (rnd() - this.fl) * 0.02; grind = sat(this.gr.run(rnd()) * (1 + 6 * Math.abs(this.fl)) * 2) * 0.22 * (s - 0.4) * Math.min(1, t / (sr * 0.03)) * Math.exp(-t / (sr * 0.5 * s)); }
+    let shard = 0; if (s > 0.4 && t > sr * 0.05) { if (Math.random() < 7 * s * Math.exp(-t / (sr * 0.4 * s)) / sr) { this.sk = 0.4 + 0.6 * Math.random(); this.sh.set(900 + 1800 * Math.random(), 5); }
+      this.sk *= 0.9985; this.sh.run(rnd()); shard = this.sh.bp * this.sk * 0.5 * s; }   // a few bits clattering down, not a spray
+    let grind = 0; if (s > 0.4) { this.fl += (rnd() - this.fl) * 0.004; grind = sat(this.gr.run(rnd()) * (1.5 + 3 * Math.abs(this.fl)) * 2) * 0.2 * (s - 0.4) * Math.min(1, t / (sr * 0.04)) * Math.exp(-t / (sr * 0.45 * s)); }
     return thump + crunch + bark * 0.5 + shard + grind;
   }
 }
