@@ -4301,6 +4301,7 @@ function* buildScenery(T, details) {   // yields between its biggest parts: a fr
     return true;
   };
   const keep = [];   // circles that fields and trees stay out of: buildings, lots, the lake
+  for (const run of retainOf(T).runs) for (let i = 0; i < T.M; i++) if (run[i]) { const [lo, hi] = run[i], out = Math.sign(lo - hi); for (let q = lo + out * 11; (hi - q) * out < 2; q -= out * 4) keep.push([T.X[i] + T.NX[i] * q, T.Z[i] + T.NZ[i] * q, 3]); }   // and retaining walls, their tiers and terraces (groundEdges builds them last): a tree there stood half buried in a terrace
   T.stands = [];     // grandstand centres, for the crowd's voice
   // Harbour venues: the sea fills one side of the world, up to a wavy coast that wanders as close as 70 m to the
   // tarmac (the ground shader draws it from the same numbers: GROUND.uSeaDir). wet() is that test with a margin.
