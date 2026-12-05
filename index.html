@@ -444,7 +444,7 @@ const store = { get(k) { try { return JSON.parse(localStorage.getItem(k)); } cat
 const S = 22;            // metres per band unit
 const W = 16;            // track width (m)
 const ROAD_Y = 0.06;     // tarmac sits this far above the ground; the car drives on it
-const SVC = { from: 5.5, w: 3.5, join: 160 };   // the service road behind the barrier: its near edge off the barrier's face, its width, the longest break in the barrier it carries on across (m)
+const SVC = { from: 5.5, w: 3.5, join: 160, head: 5 };   // the service road behind the barrier: its near edge off the barrier's face, its width, the longest break in the barrier it carries on across (m)
 const SHOULDER = 7.5;   // m of level ground past the last thing built beside the road: more than a ground square's diagonal (5 m grid), so every square an edge crosses is level and no edge hangs over a slope
 const VERGE = 0.02;      // the graded ground beside the road sits this far under the road line: the tarmac edge stands 8 cm proud, like a real verge
 const RB = 1.7;          // band width as a contact distance (units) -> min gap between track centrelines
@@ -4541,6 +4541,16 @@ function* buildScenery(T, details) {   // yields between its biggest parts: a fr
       for (const ro of svc) for (let i = 0; i < T.M; i++) if (ro.on[i] && !ro[wi(i + 1)]) ro.on[i] = 0;   // a stretch needs both its ends
       withSvc(); } }
   svc.forEach((ro, s) => { const sg = s ? 1 : -1; for (const h of [0, 0.5]) details.add(new THREE.Mesh(strip(T, i => ro[i] ? [sg * (ro[i] + SVC.w * h), sg * (ro[i] + SVC.w * (h + 0.5))].sort((p, q) => p - q) : null, 0.06, 14, i => ro.on[i], (x, z) => T.groundAt(x, z)), mats.tarmac)); });   // draped on the ground in two halves, so it follows the land where the shelf gives way to a slope
+  // Where it ends (a bridge, the pits, another part of the lap in the way) it ends as a service road does, not as a strip
+  // that just stops: a turning head on its outer side (SVC.head m of asphalt for a recovery truck to turn in, where the
+  // ground is clear) and a boom gate across it, shut during the race.
+  { const pos = [], drape = (x, z) => [x, T.groundAt(x, z) + 0.065, z];
+    svc.forEach((ro, s) => { const sg = s ? 1 : -1; for (let i = 0; i < T.M; i++) for (const d of [1, -1]) { const e = d > 0 ? i : wi(i + 1); if (!ro.on[i] || ro.on[wi(i + d)] || !ro[e]) continue;   // the stretch from i on is drawn and the next one that way isn't: e is its end sample
+        const o0 = ro[e] + SVC.w, o1 = o0 + SVC.head, [fx, fz] = at(e, -d * 5, sg * (o1 + 1.5));
+        if (clearOf(fx, fz, o1 + 1) && Math.abs(T.groundAt(fx, fz) - T.groundAt(...at(e, -d * 5, sg * o0))) < 1.2) for (let a = 1; a < 9; a += 2) for (let q = 0; q < 2; q++) { const oa = lerp(o0, o1, q / 2), ob = lerp(o0, o1, (q + 1) / 2), A = drape(...at(e, -d * a, sg * oa)), B = drape(...at(e, -d * a, sg * ob)), C = drape(...at(e, -d * (a + 2), sg * oa)), D = drape(...at(e, -d * (a + 2), sg * ob));
+          pos.push(...A, ...B, ...C, ...C, ...B, ...D, ...A, ...C, ...B, ...C, ...D, ...B); }   // both windings: seen from above whichever way the lap runs
+        box(e, -d * 0.6, sg * (ro[e] + SVC.w / 2), 0.95, 0.09, 0.09, SVC.w + 0.8, 0xd8262c, 'steel'); for (const q of [-1, 1]) box(e, -d * 0.6, sg * (ro[e] + SVC.w / 2 + q * (SVC.w / 2 + 0.3)), 0, 0.14, 1.05, 0.14, 0x9aa0a6, 'steel'); } });   // the boom and its two posts
+    if (pos.length) details.add(new THREE.Mesh(geoFrom(pos), mats.tarmac)); }
   // Floodlight poles (FLOOD), for night: 16 m tall every 64 m each side, staggered so one stands every 32 m, as along
   // Losail's lap, behind the debris fence with a bank of lamps on top leaning out over the track. Wherever that leaves
   // a stretch with no lamp within 36 m (no barrier there: a bridge, the pits, another part of the lap close by), a
