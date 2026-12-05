@@ -288,6 +288,7 @@ body.touch #help { display: none; }
     <div class="opt" data-opt="tod" data-label="Time of day"></div>
     <div class="opt" data-opt="box" data-label="Gearbox"></div>
     <div class="opt" data-opt="aids" data-label="Driving aids"></div>
+    <div class="opt" data-opt="wing" data-label="Front wing"></div>
   </div>
   <!-- The settings themselves: hidden buttons whose handlers set each one; the rows above show and step them -->
   <div class="seg" id="fieldSeg" hidden>
@@ -317,6 +318,11 @@ body.touch #help { display: none; }
     <button data-aids="some" aria-pressed="false"><b>Some</b><span>Slides</span></button>
     <button data-aids="off" aria-pressed="false"><b>Off</b><span>Like F1</span></button>
   </div>
+  <div class="seg" id="wingSeg" hidden>
+    <button data-wing="low" aria-pressed="true"><b>Low</b><span>Steady</span></button>
+    <button data-wing="mid" aria-pressed="false"><b>Mid</b><span>Sharper turn-in</span></button>
+    <button data-wing="high" aria-pressed="false"><b>High</b><span>Sharpest, rear steps out</span></button>
+  </div>
   <div class="actions">
     <button class="btn" id="againBtn">Drop again</button>
     <button class="btn primary" id="raceBtn">Race it</button>
@@ -338,6 +344,7 @@ body.touch #help { display: none; }
     <div class="opt" data-opt="line" data-label="Braking line"></div>
     <div class="opt" data-opt="box" data-label="Gearbox"></div>
     <div class="opt" data-opt="aids" data-label="Driving aids"></div>
+    <div class="opt" data-opt="wing" data-label="Front wing"></div>
     <div class="opt pad-only" data-opt="rumble" data-label="Rumble" hidden></div>
     <div class="opt ps-only" data-opt="trig" data-label="PS5 triggers" hidden></div>
   </div>
@@ -4974,15 +4981,19 @@ const brakeGrip = v => (CP.m * 9.81 + 0.5 * 1.225 * BRAKE.cl * v * v) / (CP.m * 
 // Keys turn the wheel `key` per second (full lock in 0.14 s). With full aids the wheel also holds the car to the turn you
 // asked for (`kp`, more on the brakes). Without, the front wheels trail `align` of the way towards where the car is
 // really going once it slides past a normal `calm` rad, as a castored wheel does when the rear steps out: the
-// countersteer starts itself, and you finish it. On a pad, keys or touch (the helping hand) it trails `alignB` times
-// harder at full brake, as Forza's Normal steering catches a pad driver: a thumb can't countersteer as fast as the rear
-// steps out on the brakes.
+// countersteer starts itself, and you finish it. On a pad, keys or touch (the helping hand) the brakes get a share of
+// Full's hold (`brakeHold` x pressure): a thumb has no steering to feel the rear go light, and per-axle ABS runs the
+// rears at their limit, so on the brakes the car kept turning after a nudge (stick 10% for 0.15 s at 250 km/h, full
+// trigger: 3.6 deg off line, against 0.3 on Full; now 0.4). It replaced trailing the wheels 7x harder into the slide on
+// the brakes, which fought a late thumb: on the steering bench a clumsy pad driver's yaw jerk on the brakes was 7.7
+// rad/s2 (some) and 9.5 (off), now 1.4 and 1.5, with the same stopping distance. Holding the rear brakes back instead
+// (as road cars' brake distribution does) took 2.7 deg at 80% and cost 8% more stopping time.
 // Understeer control (full aids), as a road car's stability control does it: asking past `us` of the grip while the car still heads
 // for the outside of the turn (fully at `usOut` rad), it lifts the throttle and touches `usB` of the brake, so the car
 // slows into the turn it can make. On the steering bench (tools/steer-bench.mjs), with the quicker keys, time running wide
 // at the braking line's speed fell from 261 s to 3 s on a stick and from 317 s to 14 s on keys.
 const TYRE = { b0: Math.tan(Math.PI / 2 / CP.C), tau: 0.03, max: 8 };   // b0: puts peak grip at slip share 1; tau: wheel response (s); max: slip share of a fully locked or spinning wheel
-const STEER = { lim: 1.1, key: 7, kp: 2, kpB: 4, act: 30, align: 0.5, alignB: 6, calm: 0.06, us: 0.9, usOut: 0.05, usB: 0.1 };
+const STEER = { lim: 1.1, key: 7, kp: 2, kpB: 4, act: 30, align: 0.5, brakeHold: 4, calm: 0.06, us: 0.9, usOut: 0.05, usB: 0.1 };
 // Driving aids, one setting. Full: steering that holds your line, ABS, traction control and stability control (no spins).
 // tc: share of the rear tyres' grip traction control lets the engine use; full aids hold back more, so the car never
 // pushes wide under power.
@@ -5008,6 +5019,20 @@ const AIDS_HAND = Object.fromEntries(Object.entries(AIDS).map(([k, a]) => [k, { 
 // foot: it squeezes the throttle in over `on` s, the way the learned robot does, and eases it as the rear tyres pass
 // their peak slip (fully off at `slip` + 0.6) or the car slides past `slide` rad. You still steer the slide yourself.
 // Pads and pedals are untouched: an analog foot is yours to use well.
+// Front wing (your car only): more wing gives the front tyres `WING` times their grip; the rear keeps its own. The rear
+// has 20% more grip than the front, so the car always runs out of front first and pushes wide. That margin is what
+// keeps a pad driver out of spins, so it stays the default. As a real team trims its front wing, you choose. Measured
+// on the handling bench's robots (12 tracks x 3 laps, pad, following a plan made with their wing), low / mid / high:
+// some aids, careful driver: laps 878 / 863 / 852 s, off the road 26 / 6 / 0 s, rear held in a slide 2 / 4 / 24 s.
+// No aids: careful 874 s -> 847 s on high, clumsy off the road 180 s -> 461 s. Full aids: no spins on any wing.
+const WING = { low: 1, mid: 1.05, high: 1.1 };
+// The braking line and brake assist plan with your wing: corners as fast as the front allows, braking as on low wing
+// (only the front brakes gain). Cached until the track's own plan changes (rain replans it every second).
+const planOf = (T, w = 1) => {
+  if (w === 1 || !T.VT) return T;
+  if (T.pw !== w || T.pv !== T.VT) Object.assign(T, { pw: w, pv: T.VT, VCp: cornerSpeeds(T, 0.97 * w), VTp: speedProfile(T, 0.97 * w, 0.95 / w) });
+  return { VC: T.VCp, VT: T.VTp };
+};
 const KEYFOOT = { on: 0.3, off: 0.1, slip: 1, slide: 0.04 };
 function keyFoot(c, down, A, dt) {
   if (A.tc) return c.kf = down ? 1 : 0;
@@ -5105,17 +5130,17 @@ function surfaceOf(T, c) {
 function carStep(T, c, inp, dt) {
   const g = 9.81, rho = 1.225, L = CP.a + CP.b, sf = surfaceOf(T, c), mu = sf.mu, A = (inp.rig ? AIDS : AIDS_HAND)[inp.aids] || AIDS.full, kb = brakeGrip(c.vx);   // kb: braking grip over cornering grip
   if (inp.thrKey !== undefined) inp.thr = Math.max(inp.thrPad || 0, keyFoot(c, inp.thrKey, A, dt));   // keys and touch: the foot, every step
-  const muF = mu * (1 - 0.9 * (sf.aq || 0)), muR = mu * CP.rear * (1 - 0.9 * (sf.aqR || 0));   // front and rear grip; aquaplaning tyres keep a tenth of theirs
+  const wg = c.wing || 1, muF = mu * wg * (1 - 0.9 * (sf.aq || 0)), muR = mu * CP.rear * (1 - 0.9 * (sf.aqR || 0));   // front and rear grip; aquaplaning tyres keep a tenth of theirs
   c.surf = sf.name;
   // The hill: gravity along the slope (gx, gz: rise per metre east and south under the car), and the load the road's
   // own curve adds (pressed into a dip, light over a crest) on top of the share of weight the slope leaves the tyres.
   const sx = c.gx || 0, sz = c.gz || 0, nl = Math.sqrt(1 + sx * sx + sz * sz), gN = Math.max(0, g / nl + c.vx * c.vx * (c.kv || 0));
-  const aLat = mu * (gN + 0.5 * rho * CP.ClA * c.vx * c.vx / CP.m);
+  const aLat = mu * wg * (gN + 0.5 * rho * CP.ClA * c.vx * c.vx / CP.m);   // the front's limit: full lock asks for what the front tyres have
   let target;
   if (c.vx > 3) {   // steer-by-wire: the wheel asks for a turn rate (full lock = the grip limit) and the rack finds the angle
     const rWant = inp.steer * Math.min(aLat * (inp.steerKey ? 1 : STEER.lim) / c.vx, c.vx * Math.tan(0.38) / L);   // keys reach the grip, not past it
     const use = Math.min(0.99, Math.abs(rWant) * c.vx / aLat), slipAt = u => Math.tan(Math.asin(u) / CP.C) / CP.B;   // the slip angle a tyre needs to give fraction u of its grip
-    target = clamp(Math.atan(L * rWant / c.vx) + Math.sign(rWant) * (slipAt(use) - slipAt(use / CP.rear)) + (A.hold ? STEER.kp * (1 + STEER.kpB * c.bp) * L / c.vx * (rWant - c.r) : STEER.align * (A.axle ? 1 + STEER.alignB * c.bp : 1) * Math.sign(c.vy) * Math.max(0, Math.abs(Math.atan2(c.vy, c.vx)) - STEER.calm)), -0.38, 0.38);
+    target = clamp(Math.atan(L * rWant / c.vx) + Math.sign(rWant) * (slipAt(use) - slipAt(use / CP.rear)) + (A.hold ? STEER.kp * (1 + STEER.kpB * c.bp) * L / c.vx * (rWant - c.r) : STEER.align * Math.sign(c.vy) * Math.max(0, Math.abs(Math.atan2(c.vy, c.vx)) - STEER.calm) + (A.axle ? STEER.brakeHold * c.bp * L / c.vx * (rWant - c.r) : 0)), -0.38, 0.38);
   } else target = inp.steer * 0.38;
   c.steer += (target - c.steer) * Math.min(1, dt * STEER.act);
   const down = 0.5 * rho * CP.ClA * c.vx * c.vx;
@@ -5170,8 +5195,8 @@ function carStep(T, c, inp, dt) {
   // the press starts, cleared on release). Easing every squeeze took the brakes away on the green: a full trigger for
   // 1 s at 150 km/h shed 11 km/h.
   if (!(inp.brk > 0)) c.assist = null;
-  else if (!c.assist) c.assist = A.brakeTo && inp.aids && T.VT && c.vx > T.VT[(c.idx + Math.round(c.vx * BRAKE.ease / T.ds)) % T.M] - 2 ? 'eases' : 'yours';
-  if (c.assist === 'eases' && c.vx > 15) { const vt = T.VT[(c.idx + Math.round(c.vx * 0.3 / T.ds)) % T.M]; brk *= lerp(A.brakeTo, 1, smooth(vt - 5, vt + 1, c.vx)); }
+  else if (!c.assist) c.assist = A.brakeTo && inp.aids && T.VT && c.vx > planOf(T, c.wing).VT[(c.idx + Math.round(c.vx * BRAKE.ease / T.ds)) % T.M] - 2 ? 'eases' : 'yours';
+  if (c.assist === 'eases' && c.vx > 15) { const vt = planOf(T, c.wing).VT[(c.idx + Math.round(c.vx * 0.3 / T.ds)) % T.M]; brk *= lerp(A.brakeTo, 1, smooth(vt - 5, vt + 1, c.vx)); }
   c.bp += (brk - c.bp) * Math.min(1, dt / (brk > c.bp ? BRAKE.rise : BRAKE.fall));
   if (c.bp > 0.002 && c.vx > 1) {
     if (inp.brkGrip) { const s = padBrake(c.bp); dF -= s * muF * Fzf * kb; dR -= s * muR * Fzr * 0.7; }   // a trigger: a share of each axle's grip; braking's extra grip goes to the fronts only, or the light rear locks mid-corner (measured: locked at 48% of the trigger, against 91%)
@@ -5824,7 +5849,7 @@ const RUMBLES = ['full', 'soft', 'off'];
 const ICON = { dpad: '<svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M5 1h4v4h4v4H9v4H5V9H1V5h4z" fill="currentColor"/></svg>',
   l: '<svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><path d="M7 1 2 5l5 4z" fill="currentColor"/></svg>', r: '<svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><path d="m3 1 5 4-5 4z" fill="currentColor"/></svg>' };
 const OPTS = {
-  size: segOpt('#sizeSeg'), field: segOpt('#fieldSeg'), wx: segOpt('#wxSeg'), tod: { ...segOpt('#todSeg'), wrap: true }, box: segOpt('#boxSeg'), aids: segOpt('#aidsSeg'),
+  size: segOpt('#sizeSeg'), field: segOpt('#fieldSeg'), wx: segOpt('#wxSeg'), tod: { ...segOpt('#todSeg'), wrap: true }, box: segOpt('#boxSeg'), aids: segOpt('#aidsSeg'), wing: segOpt('#wingSeg'),
   vol: { n: () => 11, get: () => muted ? 0 : Math.round(volume / 10), set: i => i ? setSound(i * 10, false) : setSound(volume, true), text: i => [i ? i * 10 + '%' : 'Off', ''] },
   line: { n: () => 2, get: () => +showLine, set: i => { if (i !== +showLine) toggleLine(); }, text: i => i ? ['On', 'Where to brake'] : ['Off', 'Learn it yourself'], wrap: true },
   trig: { n: () => 2, get: () => +!!ds.dev, set: i => { if (i !== +!!ds.dev) toggleTriggers(); }, text: i => i ? ['On', 'Brake firms up'] : ['Off', 'Plain triggers'], wrap: true },
@@ -6539,6 +6564,7 @@ let sizeKey = 'm', seed = 0, band = null, prep = null, track = null, car = null,
 let rivalMesh = null, rivalGhost = null, chaseK = -1;   // solo: the next rival's lap on this band, as a ghost
 let weather = 'dry';   // dry, showers or storm: part of the link, so a shared track comes with its weather
 let aids = AIDS[store.get('rbgp-aids')] ? store.get('rbgp-aids') : 'full';   // driving aids on your car: full, some or off
+let frontWing = WING[store.get('rbgp-wing')] ? store.get('rbgp-wing') : 'low';   // your front wing: low, mid or high
 let field = ['solo', 'club', 'pro', 'elite'].includes(store.get('rbgp-field')) ? store.get('rbgp-field') : 'pro';   // who you race: solo (time trial), club, pro or elite
 let simAcc = 0, camMode = 0, overview = { x: 0, y: 0, z: 0, ext: 800, span: 0, a: 0.6 };
 let lap = null;  // per-race timing state
@@ -6620,7 +6646,7 @@ function* landSteps() {
 function clearRivals() { if (race) for (const c of race.cars) if (c.mesh) { scene.remove(c.mesh); c.mesh = null; } }
 function startRace() {
   initAudio(); clearRivals();
-  car = newCarState(track, gearbox);
+  car = newCarState(track, gearbox); car.wing = WING[frontWing];
   const st = chase(); chaseK = field === 'solo' && st.rung < LADDER.length ? st.rung : -1;
   rivalGhost = chaseK >= 0 ? rivalLap(chaseK) : null;   // driven before the weather resets: it runs the rain on
   if (rivalMesh) { scene.remove(rivalMesh); rivalMesh = null; }
@@ -7093,8 +7119,9 @@ function lineCues(T, c) {
   const v = Math.max(0, c.vx), V = line.V, N = V.length, lead = Math.round(v * LINE.react / T.ds);
   if (line.stage === 'brake') line.peak = Math.max(line.peak, c.bp);   // how far you pushed the brake in this zone
   // The speed you can be doing at each point ahead and still make every corner after it, braking the way you do.
-  V[N - 1] = T.VT[(c.idx + N - 1) % T.M];
-  for (let d = N - 2; d >= 0; d--) { const j = (c.idx + d) % T.M; V[d] = Math.min(T.VC[j], brakeBack(T, j, V[d + 1], 0.97, LINE.plan * line.press)); }
+  const w = c.wing || 1, P = planOf(T, w);   // your front wing
+  V[N - 1] = P.VT[(c.idx + N - 1) % T.M];
+  for (let d = N - 2; d >= 0; d--) { const j = (c.idx + d) % T.M; V[d] = Math.min(P.VC[j], brakeBack(T, j, V[d + 1], 0.97 * w, LINE.plan * line.press / w)); }
   const k = lead + Math.round(v * LINE.hold / T.ds), at = d => V[Math.min(N - 1, d + lead)];
   const low = d => { let m = Infinity; for (let e = d; e <= d + k && e < N; e++) m = Math.min(m, V[e]); return m; };   // slowest the road asks for over the next react + hold s
   if (line.stage === 'brake' ? v < low(1) : v > at(1)) {
@@ -7539,6 +7566,9 @@ setTimeOfDay(TODS[store.get('rbgp-tod')] ? store.get('rbgp-tod') : 'day'); syncT
 function setAids(a) { aids = a; input.aids = a; store.set('rbgp-aids', a); document.querySelectorAll('#aidsSeg button').forEach(x => x.setAttribute('aria-pressed', String(x.dataset.aids === a))); }
 document.querySelectorAll('#aidsSeg button').forEach(b => b.addEventListener('click', () => setAids(b.dataset.aids)));
 setAids(aids);
+function setWing(k) { frontWing = k; store.set('rbgp-wing', k); if (car) car.wing = WING[k]; document.querySelectorAll('#wingSeg button').forEach(x => x.setAttribute('aria-pressed', String(x.dataset.wing === k))); }
+document.querySelectorAll('#wingSeg button').forEach(b => b.addEventListener('click', () => setWing(b.dataset.wing)));
+setWing(frontWing);
 $('#raceAgainBtn').addEventListener('click', () => { flyFrom = null; startRace(); setPhase('countdown'); });
 $('#resultsNewBtn').addEventListener('click', () => newBand(Math.floor(Math.random() * 99999) + 1));
 function drawFeatured() {   // each featured band shows your pace on it, like a campaign map
