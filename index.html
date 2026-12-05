@@ -1223,7 +1223,7 @@ const groundMat = lit(new THREE.MeshStandardMaterial({ map: grassTex, color: new
        // A calm harbour's chop: four short wind waves (deep-water speeds, sqrt(g k)), each faded out once it's smaller than
        // a few pixels, where its slopes turn into roughness instead (Bruneton et al. 2010), so far water doesn't sparkle.
        for (int i = 0; i < 4; i++) { float fi = float(i), lam = 7.3 * pow(.56, fi), k = 6.2832 / lam; vec2 dd = vec2(cos(.7 + 2.3 * fi), sin(.7 + 2.3 * fi));
-         ripG += dd * (.075 - .013 * fi) * cos(dot(dd, P) * k - sqrt(9.81 * k) * uTime + fi * 1.7) * (1. - smoothstep(lam / 9., lam / 3., fw)); } }
+         ripG += dd * (.075 - .013 * fi) * (.4 + 1.2 * fbm(P / (11. * lam) + fi * 3.1)) * cos(dot(dd, P) * k - sqrt(9.81 * k) * uTime + 5. * fbm(P / (4. * lam) + fi * 7.3)) * (1. - smoothstep(lam / 30., lam / 10., fw)); } }   // in patches, crests wandering: one clean sine read as stripes across the bay
      // Street circuits: run-off tarmac to the wall (11.5 m off the centreline), 0.6 m paving slabs on the pavement to
      // the building line, then streets and squares, with a small park here and there.
      if (uUrban > 0.) { float park = smoothstep(.62, .68, fbm(P / 140. + 3.)) * step(46., dT);
