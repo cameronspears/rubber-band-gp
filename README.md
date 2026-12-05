@@ -69,7 +69,7 @@ Borrowed from the best: a timing strip at the top like F1 TV's, with your positi
 | Back on track | R | X | |
 | Braking line on or off | L | Left bumper | Pause menu |
 | Camera (chase, T-cam, far chase, drone) | C | Right bumper or View | |
-| Sound on or off (volume in the pause menu) | M | | Pause menu |
+| Sound on or off (volume and the Clean or Raw mix in the pause menu) | M | | Pause menu |
 | Pause | Esc or P | Menu | Pause button |
 
 **Gearbox.** Pick it on the track screen or in the pause menu. **Automatic** shifts itself. **Manual** is a real F1 car: you shift, and the car works the clutch, blips your downshifts, refuses a downshift that would over-rev, and drops to a low gear before you stall. **Clutch** hands you all of it: hold the clutch to change gear, rev it up and let it out to launch, blip the throttle to match revs on the way down, or stall it. You start in neutral. In both manual modes the rev dial round the gear becomes an F1 wheel's shift lights: green, yellow and red as the revs climb, all blue to shift. They learn your reaction time, so the blue comes on early enough for you. Click your downshifts as early as you like: each one waits and goes in the moment the revs allow. The bumpers become paddles, so the braking line moves to the d-pad (up) and the camera to View.
@@ -564,6 +564,32 @@ Measured with an offline rig that runs the game's own audio code:
 
 The worst case (you flat out, eight cars round you, walls both sides, under a deck) uses about a quarter of the audio thread's time on a laptop.
 
+### Moments that hit
+
+The loud moments used to have nowhere to go. Everything passed through one soft clip that capped the game at −8.9 dB, so a crash, a gearshift bark or a car screaming past was squashed into the same level as the engine. Now the master's ceiling is −1 dB, the true-peak limit of the loudness standard the game already follows (ASWG-R001), and the engine keeps its own clipping in its pipes. The hit itself skips both, so it lands clean.
+
+A hit is three sounds: a thud whose pitch sinks, a crack of carbon, and for a crash, bits skittering away. In a crash everything else drops up to 10 dB and dulls to about 500 Hz, with a faint ring, then comes back over about a second. It's the stunned beat racing films use (*Rush*, *Ford v Ferrari*), and the idea behind DICE's HDR audio in Battlefield: for a moment the loudest, most important sound gets the room to itself.
+
+Your own car sounds different from each camera, as Gran Turismo 7 and Forza remix by view. Onboard you hear the airbox over your head and the gearbox under you, with the dull front side of the exhaust. From outside, the pipes point at you from behind and sound brighter, and the gearbox fades with distance faster than the exhaust does. Racing slicks scrub before they squeal: a rough, rubbery tearing that comes in a third of the way to a squeal, so the first hint of a slide is felt as grit.
+
+**Sound: Clean or Raw** (pause menu, or Settings). Raw is a different master, after Battlefield's War Tapes: the whole mix squashed hard and driven into lopsided clipping, like a camera on the pit wall. It sits 1 dB louder than Clean.
+
+**The start.** At lights out every car used to drop from its launch revs to idle: the automatic gearbox has no clutch, so standing still its revs read 4,000, and the CPU drivers launch identically, so all seven then climbed in lockstep. Now each car holds its own launch revs (about 9,600 to 11,000) through its reaction time, dips as the clutch bites, flares with wheelspin, and hands over to its real revs when the car catches up, each at its own moment. Yours does the same unless you work the clutch yourself. No two engines are tuned quite alike (up to 1.2% apart), so a pack at the same speed beats like separate cars, not one drone. As the lights come on the crowd hushes and the place falls away under the revs, so lights out lands on a held breath. All of this is sound only; the physics never sees it.
+
+Measured with `node tools/sound-bench.mjs`:
+
+| Measure | Before | Now |
+|---|---|---|
+| Loudest a sound can be | −8.9 dB | −1 dB |
+| Time the master squashes the mix by more than 1 dB | 2.9% | 0% |
+| A 25 m/s crash over the car you were hearing | 2.6 dB | 11.2 dB |
+| The car, half a second after a crash | level | 3.4 dB under, dulled |
+| Onboard vs chase view | same sound | 3 dB louder, half the treble |
+| Lowest revs heard in the first second of a launch | 4,000 rpm, every car | 8,602 rpm |
+| Spread of the field's revs 1 s after lights out | none (all 4,000) | 9,376 to 11,217 rpm |
+| Loudness of a pushing lap | −18.9 LUFS | −19.4 LUFS |
+| Tyre squeal heard when it starts | 93% | 100% |
+
 ### Rivals drive the same car you do
 
 Seven CPU drivers race you over about 4 minutes: the lap count comes from how long the track takes, usually 3 or 4 laps. Pick the field on the track screen: **Club**, **Pro** or **Elite**, or **Solo** to chase your own ghost.
@@ -827,7 +853,7 @@ Built with [three.js](https://threejs.org) r147 and the Web Audio API. No other 
 
 ### The car model
 
-The car is built in code from the 2024 FIA Technical Regulations, not downloaded. It has a 3.6 m wheelbase, is 2.0 m wide and 0.95 m tall, and runs 18-inch wheels on 720 mm tyres (305 mm wide at the front, 405 mm at the rear). It has a four-element front wing, halo, sidepods with cooling louvres, floor, diffuser, a rear wing with DRS flap, actuator pod and beam wing, rear brake ducts with their winglets, and visible suspension. The details you stare at from the chase camera are there too: mirrors with real glass that shows the sky, on stalks with a vane; the T-camera and antenna on the airbox; padded headrest wings; and a helmet striped in the team's colour. The driver's head leans out in corners, nods under braking and turns where the wheel points. The rain light and the LED strips on the rear-wing endplates flash under heavy braking, as they do when a real car harvests energy. The tyres follow rFactor 2's tyre shader: rubber is a charcoal grey (sRGB 53), not black, which in warm light had read as brown. The tread is matte and scuffed where it meets the road, with little torn ridges of graining, and darker and stickier at the shoulders, where marbles of shed rubber cling. The sidewall is satin, lettered in the compound's colour as Pirelli marks it: yellow for the medium slick, green for intermediates, blue for full wets. Intermediates and wets carry their grooves.
+The car is built in code from the 2024 FIA Technical Regulations, not downloaded. It has a 3.6 m wheelbase, is 2.0 m wide and 0.95 m tall, and runs 18-inch wheels on 720 mm tyres (305 mm wide at the front, 405 mm at the rear). It has a four-element front wing, halo, sidepods with cooling louvres, floor, diffuser, a rear wing with DRS flap, actuator pod and beam wing, rear brake ducts with their winglets, and visible suspension. The details you stare at from the chase camera are there too: mirrors with real glass that shows the sky, on stalks with a vane; the T-camera and antenna on the airbox; padded headrest wings; and a helmet striped in the team's colour. The driver's head leans out in corners, nods under braking and turns where the wheel points. The rain light and the LED strips on the rear-wing endplates flash under heavy braking, as they do when a real car harvests energy. The tyres follow rFactor 2's tyre shader: rubber is a charcoal grey (sRGB 53), not black, which in warm light had read as brown. The tread is matte where it meets the road and darker at the shoulders, with only a trace of scuffing and shed rubber: more read as gunk from the chase camera. The sidewall is satin, lettered in the compound's colour as Pirelli marks it: yellow for the medium slick, green for intermediates, blue for full wets. Intermediates and wets carry their grooves.
 
 Measured against those rule-book sizes (length, width, height, wheelbase, wheel size, both tyre widths), the old downloaded kit car was off by 55% on average: its wheels were 83% too big and it stood 70% too tall. The built car is off by 0.1%. It draws in the same time (3.5 ms a frame at 1280 × 720 on Apple M4, against 3.6 ms) and saves a 223 KB model download plus the loader script.
 
@@ -979,6 +1005,15 @@ What the scores taught:
 - **Stronger haze, cloud cover, fill light and building colour were neutral.** Rendering at full resolution scored lower, at both full-frame and tile scale.
 - **The images are still too smooth.** Photos have a power-spectrum slope near −2.0 (fine detail falls off slowly). The game's ground is about −2.9 before and after this change. Closing that gap without the extra detail looking computer-made is the next problem.
 
+### Barriers and fences built like the real thing
+
+The sponsor boards were flat coloured sheets with a word on, and the debris fence was a see-through sheet painted with big wire crosses. Up close neither looked real. Now they're built the way a Grand Prix circuit builds them:
+
+- **Banners on a guardrail.** Each sponsor is a 5.3 m printed banner tied over a steel double W-beam guardrail, which runs from 25 cm to 1 m on posts every 2 m. It's open underneath, so you see the posts and grass below it. The banner has a hem top and bottom with a brass eyelet every 50 cm and a black cable tie through each one. The banners overlap at the seams, the rail's ridges show through the cloth, and the print is faded by the sun. On street circuits the banners hang on 2.5 m concrete blocks that reach the road. A whole number of banner runs fits each lap, so no logo is cut in half at the line. (This rule comes from [SideFX's F1 simulator track work](https://www.sidefx.com/community/f1-simulator-track-modelling-barrier-generation/).)
+- **Sponsors laid out like real signage.** Each has a mark, a wordmark and a line of small print, drawn at twice the old resolution (256 pixels a metre).
+- **A real debris fence.** It follows [FIA Standard 3502](https://FIA.com/sites/default/files/fia_standard_3502-2018_debris_fences.pdf) and [Geobrugg's](https://www.geobrugg.com/en/Debris-Fence-203576,7859.html) homologated fences: 50 mm chain-link diamonds of 4 mm wire, steel cables every 50 cm, steel I-beam posts every 4 m, and a top metre that leans 45 degrees in over the track on an arm from each post. Each wire is worked out exactly over the pixel it covers, so a close fence shows every wire and a far one fades to the grey haze real chain-link becomes, without crawling.
+- **Marshal posts** get a window band facing the track, an overhanging roof, and a flag light panel on a post beside them.
+
 ### Trackside that has been used
 
 Real circuits are worn. The pit building, stands, gantry, barriers, tarmac and gravel now show it:
@@ -1059,7 +1094,7 @@ Blur alone isn't enough. A study run with Disney on a commercial racing game ([S
 | Edge rate, cockpit | 37 | 55 |
 | Ground flow, chase camera (eye heights per second) | 21 | 28 |
 
-- **Debris fencing on every barrier**, as at real Grade 1 circuits, with a post every 4 m. At 300 km/h about 20 posts a second flick past.
+- **Debris fencing on every barrier**, as at real Grade 1 circuits, with an I-beam post every 4 m. At 300 km/h about 20 posts a second flick past.
 - **The camera squats at speed**, from 4 m up to 2.9 m and a metre closer. Slow corners keep the high view for reading the track.
 - **The car blurs by its own motion.** The wheels blur round their axles, so the sidewall lettering smears into a ring instead of strobing.
 - **The camera rides on a spring**, like a camera car that can't change speed as fast as an F1 car. Braking pulls the car up close, power lets it pull away, and corners swing it across the frame (under 4% of the screen). A lap rig measured the car's own smear every frame and showed a smooth spring alone barely blurs a car, just as in real tracking shots. What smears a car on film is vibration between camera and car. Shaking the camera's aim worked but moved the whole background, which cost distant detail, so the car's own chassis now chatters at 9 to 18 Hz, like a stiffly sprung F1 car at speed, and the camera holds steady (kerbs and grass still jolt it). Above 200 km/h the car visibly blurs in 37% of frames (before: 0%), and distant scenery keeps its detail.
