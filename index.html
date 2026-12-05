@@ -4900,7 +4900,10 @@ function* buildScenery(T, details) {   // yields between its biggest parts: a fr
     const E = V.ext + 2600, c = 40, n = Math.ceil(2 * E / c), pos = [], col = [], idx = [], cc = new THREE.Color();
     for (let b = 0; b <= n; b++) for (let a = 0; a <= n; a++) { const x = V.cx - E + a * c, z = V.cz - E + b * c, h = hillH(x, z);
       let g0 = T.groundAt(x, z); if (V.dist(x, z) < 400) for (let u = -c; u <= c; u += 10) for (let v = -c; v <= c; v += 10) g0 = Math.min(g0, T.groundAt(x + u, z + v));   // the lowest ground under the squares it corners: a flat 40 m face never spans a dip (a road under a bridge) above the land
-      pos.push(x, g0 + h - 1.5, z); cc.setHex(0x6b7346).lerp(_hc.setHex(0x8a8170), clamp(0.5 * Math.sin(x / 90) * Math.sin(z / 110) + 0.3 * (h / 260), 0, 0.7)); col.push(cc.r, cc.g, cc.b);   // macchia scrub, bare rock higher up
+      pos.push(x, g0 + h - 1.5, z);
+      // Riviera hills: dark macchia scrub, mottled with dry grass, and grey limestone wherever it's steep and towards the tops.
+      const sl = Math.hypot(hillH(x + 20, z) - hillH(x - 20, z), hillH(x, z + 20) - hillH(x, z - 20)) / 40, nz = Math.sin(x / 70 + z / 160) * Math.sin(z / 90 - x / 210);
+      cc.setHex(0x4b5631).lerp(_hc.setHex(0x7a7550), clamp(0.35 + 0.6 * nz, 0, 0.8)).lerp(_hc.setHex(0x9a958b), clamp(smooth(0.35, 0.75, sl) * (0.6 + 0.5 * Math.sin(x / 37) * Math.sin(z / 41)) + 0.25 * smooth(200, 420, h), 0, 0.85)); col.push(cc.r, cc.g, cc.b);
       if (a < n && b < n) { const p = b * (n + 1) + a; idx.push(p, p + n + 1, p + 1, p + 1, p + n + 1, p + n + 2); } }
     const hg = new THREE.BufferGeometry(); hg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); hg.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); hg.setIndex(idx); hg.computeVertexNormals();
     const hill = new THREE.Mesh(hg, M.hills); hill.receiveShadow = true; g.add(hill);
@@ -4927,7 +4930,9 @@ function* buildScenery(T, details) {   // yields between its biggest parts: a fr
         // stays wild: drifts of umbrella pine in the scrub.
         const hq = hillH(x, z) / hillTop(u + wd / 2), up = 1 - smooth(0.3, 0.55, hq);
         const ok = up > 0 && blot(u, inl) < dens(u + wd / 2, ci) * up && !V.inside(x, z) && V.dist(x, z) > 60 && !wet(x, z, 10);
-        if (!ok && hq > 0.2 && Math.sin(u / 61 + inl / 43) + Math.sin(u / 23 - inl / 37) > 0.6 && rh() < 0.3 * DENS) { put('broad', x, hillH(x, z) - 0.5, z, rh() * TAU, 0.7 + rh() * 0.3, 0.38 + rh() * 0.12, 0.7 + rh() * 0.3, hsl(0.24 + rh() * 0.05, 0.34, 0.15 + rh() * 0.06)); run = 0; u += wd; continue; }
+        if (!ok && hq > 0.15 && rh() < 0.22 * DENS) { const [sx2, sz2] = [x + (rh() - .5) * 8, z + (rh() - .5) * 8], sc = 4 + rh() * 6;   // a clump of scrub (no hit box: nobody drives up there)
+          if (!wet(sx2, sz2, 4) && V.dist(sx2, sz2) > 80) L.lump.push(sx2, hillH(sx2, sz2) - 0.6, sz2, rh() * TAU, sc * 1.3, sc * 0.45, sc, hsl(0.2 + rh() * 0.07, 0.3, 0.13 + rh() * 0.07)); }
+        if (!ok && hq > 0.2 && Math.sin(u / 61 + inl / 43) + Math.sin(u / 23 - inl / 37) > 0.2 && rh() < 0.45 * DENS) { put('broad', x, hillH(x, z) - 0.5, z, rh() * TAU, 0.7 + rh() * 0.3, 0.38 + rh() * 0.12, 0.7 + rh() * 0.3, hsl(0.24 + rh() * 0.05, 0.34, 0.15 + rh() * 0.06)); run = 0; u += wd; continue; }
         if (!ok) { if (dens(u, ci) > 0.08 && rh() < 0.25 && !V.inside(x, z) && V.dist(x, z) > 60) { const cy = rh() < 0.6; put(cy ? 'cone' : 'broad', x, hillH(x, z) - 0.5, z, rh() * TAU, cy ? 0.9 : 0.75, cy ? 12 + rh() * 6 : 0.4, cy ? 0.9 : 0.75, hsl(0.25 + rh() * 0.06, 0.35, 0.16 + rh() * 0.06)); }   // cypress or umbrella pine in the gardens
           run = 0; u += wd; continue; }
         // On a slope the house is cut into it: its floor at the uphill ground, the downhill side a storey or two taller.
