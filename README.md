@@ -934,6 +934,8 @@ tools/pack-bench.mjs        Measures the fight through the field: a fast car fro
 tools/gearbox-bench.mjs     Measures the gearboxes: launches, shift points, downshifts, and robots that shift like people
 tools/frame-bench.mjs       Measures frame time: races in real Chrome at a MacBook Air's screen size and times every pass
 tools/sound-bench.mjs       Measures the sound: a robot's lap through the game's own synth, for loudness, scrub and speed you hear
+tools/shot-bench.mjs        Photographs fixed shots round the car on the grid, at any hour, in a browser with no GPU, and counts what a frame draws
+tools/photo-score.py        Scores shots as photo or game with CLIP ViT-L/14, and the paired change between two runs
 tools/fit-grade.py          Fits the colour grade to reference photos: lightness, contrast, shadows, strongest colours, colourfulness, road colour
 tools/sky-encode.py         Turns a photographed sky (.hdr) into the game's dawn and sunset sky textures
 textures/                   Photo-scanned ground, road, gravel, bark, shutters and facades (CC0), and the tree atlases, 27 MB
@@ -1117,6 +1119,27 @@ The whole landing is spread the same way. The circuit is built while the band is
 
 Still off: the city circuit reads about 0.3 stops too dark on its open road and walls, and single points can be off by up to half a stop, because 96 directions sometimes miss a small, bright, sunlit patch.
 
+### Light that behaves like light
+
+Four gaps between the game's light and real light, each closed by doing the physics rather than tuning the look.
+
+- **The cars reflect the world.** Paint, carbon, rims and visors are curved mirrors. They used to reflect a sky baked once over a flat grey disc, so a car on the grid showed no road, barrier, grandstand or bridge in its bodywork. Now a 360° photo is taken from your car while you race, the way Forza Motorsport's cars reflect their surroundings: two of its six sides a frame, so all of it 20 times a second at 60 fps, blurred for each roughness and handed to every car. The floor and the undersides now reflect the shaded road beneath them and sit dark, instead of glowing with a grey that wasn't there. Phones keep the baked sky.
+- **Concrete takes shadows.** Bridge pillars, decks, parapets, abutments, walls, barriers and boards had sun shadows switched off: they are two-sided, and two-sided surfaces shaded themselves in stripes. So a pillar standing in its bridge's shade glowed as if in full sun. The cause was three.js nudging each surface out of its own shadow along its stored normal, which for a face lit from behind is away from the sun. The nudge now always goes towards the sun, and every one of those surfaces takes shadows again.
+- **Shadow edges are as soft as the sun makes them.** The sun is a disc 0.53° across, so an edge blurs by about 1 cm for every metre between the caster and the ground ([Fernando 2005](https://developer.download.nvidia.com/shaderlibrary/docs/shadow_PCSS.pdf)). three.js blurred every edge by the same 2 texels, about 15 cm round the car. Now each pixel finds how far above it the thing shading it is, and blurs by that much, down to three quarters of a texel: crisp where a tyre meets the road, softer under a grandstand roof.
+- **Hills cast shadows.** The land never went into the sun's shadow map, so the valley behind a hill was lit as if the hill weren't there. At dawn the sun is 4° up, where a 40 m hill throws a shadow 570 m long. Once per circuit and hour, the graphics card marches from every point of the land towards the sun and keeps how high the sun's ray has to climb to clear the hills, and how far off the hill that sets it is. Ground, trees and buildings all read it, with the soft edge the sun's disc gives at that distance (about 5 m from a ridge 500 m away).
+
+![The grid under the bridge, before and after: pillars in the deck's shade are now as dark as the grass round them](docs/pillar-shade.jpg)
+
+What it measured, on the 6 grid shots of track `m-204` (`tools/shot-bench.mjs`, scored by `tools/photo-score.py`):
+
+| Check | Before | Now |
+|---|---|---|
+| Picked as a photo, CLIP ViT-L/14 | 7.3% | 7.1% (better on 1 of 6, within noise) |
+| Draw calls a frame, chase camera | 786 | 1,046 |
+| Triangles a frame, chase camera | 2.04 M | 3.68 M |
+
+The photo score doesn't see it, as it didn't see grading tweaks either: it reacts to what is in a frame more than to how it is lit. The reflections cost the extra draws, a third more draw calls and 80% more triangles, measured on software rendering with no GPU, so the frame time on a real GPU is not measured yet.
+
 ### Seen in visible light
 
 The environment was scored again on 12 circuits (two per setting) from 8 or 9 fixed views each, 102 frames, with the cars hidden. The same CLIP model judged each frame with two sets of five "photo or game" prompt pairs: one used while making changes, one held back and only read at the end. Every change was compared frame by frame against the old build, with a 95% interval.
@@ -1283,7 +1306,7 @@ All of it runs on the graphics card from your car's position, so it costs nothin
 - Sideways bending in the ribbon is about 7× stiffer than flat bending. For this band's cross-section the real ratio is about 50×. Past 7× it makes little visible difference to how the band lands.
 - The band is drawn narrower than a real mini band (about 1% of its length, against 8%). At full width, track sections would sit about 300 m apart.
 - Ground bounce and rubber-on-grass friction are estimates. I couldn't find measured values.
-- Roads have no camber or banking, and the hills don't cast shadows yet (they're shaded by the sun's angle only). A building on a slope stands at the height of its centre.
+- Roads have no camber or banking. The distant ranges on the horizon cast no shadows on the circuit (the land round it does). A building on a slope stands at the height of its centre.
 - As a circuit appears, its scenery grows out of the ground at the circuit's average height, so on a big hill some of it rises from inside the slope for a third of a second.
 - Echoes come from the nearest wall each side and a deck overhead, not from every surface. Rivals don't echo.
 - With some or no aids, even the careful test robot runs wide on a few corners (about 11 s off the road per lap with some aids), because it floors the throttle wherever the plan says and a grippier rear then pushes the front wide. A person lifts. The robots don't yet, so these off-road figures are a ceiling, not what you'll see.

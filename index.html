@@ -529,7 +529,7 @@ if (REVZ) {
   gl.clearDepth = d => { clear = d; cd(on ? 1 - d : d); };
   const set = v => { if (v === on) return; on = v; ext.clipControlEXT(ext.LOWER_LEFT_EXT, v ? ext.ZERO_TO_ONE_EXT : ext.NEGATIVE_ONE_TO_ONE_EXT); df(on ? flip[func] || func : func); cd(on ? 1 - clear : clear); };
   const render = renderer.render, shadows = renderer.shadowMap.render;
-  renderer.render = (sc, c) => { const was = on; set(c === cam); render.call(renderer, sc, c); set(was); };
+  renderer.render = (sc, c) => { const was = on; set(c === cam || c.userData.revz === true); render.call(renderer, sc, c); set(was); };   // revz: the reflection probe's cameras (PROBE) draw the world too
   renderer.shadowMap.render = (...a) => { const was = on; set(false); shadows.apply(renderer.shadowMap, a); set(was); };
 }
 // Resolution governor: the one owner of the scene's pixel ratio. When the GPU can't hold 60 fps (a big circuit, a fanless laptop getting warm) it trades pixels for
@@ -598,7 +598,9 @@ const HAZE = { value: new THREE.Color().setRGB(0.95, 1.05, 1.13) }, HAZE_FAIR = 
 const COVER = { value: 0 };   // cloud cover the weather sets: 0 fair cumulus, 1 a low grey deck (see weatherLook)
 // The time of day's shader inputs (setTimeOfDay): the sun's direction; its slope to the cloud deck (xy) and how much
 // cloud shadow it takes (z: none from floodlights); haze distance; floodlights (0 or 1) and the track-distance map they fade by.
-const TOD = { name: 'day', t: TODS.day, u: { uSunDir: { value: SUN_DIR }, uSunSlope: { value: new THREE.Vector3() }, uMist: { value: 1 }, uFlood: { value: 0 } } };
+const TOD = { name: 'day', t: TODS.day, u: { uSunDir: { value: SUN_DIR }, uSunSlope: { value: new THREE.Vector3() }, uMist: { value: 1 }, uFlood: { value: 0 },
+  tTerr: { value: null }, uTerrWin: { value: new THREE.Vector4() }, uTerrMid: { value: 0 },
+  uSunPen: { value: new THREE.Vector4() } } };   // the sun's shadow edges (SUN_SHADOW_GLSL): set by aimSun, w the frame   // hill shadows (TERR): off until the land's are baked
 // Floodlights, for night races: poles along both sides of the circuit (buildScenery), shown only at night. Their light
 // is worked out once per circuit on a 3 m grid, the way games bake fixed lights into a lightmap: R is how much falls
 // on each cell (1 on the racing line), G that times the height of the lamps it comes from, so the shader can fade it
@@ -671,11 +673,42 @@ if (REVZ) sky.material.vertexShader = sky.material.vertexShader.replace('gl_Posi
     retColor = mix(retColor, vec3(dot(retColor, vec3(.2126, .7152, .0722))) * vec3(.62, .66, .72), uCover * .55);   // no blue left under a full deck
     gl_FragColor = vec4(mix(haze, retColor, smoothstep(-0.01, 0.07, direction.y)), 1.0);`); }
 scene.add(sky);   // paint and latex reflect this sky (weatherLook bakes it into scene.environment)
+// Sun shadows as wide as the real sun makes them. The sun is a disc 0.53° across, so a shadow's edge blurs by 0.93 cm
+// for every metre between the caster and the ground: crisp where a tyre meets the road, about 14 cm under a 15 m
+// grandstand's roof line (Fernando 2005, "Percentage-Closer Soft Shadows"). three.js blurs every edge by the same
+// 2 texels (15 cm round the car). Here each pixel first looks towards the sun for what shades it and how far above it
+// that is (12 taps), then blurs by that much (16 taps), never under 3/4 of a texel. The taps turn every frame, and the
+// temporal pass averages them. Materials without uSunPen (x = 0) keep three.js's own filter.
+THREE.ShaderChunk.shadowmap_pars_fragment = THREE.ShaderChunk.shadowmap_pars_fragment
+  .replace('float texture2DCompare(', `uniform vec4 uSunPen;   // x: shadow depth range (m), y: texels per metre, z: widest blur searched (texels), w: frame
+	vec2 vogel(int i, float n) { float r = sqrt((float(i) + .5) / n), t = float(i) * 2.39996; return r * vec2(cos(t), sin(t)); }
+	float texture2DCompare(`)
+  .replace('#elif defined( SHADOWMAP_TYPE_PCF_SOFT )', `#elif defined( SHADOWMAP_TYPE_PCF_SOFT )
+			if (uSunPen.x > 0.) {
+				vec2 tex = 1. / shadowMapSize; float a = 6.2831853 * fract(52.9829189 * fract(dot(gl_FragCoord.xy + 5.588 * uSunPen.w, vec2(.06711056, .00583715))));
+				mat2 R = mat2(cos(a), sin(a), -sin(a), cos(a)); float nb = 0., zb = 0.;
+				for (int i = 0; i < 12; i++) { float z = unpackRGBAToDepth(texture2D(shadowMap, shadowCoord.xy + R * vogel(i, 12.) * uSunPen.z * tex)); if (z < shadowCoord.z) { zb += z; nb += 1.; } }
+				if (nb > 0.) { float r = clamp((shadowCoord.z - zb / nb) * uSunPen.x * .00925 * uSunPen.y * .5, .75, uSunPen.z); shadow = 0.;
+					for (int i = 0; i < 16; i++) shadow += texture2DCompare(shadowMap, shadowCoord.xy + R * vogel(i, 16.) * r * tex, shadowCoord.z);
+					shadow /= 16.; }
+			} else {`)
+  .replace('#elif defined( SHADOWMAP_TYPE_VSM )', '}\n#elif defined( SHADOWMAP_TYPE_VSM )');
+// Two-sided surfaces take sun shadows too. Before each shadow test a surface is nudged 1.5 texels along its normal, out
+// of its own shadow. three.js nudges along the stored normal, so a two-sided wall lit on its back face was pushed
+// away from the sun, into itself, and shaded in stripes. That is why concrete (bridge pillars, decks, parapets), walls,
+// barriers and boards had shadows switched off, and a pillar standing in its bridge's shade glowed as if in full sun.
+// The nudge now goes towards the light whichever way the surface faces: the light's direction is the depth axis of
+// the shadow matrix itself, so every material gets it with nothing new to pass in.
+THREE.ShaderChunk.shadowmap_vertex = THREE.ShaderChunk.shadowmap_vertex.replace(
+  'shadowWorldPosition = worldPosition + vec4( shadowWorldNormal * directionalLightShadows[ i ].shadowNormalBias, 0 );',
+  'shadowWorldPosition = worldPosition + vec4( shadowWorldNormal * (dot(shadowWorldNormal, vec3(directionalShadowMatrix[ i ][0][2], directionalShadowMatrix[ i ][1][2], directionalShadowMatrix[ i ][2][2])) > 0. ? -1. : 1.) * directionalLightShadows[ i ].shadowNormalBias, 0 );');
 // Light rig, calibrated in a test lab against clear-sky daylight (README, "The light is measured"): a sunlit 18% grey
 // card exposes to photographic mid grey, sun to open shade is about 2 stops, the sun is ~4500 K and shade is bluish.
 // Sky fill comes only from the sky itself (scene.environment); the hemisphere light is just sunlit grass bouncing up.
 // flat: 1 swaps every lit surface's colour and shine for one plain value per material (userData.flat: rgb albedo,
 // a roughness), so the light bench can compare the game's lighting with a path-traced reference (tools/light-bench.mjs).
+// The live reflection probe (see updateProbe). live: 1 once the cars reflect the world around them, 0 while they reflect the sky bake.
+const PROBE = { live: { value: 0 }, state: 'off' };
 const LIGHT = { fill: { value: new THREE.Vector3(0.62, 0.55, 0.48) }, exposure: 0.42, flat: { value: 0 } };
 const bounce = new THREE.HemisphereLight(0x000000, 0x9aa66a, 1); scene.add(bounce);   // sunlit grass and tarmac: albedo ~0.12 x 2.9 sun+sky (at the day's sun; weatherLook scales it)
 const sun = new THREE.DirectionalLight(0xffdebc, 5.6); sun.castShadow = true;   // 4500 K blackbody (the time of day sets it)
@@ -691,7 +724,7 @@ function aimSun(x, z, r, h = 60, y = 0) {
   r = 64 * 1.25 ** Math.ceil(Math.log(Math.max(64, r) / 64) / Math.log(1.25));   // quantised, so the texel grid holds still
   h = 60 * 2 ** Math.ceil(Math.log2(Math.max(60, h) / 60));
   const c = sun.shadow.camera, texel = 2 * r / sun.shadow.mapSize.x, dist = h / SUN_DIR.y + r;
-  if (r !== sunR || h !== sunH) { sunR = r; sunH = h; c.left = c.bottom = -r; c.right = c.top = r; c.near = 1; c.far = dist + 1.5 * r; c.updateProjectionMatrix(); sun.shadow.normalBias = texel * 1.5; sun.shadow.bias = -0.04 / (c.far - c.near); }
+  if (r !== sunR || h !== sunH) { sunR = r; sunH = h; c.left = c.bottom = -r; c.right = c.top = r; c.near = 1; c.far = dist + 1.5 * r; c.updateProjectionMatrix(); sun.shadow.normalBias = texel * 1.5; sun.shadow.bias = -0.04 / (c.far - c.near); TOD.u.uSunPen.value.set(c.far - c.near, 1 / texel, clamp(0.9 / texel, 1.5, 12), 0); }
   const f = new THREE.Vector3(x, y, z), a = f.dot(sunRight), b = f.dot(sunUp);
   f.addScaledVector(sunRight, Math.round(a / texel) * texel - a).addScaledVector(sunUp, Math.round(b / texel) * texel - b);
   sun.target.position.copy(f); sun.position.copy(f).addScaledVector(SUN_DIR, dist);
@@ -713,6 +746,7 @@ function setTimeOfDay(name) {
   TUN.u.uLamp.value.set(0.95, 1, 1.08).multiplyScalar(T.night ? 1.8 : 1);   // at night the tunnel matches the floodlit road outside
   CLOUD.at.set(1e9, 1e9); look.baked = -1; nightShadows();
   if (track) bakeSkyLight(track, true);
+  TERR.bake();   // hill shadows follow the sun
 }
 
 // Every lit material shares one world: cloud shadows drift across it and dim only the sun, so grass and tarmac agree.
@@ -726,7 +760,7 @@ vec3 skyIrr(sampler3D A, sampler3D B, sampler3D C, vec3 t, vec3 n, float sunK) {
   float e = q.x * (n.x > 0. ? a.x : a.y) + q.y * (n.y > 0. ? a.z : a.w) + q.z * (n.z > 0. ? b.x : b.y), l0 = max(dot(c.rgb, vec3(.2126, .7152, .0722)), 1e-6), f = clamp(c.a / l0, 0., 1.);
   return max(e, 0.) * c.rgb / l0 * (1. - f + f * sunK); }
 `;
-const WORLD_GLSL = NOISE_GLSL + SKYV_GLSL + `uniform vec3 uFill, uHaze, uSunDir, uSunSlope; uniform float uHazeD, uMist, uFlood; uniform sampler2D tFlood; uniform vec4 uFloodWin; uniform vec3 uFloodC; varying vec3 vWorld;
+const WORLD_GLSL = NOISE_GLSL + SKYV_GLSL + `uniform vec3 uFill, uHaze, uSunDir, uSunSlope; uniform float uHazeD, uMist, uFlood, uTerrMid; uniform sampler2D tTerr; uniform vec4 uTerrWin; uniform sampler2D tFlood; uniform vec4 uFloodWin; uniform vec3 uFloodC; varying vec3 vWorld;
 // Haze thins with height (aerosol scale height ~1.2 km): integrate it along the view ray, so a look down from the
 // drop height crosses far less of it than a look along the ground. Rain (uCover) shortens it. uHazeD is the venue's air:
 // 4.5 km (about 18 km visibility, a hazy lowland summer day); clear mountain air 10 km (about 40 km visibility).
@@ -763,7 +797,15 @@ float skyVolume(vec3 n, out vec3 E) { E = vec3(0.); if (uSkyWin.z == 0.) return 
   E = skyIrr(tSkyA, tSkyB, tSkyC, vec3(uv, clamp(h, .5 / uSkyGrid.y, 1. - .5 / uSkyGrid.y)), n, uSunK); return w; }
 float tunnelAt() { vec2 t = (vWorld.xz - uTunWin.xy) * uTunWin.zw;
   return t.x > 0. && t.y > 0. && t.x < 1. && t.y < 1. ? texture2D(tTun, t).r * (1. - smoothstep(7.6, 8.2, vWorld.y)) : 0.; }   // the ceiling (7.2 m) is in, the roof (8.6 m) out
-float cloudShade() { vec2 deck = vWorld.xz + uSunSlope.xy * (${CLOUD_H}. - vWorld.y);   // up the sun ray to the deck
+// Hill shadows (TERR): the height the sun's ray from here has to clear (H, above uTerrMid) to miss every hill
+// towards the sun, and how far off that hill is (t, km). The sun is a disc 0.53° across, so a hill's shadow edge is
+// soft by 0.0093 x its distance: a few metres from a ridge 500 m off. Anything standing taller than H is in sun.
+float terrSun() { if (uTerrWin.z == 0.) return 1.; vec2 t = (vWorld.xz - uTerrWin.xy) * uTerrWin.zw;
+  if (t.x < 0. || t.y < 0. || t.x > 1. || t.y > 1.) return 1.;
+  vec2 s = texture2D(tTerr, t).rg; return smoothstep(-.5, .5, (vWorld.y - uTerrMid - s.x) / max(.3, s.y * 9.25)); }
+float cloudShadeOnly();
+float cloudShade() { return terrSun() * cloudShadeOnly(); }
+float cloudShadeOnly() { vec2 deck = vWorld.xz + uSunSlope.xy * (${CLOUD_H}. - vWorld.y);   // up the sun ray to the deck
   return 1. - .58 * uSunSlope.z * smoothstep(.5 - .5 * uCover, .72 - .4 * uCover, cloudField(cloudUV(deck))); }   // floodlights sit under the clouds (z = 0)
 // Floodlights at night (uFlood): the light the circuit's lamps put here (FLOOD, about 1 on the racing line), fading
 // out above the lamps' own height, so a tower's upper floors stay dark while the pavement under it is lit.
@@ -1074,11 +1116,12 @@ function* skyBake(T) {
   }
 }
 function lit(mat, key, frag, moving, rough) {   // moving: 1 the car body, 2 its wheels; motion blur follows their own motion
+  const LV = moving ? '(1. - uLive)' : '1.';   // car materials reflect the live world (PROBE): it already holds what hides the sky
   mat.customProgramCacheKey = () => 'lit-' + key; mat.userData.flat = { value: new THREE.Vector4(0.5, 0.5, 0.5, 0.85) };
   mat.onBeforeCompile = sh => {
     sh.uniforms.uFlat = LIGHT.flat; sh.uniforms.uFlatC = mat.userData.flat;
-    sh.fragmentShader = 'uniform float uFlat; uniform vec4 uFlatC;\n' + sh.fragmentShader.replace('#include <lights_physical_fragment>', 'diffuseColor.rgb = mix(diffuseColor.rgb, uFlatC.rgb, uFlat); metalnessFactor *= 1. - uFlat; roughnessFactor = mix(roughnessFactor, uFlatC.a, uFlat);\n#include <lights_physical_fragment>');
-    sh.uniforms.uTime = worldTime; sh.uniforms.uCover = COVER; sh.uniforms.uFill = LIGHT.fill; sh.uniforms.uHaze = HAZE; sh.uniforms.uHazeD = HAZE_D; sh.uniforms.tCloud = CLOUD.tex; sh.uniforms.uCloudWin = CLOUD.win; Object.assign(sh.uniforms, TUN.u, SKYV.u, TOD.u, FLOOD.u);
+    sh.fragmentShader = 'uniform float uFlat, uLive; uniform vec4 uFlatC;\n' + sh.fragmentShader.replace('#include <lights_physical_fragment>', 'diffuseColor.rgb = mix(diffuseColor.rgb, uFlatC.rgb, uFlat); metalnessFactor *= 1. - uFlat; roughnessFactor = mix(roughnessFactor, uFlatC.a, uFlat);\n#include <lights_physical_fragment>');
+    sh.uniforms.uTime = worldTime; sh.uniforms.uLive = PROBE.live; sh.uniforms.uCover = COVER; sh.uniforms.uFill = LIGHT.fill; sh.uniforms.uHaze = HAZE; sh.uniforms.uHazeD = HAZE_D; sh.uniforms.tCloud = CLOUD.tex; sh.uniforms.uCloudWin = CLOUD.win; Object.assign(sh.uniforms, TUN.u, SKYV.u, TOD.u, FLOOD.u);
     sh.vertexShader = 'varying vec3 vWorld;\n' + sh.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>
       vec4 wp = vec4(transformed, 1.0);
       #ifdef USE_INSTANCING
@@ -1091,11 +1134,11 @@ function lit(mat, key, frag, moving, rough) {   // moving: 1 the car body, 2 its
         // Where the track's sky light is baked it replaces both the open-sky fill and the hemisphere light's grass bounce,
         // and dims sky reflections by as much as the sky is hidden.
         + '#if NUM_HEMI_LIGHTS > 0\n for (int i = 0; i < NUM_HEMI_LIGHTS; i++) irradiance -= skyW * getHemisphereLightIrradiance(hemisphereLights[i], geometry.normal);\n#endif\n'
-        + 'radiance *= mix(1., clamp(dot(skyE, vec3(.2126, .7152, .0722)) / max(dot(iblOpen, vec3(.2126, .7152, .0722)), 1e-4), 0., 1.), skyW);\n'
+        + `radiance *= mix(1., clamp(dot(skyE, vec3(.2126, .7152, .0722)) / max(dot(iblOpen, vec3(.2126, .7152, .0722)), 1e-4), 0., 1.), skyW * ${LV});\n`
         // Each near lamp: a 1.1 m LED bar facing down, its light 4 times stronger straight down than sideways.
         + 'if (tunM > 0.) for (int i = 0; i < 24; i++) { vec4 lp = uLampP[i]; if (lp.w <= 0.) continue; vec3 Lw = lp.xyz - vWorld; float d2 = max(dot(Lw, Lw), .5); vec3 l = Lw * inversesqrt(d2);\n'
         + '  IncidentLight il; il.direction = normalize((viewMatrix * vec4(l, 0.)).xyz); il.color = uLamp * (lp.w * tunM * 7. * (.25 + .75 * clamp(l.y, 0., 1.)) / d2); il.visible = true; RE_Direct(il, geometry, material, reflectedLight); }\n'
-        + 'iblIrradiance = mix(iblOpen, skyE, skyW) * (1. - .97 * tunM); radiance = radiance * (1. - .85 * tunM) + tunM * uLamp * .2; irradiance = irradiance * (1. - .97 * tunM) + tunM * uLamp * .45 + uFlood * fldE * uFloodC * (1. - tunM);   // one dial for sky fill; tunnel lamps; floodlight bounce\n#include <lights_fragment_end>');
+        + `iblIrradiance = mix(iblOpen, skyE, skyW) * (1. - .97 * tunM); radiance = radiance * (1. - .85 * tunM * ${LV}) + tunM * uLamp * .2 * ${LV}; irradiance = irradiance * (1. - .97 * tunM) + tunM * uLamp * .45 + uFlood * fldE * uFloodC * (1. - tunM);   // one dial for sky fill; tunnel lamps; floodlight bounce\n#include <lights_fragment_end>`);
     // Opaque surfaces tell the finishing pass how much of their light is sky fill (alpha = 1 - share), so ambient
     // occlusion darkens only that part: a sunlit wall stays sunlit right down to its foot, its shady side does not.
     if (!mat.transparent) sh.fragmentShader = sh.fragmentShader.replace('#include <output_fragment>', `float skyShare = dot(reflectedLight.indirectDiffuse + reflectedLight.indirectSpecular, vec3(.2126, .7152, .0722)) / max(1e-5, dot(outgoingLight, vec3(.2126, .7152, .0722)));
@@ -1247,7 +1290,44 @@ const plainGeo = new THREE.PlaneGeometry(120000, 120000).rotateX(-Math.PI / 2).t
 const ground = new THREE.Mesh(plainGeo, groundMat); ground.receiveShadow = true; scene.add(ground);
 const hillMesh = new THREE.Mesh(new THREE.BufferGeometry(), groundMat); hillMesh.receiveShadow = true; hillMesh.frustumCulled = false; scene.add(hillMesh);
 function setLand(land, T) { showLand(landGeo(land, T), T ? null : land); }
-function showLand(g, land) { if (land && hillMesh.userData.land === land.key) { g && g.dispose(); return; } hillMesh.geometry.dispose(); hillMesh.geometry = g; hillMesh.userData.land = land && land.key; LAND_U.uGrade.value = 1; }
+function showLand(g, land) { if (land && hillMesh.userData.land === land.key) { g && g.dispose(); return; } hillMesh.geometry.dispose(); hillMesh.geometry = g; hillMesh.userData.land = land && land.key; LAND_U.uGrade.value = 1;  TERR.bake(); }
+// Hills cast shadows. The sun's shadow map covers 80 m round the car, and the land never went into it, so a hill lit
+// the valley behind it as if it weren't there. At dawn the sun is 4° up: a 40 m hill should throw a shadow 570 m long,
+// and that raking light across a valley is most of what a low sun looks like. Done once per land and sun, on the GPU:
+// 1. the land seen from straight above, as heights (one float per 2.5 to 5 m);
+// 2. from every point, a march towards the sun over those heights, keeping the height the sun's ray has to clear to
+//    pass over every hill (H) and the distance to the hill that sets it. A point's own ground is not a hill: a slope
+//    turned from the sun is already dark by its angle. terrSun (WORLD_GLSL) reads both, for the ground, trees and
+//    walls alike, with the soft edge the sun's 0.53° disc gives at that distance.
+const TERR = { N: LOW ? 512 : 1024, bake() {
+  const g = hillMesh.geometry, U = TOD.u; if (!g.attributes.position || SUN_DIR.y > 0.95) { U.uTerrWin.value.z = 0; return; }
+  g.computeBoundingBox(); const bb = g.boundingBox, N = TERR.N, size = Math.max(bb.max.x - bb.min.x, bb.max.z - bb.min.z), x0 = bb.min.x, z0 = bb.min.z;
+  const mid = (bb.min.y + bb.max.y) / 2, win = new THREE.Vector4(x0, z0, 1 / size, 1 / size);
+  const opt = { type: THREE.FloatType, depthBuffer: false, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter };
+  const hRT = new THREE.WebGLRenderTarget(N, N, opt);
+  TERR.rt = TERR.rt || new THREE.WebGLRenderTarget(N, N, { type: THREE.HalfFloatType, depthBuffer: false });   // halves filter on every WebGL2 GPU
+  const hMat = new THREE.ShaderMaterial({ uniforms: { uWin: { value: win }, uMid: { value: mid } }, side: THREE.DoubleSide,
+    vertexShader: 'uniform vec4 uWin; varying float vH; void main() { vH = position.y; gl_Position = vec4((position.xz - uWin.xy) * uWin.zw * 2. - 1., 0., 1.); }',
+    fragmentShader: 'uniform float uMid; varying float vH; void main() { gl_FragColor = vec4(vH - uMid, 0., 0., 1.); }' });
+  const sc = new THREE.Scene(), m = new THREE.Mesh(g, hMat); m.frustumCulled = false; sc.add(m);
+  const was = renderer.getRenderTarget(), cc = renderer.getClearColor(new THREE.Color()), ca = renderer.getClearAlpha();
+  renderer.setRenderTarget(hRT); renderer.setClearColor(0x000000, 1); renderer.clear(); renderer.render(sc, new THREE.OrthographicCamera());
+  const flat = Math.hypot(SUN_DIR.x, SUN_DIR.z), q = new THREE.FullScreenQuad(new THREE.ShaderMaterial({
+    uniforms: { tH: { value: hRT.texture }, uN: { value: N }, uSize: { value: size }, uDir: { value: new THREE.Vector2(SUN_DIR.x / flat, SUN_DIR.z / flat) }, uTan: { value: SUN_DIR.y / flat } },
+    vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }',
+    fragmentShader: `uniform sampler2D tH; uniform float uN, uSize, uTan; uniform vec2 uDir; varying vec2 vUv;
+      float h(vec2 uv) { vec2 p = uv * uN - .5, f = fract(p), i = floor(p);   // bilinear by hand: float textures need not filter
+        float a = texture2D(tH, (i + .5) / uN).r, b = texture2D(tH, (i + vec2(1.5, .5)) / uN).r, c = texture2D(tH, (i + vec2(.5, 1.5)) / uN).r, d = texture2D(tH, (i + 1.5) / uN).r;
+        return mix(mix(a, b, f.x), mix(c, d, f.x), f.y); }
+      void main() { float px = uSize / uN, h0 = h(vUv), H = h0 - 2., tB = 0., t = 2. * px, st = px;
+        for (int i = 0; i < 160; i++) { vec2 uv = vUv + uDir * t / uSize; if (uv.x < 0. || uv.y < 0. || uv.x > 1. || uv.y > 1.) break;
+          float c = h(uv) - t * uTan; if (c > H) { H = c; tB = t; } t += st; st *= 1.035; }
+        gl_FragColor = vec4(H, tB / 1000., 0., 1.); }` }));
+  renderer.setRenderTarget(TERR.rt); q.render(renderer);
+  renderer.setRenderTarget(was); renderer.setClearColor(cc, ca);
+  q.material.dispose(); q.dispose(); hMat.dispose(); hRT.dispose();
+  U.tTerr.value = TERR.rt.texture; U.uTerrMid.value = mid; U.uTerrWin.value.copy(win);
+} };
 function landGeo(land, T) {   // the band's hills, or (with T) the circuit's graded ground
   if (!T && hillMesh.userData.land === land.key) return null;   // already showing
   const fine = 8, axis = (lo, hi, R) => { const a = []; for (let v = lo, s = fine; v > -R; v -= s, s *= 1.12) a.unshift(v); for (let v = lo + fine, s = fine; v < R; v += s) { a.push(v); if (v > hi) s *= 1.12; } a.unshift(-R); a.push(R); return a; };
@@ -1772,7 +1852,7 @@ post.mat = new THREE.ShaderMaterial({
 post.quad = new THREE.FullScreenQuad(post.mat);
 post.mat.uniforms.rivDelta = post.taaMat.uniforms.rivDelta; post.mat.uniforms.rivPos = post.taaMat.uniforms.rivPos;   // one copy of every rival's motion, read by both passes
 function drawFrame() {
-  bakeClouds(); updateGrass(); updateNear();
+  bakeClouds(); updateGrass(); updateNear(); updateProbe(); TOD.u.uSunPen.value.w = post.frame % 64;
   const W = post.rt.width, H = post.rt.height, P = cam.projectionMatrix.elements, [jx, jy] = post.jit[post.frame % 8];
   P[8] += 2 * jx / W; P[9] += 2 * jy / H;   // sub-pixel nudge for the temporal pass (undone right after)
   renderer.setRenderTarget(post.rt); renderer.render(scene, cam);
@@ -3111,7 +3191,7 @@ function* buildTrackMeshes(T) {   // a step (yield) before the scenery, the bigg
   lineMesh = new THREE.Mesh(lg, lm);
   lineMesh.visible = false; lineMesh.userData.win = []; lineMesh.userData.per = nv / T.M; lineMesh.userData.h = new Float32Array(T.M);   // vertices per chevron; shown tilt per chevron
   g.add(tarmac, lineL, lineR, details, lineMesh); g.userData.details = details; g.userData.scenery = scenery;
-  g.traverse(o => { if (o.isMesh && o !== lineMesh) { o.castShadow = true; o.receiveShadow = o.material !== mats.concrete && o.material !== mats.wall; } });   // double-sided walls would shade themselves in stripes
+  g.traverse(o => { if (o.isMesh && o !== lineMesh) { o.castShadow = o.receiveShadow = true; } });   // two-sided concrete and walls too (see shadowmap_vertex)
   g.add(scenery);   // sets its own shadows
   return g;
 }
@@ -4093,7 +4173,7 @@ function* buildScenery(T, details) {   // yields between its biggest parts: a fr
     tg.add(new THREE.Mesh(strip(T, i => tin(i) ? [-wo - 1.2, wo + 1.2] : null, roofY, 6), mats.concrete), new THREE.Mesh(strip(T, i => tin(i) ? [-wo - 1.2, wo + 1.2] : null, top, 6), mats.concrete));
     // The box casts the sun's shadow like any building: without it, sun came in through the roof wherever the
     // buildings on top left a gap, in shafts across the road near each portal.
-    tg.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = o.material !== mats.concrete && o.material !== M.armco && o.material !== M.ads; } }); g.add(tg);   // double-sided faces would shade themselves in stripes
+    tg.traverse(o => { if (o.isMesh) { o.castShadow = o.receiveShadow = true; } }); g.add(tg);   // two-sided faces too (see shadowmap_vertex)
     // Portals: a concrete head wall round each mouth, its piers covering the hollow between the tiles and the box
     // (which showed open, end on, as you drove in) and its lintel over the roof's edge.
     for (const e of [T0, T1]) { const [x, z] = at(e, 0, 0); L.paint.push(x, roofY, z, yawAt(e), 1.4, top - roofY + 0.4, 2 * wo + 4, 0xcfc8b8);   // lintel
@@ -5127,9 +5207,53 @@ CAR_ENV.ground.position.y = -2;
 function bakeCarEnv() {
   const pm = new THREE.PMREMGenerator(renderer), env = new THREE.Scene(); env.add(sky.clone(), CAR_ENV.ground);
   const old = CAR_ENV.tex; CAR_ENV.tex = pm.fromScene(env, 0, 0.5, 100000).texture; pm.dispose();
-  CAR_ENV.mats.forEach(m => { m.envMap = CAR_ENV.tex; }); if (old) old.dispose();
+  if (PROBE.state !== 'live') CAR_ENV.mats.forEach(m => { m.envMap = CAR_ENV.tex; }); if (old) old.dispose();
 }
 bakeCarEnv();
+// Live reflections. Real paint, carbon, rims and visors are curved mirrors of whatever is round them: the road under
+// the car, the barrier beside it, trees, stands, the bridge overhead. The sky bake above can only show sky over a grey
+// disc, and the car was the biggest giveaway left (README, "Judged against photos"). So while you race, a 360° photo
+// is taken from the player's car, as Forza Motorsport's and Gran Turismo's cars reflect their surroundings: two of its
+// six sides a frame (the whole of it 20 times a second at 60 fps), all from the same spot, then blurred for each
+// roughness (PMREM, as the sky bake is) in place, and every car's paint reflects it. The cars are hidden while it's
+// taken: a car reflecting itself from its own centre shows blobs, and rivals reflect this photo too. So are the grass cards. The sun's shadow
+// map is the one the frame already has, so the probe's six views cost no shadow passes.
+// state, one owner (updateProbe): 'off' (no race on, or the camera is far from the car: cars show the sky bake),
+// 'filling' (a first full photo is being taken), 'live' (cars reflect it). Ends back at 'off' when the camera leaves.
+Object.assign(PROBE, { size: LOW ? 0 : 256, face: 0, at: new THREE.Vector3(), car: new THREE.Vector3() });
+if (PROBE.size) {
+  PROBE.cube = new THREE.WebGLCubeRenderTarget(PROBE.size, { type: THREE.HalfFloatType });
+  PROBE.cam = new THREE.CubeCamera(0.3, 60000, PROBE.cube);   // the sky box is 50 km across
+  PROBE.cam.children.forEach(c => { c.userData.revz = true; });
+  // Each side is drawn into a target with float depth, as the game camera's is (reversed depth needs it: a cube target
+  // gets 16-bit depth, where the sky, drawn at the very back, rounds away and comes out black), then copied in.
+  PROBE.rt = new THREE.WebGLRenderTarget(PROBE.size, PROBE.size, { type: THREE.HalfFloatType, depthTexture: new THREE.DepthTexture(PROBE.size, PROBE.size, THREE.FloatType) });
+  PROBE.copy = new THREE.FullScreenQuad(new THREE.ShaderMaterial({ uniforms: { t: { value: PROBE.rt.texture } }, depthTest: false, depthWrite: false,
+    vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }', fragmentShader: 'uniform sampler2D t; varying vec2 vUv; void main() { gl_FragColor = texture2D(t, vUv); }' }));
+  PROBE.pm = new THREE.PMREMGenerator(renderer);
+  PROBE.env = PROBE.pm.fromCubemap(PROBE.cube.texture);   // the same 256 size as the sky bake, so swapping them compiles nothing new
+}
+function setProbe(state) {
+  if (state === PROBE.state) return; PROBE.state = state; PROBE.face = 0; PROBE.live.value = state === 'live' ? 1 : 0;
+  const tex = state === 'live' ? PROBE.env.texture : CAR_ENV.tex; CAR_ENV.mats.forEach(m => { m.envMap = tex; });
+}
+function updateProbe() {
+  const body = carMesh && carMesh.visible && carMesh.userData.body;
+  const near = PROBE.size && body && phaseIs('flyin', 'countdown', 'racing', 'paused', 'results', 'replay') && cam.position.distanceTo(PROBE.car.setFromMatrixPosition(body.matrixWorld)) < 120;   // farther out the car is a few pixels
+  if (!near) return setProbe('off');
+  if (PROBE.state === 'off') setProbe('filling');
+  if (PROBE.face === 0) PROBE.at.copy(PROBE.car).y += 0.45;   // a new photo, from about the height of the bodywork
+  const cars = [carMesh, ghostMesh, rivalMesh, rivalGhost, GRASS.mesh, ...(race ? race.cars.map(c => c.mesh) : [])].filter(m => m && m.visible);   // and the grass cards: 14,000 blades drawn in every direction, a blur at this size
+  cars.forEach(m => { m.visible = false; });
+  const was = renderer.getRenderTarget(), auto = renderer.shadowMap.autoUpdate; renderer.shadowMap.autoUpdate = false;
+  const C = PROBE.cam; C.position.copy(PROBE.at); C.updateMatrixWorld(true);
+  for (let i = 0; i < 2; i++, PROBE.face++) { renderer.setRenderTarget(PROBE.rt); renderer.render(scene, C.children[PROBE.face]); renderer.setRenderTarget(PROBE.cube, PROBE.face); PROBE.copy.render(renderer); }
+  renderer.shadowMap.autoUpdate = auto;
+  cars.forEach(m => { m.visible = true; });
+  renderer.setRenderTarget(was);   // before the blur: three.js can't restore a cube target as the current one
+  if (PROBE.face === 6) { PROBE.pm.fromCubemap(PROBE.cube.texture, PROBE.env); PROBE.face = 0; setProbe('live'); }
+  renderer.setRenderTarget(was);
+}
 // Car parts are open shells (wings, floor, bodywork panels), so both faces go into the sun's shadow map: with only back
 // faces, as three.js does by default, the floor cast nothing and the shadow under the car was a hollow outline.
 const carMat = m => { CAR_ENV.mats.add(m); m.shadowSide = THREE.DoubleSide; return m; };
