@@ -22,7 +22,7 @@
 //   cliff@N  cliffs by distance from the centre line (20 m bins): beside the road, or out where the grading meets the hills
 //   natCliff, natCrease  the same two over the same squares of the untouched hills: what the land was before grading
 // The ground is the grid the game draws and the car stands on (groundOf): what you see is what is measured.
-// Not measured: scenery pads (lakes, car parks, the pit lane and tunnel shelf) added later by buildScenery.
+// Not measured: scenery pads (lakes, car parks, the pit lane and tunnel shelf) and the sea, added later by buildScenery.
 import { readFileSync, writeFileSync } from 'node:fs';
 
 const GAME = new URL('../index.html', import.meta.url), THREE_SRC = new URL('../lib/three.min.js', import.meta.url);
