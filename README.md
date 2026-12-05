@@ -356,6 +356,24 @@ The car's physics are untouched, so the CPU drivers and the braking line behave 
 
 Tried and dropped: brake discs that glow when hot. The heat model worked (discs at 650 to 820 °C into slow corners), but from the chase camera the glow is hidden behind the car, and up close it read as a painted ring.
 
+### Speed you can see
+
+You judge your own speed from what streams past the edges of your view, not from the car in front of you. A narrow view makes people underestimate speed ([Pretto, 2009](https://www.research.unipd.it/bitstream/11577/3425122/1/PrettoP_Thesis_PhD.pdf)), and in a racing-game study a wider view raised perceived speed most, while strong blur everywhere lowered it ([Holm, Skovhus & Kraus, 2017](https://rd.springer.com/chapter/10.1007/978-3-319-55834-9_14)). So, as you speed up:
+
+- **The lens widens** from 60° to 80° (the T-cam from 70° to 88°), and breathes back in when you brake.
+- **The camera dollies in to match**, so the car stays the same size while the world stretches round it. Before, the view widened but the camera stayed back, and the car shrank 17% at full speed, which reads as further away, not faster. Now it holds within 3%.
+- **Streaks stretch towards the edges of the frame**, up to 1.8x at the rim flat out. The middle and the car stay crisp.
+
+A bench drives a lap with the AI and logs, every frame, the car's height on screen and how fast the track edges in the outer fifth of each side move. At 75 m/s and up on `m-204`:
+
+| | Before | After |
+|---|---|---|
+| Car height on screen (slow → flat out) | 30% → 25% | 33% → 34% |
+| Edge flow (frame widths per frame) | 0.038 | 0.044 (+17%) |
+| Camera height | 2.9 m | 3.5 m |
+
+Tried and dropped: a lens that bows lines outwards at speed. It squeezes the edges of the frame, which slows exactly the flow you read speed from. With reduced motion on, the lens and streaks stay fixed.
+
 ### Driving aids: learn on a steady car, race a real one
 
 Pick **Full**, **Some** or **Off** on the track screen, or change it from the pause menu mid-race.
@@ -782,7 +800,9 @@ Over 300 drops (100 each of large, medium and small):
 - **The coast goes on the low side.** In the ocean town the sea faces the lap's low side, as a harbour front is a town's lowest street, and the water sits a few metres under the lowest road near it. The hills sink to the sea only past the road's banks, and the slope down to the water widens where the land stands high. Before, the sea faced a random way and flattened the land under the road after it was graded, leaving the banks standing as a block of land (l-79203). Steep drops after the sea on 16 coast tracks: 905 → 0.
 - **Lakes and car parks only on near-level ground.** Water lies level, so on a hillside a lake dug a pit (45 m on l-4). A lake now shrinks until the ground under it spans 14 m or less, a car park needs ground within 12 m, and both get banks 2.5 m out per metre dug. Steep drops from scenery on 20 inland tracks: 36 → 0, with 22 of 25 lakes and car parks kept.
 
-Across all 7,500 featured-hunt drops, tracks with any land defect: 932 before this work, 139 now (road edges over a drop 836 → 37). Still to fix: 138 spots steeper than 1 in 1.5, mostly beside bridge ends on a handful of tracks (worst l-5010).
+- **A bridge carries on over a cutting.** Where a bridge's approach runs on the hillside right beside a sunken road, there's no room for a bank between them, and the land dropped in a near-vertical step. Now the bridge is lengthened over it on pillars, as engineers lengthen one over a cutting, and gaps of a few metres between two spans become one deck. Spots steeper than 1 in 1.5 over all 7,500 drops: 138 → 4.
+
+Across all 7,500 featured-hunt drops, tracks with a land defect (folds aside): 932 before this work, 103 at the last release, 42 now. Still to fix: 28 road edges just over 0.5 m above the land, 18 places a bridge deck runs within 1.5 m of the ground, 6 short raised stretches beside a bridge with air under them, and 4 steep spots.
 
 ### Nothing stands on the road, and everything beside it is solid
 
