@@ -360,19 +360,22 @@ Tried and dropped: brake discs that glow when hot. The heat model worked (discs 
 
 You judge your own speed from what streams past the edges of your view, not from the car in front of you. A narrow view makes people underestimate speed ([Pretto, 2009](https://www.research.unipd.it/bitstream/11577/3425122/1/PrettoP_Thesis_PhD.pdf)), and in a racing-game study a wider view raised perceived speed most, while strong blur everywhere lowered it ([Holm, Skovhus & Kraus, 2017](https://rd.springer.com/chapter/10.1007/978-3-319-55834-9_14)). So, as you speed up:
 
-- **The lens widens** from 60° to 80° (the T-cam from 70° to 88°), and breathes back in when you brake.
+- **The lens widens** from 58° to 90° (the T-cam from 68° to 100°). People notice change far more than a steady state, so it also punches out 6° under full power and pulls in 5° under hard braking: every throttle and brake shows.
 - **The camera dollies in to match**, so the car stays the same size while the world stretches round it. Before, the view widened but the camera stayed back, and the car shrank 17% at full speed, which reads as further away, not faster. Now it holds within 3%.
-- **Streaks stretch towards the edges of the frame**, up to 1.8x at the rim flat out. The middle and the car stay crisp.
+- **Streaks stretch towards the edges of the frame**, up to 3x at the rim flat out, and the corners darken a little, so your eye goes down the road. The middle and the car stay crisp.
+- **Air streaks.** Above about 150 km/h, faint specks hanging in the air (dust, pollen, a midge) smear into lines as you rush past, low down at the sides. They're the nearest moving thing you see, so they flick past fastest. Kept out of the sky, where they read as scratches on the lens.
+- **Buffeting.** Flat out the chase camera shakes gently, as DriveClub's does: slow (1.5 to 4 Hz), a few centimetres and a quarter of a degree, so far detail stays sharp.
 
 A bench drives a lap with the AI and logs, every frame, the car's height on screen and how fast the track edges in the outer fifth of each side move. At 75 m/s and up on `m-204`:
 
 | | Before | After |
 |---|---|---|
-| Car height on screen (slow → flat out) | 30% → 25% | 33% → 34% |
-| Edge flow (frame widths per frame) | 0.038 | 0.044 (+17%) |
-| Camera height | 2.9 m | 3.5 m |
+| Car height on screen (slow → flat out) | 30% → 25% | 34% → 34% |
+| Lens, slow → flat out | 65° → 71° | 62° → 91° |
+| Edge flow (frame widths per frame) | 0.038 | 0.043 to 0.051 |
+| Camera height | 2.9 m | 3.3 m |
 
-Tried and dropped: a lens that bows lines outwards at speed. It squeezes the edges of the frame, which slows exactly the flow you read speed from. With reduced motion on, the lens and streaks stay fixed.
+Tried and dropped: a lens that bows lines outwards at speed. It squeezes the edges of the frame, which slows exactly the flow you read speed from. With reduced motion on, the lens stays fixed and there are no extra streaks or buffeting.
 
 ### Driving aids: learn on a steady car, race a real one
 
