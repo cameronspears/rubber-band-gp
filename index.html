@@ -750,7 +750,7 @@ float cloudField(vec2 uv) { vec2 st = (uv - uCloudWin.xy) * uCloudWin.z;
   return st.x > .001 && st.y > .001 && st.x < .999 && st.y < .999 ? texture2D(tCloud, st).r : fbm(uv); }
 // Tunnels (TUN): a 2 m mask of where the lap runs under a roof, faded over the first 16 m inside each portal. Inside,
 // sun and sky are shut out and the tunnel's own lamps light everything, car included.
-uniform sampler2D tTun; uniform vec4 uTunWin; uniform vec3 uLamp;
+uniform sampler2D tTun; uniform vec4 uTunWin; uniform vec3 uLamp; uniform vec4 uLampP[24];
 // Sky light at this pixel, from the track's baked volume (SKYV); weight 0 outside it, fading at its edges and top.
 uniform sampler3D tSkyA, tSkyB, tSkyC; uniform sampler2D tSkyBase; uniform vec4 uSkyWin; uniform vec3 uSkyGrid; uniform float uSunK, uSkyFade;
 float skyVolume(vec3 n, out vec3 E) { E = vec3(0.); if (uSkyWin.z == 0.) return 0.;
@@ -790,8 +790,19 @@ function bakeClouds() {   // cloud-space point above the camera (sun-ray offset,
 }
 // Tunnel lighting, owned by the track on show (setTunnel): mask texture, its window, lamp light, and a CPU copy of
 // the mask for the camera's eye adaptation. Empty until a track with a tunnel is built.
-const TUN = { u: { tTun: { value: null }, uTunWin: { value: new THREE.Vector4(0, 0, 0, 0) }, uLamp: { value: new THREE.Vector3(0.95, 1, 1.08) } }, data: null, nx: 0, nz: 0, adapt: 1 };
-function setTunnel(data, nx, nz, win) {
+// The lamps near the car light as real lamps do (uLampP: TUN.NL of them, xyz and a weight that fades the ends of the
+// set in and out as it slides along), so pools of light lie under each one and bands of light sweep over the car;
+// the rest of the tunnel's lamps, and their bounce off the tiles, stay one even fill.
+const TUN = { u: { tTun: { value: null }, uTunWin: { value: new THREE.Vector4(0, 0, 0, 0) }, uLamp: { value: new THREE.Vector3(0.95, 1, 1.08) }, uLampP: { value: Array.from({ length: 24 }, () => new THREE.Vector4()) } }, NL: 24, data: null, nx: 0, nz: 0, adapt: 1, lamps: null, n: 0 };
+function aimTunnelLamps(x, z) {   // the 12 lamp pairs nearest (x, z), a fraction of a lamp at each end of the set
+  const P = TUN.u.uLampP.value, L = TUN.lamps, n = TUN.n; if (!L) return P.forEach(v => v.w = 0);
+  let best = 0, bd = Infinity; for (let i = 0; i < n; i++) { const d = (L[3 * i] - x) ** 2 + (L[3 * i + 2] - z) ** 2; if (d < bd) { bd = d; best = i; } }
+  const i1 = Math.min(n - 1, best + 1), f = ((x - L[3 * best]) * (L[3 * i1] - L[3 * best]) + (z - L[3 * best + 2]) * (L[3 * i1 + 2] - L[3 * best + 2])) / Math.max(1e-6, (L[3 * i1] - L[3 * best]) ** 2 + (L[3 * i1 + 2] - L[3 * best + 2]) ** 2);
+  const c = best + clamp(f, -1, 1), h = TUN.NL / 4, k0 = Math.round(c) - h + 1;   // c: where (x, z) sits, in lamps
+  for (let k = 0; k < TUN.NL / 2; k++) { const i = k0 + k, w = i < 0 || i >= n ? 0 : clamp(h - Math.abs(i - c), 0, 1);
+    for (const s of [0, 1]) { const j = s * n + clamp(i, 0, n - 1); P[2 * k + s].set(L[3 * j], L[3 * j + 1], L[3 * j + 2], w); } }
+}
+function setTunnel(data, nx, nz, win, lamps = null, n = 0) { TUN.lamps = lamps; TUN.n = n; aimTunnelLamps(0, 0);
   if (TUN.u.tTun.value) TUN.u.tTun.value.dispose();
   const t = new THREE.DataTexture(data || new Uint8Array(1), data ? nx : 1, data ? nz : 1, THREE.RedFormat); t.unpackAlignment = 1; t.magFilter = t.minFilter = THREE.LinearFilter; t.needsUpdate = true;
   TUN.u.tTun.value = t; TUN.u.uTunWin.value.set(...(data ? win : [0, 0, 0, 0])); Object.assign(TUN, { data, nx, nz, win });
@@ -1079,7 +1090,10 @@ function lit(mat, key, frag, moving, rough) {   // moving: 1 the car body, 2 its
         // and dims sky reflections by as much as the sky is hidden.
         + '#if NUM_HEMI_LIGHTS > 0\n for (int i = 0; i < NUM_HEMI_LIGHTS; i++) irradiance -= skyW * getHemisphereLightIrradiance(hemisphereLights[i], geometry.normal);\n#endif\n'
         + 'radiance *= mix(1., clamp(dot(skyE, vec3(.2126, .7152, .0722)) / max(dot(iblOpen, vec3(.2126, .7152, .0722)), 1e-4), 0., 1.), skyW);\n'
-        + 'iblIrradiance = mix(iblOpen, skyE, skyW) * (1. - .97 * tunM); radiance = radiance * (1. - .85 * tunM) + tunM * uLamp * .35; irradiance = irradiance * (1. - .97 * tunM) + tunM * uLamp + uFlood * fldE * uFloodC * (1. - tunM);   // one dial for sky fill; tunnel lamps; floodlight bounce\n#include <lights_fragment_end>');
+        // Each near lamp: a 1.1 m LED bar facing down, its light 4 times stronger straight down than sideways.
+        + 'if (tunM > 0.) for (int i = 0; i < 24; i++) { vec4 lp = uLampP[i]; if (lp.w <= 0.) continue; vec3 Lw = lp.xyz - vWorld; float d2 = max(dot(Lw, Lw), .5); vec3 l = Lw * inversesqrt(d2);\n'
+        + '  IncidentLight il; il.direction = normalize((viewMatrix * vec4(l, 0.)).xyz); il.color = uLamp * (lp.w * tunM * 7. * (.25 + .75 * clamp(l.y, 0., 1.)) / d2); il.visible = true; RE_Direct(il, geometry, material, reflectedLight); }\n'
+        + 'iblIrradiance = mix(iblOpen, skyE, skyW) * (1. - .97 * tunM); radiance = radiance * (1. - .85 * tunM) + tunM * uLamp * .2; irradiance = irradiance * (1. - .97 * tunM) + tunM * uLamp * .45 + uFlood * fldE * uFloodC * (1. - tunM);   // one dial for sky fill; tunnel lamps; floodlight bounce\n#include <lights_fragment_end>');
     // Opaque surfaces tell the finishing pass how much of their light is sky fill (alpha = 1 - share), so ambient
     // occlusion darkens only that part: a sunlit wall stays sunlit right down to its foot, its shady side does not.
     if (!mat.transparent) sh.fragmentShader = sh.fragmentShader.replace('#include <output_fragment>', `float skyShare = dot(reflectedLight.indirectDiffuse + reflectedLight.indirectSpecular, vec3(.2126, .7152, .0722)) / max(1e-5, dot(outgoingLight, vec3(.2126, .7152, .0722)));
@@ -3309,7 +3323,8 @@ const PROP = {
   // The debris fence's top arm, leaning 45 degrees in over the track (local -z) from the post head, 1 m long, with a
   // gusset plate where it meets the post, as on Geobrugg's FIA-homologated fences.
   arm: merge([new THREE.BoxGeometry(0.1, 1.02, 0.1).translate(0, 0.51, 0).rotateX(-Math.PI / 4), new THREE.BoxGeometry(0.012, 0.32, 0.32).translate(0, 0.02, -0.12)]),
-  disc: new THREE.CylinderGeometry(1, 1, 1, 20).translate(0, 0.5, 0),   // fountains, drums: radius 1, 1 tall
+  disc: new THREE.CylinderGeometry(1, 1, 1, 20).translate(0, 0.5, 0),
+  jet: new THREE.CylinderGeometry(0.5, 0.5, 1, 16).rotateZ(Math.PI / 2).translate(0, 0.5, 0),   // a jet fan: a steel drum along local x   // fountains, drums: radius 1, 1 tall
   dome: new THREE.SphereGeometry(1, 20, 8, 0, TAU, 0, Math.PI / 2),
   cone: new THREE.ConeGeometry(1, 1, 7, 1, true).translate(0, 0.5, 0),
   yacht: (() => { const sh = new THREE.Shape([[-7, -1.9], [4, -1.9], [7.5, 0], [4, 1.9], [-7, 1.9]].map(([x, y]) => new THREE.Vector2(x, y)));
@@ -3672,7 +3687,7 @@ function sceneryMats() {
       for (let k = 0; k < 400; k++) { g.fillStyle = `rgba(${200 + Math.random() * 40 | 0},${195 + Math.random() * 35 | 0},${180 + Math.random() * 30 | 0},.5)`; g.fillRect((k % 12) * w / 12, y(1 + Math.floor(k / 12) * 0.2 + 0.2), w / 12, h * 0.2 / 7.2); }
       g.fillStyle = '#b3ac9b'; for (let x = 0; x <= w; x += w / 12) g.fillRect(x - 1, y(4.6), 2, y(1) - y(4.6)); for (let m = 1; m <= 4.6; m += 0.2) g.fillRect(0, y(m) - 1, w, 2);
       g.fillStyle = '#5f5c55'; g.fillRect(0, y(5), w, y(4.6) - y(5));
-      const gr = g.createLinearGradient(0, y(2.4), 0, h); gr.addColorStop(0, 'rgba(40,36,30,0)'); gr.addColorStop(1, 'rgba(40,36,30,.55)'); g.fillStyle = gr; g.fillRect(0, y(2.4), w, h - y(2.4)); }), roughness: 0.35, side: THREE.DoubleSide }),
+      const gr = g.createLinearGradient(0, y(2.4), 0, h); gr.addColorStop(0, 'rgba(40,36,30,0)'); gr.addColorStop(1, 'rgba(40,36,30,.55)'); g.fillStyle = gr; g.fillRect(0, y(2.4), w, h - y(2.4)); }), roughness: 0.35 }),   // one-sided, so it takes the sun's shadow cleanly at the portals
     // Two-rail steel barrier (Armco): two corrugated W-beams on posts, see-through between them.
     armco: std({ map: canvasTex(128, 64, (g, w, h) => { g.clearRect(0, 0, w, h);
       for (const y0 of [6, 34]) { const gr = g.createLinearGradient(0, y0, 0, y0 + 22); gr.addColorStop(0, '#d9dde0'); gr.addColorStop(0.3, '#8e959b'); gr.addColorStop(0.55, '#e8ebed'); gr.addColorStop(0.8, '#7d848a'); gr.addColorStop(1, '#c9ced2'); g.fillStyle = gr; g.fillRect(0, y0, w, 22); }
@@ -3737,7 +3752,7 @@ function trackFace(T, off, y0, y1, inc, uLen, flip, offTop = off) {   // offTop:
 }
 function* buildScenery(T, details) {   // yields between its biggest parts: a frame each (landSteps)
   const M = sceneryMats(), V = venueMap(T), VN = VENUES[T.venue], hw = W / 2, r = rng(T.M * 131 + 17), r0 = r, g = new THREE.Group(), s0 = T.solid.length;   // solids from here on stand on the ground: lifted onto it at the end
-  const L = { ibeam: [], arm: [], fan: [], fanSit: [], crew: [], paint: [], door: [], glaze: [], steel: [], hip: [], car: [], tent: [], lump: [], pine: [], broad: [], palm: [], cone: [], yacht: [], tower: [], town: [], block: [], lamp: [], d1: [], d2: [], d3: [], walk: [], iron: [], bird: [], modern: [], pool: [], basin: [], disc: [], dome: [] };
+  const L = { ibeam: [], arm: [], fan: [], fanSit: [], crew: [], paint: [], door: [], glaze: [], steel: [], hip: [], car: [], tent: [], lump: [], pine: [], broad: [], palm: [], cone: [], yacht: [], tower: [], town: [], block: [], lamp: [], jet: [], d1: [], d2: [], d3: [], walk: [], iron: [], bird: [], modern: [], pool: [], basin: [], disc: [], dome: [] };
   const wi = i => (i % T.M + T.M) % T.M, yawAt = i => -Math.atan2(T.TZ[i], T.TX[i]);
   const at = (i, along, off) => [T.X[i] + T.TX[i] * along + T.NX[i] * off, T.Z[i] + T.TZ[i] * along + T.NZ[i] * off];
   const clearOf = (x, z, d) => T.gap(x, z, d) >= d;
@@ -3954,21 +3969,36 @@ function* buildScenery(T, details) {   // yields between its biggest parts: a fr
   // where the walls meet the roof, and in an ocean town the outside of the bend open to daylight through a row of
   // piers. Buildings (or rock) sit on top. Its lighting mask (TUN) shuts sun and sky out of everything inside.
   if (inTun.some(v => v)) {
-    const T0 = inTun.indexOf(1), T1 = inTun.lastIndexOf(1), tin = i => inTun[i] === 1, wo = hw + 3, roofY = 7.2, top = 8.6;
+    const T0 = inTun.indexOf(1), T1 = inTun.lastIndexOf(1), tin = i => inTun[i] === 1, wo = hw + 3, roofY = 7.2, top = 8.6, tg = new THREE.Group(), lamps = [];
     let ks = 0; for (let i = T0; i <= T1; i++) ks += T.K[i]; const open = VN.sea ? (ks > 0 ? -1 : 1) : 0;   // the outside of the bend
     for (const sg of [-1, 1]) {
-      if (sg !== open) g.add(new THREE.Mesh(trackFace(T, () => sg * wo, 0, roofY, tin, 2.4, sg > 0), M.tiles));
-      g.add(new THREE.Mesh(trackFace(T, () => sg * (wo - 0.15), 0.3, 0.95, tin, 2.5, sg > 0), M.armco));
-      g.add(new THREE.Mesh(trackFace(T, i => sg * (wo - 0.1), 0.35, 1.05, i => tin(i) && Math.floor(i / 12) % 3 === (sg > 0 ? 0 : 1), 32, sg > 0), M.ads));
-      if (sg !== open) g.add(new THREE.Mesh(trackFace(T, () => sg * (wo + 1.2), 0, top, tin, 8, sg < 0), mats.concrete));   // the outside of the box
+      if (sg !== open) tg.add(new THREE.Mesh(trackFace(T, () => sg * wo, 0, roofY, tin, 2.4, sg > 0), M.tiles));
+      tg.add(new THREE.Mesh(trackFace(T, () => sg * (wo - 0.15), 0.3, 0.95, tin, 2.5, sg > 0), M.armco));
+      tg.add(new THREE.Mesh(trackFace(T, i => sg * (wo - 0.1), 0.35, 1.05, i => tin(i) && Math.floor(i / 12) % 3 === (sg > 0 ? 0 : 1), 32, sg > 0), M.ads));
+      if (sg !== open) tg.add(new THREE.Mesh(trackFace(T, () => sg * (wo + 1.2), 0, top, tin, 8, sg < 0), mats.concrete));   // the outside of the box
       wallAlong(T, () => sg * wo, 0.15, () => 0, () => roofY, tin);
       for (let i = T0; i <= T1; i++) {
-        const [x, z] = at(i, 0, sg * (hw + 1.6)); L.lamp.push(x, roofY - 0.45, z, yawAt(i), 1.1, 0.3, 0.45, 0xffffff);   // a lamp every 4 m, each side
+        const [x, z] = at(i, 0, sg * (hw + 1.6)); L.lamp.push(x, roofY - 0.45, z, yawAt(i), 1.1, 0.3, 0.45, 0xffffff); lamps.push(x, T.E[i] + roofY - 0.5, z);   // a lamp every 4 m, each side; each one lights (TUN.lamps)
+        L.steel.push(x, roofY - 0.15, z, yawAt(i), 4.05, 0.15, 0.3, 0x55595e);   // the cable tray the lamps hang from
         if (sg === open && i % 2 === 0) { const [px, pz] = at(i, 0, sg * (wo + 0.6)); L.paint.push(px, 0, pz, yawAt(i), 1.4, roofY, 1.6, 0xd8d2c4); }   // piers
+        // Safety fittings at the spacing the EU's tunnel directive (2004/54/EC) sets: an emergency exit sign every 25 m
+        // on the walls, about 1.5 m up, and an emergency station (phone, extinguisher, a lit blue SOS sign) every 150 m.
+        if (sg !== open && (i - T0) % 6 === 3) { const [ex, ez] = at(i, 0, sg * (wo - 0.06)); L.lamp.push(ex, 1.6, ez, yawAt(i), 0.6, 0.3, 0.06, 0x1fbf4f); }
+        if (sg !== open && (i - T0) % 37 === 18 && i < T1 - 6) { const [sx, sz] = at(i, 0, sg * (wo - 0.1)), [bx, bz] = at(i, 0, sg * (wo - 0.05));
+          L.paint.push(sx, 1.1, sz, yawAt(i), 1.1, 1.6, 0.2, 0xd8661e); L.lamp.push(bx, 3, bz, yawAt(i), 1.1, 0.5, 0.1, 0x2a6cff); }
       }
     }
-    g.add(new THREE.Mesh(strip(T, i => tin(i) ? [-wo - 1.2, wo + 1.2] : null, roofY, 6), mats.concrete), new THREE.Mesh(strip(T, i => tin(i) ? [-wo - 1.2, wo + 1.2] : null, top, 6), mats.concrete));
-    for (const e of [T0, T1]) { const [x, z] = at(e, 0, 0); L.paint.push(x, roofY, z, yawAt(e), 1.4, top - roofY + 0.4, 2 * wo + 2.6, 0xcfc8b8); }   // portal lintels
+    // Jet fans in pairs under the roof every 100 m or so, as longitudinal ventilation hangs them, on steel hangers.
+    for (let i = T0 + 8; i < T1 - 6; i += 25) for (const o of [-3, 3]) { const [x, z] = at(i, 0, o); L.jet.push(x, roofY - 1.6, z, yawAt(i), 4.2, 1.1, 1.1, 0x9aa0a6);
+      for (const a of [-1.4, 1.4]) { const [hx, hz] = at(i, a, o); L.steel.push(hx, roofY - 0.5, hz, yawAt(i), 0.08, 0.5, 0.08, 0x55595e); } }
+    tg.add(new THREE.Mesh(strip(T, i => tin(i) ? [-wo - 1.2, wo + 1.2] : null, roofY, 6), mats.concrete), new THREE.Mesh(strip(T, i => tin(i) ? [-wo - 1.2, wo + 1.2] : null, top, 6), mats.concrete));
+    // The box casts the sun's shadow like any building: without it, sun came in through the roof wherever the
+    // buildings on top left a gap, in shafts across the road near each portal.
+    tg.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = o.material !== mats.concrete && o.material !== M.armco && o.material !== M.ads; } }); g.add(tg);   // double-sided faces would shade themselves in stripes
+    // Portals: a concrete head wall round each mouth, its piers covering the hollow between the tiles and the box
+    // (which showed open, end on, as you drove in) and its lintel over the roof's edge.
+    for (const e of [T0, T1]) { const [x, z] = at(e, 0, 0); L.paint.push(x, roofY, z, yawAt(e), 1.4, top - roofY + 0.4, 2 * wo + 4, 0xcfc8b8);   // lintel
+      for (const sg of [-1, 1]) { const [px, pz] = at(e, 0, sg * (wo + 0.9)); L.paint.push(px, 0, pz, yawAt(e), 1.4, top + 0.4, 2, 0xcfc8b8); } }   // piers, wo - 0.1 to wo + 1.9
     // On top: a row of buildings in town, a rocky spur in the mountains.
     for (let i = T0 + 3; i < T1 - 3; i += 7) { const [x, z] = at(i, 0, 0);
       if (T.street) { const fl = 4 + Math.floor(r() * 6), bh = fl * (VN.town ? 3.1 : 3.6) + 1, sz = 2 * wo + 6; L[VN.town ? 'town' : 'block'].push(x, top, z, yawAt(i), 26, bh, sz, (VN.town ? TOWN_COLS : BLOCK_COLS)[Math.floor(r() * 6)]);
@@ -3979,7 +4009,7 @@ function* buildScenery(T, details) {   // yields between its biggest parts: a fr
     x0 -= 20; z0 -= 20; const c = 2, nx = Math.ceil((x1 + 20 - x0) / c), nz = Math.ceil((z1 + 20 - z0) / c), data = new Uint8Array(nx * nz);
     for (let i = T0; i < T1; i++) for (let q = 0; q < 4; q++) { const f = q / 4, k = Math.min(i - T0 + f, T1 - i - f), v = Math.round(255 * clamp(k / 4, 0, 1));
       for (let o = -wo - 0.5; o <= wo + 0.5; o += 1) { const x = lerp(T.X[i], T.X[i + 1], f) + lerp(T.NX[i], T.NX[i + 1], f) * o, z = lerp(T.Z[i], T.Z[i + 1], f) + lerp(T.NZ[i], T.NZ[i + 1], f) * o, a = Math.floor((x - x0) / c), b = Math.floor((z - z0) / c); data[b * nx + a] = Math.max(data[b * nx + a], v); } }
-    T.stage.push(() => setTunnel(data, nx, nz, [x0, z0, 1 / (nx * c), 1 / (nz * c)])); T.tunnel = [T0, T1];
+    T.stage.push(() => setTunnel(data, nx, nz, [x0, z0, 1 / (nx * c), 1 / (nz * c)], new Float32Array(lamps), T1 - T0 + 1)); T.tunnel = [T0, T1];
   }
 
   yield;
@@ -4583,7 +4613,7 @@ function* buildScenery(T, details) {   // yields between its biggest parts: a fr
   yield;
   for (const [geo, mat, list] of [[PROP.box, M.built, L.paint], [PROP.box, M.door, L.door], [PROP.box, M.glaze, L.glaze], [PROP.box, M.steel, L.steel], [PROP.ibeam, M.steel, L.ibeam], [PROP.arm, M.steel, L.arm], [M.fanGeo, M.fan, L.fan], [M.fanGeo, M.crew, L.crew], [M.fanSitGeo, M.fanSit, L.fanSit], [M.fanGeo, M.walk, L.walk], [ROOF_GEO, M.roof, L.hip], [PROP.car, M.paint, L.car], [PROP.tent, M.paint, L.tent], ...(IMPOSTOR.imp_shrub1 ? [] : [[PROP.lump, mats.bush, L.lump]]),
     ...(IMPOSTOR.imp_quiver ? [] : [[PROP.palm, M.frond, L.palm], [TREE_GEO.trunk, mats.trunk, L.palm.map((v, k) => k % 8 === 7 ? 0xffffff : v)]]),
-    ...impostorLists(L, (x, z) => clearOf(x, z, edge + 4) && (!builtReach || offBuilt(x, z, 4)) ? (T.solid.push(hitCircle(x, z, 0.5, 0, 6)), true) : false).map(([key, list]) => (key === NEAR.key && (nearList = list), (T.trees = T.trees || []).push(list), [M.impGeo[key], M[key], list])), [PROP.yacht, M.paint, L.yacht], [PROP.box, M.tower, L.tower], [PROP.box, M.town, L.town], [PROP.box, M.block, L.block], [PROP.box, M.modern, L.modern], [PROP.disc, M.built, L.disc], [PROP.dome, M.built, L.dome], ...[1, 2, 3].map(d => [PROP.board, M.digits[d - 1], L['d' + d]])]) { if (list.length && mat.userData.want) want([mat.userData.want]); props(geo, mat, onGround(list), g); yield; }
+    ...impostorLists(L, (x, z) => clearOf(x, z, edge + 4) && (!builtReach || offBuilt(x, z, 4)) ? (T.solid.push(hitCircle(x, z, 0.5, 0, 6)), true) : false).map(([key, list]) => (key === NEAR.key && (nearList = list), (T.trees = T.trees || []).push(list), [M.impGeo[key], M[key], list])), [PROP.yacht, M.paint, L.yacht], [PROP.box, M.tower, L.tower], [PROP.box, M.town, L.town], [PROP.box, M.block, L.block], [PROP.box, M.modern, L.modern], [PROP.disc, M.built, L.disc], [PROP.jet, M.steel, L.jet], [PROP.dome, M.built, L.dome], ...[1, 2, 3].map(d => [PROP.board, M.digits[d - 1], L['d' + d]])]) { if (list.length && mat.userData.want) want([mat.userData.want]); props(geo, mat, onGround(list), g); yield; }
   for (let k = s0; k < T.solid.length; k++) { const so = T.solid[k], gy = T.groundAt(so.x, so.z); so.y0 += gy; so.y1 += gy; }
   return g;
 }
@@ -7390,6 +7420,7 @@ function frame(now) {
   const close = car && (phaseIs('flyin', 'countdown', 'racing', 'paused', 'results', 'replay') || (setup && setup.back === 'paused'));
   post.blur = phaseIs('racing', 'countdown', 'results', 'replay');
   post.dof = lerp(post.dof, close ? 0 : 1, phase === 'flyin' ? Math.min(1, phaseT / 1.5) : follow(dt, 4));   // focus pulls out to full scale for the race
+  if (TUN.lamps) { const p = cam.position; close ? aimTunnelLamps((p.x + car.x) / 2, (p.z + car.z) / 2) : aimTunnelLamps(p.x, p.z); }   // the lamps between the camera and the car
   if (close) aimSun(car.x + Math.cos(car.h) * 45, car.z + Math.sin(car.h) * 45, camMode === 2 ? 95 : 80, 60, car.y);
   else { const lift = overview.y / Math.max(SUN_DIR.y, 0.47); aimSun(overview.x - SUN_DIR.x * lift, overview.z - SUN_DIR.z * lift, overview.ext * 1.25 + overview.span * 2 + 80, overview.y + overview.span, track ? track.gMid : 0); }   // centred on the band's shadow: watch them meet as it lands (a low sun throws it far off: the box stays on the circuit)
   weatherLook(phase === 'paused' ? 0 : dt);
