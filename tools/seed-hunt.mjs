@@ -2,13 +2,14 @@
 // 20 real F1 circuits, and write the standout band of each kind into FEATURED in index.html. Nothing to install
 // (three.js and the real circuits come from a CDN).
 //
-//   node tools/seed-hunt.mjs           hunt 7,500 drops and rewrite FEATURED (about 17 minutes on 4 cores the first
-//                                      time; re-runs reuse every drop already measured, so a picker change takes seconds)
+//   node tools/seed-hunt.mjs           hunt and rewrite FEATURED. After a change to the drop it re-drops only the bands that
+//                                      were near real F1 last time (about 5 minutes on 4 cores); a picker change takes seconds
+//   node tools/seed-hunt.mjs --full    re-drop all 25,500 bands (about 80 minutes on 4 cores)
 //   node tools/seed-hunt.mjs check     re-measure the current FEATURED bands: run after any change to the drop
 //
 // The drop is bit-for-bit the same in every engine (see "Every device drops the same band" in the README), so what
 // Node measures here is what every browser drops. Measured drops are kept in tools/.seed-cache.json, keyed by the exact
-// game code that made them: change that code and the cache starts again.
+// game code that made them: change that code and the cache starts again, keeping only how near real F1 each band was.
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
 import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { createHash } from 'node:crypto';
@@ -16,12 +17,12 @@ import { availableParallelism } from 'node:os';
 
 const GAME = new URL('../index.html', import.meta.url), CACHE = new URL('./.seed-cache.json', import.meta.url);
 const THREE_URL = 'https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js';
-const DROPS = { s: 500, m: 1000, l: 6000 };   // seeds 1..n of each size. Large bands make 4 to 7 km laps, as F1 does
+const DROPS = { s: 500, m: 1000, l: 24000 };   // seeds 1..n of each size. Large bands make 4 to 7 km laps, as F1 does, so most drops are large
 
 // The game's own code, cut out of index.html: maths helpers, drop physics, track builder, racing line, braking model.
-// FEATURED is left out: it is this tool's output, so writing it must not throw away the cache.
+// FEATURED and the comment above it are left out: they are this tool's output, so writing them must not throw away the cache.
 function engineCode() {
-  const L = readFileSync(GAME, 'utf8').replace(/const FEATURED = \[\n[\s\S]*?\n\];/, '').split('<script>').pop().split('</script>')[0].split('\n');
+  const L = readFileSync(GAME, 'utf8').replace(/(\/\/ Featured tracks:.*\n)*const FEATURED = \[\n[\s\S]*?\n\];/, '').split('<script>').pop().split('</script>')[0].split('\n');
   const grab = (from, to) => { const a = L.findIndex(l => l.includes(from)), b = L.findIndex((l, i) => i > a && l.includes(to)); if (a < 0 || b < 0) throw new Error('index.html changed shape near: ' + from); return L.slice(a, b).join('\n'); };
   const pick = re => L.filter(l => re.test(l)).join('\n');
   return [pick(/^const (TAU|clamp|lerp|smooth|angDiff) /), grab('function rng(', 'const store'), grab('// ---------- World constants', 'const BAND_COLORS'),
@@ -46,10 +47,10 @@ function stats(T, map) {
   let net = 0, tot = 0; for (let i = 0; i < M; i++) { net += T.K[i] * T.ds; tot += Math.abs(T.K[i]) * T.ds; }
   let hair = 0; { const win = Math.round(120 / T.ds); for (let i = 0, cool = 0; i < M; i++) { let a = 0; for (let k = 0; k < win; k++) a += T.K[w(i + k)] * T.ds; if (cool > 0) cool--; else if (Math.abs(a) > 130 * Math.PI / 180) { hair++; cool = win; } } }   // 130°+ inside 120 m
   let ess = 0; for (let i = 0, last = 0, lastI = -999; i < 2 * M; i++) { const k = T.K[w(i)]; if (Math.abs(k) > 1 / 150) { const s = Math.sign(k); if (last && s !== last && (i - lastI) * T.ds < 80 && i >= M) ess++; last = s; lastI = i; } }   // flicks: real bends changing direction within 80 m
-  const maxE = Math.max(...T.L), vm = T.VT.reduce((a, b) => a + b, 0) / M;
+  const vm = T.VT.reduce((a, b) => a + b, 0) / M;
   const path = []; if (map) for (let i = 0; i < M; i += 2) path.push([Math.round(T.X[i]), Math.round(T.Z[i]), Math.round(T.L[i])]);   // L: bridge height above the ground   // whole metres: maps ignore last-digit noise
   let lo = Infinity, hi = -Infinity; for (let i = 0; i < M; i++) { lo = Math.min(lo, T.G[i]); hi = Math.max(hi, T.G[i]); }   // climb: highest to lowest point of the ground the road runs on
-  return { climb: Math.round(hi - lo), km: T.len / 1000, turns: T.turns, bridges: T.bridges, decks: maxE > 20 ? 3 : maxE > 12 ? 2 : maxE > 4 ? 1 : 0,
+  return { climb: Math.round(hi - lo), km: T.len / 1000, turns: T.turns, bridges: T.bridges,
     longest: Math.round(T.longest), avg: Math.round(kmh(T.len / lap)), minV: Math.round(kmh(minV)), vsd: Math.round(kmh(Math.sqrt(T.VT.reduce((a, b) => a + (b - vm) ** 2, 0) / M))),
     brakes, heavy, hair, ess, net: Math.round(net / (2 * Math.PI)), tot: +(tot / (2 * Math.PI)).toFixed(2), ...map && { path } };
 }
@@ -92,28 +93,31 @@ function f1Yardstick(real) {
   };
 }
 
-// One pick per kind: [title, score, note, f1]. f1 kinds pick from drops shaped like a real circuit (closest first);
-// the last two are the weird ones, picked from every drop. Each band appears once.
+// One pick per kind: [title, score, note]. Every kind picks from drops shaped like a real circuit. Each band appears once.
 const KINDS = [
-  ['Grand prix', (r, Y) => -Y.off(r) * 5 - Y.like(r)[1], (r, Y) => `Shaped most like ${Y.like(r)[0]}, of 20 real F1 circuits`, true],
-  ['Power circuit', r => r.avg + r.longest / 10, r => `${r.avg} km/h average and a ${r.longest} m straight`, true],
-  ['Technical', r => r.turns / r.km, r => `${r.turns} corners in ${r.km.toFixed(1)} km`, true],
-  ['Fast and flowing', r => r.avg * r.tot / r.km, r => `${r.turns} corners at a ${r.avg} km/h average`, true],
-  ['Stop and go', r => r.heavy * 10 + r.brakes, r => `${r.heavy} heavy braking zones`, true],
-  ['The esses', r => r.ess * 10 + r.turns / r.km, r => `${r.ess} quick left-right flicks`, true],
-  ['Long lap', r => r.km, r => `${r.km.toFixed(1)} km round`, true],
-  ['Rollercoaster', r => -Math.abs(r.climb - 100), r => `${r.climb} m from the top of the hill to the bottom, about as much as Spa`, true],
-  ['Figure of eight', (r, Y) => r.net === 0 && r.bridges === 1 ? -Y.like(r)[1] : -Infinity, () => 'Crosses itself on one bridge, as Suzuka does', true],
-  ['Spaghetti junction', r => r.bridges * 10 + r.turns / r.km, (r, Y, n) => `${r.bridges} bridges, the most of ${n.toLocaleString('en')} drops`, false],
-  ['Triple decker', r => (r.decks === 3) * 100 + r.bridges * 3 + r.turns / r.km, r => `Roads stacked ${['', 'one', 'two', 'three'][r.decks]} high`, false],
+  ['Grand prix', (r, Y) => -Y.off(r) * 5 - Y.like(r)[1], (r, Y) => `Shaped most like ${Y.like(r)[0]}, of 20 real F1 circuits`],
+  ['Power circuit', r => r.avg + r.longest / 10, r => `${r.avg} km/h average and a ${r.longest} m straight`],
+  ['Technical', r => r.turns / r.km, r => `${r.turns} corners in ${r.km.toFixed(1)} km`],
+  ['Fast and flowing', r => r.avg * r.tot / r.km, r => `${r.turns} corners at a ${r.avg} km/h average`],
+  ['Stop and go', r => r.heavy * 10 + r.brakes, r => `${r.heavy} heavy braking zones`],
+  ['The esses', r => r.ess * 10 + r.turns / r.km, r => `${r.ess} quick left-right flicks`],
+  ['Long lap', r => r.km, r => `${r.km.toFixed(1)} km round`],
+  ['Rollercoaster', r => -Math.abs(r.climb - 100), r => `${r.climb} m from the top of the hill to the bottom, about as much as Spa`],
+  ['Figure of eight', (r, Y) => r.net === 0 && r.bridges === 1 ? -Y.like(r)[1] : -Infinity, () => 'Crosses itself on one bridge, as Suzuka does'],
+  ['Hairpins', r => r.hair * 10 + r.heavy, r => `${r.hair} hairpins`],
+  ['Twisty', r => r.tot / r.km, r => `${Math.round(r.tot * 360 / r.km)}° of turning per km`],
 ];
-const FIT = 0.5;   // f1 kinds pick from drops at most this far outside real F1 (off): about 29 of 7,500
+// A change to the drop rarely moves a band far: across a day of road-height changes, 99% of bands kept their exact
+// circuit, and every band inside real F1 afterwards had been within 0.93 of it before. So a hunt after a change
+// re-drops only bands within NEAR of real F1 last time (about 1 in 20); --full re-drops every band.
+const NEAR = 2;
+const FIT = 0;   // kinds pick only from drops inside the range of all 20 real circuits on every measure (off 0)
 function choose(all, real) {
-  const Y = f1Yardstick(real), ok = all.filter(r => r.ok), fit = ok.filter(r => Y.off(r) <= FIT), picks = [];
-  for (const [title, score, note, f1] of KINDS) {
-    const best = (f1 ? fit : ok).filter(r => !picks.some(p => p.code === r.code)).sort((a, b) => score(b, Y) - score(a, Y))[0];
+  const Y = f1Yardstick(real), fit = all.filter(r => r.ok && Y.off(r) <= FIT), picks = [];
+  for (const [title, score, note] of KINDS) {
+    const best = fit.filter(r => !picks.some(p => p.code === r.code)).sort((a, b) => score(b, Y) - score(a, Y))[0];
     if (!best || score(best, Y) === -Infinity) continue;   // no drop of this kind this time
-    const text = note(best, Y, all.length), tail = f1 && !/like|Suzuka/.test(text) ? `. Most like ${Y.like(best)[0]}` : '';
+    const text = note(best, Y), tail = !/like|Suzuka/.test(text) ? `. Most like ${Y.like(best)[0]}` : '';
     picks.push({ ...best, title, note: (text + tail).replace(/'/g, '’'), misses: Y.misses(best) });
   }
   return picks;
@@ -166,20 +170,23 @@ if (!isMainThread) {
     process.exitCode = stale ? 1 : 0;
   } else {
     const key = createHash('sha256').update(code + THREE_URL + JSON.stringify(REAL)).digest('hex').slice(0, 16), t0 = Date.now();
-    const old = existsSync(CACHE) && JSON.parse(readFileSync(CACHE, 'utf8')), cache = old && old.key === key ? old : { key, drops: {}, real: null };
+    const old = existsSync(CACHE) && JSON.parse(readFileSync(CACHE, 'utf8')), cache = old && old.key === key ? old : { key, drops: {}, real: null, last: old && old.last };
+    const full = process.argv[2] === '--full', near = c => full || !cache.last || !(c in cache.last) || cache.last[c] <= NEAR;   // last: how far each band was from real F1 when last dropped
     if (!cache.real) {
       const E = engine(threeSrc, code);
       cache.real = await Promise.all(Object.entries(REAL).map(async ([file, name]) => ({ name, ...stats(realTrack(E, await (await fetch(REAL_URL + file + '.csv')).text())) })));
     }
-    const jobs = []; for (const [size, n] of Object.entries(DROPS)) for (let s = 1; s <= n; s++) if (!cache.drops[size + '-' + s]) jobs.push([size, s]);
-    console.log(`${Object.keys(cache.drops).length} drops already measured, ${jobs.length} to drop.`);
+    const codes = Object.entries(DROPS).flatMap(([size, n]) => Array.from({ length: n }, (_, i) => size + '-' + (i + 1)));
+    const jobs = codes.filter(c => !cache.drops[c] && near(c)).map(c => [c[0], +c.slice(2)]);
+    console.log(`${Object.keys(cache.drops).length} drops already measured, ${jobs.length} to drop${full ? '' : `, ${codes.filter(c => !cache.drops[c] && !near(c)).length} far from real F1 last time left out (--full drops them too)`}.`);
     for (const r of await measureAll(threeSrc, code, jobs)) cache.drops[r.code] = r;
+    const Y = f1Yardstick(cache.real); cache.last = { ...cache.last }; for (const r of Object.values(cache.drops)) cache.last[r.code] = +Y.off(r).toFixed(2);
     writeFileSync(CACHE, JSON.stringify(cache));
-    const all = Object.entries(DROPS).flatMap(([size, n]) => Array.from({ length: n }, (_, i) => cache.drops[size + '-' + (i + 1)])), picks = choose(all, cache.real);
+    const all = codes.map(c => cache.drops[c]).filter(Boolean), picks = choose(all, cache.real);
     const paths = await measureAll(threeSrc, code, picks.map(p => [p.size, +p.code.slice(2), true]));
     for (const p of picks) p.path = paths.find(r => r.code === p.code).path;
     writeFileSync(GAME, html.replace(block, `const FEATURED = [\n${picks.map(entry).join('\n')}\n];`));
-    console.log(`${all.filter(r => r.ok).length} of ${all.length} drops raceable first time, ${Math.round((Date.now() - t0) / 1000)} s. Featured tracks written to index.html:`);
+    console.log(`${all.filter(r => r.ok).length} of ${all.length} measured drops raceable first time, ${Math.round((Date.now() - t0) / 1000)} s. Featured tracks written to index.html:`);
     for (const p of picks) console.log(`  ${p.title.padEnd(19)} ${p.code.padEnd(7)} ${p.note}${p.misses.length ? `  [outside real F1 on: ${p.misses.join(', ')}]` : ''}`);
   }
 }
