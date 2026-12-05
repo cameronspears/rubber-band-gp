@@ -94,17 +94,19 @@ Big moments briefly quiet the background textures. Rumble motors don't turn at a
 
 Every track has a code like `m-204` (size and seed) in the page address. Send someone the link and they get the exact same drop, the same circuit and the same physics. Your best lap and a ghost of it are saved in your browser per track.
 
-**Featured tracks.** Not sure which band to drop? The start screen has 11 featured tracks from 7,500 simulated drops. Nine are shaped like real F1 circuits: every drop is measured against 20 real circuits from the [TUM racetrack database](https://github.com/TUMFTM/racetrack-database), driven by this game's own car (it laps Monza in 1:16.9, against a real pole of about 1:18.8). Those nine come from the 45 drops closest to the real range on lap length, corners, longest straight, average speed and braking, with at most one bridge, and each is the standout of its kind: the most like a real circuit, a power circuit, the most technical, the stop-and-go, a figure of eight like Suzuka and more. Each note names the real circuit it is closest to. The last two are the weird ones: the most bridges, and roads stacked three high. Each shows a map of its circuit before you pick it.
+**Featured tracks.** Not sure which band to drop? The start screen has 11 featured tracks from 25,500 simulated drops, and all 11 are shaped like real F1 circuits. Every drop is measured against 20 real circuits from the [TUM racetrack database](https://github.com/TUMFTM/racetrack-database), driven by this game's own car (it laps Monza in 1:16.9, against a real pole of about 1:18.8). The featured tracks come from the 16 drops that sit inside the range of all 20 real circuits on every measure: lap length, corners per km, longest straight, average speed, braking zones, heavy braking and how much the road turns, with one loop and at most one bridge. Each is the standout of its kind: the most like a real circuit, a power circuit, the most technical, the stop-and-go, a figure of eight like Suzuka, the most hairpins, the twistiest and more. Each note names the real circuit it is closest to, and each shows a map of its circuit before you pick it.
 
-The featured list belongs to the current drop physics: change the band and every track changes. After any change to the drop, run the check (about 5 seconds). If it reports changed tracks, run the hunt, which rewrites the list in `index.html`. The first hunt after a physics change drops every band (about 13 minutes on 4 cores). Every drop it measures is kept in `tools/.seed-cache.json`, keyed by the exact game code that made it, so changing the picker and hunting again takes about 3 seconds. Neither needs anything installed beyond Node.
+The featured list belongs to the current drop physics: change the band and every track changes. After any change to the drop, run the check (about 5 seconds). If it reports changed tracks, run the hunt, which rewrites the list in `index.html`. The first hunt after a physics change drops every band (about 80 minutes on 4 cores). Most drops are large bands, because only large bands make laps as long as F1's. Every drop it measures is kept in `tools/.seed-cache.json`, keyed by the exact game code that made it, so changing the picker and hunting again takes about 3 seconds. Neither needs anything installed beyond Node.
 
 | Featured tracks, measured against 20 real F1 circuits | Before | Now |
 |---|---|---|
-| Inside the real range on every measure | 0 of 11 | 1 of 11 |
-| Outside on one measure at most | 0 of 11 | 9 of 11 |
-| Measures missed, all 11 tracks together | 60 | 15 |
-| One bridge at most | 2 of 11 | 9 of 11 |
-| Average lap | 3.8 km | 5.1 km |
+| Drops in the hunt | 7,500 | 25,500 |
+| Drops inside the real range on every measure | 3 | 16 |
+| Featured tracks shaped like F1 (the rest were novelties) | 9 of 11 | 11 of 11 |
+| Inside the real range on every measure | 0 of 11 | 11 of 11 |
+| Measures missed, all 11 tracks together | 20 | 0 |
+| One bridge at most | 9 of 11 | 11 of 11 |
+| Average lap | 5.0 km | 4.9 km |
 
 ```bash
 node tools/seed-hunt.mjs check
@@ -793,10 +795,22 @@ Over 300 drops (100 each of large, medium and small):
 - **The whole site is graded at once.** Each road's height used to be smoothed along the lap without looking at the parts of the lap beside it, so two roads 40 m apart could end up 30 m apart in height with no room for a slope between them. Now every pair of roads within 160 m is kept within what a 1 in 2 bank can join, and that's solved together with the smoothing and the grade limit, as a site engineer grades a whole plot rather than one road at a time.
 - **The land is a smooth sheet pinned to the roads.** Instead of pushing the hills up or down near each road, the change from the natural hills is solved as a stretched membrane (as in Hnaidi et al. 2010): held at each road's height, resting on its banks and cuttings, and easing back to the natural hills 600 m out. Beyond the detailed 5 m grid the same 1 in 2 limits still hold, so it never steps where the two grids meet.
 - **Bridge or bank, decided by whether the bank fits.** A raised road gets an earth bank where there's room for one, and a span on pillars where another road's cutting would take the bank away (the rule Galin et al. 2010 use per stretch of road). A bridge spans the road below, then room for the earth bank at each end to come down at 1 in 2, as bridge manuals draw a spill-through slope. Under a span the land stays as it was, 2 m clear of the deck.
-- **Pillars find the ground.** Each pillar's foot sits under the lowest ground beneath its square, so on a slope it's buried on the uphill side. It's placed again after the pit lane, lakes and tunnel have reshaped the ground, and wherever a deck stands 1.3 m or more clear of it.
+- **Bridges are built like real highway overpasses.** Before, a bridge was one solid slab on a square post every few metres. Now it's built the way US highway manuals draw it: a 25 cm deck slab on 7 precast concrete girders 3 m apart, 1.45 m deep in all ([FHWA LRFD superstructure example](https://www.fhwa.dot.gov/bridge/lrfd/fc_9.cfm), [WisDOT Bridge Manual ch. 13](https://wisconsindot.gov/dtsdManuals/strct/manuals/bridge/ch13.pdf)). Each pier is a concrete cap on 3 round columns, or a hammerhead (one wide column with a tapered cap) on bridges where a pier stands over 12 m tall. Girders sit on bearings, with a cross-beam over each pier, and there's a steel expansion joint and a backwall at each bridge end.
+- **Piers go where engineers would put them.** Spans are at most 36 m, split evenly, with a pier each side of a road below and columns kept clear of that road's run-off. Where the gap is too wide to fit a pier beside the road, a straddle bent spans the road with its cap tucked inside the deck, as TxDOT builds them ([TxDOT Bridge Design Manual, straddle bent caps](https://www.txdot.gov/manuals/brg/lrf/chapter-4--substructure-design/section-6--steel-straddle-bent-caps.html)). Piers turn to line up with a road crossing at an angle, up to 45°. Each column's foot sits under the lowest ground beneath it.
+
+Across 50 large drops:
+
+| | Before | After |
+|---|---|---|
+| Columns standing in another road's run-off | 487 | 0 |
+| Supports | 3,187 square posts | 1,499 piers (3,644 columns) |
+| Longest span not over a road | | 36 m |
+| Drops with a span over a road longer than 60 m | 22 | 7 (worst 136 m, where several roads cross under one deck) |
+| Bridge meshes to draw (l-1777) | 165 | 29 |
+
 - **Abutments are solid.** Each bridge end is a 5 m deep concrete block with the earth bank right up to it, not a thin wall with a hole behind it.
 - **Gravel traps fit the room.** A trap stops short of another road with room for a bank between them, counting a trap that faces it from the other side.
-- **Hairpins on hills are flatter**, as road engineers ease the grade round a switchback. The ground's 5 m squares can't follow a road that twists that fast, so the verge sank and got a retaining wall. Now a 40 m hairpin climbs at most 8%.
+- **Hairpins on hills are flatter**, as road engineers ease the grade round a switchback. The ground's 5 m squares can't follow a road that twists that fast, so the verge sank and got a retaining wall. Now a 40 m hairpin climbs at most 6%.
 
 - **Hairpins by bridges are eased too.** Near a crossing the road may climb harder to find room, but a hairpin there still gets a curve-eased grade, so its verge doesn't sink into a ledge.
 - **The coast goes on the low side.** In the ocean town the sea faces the lap's low side, as a harbour front is a town's lowest street, and the water sits a few metres under the lowest road near it. The hills sink to the sea only past the road's banks, and the slope down to the water widens where the land stands high. Before, the sea faced a random way and flattened the land under the road after it was graded, leaving the banks standing as a block of land (l-79203). Steep drops after the sea on 16 coast tracks: 905 → 0.
@@ -804,7 +818,7 @@ Over 300 drops (100 each of large, medium and small):
 
 - **A bridge carries on over a cutting.** Where a bridge's approach runs on the hillside right beside a sunken road, there's no room for a bank between them, and the land dropped in a near-vertical step. Now the bridge is lengthened over it on pillars, as engineers lengthen one over a cutting, and gaps of a few metres between two spans become one deck. Spots steeper than 1 in 1.5 over all 7,500 drops: 138 → 4.
 
-Across all 7,500 featured-hunt drops, tracks with a land defect (folds aside): 932 before this work, 103 at the last release, 42 now. Still to fix: 28 road edges just over 0.5 m above the land, 18 places a bridge deck runs within 1.5 m of the ground, 6 short raised stretches beside a bridge with air under them, and 4 steep spots.
+Across 7,500 drops (seeds 1 to 500 small, 1 to 1,000 medium, 1 to 6,000 large), tracks with a land defect (folds aside): 932 before this work, 103 at the last release, 42 now. Still to fix: 28 road edges just over 0.5 m above the land, 18 places a bridge deck runs within 1.5 m of the ground, 6 short raised stretches beside a bridge with air under them, and 4 steep spots.
 
 ### Nothing stands on the road, and everything beside it is solid
 
@@ -956,6 +970,8 @@ tools/pack-bench.mjs        Measures the fight through the field: a fast car fro
 tools/gearbox-bench.mjs     Measures the gearboxes: launches, shift points, downshifts, and robots that shift like people
 tools/frame-bench.mjs       Measures frame time: races in real Chrome at a MacBook Air's screen size and times every pass
 tools/sound-bench.mjs       Measures the sound: a robot's lap through the game's own synth, for loudness, scrub and speed you hear
+tools/shot-bench.mjs        Photographs fixed shots round the car on the grid, at any hour, in a browser with no GPU, and counts what a frame draws
+tools/photo-score.py        Scores shots as photo or game with CLIP ViT-L/14, and the paired change between two runs
 tools/fit-grade.py          Fits the colour grade to reference photos: lightness, contrast, shadows, strongest colours, colourfulness, road colour
 tools/sky-encode.py         Turns a photographed sky (.hdr) into the game's dawn and sunset sky textures
 textures/                   Photo-scanned ground, road, gravel, bark, shutters and facades (CC0), and the tree atlases, 27 MB
@@ -1026,7 +1042,7 @@ Every circuit is built in one of six settings, each made from what famous circui
 - **Forest:** pines from 45 m off the tarmac right up to the fences, and forested hills.
 - **Desert:** a watered green verge, then sand and wind ripples, palms, scrub, low dunes and a viewing tower.
 - **Ocean town (street circuit):** painted houses with shutters, balconies and tiled roofs line the road and climb a hillside some 260 m high; the sea comes to within 70 m of the track, with a beach, a marina of yachts and a palm promenade.
-- **City (street circuit):** stone and brick blocks with shop fronts and awnings, plane trees and lamp posts along the pavement, side streets, and a downtown of glass towers.
+- **City (street circuit):** stone and brick blocks with shop fronts, signs and awnings, plane trees and lamp posts along the pavement, side streets, a downtown of glass and stone towers, and solid blocks out to the horizon.
 - **Alpine:** pasture and conifer woods in a valley ringed by ridged, snow-capped mountains.
 
 **Painted run-off on the modern circuits.** Parkland and desert circuits trade their gravel traps for painted asphalt run-off, as Paul Ricard did: it goes exactly where the traps would (on the outside of each corner, as deep as the bend asks, up to 26 m, and never onto another part of the lap), and the straights and the insides of corners keep their grass. Nearest the track is the Blue Zone, abrasive blue bands on black tarmac; the back 45% is the deeper Red Zone, which drags harder (about 0.1 g and 0.25 g, where gravel drags 0.7 g). Sources: [Wikipedia, Circuit Paul Ricard](https://en.wikipedia.org/wiki/Circuit_Paul_Ricard), [EssentiallySports on the red and blue lines](https://www.essentiallysports.com/f1-news-why-are-there-red-blue-lines-on-the-french-gp-circuit), [Autosport on asphalt over gravel at Silverstone](https://www.autosport.com/f1/news/silverstone-chooses-asphalt-run-offs-over-gravel-5011384/5011384/).
@@ -1040,6 +1056,15 @@ Street circuits run between 1 m walls with the FIA's 6 m debris fence on top (ho
 **Buildings are drawn, not modelled.** Every building is a plain box. Its shader knows each face's size in metres, so storeys and bays come out at real sizes on any building. Houses and city blocks wear scanned window bays (a CC0 Poly Haven facade kit, baked front-on in Blender) in the building's own colour, with a rhythm: every second, third or fourth bay takes a second window type, and some windows get their own French balcony. The bake's own shading is divided back out so the game's sun lights the wall, and the sun casts real shadows inside the relief (under sills and lintels), traced in three steps along the baked height. Behind every pane there is a room, ray-cast in the shader (interior mapping, [van Dongen](https://www.gamedeveloper.com/programming/interior-mapping-rendering-real-rooms-without-geometry), as in Marvel's Spider-Man): walls, floor, ceiling and furniture lit by daylight that fades into the room, some with a lamp on, curtains drawn or a blind half down; offices are open-plan with ceiling panels. The glass is near black and mirrors the sky by Fresnel, so the room shows through what the glass doesn't reflect. Towers are coated glass: a tinted mirror of the sky, no two panes quite flat, with dark spandrels at each floor. Walls weather from the pavement up (splash and rising damp) and from the cornice down (rain streaks). Town houses have true hipped roofs of barrel tiles (each tile its own shade, lichen in patches, mortared ridges and hips, a gutter, eaves that overhang), many with a chimney; city blocks have a cornice over the street. Far away the windows and tiles are exact area averages (box-filtered), so a tower 2 km off keeps its grid without shimmering instead of fading to a flat slab.
 
 Measured with a blind judge (a vision model shown old and new side by side in random order, asked which looks more like a real photo, decoded with a hidden key) on 32 fixed shots of two town and two city tracks (`m-2`, `m-772`, `m-10`, `l-716`) from road height, the pavement, a TV tower and close up. Final version: new 30, old 0, 2 ties (sign test p < 0.000001); the two ties are shots with no building in frame. Two earlier rounds, with darker roofs and washed-out distant windows, came out 17 to 10 and 17 to 9: matching the roof colour and eaves to photos of Dubrovnik and Monaco is what turned the wide street views. Cost, best of 12 interleaved runs at 2940 x 1672 on an M4: +0.20 to +0.33 ms a frame (town 6.92 and 7.22 ms, city 7.28 and 7.35 ms), up to +0.9 ms in noisier runs with other agents on the GPU.
+
+**A city, not a scatter of buildings.** Expert panels rating real streets found that what makes one read as a real, enclosed street is a continuous wall of buildings on both sides, shop windows at street level, many separate buildings in many colours, signs, and people; building height and street width barely mattered ([Ewing & Handy](https://ptod.lib.utah.edu/docs/B.pdf)). So:
+- **Solid blocks to the horizon.** Past 450 m from the circuit each city block used to get one box in its middle, and half the blocks were left out, so from the air the city was houses dotted on grass. Now every block is a ring of buildings round a courtyard, as in Paris or Barcelona's Eixample: plain boxes in long runs, no cornices or plant (at that range they're under a pixel), getting lower towards the city's edge, as heights do in real cities ([Schläpfer, Lee & Bettencourt](https://ar5iv.labs.arxiv.org/html/1512.00946)). Phones still get half.
+- **Plots.** Old streets were built plot by plot, in widths of a usual plot and its 3/4 and 5/4 ([Conzen's burgage plots](https://cambridge.org/core/services/aop-cambridge-core/content/view/4FC18665945BC7A9144C4C9165838A5A/S0963926814000789a.pdf/framework_and_form_burgage_plots_street_lines_and_domestic_architecture_in_early_urban_scotland.pdf)). City blocks now split that way, each plot its own colour and height; a quarter of blocks are still built as one, with one colour and one cornice line. A long front on the circuit that isn't a tower becomes several plots.
+- **Heights in waves.** Neighbours are alike: heights rise and fall across a city over hundreds of metres ([10 million Dutch buildings](https://arxiv.org/abs/2002.07848)). Every height now rides a smooth wave (100 to 900 m across, 0.55x to 1.8x) with a little of its own on top, instead of each building rolling its own.
+- **Towers.** A third are stone, nearly all stepped back as they rise (New York's 1916 setbacks); glass ones come blue, green, grey, silver or bronze, and over half step back once or twice. The top carries a lift room, a glass screen round the plant, or a mast. None stands more than 8 times its width (5 for stone). Towers on the circuit stand on two or three storeys of shops. A block-shader box whose height ends in .7 m is a tower's upper tier and gets no shopfront.
+- **Signs.** City shopfronts get a painted board under the string course, and a third hang a sign out over the pavement.
+
+Measured on two city tracks (`m-10`, `l-716`): ground covered by buildings past 450 m from the circuit went from 4.1% and 3.7% to 41.9% and 43.1% (about 10x); nearer the circuit it stayed the same (24 to 31%). Buildings 2,900 to 24,400 and 3,400 to 25,700. Triangles drawn per frame (shadows included) up 15% on a typical view and 32% at most (2.7 to 3.2 million on a road view); draw calls unchanged. A blind judge (as above) on 24 fixed shots, from the road, a TV tower and the air: new 19, old 3, 2 ties (both tunnel shots with no city in view), sign test p = 0.0004. The 3 losses were road views where it found the new backdrop slightly sparser or a roof blocking the view. Not measured: frame time on a real GPU (these numbers come from software rendering).
 
 Judged by the same CLIP model as below, on 7 fixed shots of 12 tracks (two per setting), against the circuits as they were before any of this:
 
@@ -1139,6 +1164,28 @@ The whole landing is spread the same way. The circuit is built while the band is
 
 Still off: the city circuit reads about 0.3 stops too dark on its open road and walls, and single points can be off by up to half a stop, because 96 directions sometimes miss a small, bright, sunlit patch.
 
+### Light that behaves like light
+
+Four gaps between the game's light and real light, each closed by doing the physics rather than tuning the look.
+
+- **The cars reflect the world.** Paint, carbon, rims and visors are curved mirrors. They used to reflect a sky baked once over a flat grey disc, so a car on the grid showed no road, barrier, grandstand or bridge in its bodywork. Now a 360° photo is taken from your car while you race, the way Forza Motorsport's cars reflect their surroundings: two of its six sides a frame, so all of it 20 times a second at 60 fps, blurred for each roughness and handed to every car. The floor and the undersides now reflect the shaded road beneath them and sit dark, instead of glowing with a grey that wasn't there. Phones keep the baked sky.
+- **Concrete takes shadows.** Bridge pillars, decks, parapets, abutments, walls, barriers and boards had sun shadows switched off: they are two-sided, and two-sided surfaces shaded themselves in stripes. So a pillar standing in its bridge's shade glowed as if in full sun. The cause was three.js nudging each surface out of its own shadow along its stored normal, which for a face lit from behind is away from the sun. The nudge now always goes towards the sun, and every one of those surfaces takes shadows again.
+- **Shadow edges are as soft as the sun makes them.** The sun is a disc 0.53° across, so an edge blurs by about 1 cm for every metre between the caster and the ground ([Fernando 2005](https://developer.download.nvidia.com/shaderlibrary/docs/shadow_PCSS.pdf)). three.js blurred every edge by the same 2 texels, about 15 cm round the car. Now each pixel finds how far above it the thing shading it is, and blurs by that much, down to three quarters of a texel: crisp where a tyre meets the road, softer under a grandstand roof.
+- **Hills cast shadows.** The land never went into the sun's shadow map, so the valley behind a hill was lit as if the hill weren't there. At dawn the sun is 4° up, where a 40 m hill throws a shadow 570 m long. Once per circuit and hour, the graphics card marches from every point of the land towards the sun and keeps how high the sun's ray has to climb to clear the hills, and how far off the hill that sets it is. Ground, trees and buildings all read it, with the soft edge the sun's disc gives at that distance (about 5 m from a ridge 500 m away).
+
+![The grid under the bridge, before and after: pillars in the deck's shade are now as dark as the grass round them](docs/pillar-shade.jpg)
+
+What it measured, on 6 shots round the car on the grid (`tools/shot-bench.mjs`, scored by `tools/photo-score.py`):
+
+| Check | Before | Now |
+|---|---|---|
+| Land in a hill's shadow at dawn, Rollercoaster (`l-3006`) | 0% | 12% |
+| Picked as a photo, CLIP ViT-L/14, `m-204` by day | 7.3% | 7.1% (better on 1 of 6) |
+| Picked as a photo, CLIP ViT-L/14, `l-3006` at dawn | 9.6% | 9.3% (better on 2 of 6) |
+| Triangles a frame, chase camera, `m-204` / `l-3006` | 2.04 M / 2.28 M | 3.59 M / 4.74 M |
+
+The photo score doesn't see any of it, as it didn't see grading tweaks either: a change of a few tenths of a point either way is noise to it, and it reacts to what is in a frame more than to how it's lit. The reflections cost the extra triangles: each of the probe's six sides draws about the whole circuit, because its scenery is merged into a few meshes that span it. The grass cards are left out of it. When the resolution governor has had to shed pixels, the probe draws one side a frame instead of two. All of this was measured with software rendering and no GPU, so the frame time on a real GPU is not measured yet: run `node tools/frame-bench.mjs` on a Mac to see it.
+
 ### Seen in visible light
 
 The environment was scored again on 12 circuits (two per setting) from 8 or 9 fixed views each, 102 frames, with the cars hidden. The same CLIP model judged each frame with two sets of five "photo or game" prompt pairs: one used while making changes, one held back and only read at the end. Every change was compared frame by frame against the old build, with a 95% interval.
@@ -1163,6 +1210,29 @@ What the scores taught:
 - **Procedural wear lost, on CLIP.** Joints where the asphalt was laid in lanes, extra mottling, dust off the racing line, and rain streaks and grime on concrete all looked right to the eye, but CLIP scored them as less photographic. A blind vision judge later disagreed (see below).
 - **Stronger haze, cloud cover, fill light and building colour were neutral.** Rendering at full resolution scored lower, at both full-frame and tile scale.
 - **The images are still too smooth.** Photos have a power-spectrum slope near −2.0 (fine detail falls off slowly). The game's ground is about −2.9 before and after this change. Closing that gap without the extra detail looking computer-made is the next problem.
+
+### Laid out to the FIA's circuit rules
+
+Where things go beside the road now follows the FIA's own rulebooks for Grade 1 circuits: [Appendix O](https://www.fia.com/sites/default/files/appendix_o_2023_published_31.08.2023.pdf) (circuit design), [Appendix H](https://www.fia.com/file/51949/download) (marshalling) and [Safety Bulletin 41](https://autourheilu.fi/site/assets/files/49408/fia_safety_bulletin_41.pdf) (tyre barriers). A bench checks it: `node tools/trackside-bench.mjs` (about 25 seconds) builds 45 drops and scores the 33 open-ground ones.
+
+- **Run-off as deep as the corner is fast.** Appendix O puts run-off "principally on the exterior of the corners", typically 30 to 100 m deep by speed. The FIA sizes it with its own crash simulation (CSAS), which isn't public, so the game uses the same idea in one line: a car leaving at its speed, 20° out (past 20° a barrier has to absorb a hit, not deflect it), sliding across gravel at its 0.7 g, needs v² sin 20° ÷ (2 × 0.7 g) to stop, held to 30 to 100 m. Traps used to go only on bends tighter than about 110 m, never deeper than 26 m. They now cover every bend under 500 m, run out to 80 m (the edge of the graded ground), and taper back to the barrier along the straight after, 1 m in every 2 m, instead of ending at a wall built across them.
+- **A bug hid most traps.** Before placing a trap the game checks that no other part of the lap is in the way. On any slope it mistook the same road 20 m further on for another one, so traps survived only on dead-flat corners.
+- **Kerbs where circuits lay them.** On the inside of a bend, and on the outside only from its middle to just past the exit, where the line runs wide. They used to line both sides of every bend, the outside of the way in included.
+- **A pit lane you can see.** The ground under the pits is levelled twice: once for the road, then again once the pits are placed. The second pass reused the first one's work, so wherever the land beside the pits wasn't flat (all 3 tracks checked) the hillside stood over the pit lane, up to 3 m on l-53, and you saw grass. It also hid the tunnel's level ground. The pit straight now has what Appendix O asks for: tarmac up to the pit wall, a debris fence on the wall, an entry lane that peels off the track over 100 m and an exit that rejoins it (each built only where it's clear of the rest of the lap), the 80 km/h limit lines, a box marked out in front of every garage, and tarmac grip in the lane (it drove like grass).
+- **Marshals at their posts.** Each marshal post has three marshals in orange overalls beside the hut, who turn to follow you but never cheer, and the three 6 kg extinguishers Appendix H asks of every post. A recovery crane, boom stowed, waits behind the barrier before each of the six biggest stops.
+- **A service road behind the barriers.** 3.5 m of asphalt behind the marshal posts and floodlights, the way in for marshals, rescue and recovery, on about 90% of the barrier length (0% before). It follows the ground: on hilly l-53, 0.3% of points sit off it (worst 54 cm) where the road at track height had 43% of the road more than 15 cm off. The cranes park on it; fans, their fence and the grandstands stand behind it. Not on street circuits or beside the garages.
+- **Fans on the second line of protection.** Banks of fans and corner grandstands stand 4 m further back, behind a 2 m spectator fence, leaving a buffer behind the debris fence for marshals and their vehicles.
+
+| 33 open-ground circuits, 124 km | Before | Now |
+|---|---|---|
+| Corner length with at least the FIA's 30 m of run-off | 1% | 41% |
+| Corner length with the run-off its speed needs | 0% | 21% |
+| Average run-off depth (need: 71 m) | 9.5 m | 35.8 m |
+| Corners over 180 km/h with no run-off at all | 99% | 51% |
+| Kerb length on the outside of a corner's way in | 25% | 0% |
+| Ground over the pit lane, worst spot (l-53) | 3.07 m | under the tarmac |
+
+Traps also stop where their barrier couldn't stand behind them: near ramps up to a bridge, where the barrier closes in to meet the parapet, and wherever a barrier has to move in between two roads. The barrier used to drift in front of its own trap at the ends (on m-204, 43 samples of gravel lay past the barrier, by up to 18.5 m); it now only moves in for something really in the way. What's left is mostly where two parts of the lap run close together: a band lands its loops nearer each other than a real circuit's, and a trap never spills onto another road. Building a track takes 150 to 240 ms longer (the second levelling pass now does its full work), done in slices while the band falls.
 
 ### Barriers and fences built like the real thing
 
@@ -1305,7 +1375,7 @@ All of it runs on the graphics card from your car's position, so it costs nothin
 - Sideways bending in the ribbon is about 7× stiffer than flat bending. For this band's cross-section the real ratio is about 50×. Past 7× it makes little visible difference to how the band lands.
 - The band is drawn narrower than a real mini band (about 1% of its length, against 8%). At full width, track sections would sit about 300 m apart.
 - Ground bounce and rubber-on-grass friction are estimates. I couldn't find measured values.
-- Roads have no camber or banking, and the hills don't cast shadows yet (they're shaded by the sun's angle only). A building on a slope stands at the height of its centre.
+- Roads have no camber or banking. The distant ranges on the horizon cast no shadows on the circuit (the land round it does). A building on a slope stands at the height of its centre.
 - As a circuit appears, its scenery grows out of the ground at the circuit's average height, so on a big hill some of it rises from inside the slope for a third of a second.
 - Echoes come from the nearest wall each side and a deck overhead, not from every surface. Rivals don't echo.
 - With some or no aids, even the careful test robot runs wide on a few corners (about 11 s off the road per lap with some aids), because it floors the throttle wherever the plan says and a grippier rear then pushes the front wide. A person lifts. The robots don't yet, so these off-road figures are a ceiling, not what you'll see.
