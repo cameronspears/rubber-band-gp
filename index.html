@@ -4367,7 +4367,15 @@ function* buildScenery(T, details) {   // yields between its biggest parts: a fr
   // Street circuits: a pavement behind the wall with fans along it and lamp posts, then buildings fronting the road
   // the whole way round, broken by side streets, a second row behind, and blocks filling the land beyond.
   // Buildings take a 2 m occupancy grid (occ) so they butt up without overlapping.
-  const hillH = (x, z) => { if (!VN.hillside) return 0; const u = -(x - V.cx) * sdz + (z - V.cz) * sdx; return 260 * smooth(300, 1500, -shoreAt(x, z)) * smooth(110, 300, V.dist(x, z)) * (0.75 + 0.25 * Math.sin(u / 420 + sea.ph)) * (0.85 + 0.15 * Math.sin(u / 133 + 2 * sea.ph)); };   // ocean towns: the hill behind
+  // Ocean towns sit in a bay with the hills closed round them, as Monaco, Menton and Villefranche do: the flat strip and
+  // gentle lower slopes widest round the circuit, the ridge closing in to a headland on either side and standing higher
+  // there, two ravines cut down the slope (Monaco's town climbs its valleys), and behind the crest the ridge dips again
+  // instead of running on as a plateau. u: metres along the coast from the circuit; inland: metres from the shore.
+  const bayOf = u => Math.exp(-((u / (V.ext + 700)) ** 2)), rvU = [(V.ext + 300) * (0.45 + 0.2 * Math.sin(sea.ph * 3.1)), -(V.ext + 300) * (0.5 + 0.2 * Math.cos(sea.ph * 2.3))];
+  const hillTop = u => (300 + 140 * (1 - bayOf(u))) * (0.8 + 0.2 * Math.sin(u / 420 + sea.ph)) * (0.88 + 0.12 * Math.sin(u / 133 + 2 * sea.ph));
+  const hillH = (x, z) => { if (!VN.hillside) return 0; const u = -(x - V.cx) * sdz + (z - V.cz) * sdx, inl = -shoreAt(x, z), b = bayOf(u), f = 130 + 330 * b, w = 850 + 250 * b;
+    const cut = rvU.reduce((m, c) => m * (1 - 0.45 * Math.exp(-(((u - c) / 110) ** 2)) * smooth(f - 100, f + 600, inl) * (1 - smooth(f + 700, f + 1100, inl))), 1);
+    return hillTop(u) * smooth(f, f + w, inl) * (1 - 0.25 * smooth(f + w + 300, f + w + 1300, inl)) * cut * smooth(110, 300, V.dist(x, z)); };
   const occ = new Set(), cellsOf = (x, z, yaw, sx, sz, fn) => { const c = Math.cos(yaw), s = Math.sin(yaw), na = Math.ceil(sx / 2), nb = Math.ceil(sz / 2);
     for (let a = 0; a <= na; a++) for (let b = 0; b <= nb; b++) { const u = (a / na - 0.5) * sx, v = (b / nb - 0.5) * sz; if (fn(Math.floor((x + c * u + s * v) / 2) * 131071 + Math.floor((z - s * u + c * v) / 2)) === false) return false; } return true; };
   // A building is more than a box with windows painted on: what makes it read as built is what stands out of the wall
@@ -4906,12 +4914,17 @@ function* buildScenery(T, details) {   // yields between its biggest parts: a fr
         const wd = [9, 9, 12, 12, 15][Math.floor(rh() * 5)];
         if (run >= 3 + rh() * 4) { run = 0; u += 3; continue; }   // a stair between the houses
         const [x, z] = P(u + wd / 2, ci), [x1, z1] = P(u + wd / 2 + 1, ci), yaw = Math.atan2(-(z1 - z), x1 - x);
-        const ok = blot(u, inl) < dens(u + wd / 2, ci) && !V.inside(x, z) && V.dist(x, z) > 60 && !wet(x, z, 10);
+        // The town stops where the hill gets high or steep: it thins out between 30% and 55% of the way up to the crest, and
+        // never builds on a slope over about 30% (where hillside codes forbid it: Concord, Morgan Hill). Above, the hill
+        // stays wild: drifts of umbrella pine in the scrub.
+        const hq = hillH(x, z) / hillTop(u + wd / 2), up = 1 - smooth(0.3, 0.55, hq);
+        const ok = up > 0 && blot(u, inl) < dens(u + wd / 2, ci) * up && !V.inside(x, z) && V.dist(x, z) > 60 && !wet(x, z, 10);
+        if (!ok && hq > 0.2 && Math.sin(u / 61 + inl / 43) + Math.sin(u / 23 - inl / 37) > 0.6 && rh() < 0.3 * DENS) { put('broad', x, hillH(x, z) - 0.5, z, rh() * TAU, 0.7 + rh() * 0.3, 0.38 + rh() * 0.12, 0.7 + rh() * 0.3, hsl(0.24 + rh() * 0.05, 0.34, 0.15 + rh() * 0.06)); run = 0; u += wd; continue; }
         if (!ok) { if (dens(u, ci) > 0.08 && rh() < 0.25 && !V.inside(x, z) && V.dist(x, z) > 60) { const cy = rh() < 0.6; put(cy ? 'cone' : 'broad', x, hillH(x, z) - 0.5, z, rh() * TAU, cy ? 0.9 : 0.75, cy ? 12 + rh() * 6 : 0.4, cy ? 0.9 : 0.75, hsl(0.25 + rh() * 0.06, 0.35, 0.16 + rh() * 0.06)); }   // cypress or umbrella pine in the gardens
           run = 0; u += wd; continue; }
         // On a slope the house is cut into it: its floor at the uphill ground, the downhill side a storey or two taller.
         const [fx, fz] = P(u + wd / 2, ci - dep / 2), [bx, bz] = P(u + wd / 2, ci + dep / 2), sf = surf(fx, fz), sb = surf(bx, bz), g0 = T.groundAt(x, z);
-        if (Math.abs(sf - sb) > 7) { run = 0; u += wd; continue; }   // a cliff: left to the scrub
+        if (Math.abs(sf - sb) > 0.3 * dep) { run = 0; u += wd; continue; }   // too steep to build: left to the scrub
         // Low on the slope, blocks of flats (and Monaco's towers) among the houses; higher up, houses alone.
         const kq = rh(), kind = inl < 900 && kq < 0.1 ? 'modern' : inl < 1100 && kq < 0.4 ? 'flats' : 'house', lo = Math.min(sf, sb) - 2, hi = Math.max(sf, sb);
         const fl = kind === 'modern' ? 10 + Math.floor(rh() * 16) : kind === 'flats' ? 4 + Math.floor(rh() * 6) : 2 + Math.floor(rh() * (inl < 400 ? 4 : 3)), col = kind === 'modern' ? pick(MODERN) : TOWN_COLS[Math.floor(rh() * TOWN_COLS.length)];
