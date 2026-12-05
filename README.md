@@ -34,7 +34,7 @@ Every band is new, so a lap time on its own means nothing. What does mean someth
 
 Seven rivals stand between you and the limit, from Lars Pimm (16% off) to Marta Snell (1.5% off). Beat a rival's pace on 3 different bands to pass them. The track screen shows the next rival's time on that band, and in Solo their ghost races you. Following the braking line perfectly gets you past the first two. After that you have to brake later than the line. Clean laps only, and rewound laps don't count. Your pace on the start screen is the average of your 5 best bands.
 
-**How hard the rivals are.** Pick Solo (a time trial against a ghost), Club (easy) or Elite (the fastest) under **Rivals**, in **Settings** on the start screen or on the track screen before you race. Settings also holds driving aids and the gearbox, so everything you set once is in one place.
+**How hard the rivals are.** Pick Solo (a time trial against a ghost), Club (easy) or Pro (the fastest) under **Rivals**, in **Settings** on the start screen or on the track screen before you race. Settings also holds driving aids and the gearbox, so everything you set once is in one place.
 
 **Today's band** is the same track for everyone each day. Set a clean lap and share your result: a row of squares showing which rivals you beat, with no spoilers.
 
@@ -662,7 +662,7 @@ Measured with `node tools/sound-bench.mjs` (with the raw mix and the V10):
 
 ### Rivals drive the same car you do
 
-Seven CPU drivers race you over about 4 minutes: the lap count comes from how long the track takes, usually 3 or 4 laps. Pick the field on the track screen: **Club** (easy) or **Elite** (the fastest), or **Solo** for a time trial against a ghost. A Pro field between them was retired in December 2026; a saved Pro becomes Club, and results below that mention Pro were measured before then.
+Seven CPU drivers race you over about 4 minutes: the lap count comes from how long the track takes, usually 3 or 4 laps. Pick the field on the track screen: **Club** (easy) or **Pro** (the fastest), or **Solo** for a time trial against a ghost. The old Pro field between them was retired in December 2026 (a saved choice of it becomes Club), and Elite was then renamed Pro, in the code too. Saved wins and choices move with it: Elite's become Pro, the old Pro's become Club. Results below that mention Pro were measured on the old Pro field; Elite there is today's Pro.
 
 They get no help. Each one drives the same car through the same physics with the same three controls you have: steering, throttle and brake. There's no extra grip and no catch-up, so a driver who is behind stays behind unless they're faster. Each driver has a pace (how close to the car's limit they drive), a consistency (how much their corner speeds wander from lap to lap, and how often they overcook one) and a grid slot from qualifying. You start at the back.
 
@@ -765,6 +765,8 @@ At the fastest pace a CPU driver can manage, the robot won all 30 races, led by 
 | Spins | 0 | 0 |
 
 A driver at the braking line's pace now finishes about 2nd instead of fighting the leader all race: Elite is for drivers faster than that. One thing didn't change: a car that drives straight at the pack still gains 5 places in the first 20 s, while the rivals queue behind each other through the opening corners (see A closer field).
+
+Then play testing asked for Elite a tiny bit easier: it moved 0.2% slower, to 0.25% past the braking line's plan down to 0.95% off it. The same robot at 99% grip now wins 12 of 30 races instead of 7, still fighting 10 to 19 s in every tenth of the race; at 97% grip it wins 3 instead of 0. Elite was then renamed Pro.
 
 ### Every device drops the same band
 

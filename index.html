@@ -293,7 +293,7 @@ body.touch #help { display: none; }
   <div class="seg" id="fieldSeg" hidden>
     <button data-field="solo" aria-pressed="false"><b>Solo</b><span>Time trial</span></button>
     <button data-field="club" aria-pressed="true"><b>Club</b><span>Easy</span></button>
-    <button data-field="elite" aria-pressed="false"><b>Elite</b><span>Fastest</span></button>
+    <button data-field="pro" aria-pressed="false"><b>Pro</b><span>Fastest</span></button>
   </div>
   <div class="seg" id="wxSeg" hidden>
     <button data-wx="dry" aria-pressed="true"><b>Dry</b><span>Slicks</span></button>
@@ -6404,7 +6404,7 @@ const AI = { brake: 1.12, look0: 9, lookV: 0.4, lead: 0.1, lim: W / 2 - 1.2, gap
 const PACE = [[-0.45, 0.99], [0, 0.97], [1.48, 0.92], [3.39, 0.87], [5.63, 0.82], [8.16, 0.77], [11.03, 0.72]];   // 0.97: the braking line's plan, at 97% of the grip. 0.99 is as far as a CPU driver can go: past it they run wide and lose time
 const gripFor = pct => { for (let i = 1; i < PACE.length; i++) if (pct <= PACE[i][0]) return lerp(PACE[i - 1][1], PACE[i][1], (pct - PACE[i - 1][0]) / (PACE[i][0] - PACE[i - 1][0])); return PACE[PACE.length - 1][1]; };
 // The field: pace range (% off the limit) for each level, fastest to slowest.
-const FIELDS = { club: [4.25, 6.25], elite: [-0.45, 0.75] };   // Club spans 2%, about a real F1 grid's spread: wider fields put the quickest out of sight. Elite is the best there is: from past the braking line's plan to 0.75% off it, so every place is a fight
+const FIELDS = { club: [4.25, 6.25], pro: [-0.25, 0.95] };   // Club spans 2%, about a real F1 grid's spread: wider fields put the quickest out of sight. Pro is the best there is: from just past the braking line's plan to 0.95% off it, so every place is a fight
 // Talent orders them; cool is consistency (1 = never wobbles).
 const RIVALS = [
   { name: 'Marta Snell', code: 'SNE', talent: 0, cool: 0.88 },
@@ -6422,8 +6422,8 @@ function makeRace(T, field, player, seed) {
     const [lo, hi] = FIELDS[field], cols = TEAM_COLS.filter(c => c !== T.color);
     const quali = RIVALS.map(p => { const pct = Math.max(PACE[0][0], lerp(lo, hi, p.talent / (RIVALS.length - 1)) + (r() - 0.5) * 1); return { p, pct, q: pct + r() * 0.8 }; });   // talent plus a little form on the day
     quali.sort((a, b) => a.q - b.q);   // qualifying: fastest at the front, give or take; you start at the back
-    // Elite drivers make half the mistakes: their cool is moved halfway to 1.
-    quali.reverse().forEach(({ p, pct }, k) => cars.unshift({ ...newCarState(T), drv: { ...p, cool: field === 'elite' ? 1 - (1 - p.cool) / 2 : p.cool, color: cols[p.talent % cols.length], pct, grip: gripFor(pct), react: 0.18 + r() * 0.15, off: 0, side: 0, r: rng(seed * 31 + k) } }));
+    // Pro drivers make half the mistakes: their cool is moved halfway to 1.
+    quali.reverse().forEach(({ p, pct }, k) => cars.unshift({ ...newCarState(T), drv: { ...p, cool: field === 'pro' ? 1 - (1 - p.cool) / 2 : p.cool, color: cols[p.talent % cols.length], pct, grip: gripFor(pct), react: 0.18 + r() * 0.15, off: 0, side: 0, r: rng(seed * 31 + k) } }));
   }
   cars.forEach((c, k) => {   // two staggered columns, 8 m apart, behind the line
     const i = (T.M - 3 - k * 2 + T.M) % T.M, lat = k % 2 ? 4.5 : -4.5;
@@ -7694,7 +7694,13 @@ let sizeKey = 'm', seed = 0, band = null, prep = null, track = null, car = null,
 let rivalMesh = null, rivalGhost = null, chaseK = -1;   // solo: the next rival's lap on this band, as a ghost
 let weather = 'dry';   // dry, showers or storm: part of the link, so a shared track comes with its weather
 let aids = { full: 'full', some: 'some', off: 'some' }[store.get('rbgp-aids')] || 'full';   // driving aids on your car: full (Beginner) or some (Experienced); a saved Off, since retired, becomes Experienced
-let field = { solo: 'solo', club: 'club', pro: 'club', elite: 'elite' }[store.get('rbgp-field')] || 'club';   // who you race: solo (time trial), club or elite; a saved Pro, since retired, becomes Club
+try { if (!store.get('rbgp-fields2')) {   // once: the old Pro field (between Club and Elite) was retired and Elite renamed Pro. Saved wins and choices of the old Pro become Club; Elite's become Pro
+  const now = { pro: 'club', elite: 'pro' };
+  for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i), v = k.startsWith('rbgp-') && store.get(k); if (v && now[v.win]) store.set(k, { ...v, win: now[v.win] }); }
+  if (now[store.get('rbgp-field')]) store.set('rbgp-field', now[store.get('rbgp-field')]);
+  store.set('rbgp-fields2', 1);
+} } catch (e) {}
+let field = { solo: 'solo', club: 'club', pro: 'pro' }[store.get('rbgp-field')] || 'club';   // who you race: solo (time trial), club or pro
 let simAcc = 0, camMode = 0, overview = { x: 0, y: 0, z: 0, ext: 800, span: 0, a: 0.6 };
 let lap = null;  // per-race timing state
 const cards = { pick: '#pickCard', settings: '#settingsCard', featured: '#featCard', chase: '#chaseCard', dropping: '#dropCard', track: '#trackCard', paused: '#pauseCard', setup: '#setupCard', results: '#resultsCard', replay: '#replayCard' };
@@ -7907,7 +7913,7 @@ function lapTick(dt, prevIdx) {
 const LADDER = [[6, 16], [5, 13], [4, 9.5], [3, 7.5], [2, 5.5], [1, 3.5], [0, 1.5], [-1, 0]].map(([t, pct]) => {
   const p = RIVALS.find(r => r.talent === t);
   return { name: p ? p.name : 'The limit', first: p ? p.name.split(' ')[0] : 'the limit', pct, col: p ? TEAM_COLS[t % TEAM_COLS.length] : 0xcf9bff };
-}), WINS = ['club', 'pro', 'elite'], FIELD_NAME = { club: 'Club', pro: 'Pro', elite: 'Elite' };   // 'pro': wins saved before the Pro field was retired
+}), WINS = ['club', 'pro'], FIELD_NAME = { club: 'Club', pro: 'Pro' };
 const pctTxt = p => p.toFixed(1) + '%';   // hex() is the minimap's colour helper
 function setLimit() { track.limit = planLap(track); track.rivalRec = {}; warmRival(); }   // after every wxInit: the limit knows the weather
 const gapOf = t => (t / track.limit - 1) * 100;   // % off the limit lap

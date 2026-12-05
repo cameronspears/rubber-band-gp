@@ -17,7 +17,7 @@
 //   node tools/race-bench.mjs              measure index.html
 //   node tools/race-bench.mjs old.html     measure another version (git show HEAD~1:index.html > old.html)
 //   PRO=1 ...                              rivals as they drive against a player on Experienced aids
-//   FIELD=elite ...                        another field (default pro)
+//   FIELD=pro ...                          another field (default club)
 //   MODE=cpu SEEDS=6 DETAIL=1 ...           one field, 6 grids per track, a line per rival-caused touch (DETAIL=bot: robot-caused)
 import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';

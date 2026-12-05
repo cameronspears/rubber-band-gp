@@ -2,7 +2,7 @@
 // line, never looks at another car) at grip G starts last, 3 races on each of 10 tracks. Rivals drive as they do when
 // your aids are on Experienced. Prints where it finishes, its place at set times, and per tenth of the race its average place and
 // the seconds it spends fighting: within a car's length beside a rival or up to 1 s behind one.
-//   node tools/pack-bench.mjs                 Elite, robot at 97% grip on full aids
+//   node tools/pack-bench.mjs                 Pro, robot at 97% grip on full aids
 //   G=0.99 AIDS=pro FIELD=club SEEDS=6 node tools/pack-bench.mjs [other.html]
 import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -30,7 +30,7 @@ function blindInput(T, c, V) {
   return { steer, thr: e > 0 ? clamp(e * 2, 0, 1) : 0, brk: e < -0.3 && c.vx > 1.5 ? clamp(-e * 0.6, 0, 1) : 0 };
 }
 const TR = 'l-53 l-716 m-772 s-573 l-665 l-887 m-1658 s-226 m-1443 m-1997'.split(' ').map(c => E.simulate(+c.slice(2), E.SIZES[c[0]]));
-const G = +(process.env.G || 0.97), SEEDS = +(process.env.SEEDS || 3), FIELD = process.env.FIELD || 'elite', DT = 1 / 120;
+const G = +(process.env.G || 0.97), SEEDS = +(process.env.SEEDS || 3), FIELD = process.env.FIELD || 'pro', DT = 1 / 120;
 const B = 10, place = Array(B).fill(0), fightT = Array(B).fill(0), cnt = Array(B).fill(0); const at = [3, 6, 10, 15, 20, 30, 45, 60, 90], atP = at.map(() => 0); const finP = [];
 for (const [k, T] of TR.flatMap(T => Array.from({ length: SEEDS }, () => T)).entries()) {
   const P = E.newCarState(T);
