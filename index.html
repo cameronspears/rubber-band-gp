@@ -1709,11 +1709,12 @@ post.mat = new THREE.ShaderMaterial({
       bool mine = distance(P, carPos) < 4., known = mine; mat4 D = carDelta;
       if (car > .5 && !mine) for (int i = 0; i < ${OTHER_CARS}; i++) if (distance(P, rivPos[i]) < 4.) { D = rivDelta[i]; known = true; }
       vec2 vel = (uv - toUv(prevVP, car > .5 ? (D * vec4(P, 1.)).xyz : P)) * shutter * (car > .5 && !known ? 0. : 1.);
-      // At speed the world's streaks stretch towards the edges of the frame, up to 1.8x at the rim flat out, as Burnout
+      // At speed the world's streaks stretch towards the edges of the frame, up to 3x at the rim flat out, as Burnout
       // and NFS do: the middle (and the car) stays crisp, the periphery, where people read their speed, rushes.
       // Blur everywhere would cost speed: strong full-frame blur lowered it in Holm 2017.
-      if (car < .5) vel *= 1. + .8 * rush * smoothstep(.3, .85, length((uv - .5) * vec2(res.x / res.y, 1.)));
-      float vpx = length(vel * res), cap = blurCap * k * (1. + rush), j = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715))));
+      float rim = smoothstep(.2, .8, length((uv - .5) * vec2(res.x / res.y, 1.)));
+      if (car < .5) vel *= 1. + 2. * rush * rim;
+      float vpx = length(vel * res), cap = blurCap * k * (1. + 2. * rush), j = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715))));
       if (vpx > cap) { vel *= cap / vpx; vpx = cap; }
       int wi = -1; vec3 wcen = vec3(0.), wax = vec3(0., 0., 1.);
       if (wheel > .5 && mine) for (int i = 0; i < 4; i++) if (distance(P, wc[i]) < .45) { wi = i; wcen = wc[i]; wax = wa[i]; }
@@ -1763,7 +1764,7 @@ post.mat = new THREE.ShaderMaterial({
       vec3 glare = textureLod(tColor, uv, 3.5).rgb * .2 + textureLod(tColor, uv, 5.).rgb * .3 + textureLod(tColor, uv, 6.5).rgb * .5;
       c = mix(c, glare, .07);
       c = photoGrade(neutral(c * exposure), smoothstep(12000., 25000., w0));
-      vec2 v = (uv - .5) * vec2(res.x / res.y, 1.); c *= 1. - .22 * smoothstep(.45, 1.15, length(v));   // natural lens falloff
+      vec2 v = (uv - .5) * vec2(res.x / res.y, 1.); c *= 1. - (.22 + .25 * rush) * smoothstep(.45 - .15 * rush, 1.15, length(v));   // natural lens falloff, closing in at speed so the eye goes down the road
       c = mix(c * 12.92, 1.055 * pow(c, vec3(1. / 2.4)) - .055, step(.0031308, c));   // linear -> sRGB
       float n = fract(sin(dot(gl_FragCoord.xy + seed, vec2(12.9898, 78.233))) * 43758.5453) - .5;
       c += n * (1. / 255. + .022 * sqrt(c) * (1. - c));   // sensor grain, strongest in the mid-tones; also dithers the sky
@@ -6713,7 +6714,7 @@ const ENGINE_WORKLET = `
 // CEIL: the master's ceiling, -1 dBFS after the 0.5 master gain at full volume (ASWG-R001's true-peak limit), so a hit can
 // rise a long way over the engine instead of being squashed into the same level as everything else.
 // Rivals are darker and less clipped than your car, so the pack sits under you instead of buzzing over you (as Need for Speed Unbound keeps the player's car up front).
-const RDARK = 0.3, RDRIVE = 0.5, RASPY = 2.2, CAB = 3500, WHOOSH = 28, RIVG = 0.28, VERB = 0.09, SLAP = 0.4;   // RASPY: your engine's harder clipping, the rasp (picked by ear; raw noise on each pulse was tried and hissed like wind on the throttle); CAB: a speaker's roll-off after it, crunch without fizz
+const RDARK = 0.3, RDRIVE = 0.5, RASPY = 2.2, CAB = 3500, WHOOSH = 9, RIVG = 0.28, VERB = 0.09, SLAP = 0.4;   // RASPY: your engine's harder clipping, the rasp (picked by ear; raw noise on each pulse was tried and hissed like wind on the throttle); CAB: a speaker's roll-off after it, crunch without fizz
 const ASYM = 0.5, REV = 0.85, LIFT = 0.45, BODY = 0.5, WIND = 1.6, ROAD = 0.6, CEIL = 1.78, RAWG = 0.6, KNEE = 0.18, SQ = 0.6, RAWD = 5, MIXG = 1, sr = sampleRate, C = 343, RIVALS = 8, REF = 9, CROWD = RIVALS;   // speed of sound (m/s); a rival REF m away is as loud as you
 let seed = 22222; const rnd = () => (seed = (seed * 1664525 + 1013904223) | 0) / 2147483648;   // cheap noise, -1..1
 const sat = x => x > 3 ? 1 : x < -3 ? -1 : x * (27 + x * x) / (27 + 9 * x * x);              // cheap tanh
@@ -6727,6 +6728,7 @@ const bang = (t, r, crk) => 2.2 * (kick(t, 0, 1) + kick(t, sr * (0.0005 + 0.0006
 const CRK = 1 - Math.exp(-6.2832 * 2500 / sr);
 // Chance per firing of a pop, from a rate per second, so the crackle runs at 10-40 bangs a second at any revs (not one
 // every few firings, which at high revs smears into static), and never on top of the last one's first 8 ms.
+const HITD = 0.55, HITE = 1.4, HITV = 0.8;   // the hit: dry, into the far echoes, into the tail
 const POPG = 0.12, popOdds = (rate, rpm, t) => t < sr * 0.008 ? 0 : rate * 120 / (Math.max(rpm, 1000) * CYL);
 const tap = (b, p, m) => { const i = Math.floor(p), f = p - i; return b[i & m] * (1 - f) + b[(i + 1) & m] * f; };   // fractional delay read
 const pole = f => 1 - Math.exp(-6.2832 * Math.min(f, sr * 0.45) / sr);                         // one-pole low-pass coefficient
@@ -7013,7 +7015,9 @@ class Car extends AudioWorkletProcessor {
       let scrub = 0; if (scr > 0) { this.flut += (rnd() - this.flut) * 0.01; scrub = this.scrub.run(rnd()) * (0.6 + 2 * Math.abs(this.flut)) * scr * 0.22; }   // flutter: the tearing's grit
       // The hit, kept out of the duck and the engine's clipping so it lands clean
       let fx = bn ? sat(bn) * POPG * exM : 0;   // your pops ride with the hits, past the squash, so each lands as a bang
-      fx += this.crash.run();
+      // The hit also goes to the place: it bounces back off the stands and trees as your engine does, so it sits out at
+      // the car instead of at your ear (less dry, more sent, as Wwise and Unreal place a sound by its direct-to-reverb ratio).
+      const hx = this.crash.run() * exM; fx += hx * HITD;
       this.duck *= 0.99997; this.duckS += (this.duck - this.duckS) * 0.01;
       if (this.duckS > 0.05) { this.rph += 3100 / sr; fx += Math.sin(this.rph * 6.2832) * 0.012 * this.duckS * this.duckS; }   // the faint ring in your ears
       const ctr = gear + road + scrub;
@@ -7048,12 +7052,12 @@ class Car extends AudioWorkletProcessor {
       // later, dulled by the air and thinned of bass (distance is cut highs and lows, after BOOM Library's outdoor
       // reverbs), alternating sides. Then they and the engine feed a tail (four-line feedback delay): about 2 s in the
       // open, dark as distant sound is, longer and louder when walls, a deck or a tunnel box you in.
-      const dry = me * this.gain + (wL + wR) * 0.5 * this.wGain, PD = this.pd, pi = this.pdi; PD[pi] = dry; this.pdi = (pi + 1) & 32767;
+      const dry = me * this.gain + (wL + wR) * 0.5 * this.wGain + hx * HITE * this.gain, PD = this.pd, pi = this.pdi; PD[pi] = dry; this.pdi = (pi + 1) & 32767;
       const PT = this.pdT, fL0 = PD[(pi - PT[0]) & 32767] * 0.5 + PD[(pi - PT[2]) & 32767] * 0.3, fR0 = PD[(pi - PT[1]) & 32767] * 0.4 + PD[(pi - PT[3]) & 32767] * 0.22;
       this.sdL += (fL0 - this.sdL) * aD; this.sdR += (fR0 - this.sdR) * aD; this.shL += (this.sdL - this.shL) * aH; this.shR += (this.sdR - this.shR) * aH;
       const slL = (this.sdL - this.shL) * SLAP * 2 * this.farL, slR = (this.sdR - this.shR) * SLAP * 2 * this.farR; l += slL; r += slR;
       const B = this.fb, Lf = this.fL, lp = this.flp, fi = this.fi, o0 = B[(fi + Lf[0]) & 4095], o1 = B[4096 + ((fi + Lf[1]) & 4095)], o2 = B[8192 + ((fi + Lf[2]) & 4095)], o3 = B[12288 + ((fi + Lf[3]) & 4095)];
-      const inR = dry * send + (slL + slR) * 0.5, hh = (o0 + o1 + o2 + o3) * 0.5;
+      const inR = dry * send + hx * HITV * this.gain * (0.4 + 0.6 * farS) + (slL + slR) * 0.5, hh = (o0 + o1 + o2 + o3) * 0.5;
       lp[0] += (o0 - hh - lp[0]) * damp; lp[1] += (o1 - hh - lp[1]) * damp; lp[2] += (o2 - hh - lp[2]) * damp; lp[3] += (o3 - hh - lp[3]) * damp;   // Householder mix, damped
       B[fi] = inR + lp[0] * fbk; B[4096 + fi] = inR + lp[1] * fbk; B[8192 + fi] = lp[2] * fbk; B[12288 + fi] = lp[3] * fbk; this.fi = (fi + 1) & 4095;   // about 2 s to fade 60 dB in the open, 5 s in a tunnel
       this.ei = (ei + 1) & 16383;
@@ -7610,7 +7614,8 @@ const camLook = new THREE.Vector3(); let camSnap = true, flyFrom = null, flyEar 
 // keeps far detail. The chatter is kept to what a real F1 chassis does: a few millimetres at top speed. An 8 cm
 // chatter blurred the car more (37% of frames above 200 km/h) but made it bounce like a road car on a cobbled street.
 const CAM_SPRING = { w: 4.5, z: 0.7, max: 1.8 };
-const CAM_FOV = [[60, 80], [70, 88]];   // vertical fov (deg) standing and flat out: chase views, T-cam
+const CAM_FOV = [[58, 90], [68, 100]];   // vertical fov (deg) standing and flat out: chase views, T-cam
+const CAM_PUNCH = { acc: 6, brk: -5 };   // extra fov (deg) under full power (10 m/s^2 and up) and hard braking (40 m/s^2)
 let camFov = 0;   // natural frequency (rad/s), damping ratio, furthest lag (m)
 const CAM_SHAKE = { on: true, chatter: 0.005 };   // master switch for kerb jolts and chassis chatter (off for still captures); chatter heave at full speed (m): peaks about 4 mm, F1 ride height is about 30 mm
 // Vibration is band-limited (9-18 Hz, under the 30 fps limit), not fresh noise every frame: three sines per axis at
@@ -7639,9 +7644,11 @@ function chasePose(dt, snap) {
   // further back than the chase but on the same tight spring (the old TV camera trailed 26 m back on a slow lag).
   // Speed (0 to 1) widens the lens: people judge their own speed from the edges streaming past at the sides of their
   // view, so a narrow view reads slow (Pretto 2009; SWOV), and a wider one raises perceived speed, the strongest effect
-  // in Holm, Skovhus & Kraus 2017. Eased, so a lift or a brake breathes the frame back in.
-  const rush = reducedMotion ? 0 : smooth(25, 88, Math.abs(c.vx)), F = CAM_FOV[camMode === 1 ? 1 : 0], fovT = F[0] + (F[1] - F[0]) * rush;
-  camFov = snap || !camFov ? fovT : lerp(camFov, fovT, follow(dt, 3));
+  // in Holm, Skovhus & Kraus 2017. People notice change far more than a steady state, so the lens also punches out
+  // under power and in under braking: every throttle and brake shows, not just the slow build to top speed.
+  const rush = reducedMotion ? 0 : smooth(25, 88, Math.abs(c.vx)), F = CAM_FOV[camMode === 1 ? 1 : 0], acc = car.ax || 0;
+  const punch = reducedMotion ? 0 : CAM_PUNCH.acc * smooth(0, 10, acc) + CAM_PUNCH.brk * smooth(0, 40, -acc), fovT = F[0] + (F[1] - F[0]) * rush + punch;
+  camFov = snap || !camFov ? fovT : lerp(camFov, fovT, follow(dt, 5));
   if (camMode === 1) return { pos: new THREE.Vector3(c.x - f2x * 0.2, c.y + 1.55, c.z - f2z * 0.2), look: new THREE.Vector3(c.x + f2x * 35, c.y + 0.4, c.z + f2z * 35), fov: camFov, rush };
   const far = camMode === 2, back = far ? 16 : 10.5, L = camLag, S = CAM_SPRING;
   // The car's acceleration in the world drives the spring: the camera lags behind it by about a / w^2.
@@ -7883,6 +7890,31 @@ const rainMesh = (() => {
   });
   const l = new THREE.LineSegments(g, m); l.frustumCulled = false; l.visible = false; wxScene.add(l); return l;
 })();
+// Air streaks: specks hanging in the air round the camera (dust, pollen, a midge) that the moving camera smears into
+// lines, on a long 1/12 s exposure so they read. Flat out they whip past at the sides; the middle of the frame, the
+// road ahead and your car, stays clear. The nearest moving thing you see, so the biggest edge rate on screen: the
+// cue people judge their own speed by (Frontiers 2019 review). Nothing below about 150 km/h.
+const AIR = { n: LOW ? 600 : 1400, box: 40, shutter: 1 / 12, lum: 0.12, amt: 0.5 };   // lum: brightness added at a streak's head; amt: share of specks shown flat out
+const airMesh = (() => {
+  const seed = new Float32Array(AIR.n * 8), r = rng(11);
+  for (let i = 0; i < AIR.n; i++) { const s = [r(), r(), r(), r()]; for (let e = 0; e < 2; e++) seed.set([...s.slice(0, 3), s[3] + e * 2], i * 8 + e * 4); }   // w: share it shows at, +2 on the streak's tail
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(AIR.n * 6), 3)); g.setAttribute('seed', new THREE.BufferAttribute(seed, 4));
+  const m = new THREE.ShaderMaterial({
+    uniforms: { ...OVER, uCam: { value: new THREE.Vector3() }, uVel: { value: new THREE.Vector3() }, uAmt: { value: 0 }, uAsp: { value: 1 } },
+    vertexShader: `attribute vec4 seed; uniform vec3 uCam, uVel; uniform float uAmt, uAsp; varying float vA, vW;
+      void main() {
+        vec3 p = uCam + mod(seed.xyz * ${AIR.box.toFixed(1)} - uCam + ${(AIR.box / 2).toFixed(1)}, ${AIR.box.toFixed(1)}) - ${(AIR.box / 2).toFixed(1)};   // still air, in a box that travels with the camera
+        float tail = step(1.5, seed.w), d = distance(p, uCam), y0 = p.y;
+        vec4 h = projectionMatrix * viewMatrix * vec4(p, 1.); vec2 ndc = h.xy / max(h.w, .1) * vec2(uAsp, 1.);
+        p += uVel * ${AIR.shutter.toFixed(4)} * tail;   // where it was, seen from the moving camera, while the shutter was open
+        vA = step(fract(seed.w), uAmt) * (1. - tail) * smoothstep(1.5, 4., d) * (1. - smoothstep(${(AIR.box * 0.3).toFixed(1)}, ${(AIR.box / 2).toFixed(1)}, d)) * smoothstep(.45, 1.1, length(ndc)) * (1. - smoothstep(-1., .5, y0 - uCam.y));   // low down, over the road and grass: streaks across the sky read as scratches on the lens
+        vec4 mv = viewMatrix * vec4(p, 1.); vW = -mv.z; gl_Position = projectionMatrix * mv;
+      }`,
+    fragmentShader: OVER_GLSL + `varying float vA; void main() { gl_FragColor = vec4(vec3(${AIR.lum}) * vA * behind(), 1.); }`,
+    blending: THREE.AdditiveBlending, depthTest: false, depthWrite: false, transparent: true,
+  });
+  const l = new THREE.LineSegments(g, m); l.frustumCulled = false; l.visible = false; wxScene.add(l); return l;
+})();
 // Spray: every car on a wet track throws water off its tyres, more the faster it goes and the deeper the water.
 // Each wisp is a soft camera-facing card that swells and fades as the mist spreads.
 const SPRAY = { n: LOW ? 600 : 1500, life: 1.1 };
@@ -7900,7 +7932,7 @@ const spray = (() => {
   return { mesh: p, x: new Float32Array(SPRAY.n * 3), v: new Float32Array(SPRAY.n * 3), age: new Float32Array(SPRAY.n).fill(9), next: 0, live: 0 };
 })();
 function drawWeather() {   // over the finished frame
-  if (!rainMesh.visible && !spray.live) return;
+  if (!rainMesh.visible && !spray.live && !airMesh.visible) return;
   OVER.tDepth.value = post.rt.depthTexture; OVER.logF.value = DEPTH_K; renderer.getDrawingBufferSize(OVER.uRes.value);
   renderer.autoClear = false; renderer.render(wxScene, cam); renderer.autoClear = true;
 }
@@ -7980,6 +8012,13 @@ function weatherLook(dt) {
     const u = rainMesh.material.uniforms, pv = look.camPrev || cam.position.clone();
     u.uCam.value.copy(cam.position); u.uVel.value.copy(cam.position).sub(pv).divideScalar(Math.max(dt, 1e-3)); u.uAmt.value = Math.sqrt(look.rain);
     if (u.uVel.value.length() > 150) u.uVel.value.set(0, 0, 0);   // a camera cut is not motion
+  }
+  airMesh.visible = post.rush > 0.3 && phaseIs('racing', 'countdown');
+  if (airMesh.visible) {
+    const u = airMesh.material.uniforms, pv = look.camPrev || cam.position;
+    u.uCam.value.copy(cam.position); u.uVel.value.copy(cam.position).sub(pv).divideScalar(Math.max(dt, 1e-3)); u.uAsp.value = cam.aspect;
+    if (u.uVel.value.length() > 150) u.uVel.value.set(0, 0, 0);   // a camera cut is not motion
+    u.uAmt.value = smooth(0.3, 1, post.rush) * AIR.amt;
   }
   look.camPrev = (look.camPrev || new THREE.Vector3()).copy(cam.position);
   if ((waterAcc += dt) > 0.25) { waterAcc = 0; waterTexture(track); }
@@ -8099,6 +8138,10 @@ function frame(now) {
       if (!reducedMotion && CAM_SHAKE.on && car.bump) {   // kerbs, grass and gravel jolt the camera; at speed it stays steady and the chassis chatters instead
         const a = car.bump * Math.min(1, Math.abs(car.vx) / 40) * 0.06, v = camShake(now / 1000);
         pose.pos.x += v[0] * a; pose.pos.y += v[1] * a; pose.look.y += v[3] * a * 0.5;
+      }
+      if (!reducedMotion && CAM_SHAKE.on && camMode !== 1) {   // buffeting flat out, as DriveClub's chase cam: slow (1.5-4 Hz), a few cm and a quarter degree of roll, so far detail survives
+        const b = pose.rush * pose.rush, t = now / 1000, w = k => Math.sin(TAU * 1.7 * t + k) * 0.5 + Math.sin(TAU * 2.9 * t + 2 * k) * 0.3 + Math.sin(TAU * 4.1 * t + 3 * k) * 0.2;
+        pose.pos.x += w(0) * 0.04 * b; pose.pos.y += w(1.3) * 0.03 * b; pose.roll = w(2.6) * 0.0045 * b;
       }
       applyPose(pose, 1);
       updateHud();
