@@ -2767,7 +2767,7 @@ function* groundSteps(T) {   // groundOf in slices of 64 road samples, so the la
   // The banks are graded within R1 of the road: 110 m, or more where a deep run-off's level shelf would leave too little
   // room past it for the bank to climb back to the hill at 1 in 2 (a 100 m trap ended in a wall at the edge of the grading).
   let wide = 0; for (let i = 0; i < T.M; i++) wide = Math.max(wide, trap[i] > 0 ? trap[i] + 7 : 0, T.reach ? Math.max(T.reach[0][i], T.reach[1][i]) - W / 2 : 0);
-  const hw = W / 2, R0 = hw + 30, R1 = hw + Math.max(110, Math.ceil(wide + SHOULDER + 70)), c = 5, land = T.land, pads = T.pads || [];
+  const hw = W / 2, R0 = hw + 30, R1 = T.R1 ?? hw + Math.max(110, Math.ceil(wide + SHOULDER + 70)), c = 5, land = T.land, pads = T.pads || [];
   const RUN = [1, -1].map(sd => Float32Array.from({ length: T.M }, (_, i) => Math.max(1.5 + (trap[i] > 0 && sd === T.GS[i] ? trap[i] + 5.5 : 0), T.reach ? T.reach[sd > 0 ? 0 : 1][i] - hw : 0) + SHOULDER));   // the level shelf each side: everything built there, then SHOULDER
   const sink = T.seaSink, nat = (x, z) => land ? (sink ? lerp(land.h(x, z), T.seaY, sink(x, z)) : land.h(x, z)) : 0;   // hills sink to sea level along the shore, clear of the road's banks
   let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
@@ -4386,8 +4386,23 @@ function* buildScenery(T, details) {   // yields between its biggest parts: a fr
     for (let i = 0; i < T.M; i++) if (on[i] && !on[wi(i - 1)]) { let n = 0; while (n < T.M && on[wi(i + n)]) n++; if (n * T.ds < 40) for (let k = 0; k < n; k++) on[wi(i + k)] = 0; }
     for (let i = 0; i < T.M; i++) if (!on[i] && !on[wi(i - 1)]) ro[i] = 0;   // keep the offsets only where the road is drawn (a run's last sample ends its last stretch)
     ro.on = on; return ro; });
-  bars.forEach((b, s) => { for (let i = 0; i < T.M; i++) if (svc[s][i]) builtReach[s ? 0 : 1][i] = Math.max(builtReach[s ? 0 : 1][i], svc[s][i] + SVC.w); });
-  T.svc = svc; T.reach = builtReach; yield* groundSteps(T);   // the shelf now reaches past the pit lane, the tunnel and the service road too
+  const reach0 = builtReach.map(r => r.slice()), withSvc = () => bars.forEach((b, s) => { for (let i = 0; i < T.M; i++) builtReach[s ? 0 : 1][i] = Math.max(reach0[s ? 0 : 1][i], svc[s][i] ? svc[s][i] + SVC.w : 0); });
+  withSvc(); T.svc = svc; T.reach = builtReach;
+  // The shelf now reaches past the pit lane, the tunnel and the service road too. The road, its parapets and its gravel
+  // are already built, so this grading must leave them as they are: where the wider shelf finds no room (it turned a
+  // road on the ground into a "bridge" with a trench under it and no parapet on l-2829, or narrowed a trap already
+  // laid), the service road gives way there, as a trap does (trap fit), and the ground is graded again.
+  T.R1 = T.gAcc.R1;   // graded as far out as when the road was built: a wider reach moved every bank's limits, and bridges with them, all round the lap
+  { const was = { span: T.span.slice(), L: T.L.slice(), GW: T.GW.slice(), base: T.spanBase.map(a => a.slice()), fit: T.trapFit };
+    for (let round = 0; ; round++) { yield* groundSteps(T);
+      const bad = []; for (let i = 0; i < T.M; i++) if ((T.span[i] === 1) !== (was.span[i] === 1) || T.GW[i] !== was.GW[i]) bad.push(i);
+      T.shelfFit = [round, bad.length];   // rounds it took, and road samples left changed (0 unless nothing gave way)
+      if (!bad.length || round === 3) break;
+      for (let i = 0; i < T.M; i++) { T.L[i] = was.L[i]; T.GW[i] = was.GW[i]; } T.spanBase.forEach((a, k) => a.set(was.base[k])); T.trapFit = was.fit; spansOf(T, []); T.gAcc = null;
+      const by = new Uint8Array(T.M); for (const i of bad) T.gap(T.X[i], T.Z[i], [60, 150, 400][round], j => { by[j] = 1; return false; });   // every stretch near (60 m, then further), whichever part of the lap: it is the shelf of the road beside that takes a bank's room
+      for (let j = 0; j < T.M; j++) if (by[j]) { for (const ro of svc) { ro[j] = 0; ro.on[j] = 0; } if (round) for (const k of [0, 1]) reach0[k][j] = Math.min(reach0[k][j], edge + (T.GW[j] > 0 && T.GS[j] * (k ? -1 : 1) > 0 ? T.GW[j] : 0)); }   // second time round, whatever else reached out there (the pit lane's or the tunnel's shelf) too
+      for (const ro of svc) for (let i = 0; i < T.M; i++) if (ro.on[i] && !ro[wi(i + 1)]) ro.on[i] = 0;   // a stretch needs both its ends
+      withSvc(); } }
   svc.forEach((ro, s) => { const sg = s ? 1 : -1; for (const h of [0, 0.5]) details.add(new THREE.Mesh(strip(T, i => ro[i] ? [sg * (ro[i] + SVC.w * h), sg * (ro[i] + SVC.w * (h + 0.5))].sort((p, q) => p - q) : null, 0.06, 14, i => ro.on[i], (x, z) => T.groundAt(x, z)), mats.tarmac)); });   // draped on the ground in two halves, so it follows the land where the shelf gives way to a slope
   // Floodlight poles (FLOOD), for night: 16 m tall every 64 m each side, staggered so one stands every 32 m, as along
   // Losail's lap, behind the debris fence with a bank of lamps on top leaning out over the track. Wherever that leaves
