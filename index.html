@@ -7540,7 +7540,7 @@ function lineCues(T, c) {
   for (let d = 0; d < LINE.n; d++) {
     const j = (c.idx + d) % T.M; line.lift[d] = h;
     if (d >= jolt) vr = Math.sqrt(Math.max(0, vr * vr - 2 * (brakeAccel(vr, T.wg ? T.wg[j] ** 2 : 1) + 9.81 * T.GR[j]) * T.LS[j]));
-    rise = Math.max(rise, Math.min(LINE.steep, (vr - P.VC[j] - LINE.slack) / LINE.climb)); h += rise * T.LS[j];
+    rise = Math.max(rise, Math.min(LINE.steep, (vr - T.VC[j] - LINE.slack) / LINE.climb)); h += rise * T.LS[j];
   }
 }
 // @line-end
