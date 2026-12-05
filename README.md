@@ -34,7 +34,7 @@ Every band is new, so a lap time on its own means nothing. What does mean someth
 
 Seven rivals stand between you and the limit, from Lars Pimm (16% off) to Marta Snell (1.5% off). Beat a rival's pace on 3 different bands to pass them. The track screen shows the next rival's time on that band, and in Solo their ghost races you. Following the braking line perfectly gets you past the first two. After that you have to brake later than the line. Clean laps only, and rewound laps don't count. Your pace on the start screen is the average of your 5 best bands.
 
-**How hard the rivals are.** Pick Solo (a time trial against a ghost), Club (easy) or Elite (the fastest) under **Rivals**, in **Settings** on the start screen or on the track screen before you race. Settings also holds driving aids and the gearbox, so everything you set once is in one place.
+**How hard the rivals are.** Pick Solo (a time trial against a ghost), Club (easy) or Pro (the fastest) under **Rivals**, in **Settings** on the start screen or on the track screen before you race. Settings also holds driving aids and the gearbox, so everything you set once is in one place.
 
 **Today's band** is the same track for everyone each day. Set a clean lap and share your result: a row of squares showing which rivals you beat, with no spoilers.
 
@@ -94,17 +94,19 @@ Big moments briefly quiet the background textures. Rumble motors don't turn at a
 
 Every track has a code like `m-204` (size and seed) in the page address. Send someone the link and they get the exact same drop, the same circuit and the same physics. Your best lap and a ghost of it are saved in your browser per track.
 
-**Featured tracks.** Not sure which band to drop? The start screen has 11 featured tracks from 7,500 simulated drops. Nine are shaped like real F1 circuits: every drop is measured against 20 real circuits from the [TUM racetrack database](https://github.com/TUMFTM/racetrack-database), driven by this game's own car (it laps Monza in 1:16.9, against a real pole of about 1:18.8). Those nine come from the 29 drops closest to the real range on lap length, corners, longest straight, average speed and braking, with at most one bridge, and each is the standout of its kind: the most like a real circuit, a power circuit, the most technical, the stop-and-go, a figure of eight like Suzuka and more. Each note names the real circuit it is closest to. The last two are the weird ones: the most bridges, and roads stacked three high. Each shows a map of its circuit before you pick it.
+**Featured tracks.** Not sure which band to drop? The start screen has 11 featured tracks from 25,500 simulated drops, and all 11 are shaped like real F1 circuits. Every drop is measured against 20 real circuits from the [TUM racetrack database](https://github.com/TUMFTM/racetrack-database), driven by this game's own car (it laps Monza in 1:16.9, against a real pole of about 1:18.8). The featured tracks come from the 16 drops that sit inside the range of all 20 real circuits on every measure: lap length, corners per km, longest straight, average speed, braking zones, heavy braking and how much the road turns, with one loop and at most one bridge. Each is the standout of its kind: the most like a real circuit, a power circuit, the most technical, the stop-and-go, a figure of eight like Suzuka, the most hairpins, the twistiest and more. Each note names the real circuit it is closest to, and each shows a map of its circuit before you pick it.
 
-The featured list belongs to the current drop physics: change the band and every track changes. After any change to the drop, run the check (about 5 seconds). If it reports changed tracks, run the hunt, which rewrites the list in `index.html`. The first hunt after a physics change drops every band (about 17 minutes on 4 cores). Every drop it measures is kept in `tools/.seed-cache.json`, keyed by the exact game code that made it, so changing the picker and hunting again takes about 3 seconds. Neither needs anything installed beyond Node.
+The featured list belongs to the current drop physics: change the band and every track changes. After any change to the drop, run the check (about 5 seconds). If it reports changed tracks, run the hunt, which rewrites the list in `index.html`. A change to the drop rarely moves a band far: across a day of road-height changes, 99% of bands kept their exact circuit. So after a change the hunt re-drops only the 1 in 20 bands that were near real F1 last time: 7 minutes on 4 cores instead of 82 for all 25,500, with the same 11 picks. `--full` drops every band. Most drops are large bands, because only large bands make laps as long as F1's. Every drop it measures is kept in `tools/.seed-cache.json`, keyed by the exact game code that made it, so changing the picker and hunting again takes about 3 seconds. Neither needs anything installed beyond Node.
 
 | Featured tracks, measured against 20 real F1 circuits | Before | Now |
 |---|---|---|
-| Inside the real range on every measure | 0 of 11 | 0 of 11 |
-| Outside on one measure at most | 0 of 11 | 8 of 11 |
-| Measures missed, all 11 tracks together | 60 | 20 |
-| One bridge at most | 2 of 11 | 9 of 11 |
-| Average lap | 3.8 km | 5.0 km |
+| Drops in the hunt | 7,500 | 25,500 |
+| Drops inside the real range on every measure | 3 | 16 |
+| Featured tracks shaped like F1 (the rest were novelties) | 9 of 11 | 11 of 11 |
+| Inside the real range on every measure | 0 of 11 | 11 of 11 |
+| Measures missed, all 11 tracks together | 20 | 0 |
+| One bridge at most | 9 of 11 | 11 of 11 |
+| Average lap | 5.0 km | 4.9 km |
 
 ```bash
 node tools/seed-hunt.mjs check
@@ -112,6 +114,10 @@ node tools/seed-hunt.mjs check
 
 ```bash
 node tools/seed-hunt.mjs
+```
+
+```bash
+node tools/seed-hunt.mjs --full
 ```
 
 ## Measured, not guessed
@@ -381,8 +387,9 @@ Tried and dropped: a lens that bows lines outwards at speed. It squeezes the edg
 
 Pick **Beginner** or **Experienced** on the track screen, or change it from the pause menu mid-race. (In the code and the notes below they're `full` and `some` aids. A third level, Off, was retired in December 2026; a saved Off becomes Experienced.)
 
-- **Beginner** (full aids, the default) can't spin. The steering holds the turn you ask for, ABS stops the wheels locking, traction control stops wheelspin, and stability control catches any slide. It also cuts power in a corner so the car never pushes wide on the throttle, and if you're at full lock and still running wide, it lifts and dabs the brake until the car makes the turn. And the brakes ease off by themselves as you reach the speed the corner ahead allows, so holding the trigger down from the red line gets you to the corner at the right speed. A play tester squeezed at the red line and held on, and stopped in the middle of the road almost every time: F1 brakes shed 150 km/h a second. A robot driving that way stopped at 12 of 16 corners; now it stops at none and reaches the apex at 85% of the ideal speed. Below 54 km/h the brakes are all yours again. It only eases a press you started while too fast for the corner a second ahead: brake on the green, or anywhere you're under the corner's speed, and you get the full brakes (a full trigger for 1 s at 150 km/h used to shed 11 km/h there; now 76 km/h, the same as with no aids).
-- **Experienced** (some aids) on a wheel and pedals keeps ABS and traction control, and lets the car slide. Brake or lift too sharply into a corner and the rear steps out. You can catch it with opposite lock, and if you don't, the car holds the slide at about 11° and eases it back instead of spinning. Understeer control lifts the throttle when you're at full lock and running wide.
+- **Beginner** (full aids, the default) can't spin. The steering helps hold the turn you ask for, ABS stops the wheels locking, traction control stops wheelspin, and stability control catches any slide. It also cuts power in a corner so the car never pushes wide on the throttle, and if you're at full lock and still running wide, it lifts and dabs the brake until the car makes the turn. And the brakes ease off by themselves as you reach the speed the corner ahead allows, so holding the trigger down from the red line gets you to the corner at the right speed. A play tester squeezed at the red line and held on, and stopped in the middle of the road almost every time: F1 brakes shed 150 km/h a second. A robot driving that way stopped at 12 of 16 corners; now it stops at none and reaches the apex at 85% of the ideal speed. Below 54 km/h the brakes are all yours again. It only eases a press you started while too fast for the corner a second ahead: brake on the green, or anywhere you're under the corner's speed, and you get the full brakes (a full trigger for 1 s at 150 km/h used to shed 11 km/h there; now 76 km/h, the same as with no aids).
+  Eased off in December 2026, because it held your hand so firmly that skill barely showed: a clumsy robot driver never left the road and lapped as fast as a careful one. A first step went too far (a play tester found it too loose), so it now sits about halfway: the steering's hold is 80% as firm, the car can slide to about 4° before stability control catches it (was 3°), traction control lets a little more power through, and the brake assist eases to a tenth of your squeeze instead of a twentieth. It still can't spin and the rivals drive exactly as before. Measured with `node tools/handling-bench.mjs` (36 laps a robot): a clumsy controller driver now runs wide for 21 s but never gets stuck (was 0 s), and a robot that stamps the brakes at the red line and holds on stops in the road at only 1 corner of 310.
+- **Experienced** (some aids) on a wheel and pedals keeps ABS and traction control, and lets the car slide. Brake or lift too sharply into a corner and the rear steps out. You can catch it with opposite lock, and if you don't, the car holds the slide at about 11° and eases it back instead of spinning. On the brakes that catch tightens to about 5°, so a hard stop mid-corner wiggles but doesn't swap ends. Floor it past the tyres' limit and the rears spin: the revs flare, the tyres squeal and leave rubber, the pad buzzes and the tail steps out, so you feed the power in. Understeer control lifts the throttle when you're at full lock and running wide.
 
 **Harder levels that forgive.** The robot drivers showed the harder levels punished the wrong things. On Some, a skilled driver spent 12 s a lap off the road, mostly running wide on the throttle. A keyboard driver spun 4 times a lap. On Off, a keyboard driver who holds the keys couldn't finish a single lap on any of 12 tracks: a gas key is all or nothing, and all spins the rears. Three changes, each borrowed:
 
@@ -659,7 +666,7 @@ Measured with `node tools/sound-bench.mjs` (with the raw mix and the V10):
 
 ### Rivals drive the same car you do
 
-Seven CPU drivers race you over about 4 minutes: the lap count comes from how long the track takes, usually 3 or 4 laps. Pick the field on the track screen: **Club** (easy) or **Elite** (the fastest), or **Solo** for a time trial against a ghost. A Pro field between them was retired in December 2026; a saved Pro becomes Club, and results below that mention Pro were measured before then.
+Seven CPU drivers race you over about 4 minutes: the lap count comes from how long the track takes, usually 3 or 4 laps. Pick the field on the track screen: **Club** (easy) or **Pro** (the fastest), or **Solo** for a time trial against a ghost. The old Pro field between them was retired in December 2026 (a saved choice of it becomes Club), and Elite was then renamed Pro, in the code too. Saved wins and choices move with it: Elite's become Pro, the old Pro's become Club. Results below that mention Pro were measured on the old Pro field; Elite there is today's Pro.
 
 They get no help. Each one drives the same car through the same physics with the same three controls you have: steering, throttle and brake. There's no extra grip and no catch-up, so a driver who is behind stays behind unless they're faster. Each driver has a pace (how close to the car's limit they drive), a consistency (how much their corner speeds wander from lap to lap, and how often they overcook one) and a grid slot from qualifying. You start at the back.
 
@@ -724,7 +731,7 @@ Borrowed: the safe following gap from [Mobileye's RSS](https://arxiv.org/abs/170
 
 Play testing also said a bunch of rivals got stuck at the back while 1 or 2 drove off. To split pace from traffic, a bench (`node tools/spread-bench.mjs`, 20 Pro races on 10 tracks) runs each race, then each driver alone from the same grid slot. The winner finished 13.6 s ahead of last. 9.1 s of that was pace: a Pro field spanned 1.2% to 4.5% off the limit, plus up to ±1.2% of form on the day, so the fastest and slowest could be 5% apart, about 3 s a lap. The other 4.5 s or so was traffic, nearly all of it on lap 1, where the pack queues through the opening corners while the pole sitter has clean air.
 
-Each field now spans 2% (Club 5.25% to 7.25%, Pro 1.85% to 3.85%, Elite 0 to 2%, since made faster and closer: see below), about a real F1 grid's spread, with the middle where it was, and form on the day is ±0.5%. Winner to last fell from 13.6 s to 10.8 s, and P2's gap from 2.8 s to 2.3 s. Side by side rose from 29 s to 35 s a race, and the finishing order follows pace less strictly (rank correlation 0.85 to 0.76): closer cars swap places more. Touches stayed the same.
+Each field now spans 2% (Club 5.25% to 7.25%, Pro 1.85% to 3.85%, Elite 0 to 2%; since then Club moved 1% quicker to 4.25% to 6.25%, then back 0.2% to 4.45% to 6.45%, and Elite was made faster and closer: see below), about a real F1 grid's spread, with the middle where it was, and form on the day is ±0.5%. Winner to last fell from 13.6 s to 10.8 s, and P2's gap from 2.8 s to 2.3 s. Side by side rose from 29 s to 35 s a race, and the finishing order follows pace less strictly (rank correlation 0.85 to 0.76): closer cars swap places more. Touches stayed the same.
 
 The lap-1 queue resisted every fix tried: dropping the first-lap extra gap, a shorter following margin, a longer tow, a grid closer to pace order, and rivals that pull away as soon as the car ahead does. Each moved winner-to-last by 1 s at most, and most traded it for more touches. A short race makes lap 1 count for a lot.
 
@@ -762,6 +769,8 @@ At the fastest pace a CPU driver can manage, the robot won all 30 races, led by 
 | Spins | 0 | 0 |
 
 A driver at the braking line's pace now finishes about 2nd instead of fighting the leader all race: Elite is for drivers faster than that. One thing didn't change: a car that drives straight at the pack still gains 5 places in the first 20 s, while the rivals queue behind each other through the opening corners (see A closer field).
+
+Then play testing asked for Elite a tiny bit easier: it moved 0.2% slower, to 0.25% past the braking line's plan down to 0.95% off it. The same robot at 99% grip now wins 12 of 30 races instead of 7, still fighting 10 to 19 s in every tenth of the race; at 97% grip it wins 3 instead of 0. Elite was then renamed Pro.
 
 ### Every device drops the same band
 
@@ -816,7 +825,7 @@ Across 50 large drops:
 
 - **A bridge carries on over a cutting.** Where a bridge's approach runs on the hillside right beside a sunken road, there's no room for a bank between them, and the land dropped in a near-vertical step. Now the bridge is lengthened over it on pillars, as engineers lengthen one over a cutting, and gaps of a few metres between two spans become one deck. Spots steeper than 1 in 1.5 over all 7,500 drops: 138 → 4.
 
-Across all 7,500 featured-hunt drops, tracks with a land defect (folds aside): 932 before this work, 103 at the last release, 42 now. Still to fix: 28 road edges just over 0.5 m above the land, 18 places a bridge deck runs within 1.5 m of the ground, 6 short raised stretches beside a bridge with air under them, and 4 steep spots.
+Across 7,500 drops (seeds 1 to 500 small, 1 to 1,000 medium, 1 to 6,000 large), tracks with a land defect (folds aside): 932 before this work, 103 at the last release, 42 now. Still to fix: 28 road edges just over 0.5 m above the land, 18 places a bridge deck runs within 1.5 m of the ground, 6 short raised stretches beside a bridge with air under them, and 4 steep spots.
 
 ### Nothing stands on the road, and everything beside it is solid
 
@@ -968,6 +977,8 @@ tools/pack-bench.mjs        Measures the fight through the field: a fast car fro
 tools/gearbox-bench.mjs     Measures the gearboxes: launches, shift points, downshifts, and robots that shift like people
 tools/frame-bench.mjs       Measures frame time: races in real Chrome at a MacBook Air's screen size and times every pass
 tools/sound-bench.mjs       Measures the sound: a robot's lap through the game's own synth, for loudness, scrub and speed you hear
+tools/shot-bench.mjs        Photographs fixed shots round the car on the grid, at any hour, in a browser with no GPU, and counts what a frame draws
+tools/photo-score.py        Scores shots as photo or game with CLIP ViT-L/14, and the paired change between two runs
 tools/fit-grade.py          Fits the colour grade to reference photos: lightness, contrast, shadows, strongest colours, colourfulness, road colour
 tools/sky-encode.py         Turns a photographed sky (.hdr) into the game's dawn and sunset sky textures
 textures/                   Photo-scanned ground, road, gravel, bark, shutters and facades (CC0), and the tree atlases, 27 MB
@@ -1037,7 +1048,7 @@ Every circuit is built in one of six settings, each made from what famous circui
 - **Parkland:** a patchwork of farms and hedgerows, a lake in the infield, a Ferris wheel by the main straight.
 - **Forest:** pines from 45 m off the tarmac right up to the fences, and forested hills.
 - **Desert:** a watered green verge, then sand and wind ripples, palms, scrub, low dunes and a viewing tower.
-- **Ocean town (street circuit):** painted houses with shutters, balconies and tiled roofs line the road and climb a hillside some 260 m high; the sea comes to within 70 m of the track, with a beach, a marina of yachts and a palm promenade.
+- **Ocean town (street circuit):** painted houses with shutters, balconies and tiled roofs line the road and fill a bay, as at Monaco or Menton: the hills close round it in headlands 300 to 440 m high, the town climbs the lower slopes and two ravines, and above it the hills stay wild, scrub and umbrella pines. The sea comes to within 70 m of the track. The harbour is laid out like Port Hercule's: a stone quay along the town front, a breakwater with rock armour and a green and a red harbour light at the entrance, pontoons with yachts moored stern-to (some sailing yachts, a few tenders crossing), mid-size yachts along the moles, and superyachts of 40 to 110 m backed onto the breakwater. Most hulls are white, some navy or grey, always with white decks. A few more yachts ride at anchor offshore. The water mirrors the hulls, quays, houses and hills through small moving ripples, deep Mediterranean blue going turquoise near the shore. Past the breakwater a 50 to 60 m limestone headland carries an old town with a palace and a domed cathedral, as Monaco's Rock does, and a campanile with a tiled roof stands in the lower town. The houses wear louvred shutters, mostly forest green, and a quarter of them are shut. Replays add a long-lens shot from across the harbour, and the corners get up to six grandstands instead of three.
 - **City (street circuit):** stone and brick blocks with shop fronts, signs and awnings, plane trees and lamp posts along the pavement, side streets, a downtown of glass and stone towers, and solid blocks out to the horizon.
 - **Alpine:** pasture and conifer woods in a valley ringed by ridged, snow-capped mountains.
 
@@ -1160,6 +1171,28 @@ The whole landing is spread the same way. The circuit is built while the band is
 
 Still off: the city circuit reads about 0.3 stops too dark on its open road and walls, and single points can be off by up to half a stop, because 96 directions sometimes miss a small, bright, sunlit patch.
 
+### Light that behaves like light
+
+Four gaps between the game's light and real light, each closed by doing the physics rather than tuning the look.
+
+- **The cars reflect the world.** Paint, carbon, rims and visors are curved mirrors. They used to reflect a sky baked once over a flat grey disc, so a car on the grid showed no road, barrier, grandstand or bridge in its bodywork. Now a 360° photo is taken from your car while you race, the way Forza Motorsport's cars reflect their surroundings: two of its six sides a frame, so all of it 20 times a second at 60 fps, blurred for each roughness and handed to every car. The floor and the undersides now reflect the shaded road beneath them and sit dark, instead of glowing with a grey that wasn't there. Phones keep the baked sky.
+- **Concrete takes shadows.** Bridge pillars, decks, parapets, abutments, walls, barriers and boards had sun shadows switched off: they are two-sided, and two-sided surfaces shaded themselves in stripes. So a pillar standing in its bridge's shade glowed as if in full sun. The cause was three.js nudging each surface out of its own shadow along its stored normal, which for a face lit from behind is away from the sun. The nudge now always goes towards the sun, and every one of those surfaces takes shadows again.
+- **Shadow edges are as soft as the sun makes them.** The sun is a disc 0.53° across, so an edge blurs by about 1 cm for every metre between the caster and the ground ([Fernando 2005](https://developer.download.nvidia.com/shaderlibrary/docs/shadow_PCSS.pdf)). three.js blurred every edge by the same 2 texels, about 15 cm round the car. Now each pixel finds how far above it the thing shading it is, and blurs by that much, down to three quarters of a texel: crisp where a tyre meets the road, softer under a grandstand roof.
+- **Hills cast shadows.** The land never went into the sun's shadow map, so the valley behind a hill was lit as if the hill weren't there. At dawn the sun is 4° up, where a 40 m hill throws a shadow 570 m long. Once per circuit and hour, the graphics card marches from every point of the land towards the sun and keeps how high the sun's ray has to climb to clear the hills, and how far off the hill that sets it is. Ground, trees and buildings all read it, with the soft edge the sun's disc gives at that distance (about 5 m from a ridge 500 m away).
+
+![The grid under the bridge, before and after: pillars in the deck's shade are now as dark as the grass round them](docs/pillar-shade.jpg)
+
+What it measured, on 6 shots round the car on the grid (`tools/shot-bench.mjs`, scored by `tools/photo-score.py`):
+
+| Check | Before | Now |
+|---|---|---|
+| Land in a hill's shadow at dawn, Rollercoaster (`l-3006`) | 0% | 12% |
+| Picked as a photo, CLIP ViT-L/14, `m-204` by day | 7.3% | 7.1% (better on 1 of 6) |
+| Picked as a photo, CLIP ViT-L/14, `l-3006` at dawn | 9.6% | 9.3% (better on 2 of 6) |
+| Triangles a frame, chase camera, `m-204` / `l-3006` | 2.04 M / 2.28 M | 3.59 M / 4.74 M |
+
+The photo score doesn't see any of it, as it didn't see grading tweaks either: a change of a few tenths of a point either way is noise to it, and it reacts to what is in a frame more than to how it's lit. The reflections cost the extra triangles: each of the probe's six sides draws about the whole circuit, because its scenery is merged into a few meshes that span it. The grass cards are left out of it. When the resolution governor has had to shed pixels, the probe draws one side a frame instead of two. All of this was measured with software rendering and no GPU, so the frame time on a real GPU is not measured yet: run `node tools/frame-bench.mjs` on a Mac to see it.
+
 ### Seen in visible light
 
 The environment was scored again on 12 circuits (two per setting) from 8 or 9 fixed views each, 102 frames, with the cars hidden. The same CLIP model judged each frame with two sets of five "photo or game" prompt pairs: one used while making changes, one held back and only read at the end. Every change was compared frame by frame against the old build, with a 95% interval.
@@ -1194,6 +1227,7 @@ Where things go beside the road now follows the FIA's own rulebooks for Grade 1 
 - **Kerbs where circuits lay them.** On the inside of a bend, and on the outside only from its middle to just past the exit, where the line runs wide. They used to line both sides of every bend, the outside of the way in included.
 - **A pit lane you can see.** The ground under the pits is levelled twice: once for the road, then again once the pits are placed. The second pass reused the first one's work, so wherever the land beside the pits wasn't flat (all 3 tracks checked) the hillside stood over the pit lane, up to 3 m on l-53, and you saw grass. It also hid the tunnel's level ground. The pit straight now has what Appendix O asks for: tarmac up to the pit wall, a debris fence on the wall, an entry lane that peels off the track over 100 m and an exit that rejoins it (each built only where it's clear of the rest of the lap), the 80 km/h limit lines, a box marked out in front of every garage, and tarmac grip in the lane (it drove like grass).
 - **Marshals at their posts.** Each marshal post has three marshals in orange overalls beside the hut, who turn to follow you but never cheer, and the three 6 kg extinguishers Appendix H asks of every post. A recovery crane, boom stowed, waits behind the barrier before each of the six biggest stops.
+- **A service road behind the barriers.** 3.5 m of asphalt behind the marshal posts and floodlights, the way in for marshals, rescue and recovery, on about 90% of the barrier length (0% before). It follows the ground: on hilly l-53, 0.3% of points sit off it (worst 54 cm) where the road at track height had 43% of the road more than 15 cm off. The cranes park on it; fans, their fence and the grandstands stand behind it. Not on street circuits or beside the garages.
 - **Fans on the second line of protection.** Banks of fans and corner grandstands stand 4 m further back, behind a 2 m spectator fence, leaving a buffer behind the debris fence for marshals and their vehicles.
 
 | 33 open-ground circuits, 124 km | Before | Now |
@@ -1348,7 +1382,7 @@ All of it runs on the graphics card from your car's position, so it costs nothin
 - Sideways bending in the ribbon is about 7× stiffer than flat bending. For this band's cross-section the real ratio is about 50×. Past 7× it makes little visible difference to how the band lands.
 - The band is drawn narrower than a real mini band (about 1% of its length, against 8%). At full width, track sections would sit about 300 m apart.
 - Ground bounce and rubber-on-grass friction are estimates. I couldn't find measured values.
-- Roads have no camber or banking, and the hills don't cast shadows yet (they're shaded by the sun's angle only). A building on a slope stands at the height of its centre.
+- Roads have no camber or banking. The distant ranges on the horizon cast no shadows on the circuit (the land round it does). A building on a slope stands at the height of its centre.
 - As a circuit appears, its scenery grows out of the ground at the circuit's average height, so on a big hill some of it rises from inside the slope for a third of a second.
 - Echoes come from the nearest wall each side and a deck overhead, not from every surface. Rivals don't echo.
 - With some or no aids, even the careful test robot runs wide on a few corners (about 11 s off the road per lap with some aids), because it floors the throttle wherever the plan says and a grippier rear then pushes the front wide. A person lifts. The robots don't yet, so these off-road figures are a ceiling, not what you'll see.
