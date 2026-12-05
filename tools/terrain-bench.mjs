@@ -34,7 +34,8 @@ function engineCode() {   // as tools/seed-hunt.mjs: the game's own code, cut ou
     pick(/^const BAND_COLORS/), grab('const BAND_W = RB', '// ---------- Band rendering'), grab('const NAMES_A', '// ---------- Track meshes'), pick(/^const (MU|CP|BRAKE|AI|brakeAccel) =/)].join('\n');
 }
 globalThis.self = globalThis; new Function(readFileSync(THREE_SRC, 'utf8'))();   // the vendored build sets self.THREE, then its examples use it
-const E = new Function('THREE', engineCode() + '\nreturn { prepareBand, groundOf, spansOf, pillarsOf, PIER, abutOf: typeof abutOf === \'function\' ? abutOf : null, retainOf: typeof retainOf === \'function\' ? retainOf : null, approachWalls: typeof approachWalls === \'function\' ? approachWalls : null, SIZES, W, LAND };')(globalThis.THREE);
+const E = new Function('THREE', engineCode() + '\nreturn { prepareBand, groundOf, spansOf, pillarsOf, PIER, abutOf: typeof abutOf === \'function\' ? abutOf : null, retainOf: typeof retainOf === \'function\' ? retainOf : null, approachWalls: typeof approachWalls === \'function\' ? approachWalls : null, SIZES, W, LAND, DECK: typeof DECK === \'number\' ? DECK : 0.25 };')(globalThis.THREE);
+const DECKH = E.DECK;   // how far above the land a road is built as a deck with parapets (the game's own DECK)
 
 const args = process.argv.slice(2), opt = (k, d) => { const i = args.indexOf(k); return i < 0 ? d : args.splice(i, 2)[1]; };
 const DUMP = opt('--dump', null), N = +opt('--n', 50), SIZE = opt('--size', 'l'), codes = args.length ? args : Array.from({ length: N }, (_, i) => `${SIZE}-${i + 1}`);
@@ -52,7 +53,7 @@ export function lint(T) {
   const AW = E.approachWalls ? E.approachWalls(T) : null;   // a deck on its approach walls is held up (approachWalls, as the mesh builds them)
   const ledges = [];   // judged once the abutments' walled ground is known
   for (let i = 0; i < M; i++) {
-    const e = T.E[i], raised = T.L[i] > 0.25;
+    const e = T.E[i], raised = T.L[i] > DECKH;
     let poke = 0; for (let o = -hw; o <= hw; o += 2) { const [x, z] = P(i, o); poke = Math.max(poke, g(x, z) - e); }
     // another road crossing over or under is not this road's ground: skip samples near a different part of the lap within 12 m of height
     if (poke > 0.05) { const [x, z] = P(i, 0); at('poke', poke, i, x, z); }
@@ -82,7 +83,7 @@ export function lint(T) {
     const k = b * nx + a, x = x0 + a * c, z = z0 + b * c, d = T.gap(x, z, 150); if (d >= 150 || d < hw + 1 || walled[k]) continue;
     if (sl[k] > 1 / 1.5) { at('cliff', sl[k], -1, x, z); const bin = 'cliff@' + Math.min(120, Math.floor(d / 20) * 20); D[bin] = (D[bin] || 0) + 1;
       let ni = -1, nd = Infinity; for (let j = 0; j < M; j++) { const q = (T.X[j] - x) ** 2 + (T.Z[j] - z) ** 2; if (q < nd) { nd = q; ni = j; } }
-      const other = T.gap(x, z, 150, j => lapGap(ni, j) > 25), raised = T.gap(x, z, 60, j => T.L[j] > 0.25) < 60;
+      const other = T.gap(x, z, 150, j => lapGap(ni, j) > 25), raised = T.gap(x, z, 60, j => T.L[j] > DECKH) < 60;
       const why = raised ? 'cliff:bridge' : other < 150 ? 'cliff:two-roads' : 'cliff:one-road'; D[why] = (D[why] || 0) + 1; }
     const turn = Math.max(Math.abs(sl[k + 1] - sl[k - 1]), Math.abs(sl[k + nx] - sl[k - nx])) / 2;
     if (turn > 0.25) at('crease', turn, -1, x, z);

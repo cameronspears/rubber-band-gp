@@ -25,11 +25,11 @@ ws.onmessage = e => { const m = JSON.parse(e.data); if (pend.has(m.id)) { pend.g
 const send = (method, params = {}) => new Promise(r => { const i = ++id; pend.set(i, r); ws.send(JSON.stringify({ id: i, method, params })); });
 const ev = async expr => { const m = await send('Runtime.evaluate', { expression: expr, awaitPromise: true, returnByValue: true }); if (m.result.exceptionDetails) throw new Error(JSON.stringify(m.result.exceptionDetails)); return m.result.result.value; };
 const until = async (expr, ms) => { const end = Date.now() + ms; while (Date.now() < end) { try { if (await ev(expr)) return true; } catch {} await sleep(250); } return false; };
-const CHECK = `(() => { const T = track, hw = W / 2, V = THREE.Vector3, rc = new THREE.Raycaster(), objs = [];
+const CHECK = `(() => { const T = track, hw = W / 2, DK = typeof DECK === 'number' ? DECK : 0.25, V = THREE.Vector3, rc = new THREE.Raycaster(), objs = [];
   trackGroup.traverse(o => { if (o.isMesh && !o.isInstancedMesh) objs.push(o); }); const all = objs.concat([hillMesh]);
   const down = (x, z, list, below = Infinity) => { rc.set(new V(x, 3000, z), new V(0, -1, 0)); rc.far = 6000; const h = rc.intersectObjects(list, false).filter(q => q.point.y <= below); return h.length ? h[0].point.y : null; };
   const r = { edges: 0, open: {}, poke: 0, sunk: 0 };
-  for (let i = 0; i < T.M; i++) { const j = (i + 1) % T.M; if (T.L[i] > 0.25 || T.L[j] > 0.25 || (T.span && (T.span[i] || T.span[j]))) continue;
+  for (let i = 0; i < T.M; i++) { const j = (i + 1) % T.M; if (T.L[i] > DK || T.L[j] > DK || (T.span && (T.span[i] || T.span[j]))) continue;
     for (const sg of [-1, 1]) {
       const trap = T.GW[i] > 0 && T.GW[j] > 0 && T.GS[i] === sg && T.GS[j] === sg, kb = T.kerb[i] && T.kerb[j], pit = T.pitLane && T.pitLane(i) && T.pitLane(j) && Math.sign(T.pitLane(i)[0]) === sg;
       const es = [['road', hw, hw, 1, ROAD_Y]];   // kind, offset at i and j, which way is open ground (1: away from the road), height over the road line
