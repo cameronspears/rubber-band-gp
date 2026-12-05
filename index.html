@@ -4898,31 +4898,57 @@ const helmetGeo = (() => {
 })();
 // Helmet paint, shared by the shell and the clear visor over it (so the paint shows through the visor where it isn't
 // tinted). In the head's own frame: a, e the azimuth and elevation round the shell centre; px one pixel in radians.
-// fx returns how matte (vents, lining) and how metallic (the candy flake in the team colour) each point is.
+// fx returns how matte (the trim), how metallic (the candy flake in the team colour) and whether on the visor strip each point is.
+// Helmet artwork, laid out as real race lids are (photos of Piastri's 2024 and Grosjean's 2012 helmets): the driver
+// sells every patch of it, so it is covered. The title sponsor across the visor strip, on the crown top for the onboard
+// camera and on the chin; partners on the brow, both cheeks and the back; the maker's oval; a small race number on
+// each cheek and a big one at the back; a flag; the FIA homologation hologram. Under it all the design: the team
+// colour over the crown fading out in halftone dots, a swoosh with gold pinstripes, and hatching over the dark lower back.
 const HELM_GLSL = `
-  float dec(int k, vec2 uv) { vec4 r = uDec[k]; return all(greaterThanEqual(uv, vec2(0.))) && all(lessThanEqual(uv, vec2(1.))) ? texture2D(tLivery, mix(r.xy, r.zw, uv)).r : 0.; }   // a decal from the team's sheet (LIVERY): red is its ink
+  vec2 dec(int k, vec2 uv) { vec4 r = uDec[k]; return all(greaterThanEqual(uv, vec2(0.))) && all(lessThanEqual(uv, vec2(1.))) ? texture2D(tLivery, mix(r.xy, r.zw, uv)).rg : vec2(0.); }   // a decal from the team's sheet (LIVERY): red its ink, green its gold
   #define hb(x, hw) clamp(min(((hw) - abs(x)) / px + .5, 2. * (hw) / px), 0., 1.)
   #define hs(x) clamp((x) / px + .5, 0., 1.)
   #define sq(x, y, n) pow(pow(abs(x), n) + pow(abs(y), n), 1. / n)
+  #define GOLD vec3(.85, .62, .1)
+  #define LUM(c) dot(c, vec3(.2126, .7152, .0722))
+  vec3 put(vec3 col, int k, vec2 uv, vec3 ink) { vec2 c = dec(k, uv); return mix(mix(col, ink, c.x), GOLD, c.y * .9); }
   vec3 helmPaint(vec3 o, vec3 team, float px, out vec3 fx) {
     vec3 d = normalize(o - vec3(0., ${HELM.c.toFixed(3)}, 0.)); float a = atan(d.z, d.x), e = asin(clamp(d.y, -1., 1.)), aa = abs(a);
-    vec3 base = dot(team, vec3(.2126, .7152, .0722)) > .55 ? vec3(.025) : vec3(.86, .86, .84);
+    #define SU(back, front) (a > 0. ? (back - aa) / (back - front) : 1. - (back - aa) / (back - front))   // across a patch on either cheek, reading back to front on the right, front to back on the left: never mirrored
+    vec3 base = LUM(team) > .55 ? vec3(.025) : vec3(.86, .86, .84), deep = team * .38;
     float crown = e - (.62 - .55 * smoothstep(.7, 2.8, aa) + .05 * sin(aa * 3.));       // the team colour pours over the top and down the back
     float swoosh = e - (-.28 + .42 * smoothstep(.55, 2.4, aa));                          // a band from the chin bar sweeping back up into it
     float m = max(hs(crown), hb(swoosh, .055) * step(.5, aa));
     m = max(m, hs(-.38 - e) * hs(1.2 - aa));                                             // chin bar
+    // Halftone: dots of the team colour, shrinking as they fall away below the crown.
+    vec2 cell = vec2(a * cos(e), e) / .042, cf = fract(cell) - .5; float fall = clamp(-crown / .2, 0., 1.);
+    float dots = (1. - fall) * step(.001, -crown) * smoothstep(.75, 1.05, aa) * (1. - smoothstep(2.5, 2.8, aa));
+    m = max(m, clamp((dots * .5 - length(cf)) * .042 / px + .5, 0., 1.) * step(.02, dots));
     vec3 col = mix(base, team, m);
-    float low = hs(-(swoosh + .075)) * hs(aa - 1.3);                                   // the lower back in a deep shade of the team colour
-    col = mix(col, team * .38, low); m = max(m, low);
-    col = mix(col, vec3(.85, .62, .1), .9 * max(hb(crown, .007), hb(abs(swoosh) - .07, .005) * step(.62, aa)));   // gold pinstripes
+    float low = hs(-(swoosh + .075)) * hs(aa - 1.3);                                     // the lower back in a deep shade of the team colour,
+    col = mix(col, deep, low); m = max(m, low);
+    col = mix(col, team * .7, low * hb(fract((aa * .8 + e) / .045) - .5, .12) * smoothstep(1.5, 1.9, aa));   // hatched with fine diagonal lines
+    col = mix(col, GOLD, .9 * max(hb(crown, .007), hb(abs(swoosh) - .07, .005) * step(.62, aa)));   // gold pinstripes
+    vec3 ink = LUM(col) > .45 ? (LUM(team) < .45 ? team : vec3(.03)) : vec3(.93);       // decals print in whatever reads on the paint under them
     fx = vec3(0., m * .55, 0.);
-    if (e > .165 && e < .29 && aa < .95) { col = vec3(.02); fx.y = 0.; fx.z = 1.; col = mix(col, vec3(.92), dec(3, vec2(.5 - a / 1.9, (e - .165) / .125))); }   // sponsor strip across the visor top: the title sponsor
-    float side = (2.65 - aa) / 1.05;                                                     // the team sponsor along each side of the crown
-    if (side > 0. && side < 1. && e > .2 && e < .44) col = mix(col, m > .5 ? base : team, dec(1, vec2(a > 0. ? side : 1. - side, (e - .2) / .24)));
-    float ov = sq((aa - 1.15) / .3, (e + .42) / .1, 2.);                                 // the maker's oval on the chin bar
+    if (e > .165 && e < .29 && aa < .95) { col = vec3(.02); fx = vec3(0., 0., 1.); col = put(col, 3, vec2(.5 - a / 1.9, (e - .165) / .125), vec3(.92)); }   // visor strip: the title sponsor
+    else if (e > .31 && e < .39 && aa < .34) { float p = hs(.012 - (sq(a / .34, (e - .35) / .04, 6.) - 1.) * .04); col = mix(col, vec3(.02), p); col = put(col, 5, vec2(.5 - a / .62, (e - .315) / .07), vec3(.92)); fx.y *= 1. - p; }   // brow: a technical partner on a black patch
+    if (d.y > .8) col = put(col, 0, vec2((o.z + .065) / .13, (o.x + .012) / .024), ink);  // crown top, read by the onboard camera
+    if (e > .2 && e < .44) col = put(col, 1, vec2(SU(2.65, 1.6), (e - .2) / .24), ink);  // cheeks: the second sponsor high...
+    if (e > .48 && e < .57) col = put(col, 5, vec2(SU(2.45, 1.85), (e - .48) / .09), ink);   // ...a partner above it...
+    if (e > -.46 && e < -.24) col = put(col, 6, vec2(SU(2.5, 1.55), (e + .46) / .22), ink);  // ...the title sponsor low...
+    if (e > -.62 && e < -.42) col = put(col, 4, vec2(SU(.82, .52), (e + .62) / .2), ink);    // ...and the race number on the chin bar
+    { float u = SU(1.95, 1.71), v = (e - .04) / .1; if (u > -.08 && u < 1.08 && v > -.12 && v < 1.12) {   // a flag sticker behind the pivot, thin dark border
+      col = mix(vec3(.03), u < .333 ? team : u < .667 ? vec3(.93) : GOLD, step(0., u) * step(u, 1.) * step(0., v) * step(v, 1.)); fx.y = 0.; } }
+    if (e > -.66 && e < -.5 && aa < .42) col = put(col, 0, vec2(.5 - a / .84, (e + .66) / .16), ink);   // chin: the title sponsor again
+    float ov = sq((aa - 1.15) / .3, (e + .42) / .1, 2.);                                 // the maker's oval on the cheek
     if (ov < 1.15) { col = mix(col, vec3(.08), hs(1.15 - ov)); col = mix(col, vec3(.93), hs(1. - ov)); float u = (aa - .87) / .56;
-      col = mix(col, vec3(.75, .08, .08), dec(2, vec2(a > 0. ? 1. - u : u, (e + .52) / .2)) * step(ov, 1.)); fx.y *= hs(ov - 1.15); }
-    if (aa > 2.75 && e > -.42 && e < -.05) col = mix(col, m > .5 ? base : team, dec(4, vec2(.5 + sign(a) * (3.1416 - aa) / .78, (e + .42) / .37)));   // race number at the back
+      col = mix(col, vec3(.75, .08, .08), dec(2, vec2(a > 0. ? 1. - u : u, (e + .52) / .2)).x * step(ov, 1.)); fx.y *= hs(ov - 1.15); }
+    float bu = .5 + sign(a) * (3.1416 - aa) / .78;                                       // across the back
+    if (aa > 2.75 && e > -.42 && e < -.05) col = put(col, 4, vec2(bu, (e + .42) / .37), ink);   // the race number at the back...
+    if (aa > 2.6 && e > -.62 && e < -.46) col = put(col, 3, vec2(.5 + sign(a) * (3.1416 - aa) / 1.08, (e + .62) / .16), ink);   // ...a sponsor under it...
+    { float hu = (3.1416 - aa) * sign(a) / .07, hv = (e + .7) / .045; if (abs(hu) < 1. && abs(hv) < 1.) {   // ...and the FIA hologram, a silver tag that shifts colour
+      col = mix(vec3(.75, .77, .8), .55 + .35 * cos(6.2832 * (vec3(0., .33, .67) + hu * .6 + hv * .4)), .35); fx.y = .9; } }
     float trim = hs(.007 - (o.y + .0245 + .0105 * cos(2. * a)));                          // black rubber trim round the shell's bottom edge (measured off the model)
     fx.x = trim; fx.y *= 1. - trim; col = mix(col, vec3(.015), trim);
     return col;
