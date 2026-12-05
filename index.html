@@ -3642,13 +3642,13 @@ function trackFace(T, off, y0, y1, inc, uLen, flip) {
 }
 function* buildScenery(T, details) {   // yields between its biggest parts: a frame each (landSteps)
   const M = sceneryMats(), V = venueMap(T), VN = VENUES[T.venue], hw = W / 2, r = rng(T.M * 131 + 17), r0 = r, g = new THREE.Group(), s0 = T.solid.length;   // solids from here on stand on the ground: lifted onto it at the end
-  const L = { fan: [], fanSit: [], crew: [], paint: [], door: [], glaze: [], steel: [], hip: [], car: [], tent: [], lump: [], pine: [], broad: [], palm: [], cone: [], yacht: [], tower: [], town: [], block: [], lamp: [], d1: [], d2: [], d3: [], walk: [], iron: [], bird: [], modern: [], pool: [], basin: [], disc: [], dome: [] };
+  const L = { fan: [], fanSit: [], crew: [], paint: [], door: [], glaze: [], steel: [], hip: [], car: [], tent: [], lump: [], pine: [], broad: [], palm: [], cone: [], yacht: [], tower: [], town: [], block: [], lamp: [], walk: [], iron: [], bird: [], modern: [], pool: [], basin: [], disc: [], dome: [] };
   const wi = i => (i % T.M + T.M) % T.M, yawAt = i => -Math.atan2(T.TZ[i], T.TX[i]);
   const at = (i, along, off) => [T.X[i] + T.TX[i] * along + T.NX[i] * off, T.Z[i] + T.TZ[i] * along + T.NZ[i] * off];
   const clearOf = (x, z, d) => T.gap(x, z, d) >= d;
   // Nothing stands on the road or its kerbs, at any height: a box footprint is checked every 3 m or less, anything else
   // by the radius it spreads to (a pine's lowest tier, a tent). Whatever would clip is simply not put.
-  const edge = hw + 1.5, FOOT = { car: 2.3, tent: 1, lump: 1, pine: 5.6, broad: 6.5, palm: 4.5, cone: 1, yacht: 7, tower: 0.7, d1: 0.8, d2: 0.8, d3: 0.8 };
+  const edge = hw + 1.5, FOOT = { car: 2.3, tent: 1, lump: 1, pine: 5.6, broad: 6.5, palm: 4.5, cone: 1, yacht: 7, tower: 0.7 };
   const rectClear = (x, z, yaw, sx, sz) => { const c = Math.cos(yaw), s = Math.sin(yaw), na = Math.ceil(sx / 3), nb = Math.ceil(sz / 3), pad = edge + Math.hypot(sx / na, sz / nb) / 2;
     for (let a = 0; a <= na; a++) for (let b = 0; b <= nb; b++) { const u = (a / na - 0.5) * sx, v = (b / nb - 0.5) * sz; if (!clearOf(x + c * u + s * v, z - s * u + c * v, pad)) return false; } return true; };
   const BOXY = new Set(['paint', 'door', 'glaze', 'steel']), GREEN = new Set(['pine', 'broad', 'palm', 'cone', 'lump']);   // boxes, told apart only by what they're made of; trees and hedges
@@ -3875,12 +3875,12 @@ function* buildScenery(T, details) {   // yields between its biggest parts: a fr
 
   yield;
   // Corners: braking boards on the way in, a bank of fans on the outside.
-  const apex = [];
+  const apex = [], signs = [];
   for (let i = 0; i < T.M; i++) { let lo = true, hi = 0; for (let k = -25; k <= 25; k++) if (T.VT[wi(i + k)] < T.VT[i]) lo = false; for (let k = -90; k < 0; k++) hi = Math.max(hi, T.VT[wi(i + k)]); if (lo && hi - T.VT[i] > 12) apex.push([hi - T.VT[i], i]); }
   apex.sort((a, b) => b[0] - a[0]);
   for (const [, ap] of apex) {
     const sg = T.GS[ap], b = bars[sg > 0 ? 1 : 0];
-    for (let d = 1; d <= 3; d++) { const i = wi(ap - 12 - d * 25), [x, z] = at(i, 0, sg * (hw + 5)); if (b.ok[i] && clearOf(x, z, hw + 4)) { box(i, 0, sg * (hw + 5), 0, 0.12, 2.2, 0.12, 0x8a8f95, 'steel'); put('d' + d, x, 2.1, z, Math.atan2(-T.TX[i], -T.TZ[i]), 1, 1, 1, 0xffffff); } }
+    for (let d = 1; d <= 3; d++) { const i = wi(ap - 12 - d * 25), [x, z] = at(i, 0, sg * (hw + 5)); if (b.ok[i] && clearOf(x, z, hw + 4)) { const s = { x, z, yaw: Math.atan2(-T.TX[i], -T.TZ[i]), d }; signs.push(s); T.solid.push(Object.assign(hitCircle(x, z, 0.4, 0, 2.7), { sign: s })); } }
   }
   // The biggest stops get a grandstand round the outside where one fits, as every famous circuit has at its big
   // corners, or else a bank of standing fans; a TV camera tower watches each of the first ten from beyond the apex.
@@ -4474,9 +4474,48 @@ function* buildScenery(T, details) {   // yields between its biggest parts: a fr
   yield;
   for (const [geo, mat, list] of [[PROP.box, M.built, L.paint], [PROP.box, M.door, L.door], [PROP.box, M.glaze, L.glaze], [PROP.box, M.steel, L.steel], [M.fanGeo, M.fan, L.fan], [M.fanGeo, M.crew, L.crew], [M.fanSitGeo, M.fanSit, L.fanSit], [M.fanGeo, M.walk, L.walk], [ROOF_GEO, M.roof, L.hip], [PROP.car, M.paint, L.car], [PROP.tent, M.paint, L.tent], ...(IMPOSTOR.imp_shrub1 ? [] : [[PROP.lump, mats.bush, L.lump]]),
     ...(IMPOSTOR.imp_quiver ? [] : [[PROP.palm, M.frond, L.palm], [TREE_GEO.trunk, mats.trunk, L.palm.map((v, k) => k % 8 === 7 ? 0xffffff : v)]]),
-    ...impostorLists(L, (x, z) => clearOf(x, z, edge + 4) && (!builtReach || offBuilt(x, z, 4)) ? (T.solid.push(hitCircle(x, z, 0.5, 0, 6)), true) : false).map(([key, list]) => (key === NEAR.key && (nearList = list), (T.trees = T.trees || []).push(list), [M.impGeo[key], M[key], list])), [PROP.yacht, M.paint, L.yacht], [PROP.box, M.tower, L.tower], [PROP.box, M.town, L.town], [PROP.box, M.block, L.block], [PROP.box, M.modern, L.modern], [PROP.disc, M.built, L.disc], [PROP.dome, M.built, L.dome], ...[1, 2, 3].map(d => [PROP.board, M.digits[d - 1], L['d' + d]])]) { if (list.length && mat.userData.want) want([mat.userData.want]); props(geo, mat, onGround(list), g); yield; }
+    ...impostorLists(L, (x, z) => clearOf(x, z, edge + 4) && (!builtReach || offBuilt(x, z, 4)) ? (T.solid.push(hitCircle(x, z, 0.5, 0, 6)), true) : false).map(([key, list]) => (key === NEAR.key && (nearList = list), (T.trees = T.trees || []).push(list), [M.impGeo[key], M[key], list])), [PROP.yacht, M.paint, L.yacht], [PROP.box, M.tower, L.tower], [PROP.box, M.town, L.town], [PROP.box, M.block, L.block], [PROP.box, M.modern, L.modern], [PROP.disc, M.built, L.disc], [PROP.dome, M.built, L.dome]]) { if (list.length && mat.userData.want) want([mat.userData.want]); props(geo, mat, onGround(list), g); yield; }
   for (let k = s0; k < T.solid.length; k++) { const so = T.solid[k], gy = T.groundAt(so.x, so.z); so.y0 += gy; so.y1 += gy; }
+  T.signs = brakeSigns(T, signs, M, g);
   return g;
+}
+// Braking boards (3, 2, 1 to the corner) stand on breakaway posts, as real ones do: a car that runs wide knocks one
+// flying and loses only the board's 15 kg of momentum, instead of stopping dead against it. The post stands behind the
+// board and ends at its middle, so it never shows through the number. One state per board: up, flying or down.
+const SIGN = { m: 15, mid: 1.3 }, _sq = new THREE.Quaternion(), _sy = new THREE.Quaternion(), _sa = new THREE.Vector3(), _sp = new THREE.Vector3(), _sm = new THREE.Matrix4(), _sl = new THREE.Matrix4(), _ss = new THREE.Vector3();
+function brakeSigns(T, list, M, g) {
+  const n = list.length, poles = new THREE.InstancedMesh(PROP.box, M.steel, Math.max(1, n)), boards = M.digits.map((m, d) => new THREE.InstancedMesh(PROP.board, m, Math.max(1, list.filter(s => s.d === d + 1).length))), used = [0, 0, 0], grey = new THREE.Color(0x8a8f95), white = new THREE.Color(0xffffff);
+  for (const im of [poles, ...boards]) { im.count = 0; im.frustumCulled = false; im.castShadow = im.receiveShadow = true; if (im.material.userData.depth) im.customDepthMaterial = im.material.userData.depth; g.add(im); }   // a few dozen boards: cheaper to draw than to cull
+  list.forEach((s, k) => { Object.assign(s, { k, b: boards[s.d - 1], bk: used[s.d - 1]++, gy: T.groundAt(s.x, s.z) }); poles.setColorAt(k, grey); s.b.setColorAt(s.bk, white); });
+  poles.count = n; boards.forEach((b, d) => { b.count = used[d]; });
+  const S = { list, poles, reset() { for (const s of list) { Object.assign(s, { st: 'up', p: [s.x, s.gy + SIGN.mid, s.z], v: [0, 0, 0], ax: [1, 0, 0], a: 0, w: 0 }); signPose(S, s); } } };
+  S.reset(); return S;
+}
+function signPose(S, s) {
+  _sm.compose(_sp.set(...s.p), _sq.setFromAxisAngle(_sa.set(...s.ax), s.a).multiply(_sy.setFromAxisAngle(UP, s.yaw)), _ss.set(1, 1, 1));
+  S.poles.setMatrixAt(s.k, _sl.makeTranslation(0, -SIGN.mid, -0.08).scale(_ss.set(0.12, 2.1, 0.12)).premultiply(_sm));
+  s.b.setMatrixAt(s.bk, _sl.makeTranslation(0, 0.8, 0).premultiply(_sm));
+  S.poles.instanceMatrix.needsUpdate = s.b.instanceMatrix.needsUpdate = true;
+}
+// A car at world velocity V hits board s: the board takes off a little slower than the car, tumbling end over end.
+function knockSign(s, V) {
+  const sp = Math.hypot(V[0], V[1]), k = CP.m / (CP.m + SIGN.m);
+  s.st = 'flying'; s.v = [V[0] * 0.7, 3 + sp * 0.08, V[1] * 0.7]; s.ax = sp > 0.1 ? [V[1] / sp, 0, -V[0] / sp] : [1, 0, 0]; s.w = -(2 + sp * 0.15);
+  V[0] *= k; V[1] *= k;
+}
+function signsTick(T, dt) {
+  const S = T && T.signs; if (!S) return;
+  for (const s of S.list) { if (s.st !== 'flying') continue;
+    const drag = Math.exp(-1.5 * dt); s.v[0] *= drag; s.v[2] *= drag; s.v[1] -= 9.8 * dt;
+    s.p[0] += s.v[0] * dt; s.p[1] += s.v[1] * dt; s.p[2] += s.v[2] * dt; s.a += s.w * dt;
+    const gy = T.groundAt(s.p[0], s.p[2]), low = gy + 0.05 + SIGN.mid * Math.abs(Math.cos(s.a));   // the lowest end of the board touches down
+    if (s.p[1] < low && s.v[1] < 0) {
+      s.p[1] = low;
+      if (s.v[1] > -2.5) { s.st = 'down'; s.a = Math.round(s.a / Math.PI - 0.5) * Math.PI + Math.PI / 2; s.p[1] = gy + 0.08; }   // settles flat on the grass
+      else { s.v[1] *= -0.3; s.v[0] *= 0.5; s.v[2] *= 0.5; s.w *= 0.6; }
+    }
+    signPose(S, s);
+  }
 }
 
 // ---------- Car ----------
@@ -5123,6 +5162,7 @@ function hitScenery(T, c, V) {
     const rx = Math.cos(c.h) * ox, rz = Math.sin(c.h) * ox, px = c.x + rx, pz = c.z + rz;
     T.hits(px, pz, CAR_HIT.r, s => {
       if (Math.min(s.y1, c.y + CAR_HIT.h) - Math.max(s.y0, c.y) < 0.15) return;   // under a deck or a roof, over a kerb-high ledge
+      if (s.sign) { if (s.sign.st === 'up' && contact(s, px, pz, CAR_HIT.r)) { knockSign(s.sign, V); c.hit = Math.max(c.hit || 0, 4); hard = Math.max(hard, 0.01); } return; }   // breakaway: knocked flying, not a wall
       const n = contact(s, c.x + rx, c.z + rz, CAR_HIT.r); if (!n) return;
       c.x += n[0] * n[2]; c.z += n[1] * n[2];
       const vx = V[0] - c.r * rz, vz = V[1] + c.r * rx, vn = vx * n[0] + vz * n[1];   // velocity of the touching point
@@ -6438,6 +6478,7 @@ function startRace() {
   rivalGhost = chaseK >= 0 ? rivalLap(chaseK) : null;   // driven before the weather resets: it runs the rain on
   if (rivalMesh) { scene.remove(rivalMesh); rivalMesh = null; }
   if (rivalGhost) { const m = new THREE.MeshBasicMaterial({ color: LADDER[chaseK].col, transparent: true, opacity: 0.45, depthWrite: false }); rivalMesh = makeCar(0xffffff, true); rivalMesh.traverse(o => { if (o.isMesh) o.material = m; }); rivalMesh.visible = false; scene.add(rivalMesh); }
+  if (track.signs) track.signs.reset();   // every race starts with the braking boards standing
   wxInit(track, weather, seed);   // the same link always brings the same rain
   race = makeRace(track, field, car, (Math.random() * 1e9) | 0);
   for (const c of race.cars) if (c.drv) { c.mesh = makeCar(c.drv.color, false); scene.add(c.mesh); }
@@ -7198,7 +7239,7 @@ function frame(now) {
     case 'paused': break;
     case 'setup': stepSetup(dt); if (setup && setup.back !== 'paused') applyPose(overviewPose(dt), follow(dt)); break;
   }
-  padFeel(dt, now);
+  padFeel(dt, now); if (phase !== 'paused') signsTick(track, dt);
   if (!phaseIs('racing', 'countdown', 'results', 'replay') && cam.fov !== 55) { cam.fov = 55; cam.updateProjectionMatrix(); }
   if (car && track) updateLine();
   updateAudio(phaseIs('countdown', 'racing', 'flyin', 'results', 'replay'));
