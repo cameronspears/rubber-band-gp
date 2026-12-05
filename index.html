@@ -2749,6 +2749,41 @@ function pillarsOf(T) {
   return out;
 }
 function pillarFoot(T, x, z, r = 0.8) { let g = Infinity; for (const [a, b] of [[0, 0], [-r, -r], [r, -r], [-r, r], [r, r]]) g = Math.min(g, T.groundAt(x + a, z + b)); return g - 0.3; }
+// Retaining walls. Where two parts of the lap stand too close for the height between them, no bank fits at 1 in 2 and
+// the grading leaves a step (a road's level verge ends where the bank of the road above begins). Road builders slope
+// where a slope fits and wall where it doesn't (TxDOT Geotechnical Manual ch. 6: "use a retaining wall if adequate
+// space for a stable slope is not available"), and stand the wall on level ground, not on a slope. So: a concrete wall
+// along that step, following the road it faces, with the ground behind it carried level to its top.
+// Found on the ground as graded, the same for the game and tools/terrain-bench.mjs: out along each sample's normal, the
+// first stretch that rises (a cut, seen from this road) or falls (a fill) more than 1 in 1.5 across one 5 m square.
+// Returns runs: four arrays (side, cut or fill), each [lo, hi, base, top, far] per sample (signed offsets of the wall's
+// foot and of the level ground behind it, heights of its foot and top, and of the ground 1 m on) or null; and cover, the
+// ground squares its walls stand over (steep there by design, not a cliff).
+const RETAIN = { rise: 5 / 1.5, reach: 70, min: 2 };
+function retainOf(T) {
+  const hw = W / 2, M = T.M, w = i => (i % M + M) % M, lapGap = (i, k) => Math.min(Math.abs(i - k), M - Math.abs(i - k)); T.groundAt(0, 0); spansOf(T);
+  const { x0, z0, c, nx, nz } = T.gg, own = new Int32Array(nx * nz), cover = new Uint8Array(nx * nz), sq = (x, z) => { const a = Math.round((x - x0) / c), b = Math.round((z - z0) / c); return a < 0 || b < 0 || a >= nx || b >= nz ? -1 : b * nx + a; };
+  const P = (i, o) => [T.X[i] + T.NX[i] * o, T.Z[i] + T.NZ[i] * o], g = (i, o) => { const [x, z] = P(i, o); return T.groundAt(x, z); };
+  const runs = [], pass = [[-1, 1], [1, 1], [-1, -1], [1, -1]];   // cuts first: a wall is drawn from the road it faces
+  pass.forEach(([sg, way], pn) => {
+    const steep = (i, q) => way * (g(i, sg * (q + 1)) - g(i, sg * q)) > 0.4, raw = Array.from({ length: M }, (_, i) => {
+      if (T.span[i] === 1) return null;   // a bridge's deck has its abutments and its own sides
+      for (let o = hw + 2; o <= hw + RETAIN.reach; o++) { if (way * (g(i, sg * (o + 5)) - g(i, sg * o)) <= RETAIN.rise) continue;
+        let s = o, e = o + 5; while (s < e && !steep(i, s)) s++; while (e > s && !steep(i, e - 1)) e--; while (e < o + 12 && steep(i, e)) e++;
+        const k = sq(...P(i, sg * (s + e) / 2)); if (k < 0 || own[k] && (own[k] >> 20 !== pn + 1 || lapGap((own[k] & 0xfffff) - 1, i) > 8)) return null;   // another road's wall already holds this step
+        if (T.gap(...P(i, sg * (s + e) / 2), 12, j => T.span[j] === 1) < 12) return null;   // under or beside a deck: its abutment's ground
+        return [s, e]; }
+      return null; });
+    const near = (i, d) => raw[i] && raw[w(i + d)] && Math.abs(raw[i][0] - raw[w(i + d)][0]) < 6, on = i => near(i, 1) || near(i, -1);
+    const run = Array.from({ length: M }, (_, i) => { if (!on(i)) return null;
+      let s = 0, e = 0, n = 0; for (const d of [-1, 0, 1]) if (d === 0 || near(i, d)) { s += raw[w(i + d)][0]; e += raw[w(i + d)][1]; n++; } s /= n; e /= n;   // eased along the lap: a wall runs straight
+      const lo = sg * (way > 0 ? s : e), hi = sg * (way > 0 ? e : s), out = Math.sign(lo - hi), base = Math.min(g(i, lo), g(i, lo + out)) - 0.5, top = Math.max(g(i, hi), g(i, hi - out));
+      return top - base - 0.5 < RETAIN.min ? null : [lo, hi, base, top, g(i, hi - out)]; });
+    for (let i = 0; i < M; i++) { if (!run[i]) continue; const [lo, hi] = run[i], a = Math.min(lo, hi) - 3, b = Math.max(lo, hi) + 3;
+      for (let q = a; q <= b; q += 1) for (let al = -2; al <= 2; al += 2) { const k = sq(T.X[i] + T.NX[i] * q + T.TX[i] * al, T.Z[i] + T.NZ[i] * q + T.TZ[i] * al); if (k < 0) continue; if (!own[k]) own[k] = (pn + 1 << 20) | (i + 1); if (run[w(i + 1)] || run[w(i - 1)]) cover[k] = 1; } }
+    runs.push(run); });
+  return { runs, cover };
+}
 // The ground round the circuit, as T.groundAt(x, z). The road sits on a graded shelf, level with it across out to
 // hw + 30 m (kerbs, gravel, barriers, pits and stands all stand on it), banked up to raised road at 1 in 2 and cut back
 // into hills at 1 in 2 (EMB below, CAP and CUT above). Between and beyond those limits the land is a membrane stretched
@@ -3089,6 +3124,14 @@ function groundEdges(T, details, gravel) {
     wallAlong(T, i => edge(i) + sg * 0.2, 0.2, i => Math.min(foot(i), top(i)) - 0.3, i => top(i) + 1, wall);
     if (!T.street) { const pit = i => T.pitLane && T.pitLane(i) && Math.sign(T.pitLane(i)[0]) === sg, on = i => onGround(i) && !wall(i) && !pit(i);
       details.add(vergeMesh(T, edge, top, sg, on)); } }
+  // Retaining walls where no bank fits (retainOf): the wall, 45 cm thick with a coping, and the ground behind it level to its
+  // top, in the ground's own grass (the graded slope it replaces lies hidden under that).
+  for (const run of retainOf(T).runs) { const inc = i => !!run[i], t = i => Math.sign(run[i][1] - run[i][0]) * 0.45;
+    details.add(new THREE.Mesh(sweep(T, i => { const [lo, , base, top] = run[i]; return [[lo, base], [lo, top + 0.2], [lo + t(i), top + 0.2], [lo + t(i), top - 0.4]]; }, inc), mats.concrete));
+    const cap = sweep(T, i => { const [lo, hi, , top, far] = run[i], a = [lo + t(i), top], b = [hi + t(i) / 0.45, far - 0.05]; return a[0] < b[0] ? [a, b] : [b, a]; }, inc), cp = cap.attributes.position, nat = new Float32Array(cp.count);
+    for (let k = 0; k < cp.count; k++) nat[k] = T.natAt(cp.getX(k), cp.getZ(k)); cap.setAttribute('aNat', new THREE.BufferAttribute(nat, 1));
+    const cm = new THREE.Mesh(cap, groundMat); cm.receiveShadow = true; details.add(cm);
+    wallAlong(T, i => run[i][0] + t(i) / 2, 0.25, i => run[i][2], i => run[i][3], inc); }
 }
 // The verge: the metre of grass beside whatever is built on the road's edge, as an edge-blend strip lying on the ground
 // (BeamNG lays the same along its roads). Wheels dropped off the edge, the mower scalping the lip and grit splashed off
