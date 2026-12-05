@@ -4613,7 +4613,8 @@ function* buildScenery(T, details) {   // yields between its biggest parts: a fr
   if (VN.hillside) {
     const E = V.ext + 2600, c = 40, n = Math.ceil(2 * E / c), pos = [], col = [], idx = [], cc = new THREE.Color();
     for (let b = 0; b <= n; b++) for (let a = 0; a <= n; a++) { const x = V.cx - E + a * c, z = V.cz - E + b * c, h = hillH(x, z);
-      pos.push(x, T.groundAt(x, z) + h - 1.5, z); cc.setHex(0x6b7346).lerp(_hc.setHex(0x8a8170), clamp(0.5 * Math.sin(x / 90) * Math.sin(z / 110) + 0.3 * (h / 260), 0, 0.7)); col.push(cc.r, cc.g, cc.b);   // macchia scrub, bare rock higher up
+      let g0 = T.groundAt(x, z); if (V.dist(x, z) < 400) for (let u = -c; u <= c; u += 10) for (let v = -c; v <= c; v += 10) g0 = Math.min(g0, T.groundAt(x + u, z + v));   // the lowest ground under the squares it corners: a flat 40 m face never spans a dip (a road under a bridge) above the land
+      pos.push(x, g0 + h - 1.5, z); cc.setHex(0x6b7346).lerp(_hc.setHex(0x8a8170), clamp(0.5 * Math.sin(x / 90) * Math.sin(z / 110) + 0.3 * (h / 260), 0, 0.7)); col.push(cc.r, cc.g, cc.b);   // macchia scrub, bare rock higher up
       if (a < n && b < n) { const p = b * (n + 1) + a; idx.push(p, p + n + 1, p + 1, p + 1, p + n + 1, p + n + 2); } }
     const hg = new THREE.BufferGeometry(); hg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); hg.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); hg.setIndex(idx); hg.computeVertexNormals();
     const hill = new THREE.Mesh(hg, M.hills); hill.receiveShadow = true; g.add(hill);
