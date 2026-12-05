@@ -3751,9 +3751,14 @@ function* buildScenery(T, details) {   // yields between its biggest parts: a fr
   const offBuilt = (x, z, rad) => { const R = 40 + rad;
     return T.gap(x, z, R, j => { const dx = x - T.X[j], dz = z - T.Z[j], l = dx * T.NX[j] + dz * T.NZ[j];
       return Math.abs(dx * T.TX[j] + dz * T.TZ[j]) < T.ds && Math.abs(l) < builtReach[l > 0 ? 0 : 1][j] + rad; }) >= R; };
+  // Parked cars keep CAR_OFF m clear of the tarmac and out of the pit lane and paddock: a road car beside a race track
+  // reads as one that wandered on. inPits: on the pit side of a pit-lane sample, within the garages and team trucks.
+  const CAR_OFF = 12, inPits = (x, z) => { if (!T.pitLane) return false; let hit = false;
+    T.gap(x, z, hw + 50, j => { const pl = !hit && T.pitLane(j); if (pl) { const dx = x - T.X[j], dz = z - T.Z[j], l = dx * T.NX[j] + dz * T.NZ[j]; hit = Math.abs(dx * T.TX[j] + dz * T.TZ[j]) < 3 * T.ds && l * pl[0] > 0; } return false; }); return hit; };
   const put = (list, x, y, z, yaw, sx, sy, sz, col) => {
     const foot = list === 'broad' && sy >= .95 ? 9.3 * sy : FOOT[list] * Math.max(sx, sz);   // a mature broadleaf is drawn as the jacaranda scan (IMP_USE): its crown spreads 9.3 m per unit of height scale
     if (BOXY.has(list) ? !rectClear(x, z, yaw, sx, sz) : !clearOf(x, z, edge + foot)) return false;
+    if (list === 'car' && (!clearOf(x, z, hw + CAR_OFF) || inPits(x, z))) return false;
     if (builtReach && GREEN.has(list) && !offBuilt(x, z, foot)) return false;
     L[list].push(x, y, z, yaw, sx, sy, sz, col);
     const S = T.solid;   // and whatever the car could reach is solid
