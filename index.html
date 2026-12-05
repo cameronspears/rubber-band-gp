@@ -5265,6 +5265,12 @@ const LIVERY_HEAD = `varying vec3 vObj, vObjN, vObjV; uniform sampler2D tLivery;
     float fd = 1. - smoothstep(.0025, .008, px);
     return vec2(mix(1., (.55 + .9 * k) * (.75 + .4 * crown), fd), fd * ((.5 - k) * .5 - .1 * crown));   // on near-black resin the weave shows in its shine, so roughness carries most of it
   }
+  float fieldAt(vec2 c) {   // the design's accent at a side-view point, without edges: picks a logo's colours from its centre
+    if (uDesign < .5) return step(c.y, .3 + .12 * clamp(-(c.x - .6) / 2.2, 0., 1.)) * step(-1.6, c.x) * step(c.x, 1.);
+    if (uDesign < 1.5) return step(.6 - .14 * clamp((-.1 - c.x) / 1.9, 0., 1.), c.y) * step(c.x, .2);
+    if (uDesign < 2.5) return 0.;
+    float bl = c.y - .15 - (.9 - c.x) * .15; return step(abs(bl - .08), .07) * step(-1.5, c.x) * step(c.x, .95);
+  }
   float rubber(vec3 o, float px) {   // marbles flicked up by the tyres: specks on the lower pods and floor behind the fronts, and round the diffuser
     float zone = (1. - smoothstep(.1, .38, o.y)) * smoothstep(1.75, 1.2, o.x) * smoothstep(-1.6, .4, o.x) + (1. - smoothstep(.2, .6, o.y)) * smoothstep(-1.9, -2.2, o.x);
     return zone * mix(.12, step(.88, hash3(floor(o * 220.))), 1. - smoothstep(.003, .01, px));
@@ -5360,31 +5366,35 @@ const PAINT_GLSL = `
   float az = abs(o.z), lv = band(fract(o.x / .04) * .04 - .02, .006) * topW * step(.3, az) * step(az, .46) * step(-.95, o.x) * step(o.x, -.3) * step(.36, o.y);
   col = mix(col, col * .25, lv * .7);   // cooling louvres cut into the sidepod tops
   float fl = on.z > 0. ? 0. : 1.;   // text reads tail to nose on the right side, nose to tail on the left
+  // Each logo takes one set of colours, from the field at its own centre, so a design line or the fade's dots behind it
+  // never flip its ink mid-word: the base colour's ink on the base, the base colour on the accent, white on the fade.
   vec3 d = vec3(0.);
-  if (sideW > 0.) d = sideW * max(max(decal(o.xy, gx.xy, gy.xy, vec2(-.45, .3), vec2(.75, .5), uDec[0], fl), decal(o.xy, gx.xy, gy.xy, vec2(-1.35, .48), vec2(-.4, .725), uDec[1], fl)),
-    max(step(0., o.z * on.z) * decal(o.xy, gx.xy, gy.xy, vec2(-2.5, .45), vec2(-2.06, .82), uDec[2], fl), decal(o.xy, gx.xy, gy.xy, vec2(1.6, .3), vec2(2., .4), uDec[5], fl)));   // pods, engine cover, endplates, nose
-  if (sideW > 0.) d = max(d, sideW * decal(o.xy, gx.xy, gy.xy, vec2(-1.98, .6), vec2(-1.72, .86), uDec[4], fl));   // the race number, big on the shark fin
-  if (topW > 0.) d = max(d, topW * decal(o.zx, gx.zx, gy.zx, vec2(-.2, 2.05), vec2(.2, 2.45), uDec[4], 0.));   // and on the nose, read from behind
-  // The partners: on the fin ahead of the number, in a row along the engine cover, on the mirrors, and across the sidepod tops.
-  if (sideW > 0.) d = max(d, sideW * max(max(decal(o.xy, gx.xy, gy.xy, vec2(-1.65, .62), vec2(-1.25, .72), uDec[8], fl), decal(o.xy, gx.xy, gy.xy, vec2(.975, .6875), vec2(1.075, .7125), uDec[14], fl)),
-    max(decal(o.xy, gx.xy, gy.xy, vec2(-1.3, .43), vec2(-1., .505), uDec[11], fl), decal(o.xy, gx.xy, gy.xy, vec2(-.95, .43), vec2(-.65, .505), uDec[12], fl))));
+  #define PUT(sv, f) { vec3 s_ = sv; vec3 g_ = fade_ > .5 ? vec3(.012) : (f) > .5 ? acc : base, k_ = fade_ > .5 ? vec3(.86, .86, .84) : (f) > .5 ? base : acc; col = mix(col, g_, s_.b); col = mix(col, k_, s_.r); col = mix(col, gold, s_.g); d = max(d, s_); }
+  #define SIDE(lo, hi, k) if (sideW > 0.) PUT(sideW * decal(o.xy, gx.xy, gy.xy, lo, hi, uDec[k], fl), fieldAt(((lo) + (hi)) * .5))
+  float fade_ = step(1.5, uDesign) * step(uDesign, 2.5);
+  SIDE(vec2(-.45, .3), vec2(.75, .5), 0)  SIDE(vec2(-1.35, .48), vec2(-.4, .725), 1)  SIDE(vec2(1.6, .3), vec2(2., .4), 5)   // pods, engine cover, nose
+  if (o.z * on.z > 0.) SIDE(vec2(-2.5, .45), vec2(-2.06, .82), 2)   // rear-wing endplates, outside
+  if (o.z * on.z < 0.) SIDE(vec2(-2.45, .62), vec2(-2.1, .7075), 19)   // and a partner inside them
+  SIDE(vec2(-1.98, .6), vec2(-1.72, .86), 4)   // the race number, big on the shark fin
+  // The partners: on the fin ahead of the number, on the mirrors, in a row along the engine cover.
+  SIDE(vec2(-1.65, .62), vec2(-1.25, .72), 8)  SIDE(vec2(.975, .6875), vec2(1.075, .7125), 14)  SIDE(vec2(-1.3, .43), vec2(-1., .505), 11)  SIDE(vec2(-.95, .43), vec2(-.65, .505), 12)
+  // On top: the number on the nose and two partners behind it, read from ahead as the rules ask; the title across the sidepod tops.
+  if (topW > 0.) { vec2 q = -o.zx, qx = -gx.zx, qy = -gy.zx; PUT(topW * decal(q, qx, qy, vec2(-.2, -2.45), vec2(.2, -2.05), uDec[4], 0.), 0.)
+    PUT(topW * decal(q, qx, qy, vec2(-.12, -1.86), vec2(.12, -1.8), uDec[17], 0.), 0.)  PUT(topW * decal(q, qx, qy, vec2(-.12, -1.76), vec2(.12, -1.7), uDec[18], 0.), 0.) }
   float sz = sign(o.z); vec2 pt = vec2(sz * (o.x - .2), -az), ptg = vec2(sz * gx.x, -sz * gx.z), ptgy = vec2(sz * gy.x, -sz * gy.z);
-  if (topW > 0.) d = max(d, topW * decal(pt, ptg, ptgy, vec2(-.35, -.62), vec2(.35, -.44), uDec[7], 0.));
-  if (topW > 0.) d = max(d, topW * max(decal(o.zx, gx.zx, gy.zx, vec2(-.12, 1.8), vec2(.12, 1.86), uDec[17], 0.), decal(o.zx, gx.zx, gy.zx, vec2(-.12, 1.7), vec2(.12, 1.76), uDec[18], 0.)));   // nose top, behind the number
-  if (o.z * on.z < 0.) d = max(d, sideW * decal(o.xy, gx.xy, gy.xy, vec2(-2.45, .62), vec2(-2.1, .7075), uDec[19], fl));   // inside the endplates: another partner
-  // Fine print: microtext along the floor line, beside the design's pinstripe, and either side of the spine.
-  float ax = fl > .5 ? -o.x : o.x, agx = fl > .5 ? -gx.x : gx.x, agy = fl > .5 ? -gy.x : gy.x;
-  if (sideW > 0.) d.r = max(d.r, sideW * max(fine(vec2(ax, o.y - .218), vec2(agx, gx.y), vec2(agy, gy.y), .02) * step(-1.5, o.x) * step(o.x, 1.5),
-    fine(vec2(ax, fa), vec2(agx, gx.y), vec2(agy, gy.y), .016) * step(fx.x, o.x) * step(o.x, fx.y)));
-  if (topW > 0. && o.y > .6) d.r = max(d.r, topW * fine(vec2(sz * o.x, az - .07), vec2(sz * gx.x, sz * gx.z), vec2(sz * gy.x, sz * gy.z), .016) * step(-1.5, o.x) * step(o.x, 0.));
-  col = mix(col, fade > .5 ? vec3(.012) : m > .5 ? acc : base, d.b);   // the keyline: plain ground round every logo
-  col = mix(col, fade > .5 ? vec3(.86, .86, .84) : m > .5 ? base : acc, d.r); col = mix(col, gold, d.g);
+  if (topW > 0.) PUT(topW * decal(pt, ptg, ptgy, vec2(-.35, -.62), vec2(.35, -.44), uDec[7], 0.), 0.)
+  // Fine print: microtext along the floor line, beside the design's pinstripe, and either side of the spine, never through a logo.
+  float ax = fl > .5 ? -o.x : o.x, agx = fl > .5 ? -gx.x : gx.x, agy = fl > .5 ? -gy.x : gy.x, fp = 0.;
+  if (sideW > 0.) fp = sideW * max(fine(vec2(ax, o.y - .218), vec2(agx, gx.y), vec2(agy, gy.y), .02) * step(-1.5, o.x) * step(o.x, 1.5),
+    fine(vec2(ax, fa), vec2(agx, gx.y), vec2(agy, gy.y), .016) * step(fx.x, o.x) * step(o.x, fx.y));
+  if (topW > 0. && o.y > .6) fp = max(fp, topW * fine(vec2(sz * o.x, az - .07), vec2(sz * gx.x, sz * gx.z), vec2(sz * gy.x, sz * gy.z), .016) * step(-1.5, o.x) * step(o.x, 0.));
+  fp *= 1. - d.b; col = mix(col, fade > .5 ? vec3(.86, .86, .84) : m > .5 ? base : acc, fp); d.r = max(d.r, fp);
   // Panel joints, 2.4 mm: the nose's bolted crash structure, the engine cover behind the roll hoop, the sidepod panel, with Dzus fasteners every 9 cm.
   float sm = max(band(o.x - 1.55, .0012) * step(az, .3), band(o.x + .25, .0012) * step(.5, o.y) * step(az, .3));
   sm = max(sm, band(o.x + .2, .0012) * step(.45, az) * step(o.y, .58));
   sm = max(sm, band(length(vec2(o.x + .225, mod(o.y, .09) - .045)) - .006, .0012) * step(.45, az) * step(.12, o.y) * step(o.y, .54));
-  col *= 1. - .6 * sm;
-  col *= 1. - .5 * rubber(o, px);
+  sm *= 1. - d.b; col *= 1. - .6 * sm;   // joints and marbles stop at a logo's keyline
+  col *= 1. - .5 * rubber(o, px) * (1. - d.b);
   float cf = edge(.2 - o.y);   // bare carbon below the floor line, as every car since 2022 runs
   vec2 wv = weave(o, on, normalize(vObjV), px);
   col = mix(col, vec3(.078, .082, .094) * wv.x, cf);
