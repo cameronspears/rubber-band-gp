@@ -34,7 +34,7 @@ function engineCode() {   // as tools/seed-hunt.mjs: the game's own code, cut ou
     pick(/^const BAND_COLORS/), grab('const BAND_W = RB', '// ---------- Band rendering'), grab('const NAMES_A', '// ---------- Track meshes'), pick(/^const (MU|CP|BRAKE|AI|brakeAccel) =/)].join('\n');
 }
 globalThis.self = globalThis; new Function(readFileSync(THREE_SRC, 'utf8'))();   // the vendored build sets self.THREE, then its examples use it
-const E = new Function('THREE', engineCode() + '\nreturn { prepareBand, groundOf, spansOf, pillarsOf, PIER, abutOf: typeof abutOf === \'function\' ? abutOf : null, SIZES, W, LAND };')(globalThis.THREE);
+const E = new Function('THREE', engineCode() + '\nreturn { prepareBand, groundOf, spansOf, pillarsOf, PIER, abutOf: typeof abutOf === \'function\' ? abutOf : null, retainOf: typeof retainOf === \'function\' ? retainOf : null, SIZES, W, LAND };')(globalThis.THREE);
 
 const args = process.argv.slice(2), opt = (k, d) => { const i = args.indexOf(k); return i < 0 ? d : args.splice(i, 2)[1]; };
 const DUMP = opt('--dump', null), N = +opt('--n', 50), SIZE = opt('--size', 'l'), codes = args.length ? args : Array.from({ length: N }, (_, i) => `${SIZE}-${i + 1}`);
@@ -73,6 +73,7 @@ export function lint(T) {
   if (E.abutOf) for (const [i, st] of T.abut || []) { const A = E.abutOf(T, i, st); if (!A) continue;
     for (let b = 0; b < nz; b++) for (let a = 0; a < nx; a++) { const dx = x0 + a * c - A.x, dz = z0 + b * c - A.z, al = dx * T.TX[i] + dz * T.TZ[i], lt = dx * T.NX[i] + dz * T.NZ[i];
       if (Math.abs(al) <= 5 + c && Math.abs(lt) <= A.dh + (lt > 0 ? A.aR : A.aL)) walled[b * nx + a] = 1; } }
+  if (E.retainOf) { const cv = E.retainOf(T).cover; for (let k = 0; k < cv.length; k++) if (cv[k]) walled[k] = 1; }   // and ground a retaining wall holds (retainOf, as the mesh builds it): steep there by design
   for (const [drop, i, x, z] of ledges) { if (walled[Math.round((z - z0) / c) * nx + Math.round((x - x0) / c)]) continue;   // an edge over an abutment's block or wing is its concrete wall
     at('ledge', drop, i, x, z); if (drop > 0.8) D['ledge>0.8'] = (D['ledge>0.8'] || 0) + 1; }
   for (let b = 1; b < nz - 1; b++) for (let a = 1; a < nx - 1; a++) { const k = b * nx + a; sl[k] = Math.hypot(H[k + 1] - H[k - 1], H[k + nx] - H[k - nx]) / (2 * c); }
