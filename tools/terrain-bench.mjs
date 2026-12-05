@@ -34,7 +34,7 @@ function engineCode() {   // as tools/seed-hunt.mjs: the game's own code, cut ou
     pick(/^const BAND_COLORS/), grab('const BAND_W = RB', '// ---------- Band rendering'), grab('const NAMES_A', '// ---------- Track meshes'), pick(/^const (MU|CP|BRAKE|AI|brakeAccel) =/)].join('\n');
 }
 globalThis.self = globalThis; new Function(readFileSync(THREE_SRC, 'utf8'))();   // the vendored build sets self.THREE, then its examples use it
-const E = new Function('THREE', engineCode() + '\nreturn { prepareBand, groundOf, spansOf, pillarsOf, PIER, abutOf: typeof abutOf === \'function\' ? abutOf : null, retainOf: typeof retainOf === \'function\' ? retainOf : null, SIZES, W, LAND };')(globalThis.THREE);
+const E = new Function('THREE', engineCode() + '\nreturn { prepareBand, groundOf, spansOf, pillarsOf, PIER, abutOf: typeof abutOf === \'function\' ? abutOf : null, retainOf: typeof retainOf === \'function\' ? retainOf : null, approachWalls: typeof approachWalls === \'function\' ? approachWalls : null, SIZES, W, LAND };')(globalThis.THREE);
 
 const args = process.argv.slice(2), opt = (k, d) => { const i = args.indexOf(k); return i < 0 ? d : args.splice(i, 2)[1]; };
 const DUMP = opt('--dump', null), N = +opt('--n', 50), SIZE = opt('--size', 'l'), codes = args.length ? args : Array.from({ length: N }, (_, i) => `${SIZE}-${i + 1}`);
@@ -49,6 +49,7 @@ export function lint(T) {
   for (const p of E.pillarsOf(T)) { pillars.push(p.i);
     for (const [x, z, gy] of p.cols) { const r = p.kind === 'hammer' ? 2 : 0.8; let miss = 0; for (const [a, b] of [[-r, -r], [r, -r], [-r, r], [r, r], [0, 0]]) miss = Math.max(miss, gy - g(x + a, z + b));
       if (miss > 0.1) at('pillar', miss, p.i, x, z); } }
+  const AW = E.approachWalls ? E.approachWalls(T) : null;   // a deck on its approach walls is held up (approachWalls, as the mesh builds them)
   const ledges = [];   // judged once the abutments' walled ground is known
   for (let i = 0; i < M; i++) {
     const e = T.E[i], raised = T.L[i] > 0.25;
@@ -62,7 +63,7 @@ export function lint(T) {
       // a lower road under a span is not ground: only flag land, i.e. spots farther than hw + 1 from any other stretch
       if (up > 0.1) { const [x, z] = P(i, 0); if (T.gap(x, z, hw + 1, j => lapGap(i, j) > 12) >= hw + 1) at('deck', up, i, x, z); }
       if (T.span[i] === 1) { if (T.abut.some(([a]) => lapGap(a, i) <= 3)) continue; let up = 0; for (let o = -(hw + 2); o <= hw + 2; o += 2) { const [x, z] = P(i, o); up = Math.max(up, g(x, z) - (bot - 1.5)); } if (up > 0) { const [x, z] = P(i, 0); at('underlump', up, i, x, z); } }
-      else if (air > 1 && !pillars.some(p => lapGap(p, i) <= reach) && !T.abut.some(([a, st]) => w(a + st) === i)) { const [x, z] = P(i, 0); at('hang', air, i, x, z); }
+      else if (air > 1 && !pillars.some(p => lapGap(p, i) <= reach) && !T.abut.some(([a, st]) => w(a + st) === i) && !(AW && AW[i])) { const [x, z] = P(i, 0); at('hang', air, i, x, z); }
     }
   }
   // Land shape: every ground square within 150 m of the road.

@@ -2772,6 +2772,20 @@ function pillarFoot(T, x, z, r = 0.8) { let g = Infinity; for (const [a, b] of [
 // Returns runs: four arrays (side, cut or fill), each [lo, hi, base, top, far] per sample (signed offsets of the wall's
 // foot and of the level ground behind it, heights of its foot and top, and of the ground 1 m on) or null; and cover, the
 // ground squares its walls stand over (steep there by design, not a cliff).
+// Approach walls. Behind a bridge's abutment the road is still raised, and on a skew crossing or a bend the ground under
+// its edge can lie lower than its slab (the road below's cutting, or the clearance under the bridge, takes it): the deck
+// hung there with no pier. Bridges on such ground get approach retaining walls (TxDOT: "approach retaining walls are
+// commonly needed"): from each abutment back along the raised road, for as long as there is air under either edge (at
+// most 48 m), a wall under each edge down to the ground. Returns, per sample, how far under the slab's foot the ground
+// lies at its left and right edges ([l, r], 0 where it needs no wall), or null: the mesh and tools/terrain-bench.mjs
+// (a deck on its approach walls is not hanging) read the same.
+function approachWalls(T) {
+  const hw = W / 2, M = T.M, w = i => (i % M + M) % M, o = hw + 2.2, out = new Array(M).fill(null); spansOf(T);
+  const air = (i, sg) => { let a = 0; for (const q of [o, o - 2.5, o - 5]) a = Math.max(a, T.E[i] - 1.45 - T.groundAt(T.X[i] + T.NX[i] * sg * q, T.Z[i] + T.NZ[i] * sg * q)); return a; };
+  for (const [a, st] of T.abut || []) for (let k = 1; k <= 12; k++) { const i = w(a + st * k); if (T.span[i] === 1 || !(T.L[i] > 0.25)) break;
+    const l = air(i, -1), r = air(i, 1); if (k > 4 && l < 0.3 && r < 0.3) break; out[i] = [l > 0.05 ? l : 0, r > 0.05 ? r : 0]; }
+  return out;
+}
 const RETAIN = { rise: 5 / 1.5, reach: 70, min: 2, tier: 6, step: 3 };
 function retainOf(T) {
   const hw = W / 2, M = T.M, w = i => (i % M + M) % M, lapGap = (i, k) => Math.min(Math.abs(i - k), M - Math.abs(i - k)); T.groundAt(0, 0); spansOf(T);
@@ -2869,6 +2883,7 @@ function* groundSteps(T) {   // groundOf in slices of 64 road samples, so the la
     if (cut.size) { for (const [j, g] of cut) T.GW[j] = g < 4 ? 0 : Math.min(T.GW[j], g); T.trapFit = (T.trapFit || 0) + 1; T.gAcc = null; yield* groundSteps(T); return; } }
   const LO = new Float64Array(n), HI = new Float64Array(n);   // the limits, as one pair: a far cutting never digs under another road's bank, and where a bank and a cutting meet, the cutting wins (never land over a road)
   for (let k = 0; k < n; k++) { HI[k] = Math.min(CAP[k], Math.max(CUT[k], EMB[k])); LO[k] = Math.min(EMB[k], HI[k]); }
+  T.dbg = { EMB, CAP, CUT, EI, CI };   // which stretch set each square's limits: for tools that ask why the ground is where it is
   T.gAcc = { key, D, LO, HI, x0, z0, c, nx, nz, R1, RUN }; yield* groundPass(T, T.gAcc, nat, pads);
 }
 // A membrane over a grid, by over-relaxed Gauss-Seidel: free squares (lo < hi) settle to the mean of their neighbours
@@ -3137,6 +3152,8 @@ function groundEdges(T, details, gravel) {
     wallAlong(T, i => edge(i) + sg * 0.2, 0.2, i => Math.min(foot(i), top(i)) - 0.3, i => top(i) + 1, wall);
     if (!T.street) { const pit = i => T.pitLane && T.pitLane(i) && Math.sign(T.pitLane(i)[0]) === sg, on = i => onGround(i) && !wall(i) && !pit(i);
       details.add(vergeMesh(T, edge, top, sg, on)); } }
+  { const aw = approachWalls(T), o = hw + 2.2, need = (i, s) => !!aw[i] && aw[i][s] > 0;   // approach walls (approachWalls): 40 cm of concrete under each edge of the deck, from its slab's foot into the ground
+    for (const s of [0, 1]) { const sg = s ? 1 : -1; details.add(new THREE.Mesh(sweep(T, i => { const y1 = T.E[i] - 1.4, y0 = y1 - aw[i][s] - 0.6; return [[sg * o, y0], [sg * o, y1], [sg * (o - 0.4), y1], [sg * (o - 0.4), y0]]; }, i => need(i, s)), mats.concrete)); } }
   // Retaining walls where no bank fits (retainOf), built as walls are: a stem with one even top line (never one that
   // wanders with the ground), a coping that oversails it, a buttress every 8 m, a steel guard rail along the top tier, and the ground behind carried level
   // to just under the coping in the ground's own grass (the graded step it replaces lies hidden under that). Over
