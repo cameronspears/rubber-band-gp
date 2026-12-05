@@ -291,9 +291,8 @@ body.touch #help { display: none; }
   </div>
   <!-- The settings themselves: hidden buttons whose handlers set each one; the rows above show and step them -->
   <div class="seg" id="fieldSeg" hidden>
-    <button data-field="solo" aria-pressed="false"><b>Solo</b><span>Ghost</span></button>
-    <button data-field="club" aria-pressed="false"><b>Club</b><span>Easy</span></button>
-    <button data-field="pro" aria-pressed="true"><b>Pro</b><span>Hard</span></button>
+    <button data-field="solo" aria-pressed="false"><b>Solo</b><span>Time trial</span></button>
+    <button data-field="club" aria-pressed="true"><b>Club</b><span>Easy</span></button>
     <button data-field="elite" aria-pressed="false"><b>Elite</b><span>Fastest</span></button>
   </div>
   <div class="seg" id="wxSeg" hidden>
@@ -313,9 +312,8 @@ body.touch #help { display: none; }
     <button data-box="clutch" aria-pressed="false"><b>Clutch</b><span>And the clutch</span></button>
   </div>
   <div class="seg" id="aidsSeg" hidden>
-    <button data-aids="full" aria-pressed="true"><b>Full</b><span>No spins</span></button>
-    <button data-aids="some" aria-pressed="false"><b>Some</b><span>Slides</span></button>
-    <button data-aids="off" aria-pressed="false"><b>Off</b><span>Like F1</span></button>
+    <button data-aids="full" aria-pressed="true"><b>Beginner</b><span>No spins</span></button>
+    <button data-aids="some" aria-pressed="false"><b>Experienced</b><span>Slides</span></button>
   </div>
   <div class="actions">
     <button class="btn" id="againBtn">Drop again</button>
@@ -1534,7 +1532,7 @@ const PHOTO = { look: [0.60, 1.10, 1.40], wb: 0.18 };
 // or null for the game's own focus pull; shutter is the share of a frame the shutter is open; cut means this frame
 // starts a new shot, so nothing smears or ghosts across it.
 const post = { dof: 1, dir: new THREE.Vector3(), blur: false, lastPos: new THREE.Vector3(), frame: 0, carPrev: new THREE.Matrix4(), inv: new THREE.Matrix4(), lastSpin: 0,
-  lens: null, shutter: 0.5, blurCap: 56, barrel: 0, cut: false };
+  lens: null, shutter: 0.5, blurCap: 56, barrel: 0, rush: 0, cut: false };
 // 2x MSAA: with the temporal pass resolving edges, 4x measured the same shimmer for 1 ms more (1920x1080, M4).
 post.rt = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: LOW ? 0 : 2, depthTexture: new THREE.DepthTexture(1, 1, THREE.FloatType) });
 // Temporal anti-aliasing history: two targets swapped every frame. The result carries the mips the glare reads.
@@ -1645,11 +1643,11 @@ post.mat = new THREE.ShaderMaterial({
     camWorld: { value: new THREE.Matrix4() }, prevVP: { value: new THREE.Matrix4() }, shutter: { value: 0 },
     carDelta: { value: new THREE.Matrix4() }, curVP: { value: new THREE.Matrix4() }, carPos: { value: new THREE.Vector3(1e9, 0, 0) }, spin: { value: 0 },
     rivDelta: { value: Array.from({ length: OTHER_CARS }, () => new THREE.Matrix4()) }, rivPos: { value: Array.from({ length: OTHER_CARS }, () => new THREE.Vector3(1e9, 0, 0)) },
-    cocMax: { value: 12 }, blurCap: { value: 56 }, barrel: { value: 0 }, grade: { value: new THREE.Vector3(...PHOTO.look) }, wb: { value: PHOTO.wb },
+    cocMax: { value: 12 }, blurCap: { value: 56 }, barrel: { value: 0 }, rush: { value: 0 }, grade: { value: new THREE.Vector3(...PHOTO.look) }, wb: { value: PHOTO.wb },
     wc: { value: [0, 1, 2, 3].map(() => new THREE.Vector3()) }, wa: { value: [0, 1, 2, 3].map(() => new THREE.Vector3()) } },
   vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }',
   fragmentShader: `precision highp float;
-    uniform sampler2D tColor, tAO; uniform vec2 res; uniform float sharp, exposure, shutter, spin, seed, focus, aperture, cocMax, blurCap, barrel, wb; uniform vec3 grade; uniform mat4 camWorld, prevVP, carDelta, curVP, rivDelta[${OTHER_CARS}]; uniform vec3 carPos, rivPos[${OTHER_CARS}], wc[4], wa[4]; varying vec2 vUv; ${DEPTH_GLSL}
+    uniform sampler2D tColor, tAO; uniform vec2 res; uniform float sharp, exposure, shutter, spin, seed, focus, aperture, cocMax, blurCap, barrel, rush, wb; uniform vec3 grade; uniform mat4 camWorld, prevVP, carDelta, curVP, rivDelta[${OTHER_CARS}]; uniform vec3 carPos, rivPos[${OTHER_CARS}], wc[4], wa[4]; varying vec2 vUv; ${DEPTH_GLSL}
     // Full-size reads only: tColor carries mips for the glare, and where the blur direction jumps (a car's edge) the GPU
     // would otherwise pick a tiny washed-out mip and draw a light rim round every car.
     vec4 tex0(vec2 u) { return textureLod(tColor, u, 0.); }
@@ -1711,7 +1709,12 @@ post.mat = new THREE.ShaderMaterial({
       bool mine = distance(P, carPos) < 4., known = mine; mat4 D = carDelta;
       if (car > .5 && !mine) for (int i = 0; i < ${OTHER_CARS}; i++) if (distance(P, rivPos[i]) < 4.) { D = rivDelta[i]; known = true; }
       vec2 vel = (uv - toUv(prevVP, car > .5 ? (D * vec4(P, 1.)).xyz : P)) * shutter * (car > .5 && !known ? 0. : 1.);
-      float vpx = length(vel * res), cap = blurCap * k, j = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715))));
+      // At speed the world's streaks stretch towards the edges of the frame, up to 3x at the rim flat out, as Burnout
+      // and NFS do: the middle (and the car) stays crisp, the periphery, where people read their speed, rushes.
+      // Blur everywhere would cost speed: strong full-frame blur lowered it in Holm 2017.
+      float rim = smoothstep(.2, .8, length((uv - .5) * vec2(res.x / res.y, 1.)));
+      if (car < .5) vel *= 1. + 2. * rush * rim;
+      float vpx = length(vel * res), cap = blurCap * k * (1. + 2. * rush), j = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715))));
       if (vpx > cap) { vel *= cap / vpx; vpx = cap; }
       int wi = -1; vec3 wcen = vec3(0.), wax = vec3(0., 0., 1.);
       if (wheel > .5 && mine) for (int i = 0; i < 4; i++) if (distance(P, wc[i]) < .45) { wi = i; wcen = wc[i]; wax = wa[i]; }
@@ -1761,7 +1764,7 @@ post.mat = new THREE.ShaderMaterial({
       vec3 glare = textureLod(tColor, uv, 3.5).rgb * .2 + textureLod(tColor, uv, 5.).rgb * .3 + textureLod(tColor, uv, 6.5).rgb * .5;
       c = mix(c, glare, .07);
       c = photoGrade(neutral(c * exposure), smoothstep(12000., 25000., w0));
-      vec2 v = (uv - .5) * vec2(res.x / res.y, 1.); c *= 1. - .22 * smoothstep(.45, 1.15, length(v));   // natural lens falloff
+      vec2 v = (uv - .5) * vec2(res.x / res.y, 1.); c *= 1. - (.22 + .25 * rush) * smoothstep(.45 - .15 * rush, 1.15, length(v));   // natural lens falloff, closing in at speed so the eye goes down the road
       c = mix(c * 12.92, 1.055 * pow(c, vec3(1. / 2.4)) - .055, step(.0031308, c));   // linear -> sRGB
       float n = fract(sin(dot(gl_FragCoord.xy + seed, vec2(12.9898, 78.233))) * 43758.5453) - .5;
       c += n * (1. / 255. + .022 * sqrt(c) * (1. - c));   // sensor grain, strongest in the mid-tones; also dithers the sky
@@ -1786,7 +1789,7 @@ function drawFrame() {
   const U = post.mat.uniforms, moved = cam.position.distanceTo(post.lastPos);
   U.camWorld.value.copy(cam.matrixWorld);
   const cut = post.cut || moved > 8; post.cut = false;   // 345 km/h at 20 fps is under 5 m a frame; a camera change is more
-  U.shutter.value = post.blur && !cut ? post.shutter : 0; U.blurCap.value = post.blurCap; U.barrel.value = post.barrel;
+  U.shutter.value = post.blur && !cut ? post.shutter : 0; U.blurCap.value = post.blurCap; U.barrel.value = post.barrel; U.rush.value = post.rush;
   U.curVP.value.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse);
   const ud = carMesh && carMesh.userData, body = ud && ud.body;
   if (body) {   // the player's car: how it moved since last frame, and how far its wheels turned while the shutter was open
@@ -2174,7 +2177,7 @@ function snapBand(T, u) {
 function bandCenter(B, toGround) { let cx = 0, cy = 0, ext = 0, zt = 0, zb = Infinity; for (let i = 0; i < B.n; i++) { cx += B.x[i]; cy += B.y[i]; zt = Math.max(zt, B.z[i]); zb = Math.min(zb, B.z[i]); } cx /= B.n; cy /= B.n; for (let i = 0; i < B.n; i++) ext = Math.max(ext, Math.hypot(B.x[i] - cx, B.y[i] - cy)); const lo = toGround ? 0 : zb; return { x: cx * S, z: cy * S, ext: ext * S, y: (zt + lo) / 2 * S, span: (zt - lo) / 2 * S * (toGround ? 1 : 1.15) }; }   // held: frame the band; falling: band down to the ground
 
 // ---------- Track from band shape ----------
-const NAMES_A = ['Snapback', 'Elastica', 'Twang', 'Stretchford', 'Rebound', 'Loopwell', 'Coilmoor', 'Tensile', 'Slingby', 'Latex Valley', 'Ricochet', 'Pinged'];
+const NAMES_A = ['Brackenridge', 'Stonehaven', 'Marlow Heath', 'Kessington', 'Valmont', 'Redmere', 'Hollin Cross', 'Castlebrook', 'Aldmoor', 'Fairhaven', 'Monteverde', 'Larchfield'];
 const NAMES_B = ['Ring', 'Raceway', 'Circuit', 'Park', 'Autodrome', 'International', 'Speedway', 'Grand Prix Circuit'];
 const VENUE_KEYS = ['parkland', 'forest', 'desert', 'coast', 'alpine', 'city'], STREET_VENUES = ['coast', 'city'], PAINT_VENUES = ['parkland', 'desert'];   // the setting each circuit is built in (see VENUES); street circuits have walls, not gravel; modern ones painted tarmac run-off (PAINT)
 // Circuit alignment, the way road engineers lay out a route: straight lines along the band's straight stretches,
@@ -2480,7 +2483,7 @@ function spansOf(T, add) {   // add: [[i, level below], ...] raised road whose b
   } }
   const sp = T.spanBase[0].slice(), low = T.spanBase[1].slice();
   for (const [i, lv] of add || []) { T.spanBase[0][i] = sp[i] = 1; T.spanBase[1][i] = low[i] = Math.min(low[i], lv); }
-  for (let i = 0; i < M; i++) if (sp[i] === 1) for (let k = 2; k <= 6; k++) if (sp[w(i + k)] === 1) { for (let q = 1; q < k; q++) if (T.L[w(i + q)] > 0.25) { sp[w(i + q)] = 1; low[w(i + q)] = Math.min(low[i], low[w(i + k)]); } break; }   // no bank islands a few metres long between two spans
+  for (let i = 0; i < M; i++) if (sp[i] === 1) for (let k = 2; k <= 6; k++) if (sp[w(i + k)] === 1) { for (let q = 1; q < k; q++) { const j = w(i + q); sp[j] = 1; low[j] = Math.min(low[i], low[w(i + k)]); T.L[j] = Math.max(T.L[j], Math.min(T.L[i], T.L[w(i + k)])); } break; }   // no bank islands, or road left on the ground, a few metres long between two spans: one deck, on pillars all along
   const abut = [];
   for (let i = 0; i < M; i++) if (sp[i] === 1) for (const st of [-1, 1]) if (!sp[w(i + st)]) {
     abut.push([i, st]);
@@ -2564,7 +2567,8 @@ function* groundSteps(T) {   // groundOf in slices of 64 road samples, so the la
   // another road's cutting takes away stands on a span instead, over the land as it is. Then the ground again, but only
   // near what changed: every square within R1 of a stretch that became a span or lost its bank, from every stretch that reaches it.
   for (let round = 0; round < 12; round++) {
-    yield; const add = new Map(); for (let k = 0; k < n; k++) if (EMB[k] > CAP[k] + 0.3 && Math.min(Math.abs(EI[k] - CI[k]), T.M - Math.abs(EI[k] - CI[k])) > 6) for (let q = -3; q <= 3; q++) { const i = (EI[k] + q + T.M) % T.M; if ((T.L[i] > SPAN_MIN || T.L[i] > SPAN_MIN / 2 && T.E[i] - CAP[k] > SPAN_MIN) && T.span[i] !== 1) add.set(i, Math.min(add.get(i) ?? Infinity, CAP[k])); }   // and 12 m either way: a span grown one stretch at a time would take a round per stretch. A bank meeting its own span's clearance (within 6 samples along the lap) is an abutment's wall, not a clash
+    const bySpan = new Uint8Array(T.M); for (let i = 0; i < T.M; i++) if (T.span[i] === 1) for (let q = -40; q <= 40; q++) bySpan[(i + q + T.M) % T.M] = 1;   // by a bridge, a road at grass level whose bank another road's cutting takes 8 m+ away stands on the bridge too: a longer span, as engineers lengthen one over a cutting
+    yield; const add = new Map(); for (let k = 0; k < n; k++) if (EMB[k] > CAP[k] + 0.3 && Math.min(Math.abs(EI[k] - CI[k]), T.M - Math.abs(EI[k] - CI[k])) > 6) for (let q = -3; q <= 3; q++) { const i = (EI[k] + q + T.M) % T.M; if ((T.L[i] > SPAN_MIN || T.L[i] > SPAN_MIN / 2 && T.E[i] - CAP[k] > SPAN_MIN || T.E[i] - CAP[k] > 2 * SPAN_MIN && bySpan[i]) && T.span[i] !== 1) { add.set(i, Math.min(add.get(i) ?? Infinity, CAP[k])); if (T.L[i] <= SPAN_MIN / 2) T.L[i] = Math.max(T.L[i], T.E[i] - CAP[k]); } }   // and 12 m either way: a span grown one stretch at a time would take a round per stretch. A bank meeting its own span's clearance (within 6 samples along the lap) is an abutment's wall, not a clash
     if (!add.size) break;
     const was = SPN; spansOf(T, [...add]); SPN = T.span.map(v => v === 1);
     const changed = []; for (let i = 0; i < T.M; i++) if (SPN[i] !== was[i]) changed.push(i);
@@ -3433,7 +3437,7 @@ const VENUES = {
   alpine: { name: 'Alpine', fields: [0x7f9a55, 0x6f8f50, 0x88a060, 0x6f8f50, 0xa3a77a], wood: 0.3, cone: true, lake: true, lots: true, tunnel: true, copses: 110, copse: 0.8, hills: { r: [4500, 20000], h: [800, 2000], cols: [0x4d6b34, 0x2f4a2a], ridge: true, snow: 1500, air: 10000 } },
   city: { name: 'City', street: true, city: true, tunnel: true, copses: 0, hills: { r: [9000, 21000], h: [100, 380], cols: [0x587d3c, 0x3d5a33] } },
 };
-const ADS = [['RUBBER BAND GP', '#d8423a', '#ffffff'], ['TWANG', '#151a1f', '#ffd23a'], ['SNAPBACK TYRES', '#2f6fd6', '#ffffff'], ['LATEX', '#f4f4f4', '#151a1f'], ['LOOPWELL', '#2fa36b', '#ffffff'], ['ELASTICA', '#7b3fb8', '#ffffff']];
+const ADS = [['RUBBER BAND GP', '#d8423a', '#ffffff'], ['ZENTRO', '#151a1f', '#ffd23a'], ['KORSA TYRES', '#2f6fd6', '#ffffff'], ['AXIAL', '#f4f4f4', '#151a1f'], ['CORVANT', '#2fa36b', '#ffffff'], ['AURELIQ', '#7b3fb8', '#ffffff']];
 // Trackside banners, each 5.3 m of printed PVC mesh over 0.75 m of guardrail (BANNER), drawn the way real circuit
 // signage is laid out: a mark and a wordmark, set big for a TV camera 50 m away, a line of small print, and a safe
 // margin at each end where the next banner's edge overlaps. The shader adds the eyelets, cable ties, seams and wear.
@@ -3453,26 +3457,26 @@ function sponsorArt(g, w, h) {
       g.fillStyle = fg; g.fillRect(x0 + 1110, 40, 4, h - 80); word('WORLD', x0 + 1140, cy - 22, 34, fg, { wt: 700, track: 6 }); word('SERIES', x0 + 1140, cy + 22, 34, fg, { wt: 700, track: 6 });
     } else if (k === 1) {   // a drinks brand: yellow italic wordmark with speed slashes, a tagline
       for (let q = 0; q < 3; q++) { g.fillStyle = ['#ffd23a', '#e8b820', '#c99a12'][q]; g.beginPath(); const sx = x0 + 120 + q * 46; g.moveTo(sx + 40, 34); g.lineTo(sx + 70, 34); g.lineTo(sx + 30, h - 34); g.lineTo(sx, h - 34); g.fill(); }
-      word('TWANG', x0 + 300, cy - 4, 150, fg, { it: 'italic', wt: 800, max: 640 }); word('ENERGY', x0 + 960, cy - 26, 42, '#f4f4f4', { wt: 700, track: 10 }); word('Stay tense.', x0 + 960, cy + 30, 36, '#9aa0a6', { wt: 500 });
+      word('ZENTRO', x0 + 300, cy - 4, 150, fg, { it: 'italic', wt: 800, max: 640 }); word('ENERGY', x0 + 960, cy - 26, 42, '#f4f4f4', { wt: 700, track: 10 }); word('Stay tense.', x0 + 960, cy + 30, 36, '#9aa0a6', { wt: 500 });
     } else if (k === 2) {   // the tyre maker: a tread ring, the name, "official tyre supplier"
       const gr = g.createLinearGradient(x0, 0, x0 + cw, 0); gr.addColorStop(0, '#2a62c2'); gr.addColorStop(1, '#3a7ee6'); g.fillStyle = gr; g.fillRect(x0, 0, cw, h);
       g.fillStyle = '#151a1f'; g.beginPath(); g.arc(x0 + 150, cy, 74, 0, TAU); g.fill(); g.fillStyle = gr; g.beginPath(); g.arc(x0 + 150, cy, 36, 0, TAU); g.fill();
       g.strokeStyle = '#ffd23a'; g.lineWidth = 7; g.beginPath(); g.arc(x0 + 150, cy, 54, 0, TAU); g.stroke();
       g.fillStyle = '#2a2d33'; for (let a = 0; a < 24; a++) { g.save(); g.translate(x0 + 150, cy); g.rotate(a / 24 * TAU); g.fillRect(-4, -78, 8, 12); g.restore(); }
-      word('SNAPBACK', x0 + 270, cy - 18, 104, fg, { max: 600 }); word('TYRES', x0 + 878, cy - 18, 104, '#ffd23a', { wt: 500, max: 330 });
+      word('KORSA', x0 + 270, cy - 18, 104, fg, { max: 600 }); word('TYRES', x0 + 878, cy - 18, 104, '#ffd23a', { wt: 500, max: 330 });
       word('OFFICIAL TYRE SUPPLIER', x0 + 276, cy + 56, 30, '#d6e4fb', { wt: 700, track: 9, max: 900 });
     } else if (k === 3) {   // a white board with a fine black wordmark and a teardrop, the quiet one every circuit has
       g.fillStyle = '#151a1f'; g.fillRect(x0, h - 26, cw, 26); g.fillStyle = '#d8423a'; g.fillRect(x0, h - 26, 260, 26);
       g.fillStyle = '#151a1f'; g.beginPath(); g.moveTo(x0 + 330, cy - 70); g.bezierCurveTo(x0 + 390, cy - 10, x0 + 380, cy + 50, x0 + 330, cy + 50); g.bezierCurveTo(x0 + 280, cy + 50, x0 + 270, cy - 10, x0 + 330, cy - 70); g.fill();
-      word('LATEX', x0 + 420, cy - 12, 120, fg, { wt: 300, track: 36, max: 640 }); word('SINCE 1931', x0 + 1080, cy - 12, 28, '#555c63', { wt: 700, track: 8, max: 260 });
+      word('AXIAL', x0 + 420, cy - 12, 120, fg, { wt: 300, track: 36, max: 640 }); word('SINCE 1931', x0 + 1080, cy - 12, 28, '#555c63', { wt: 700, track: 8, max: 260 });
     } else if (k === 4) {   // a bank: an endless-loop mark and a sentence-case name
       g.strokeStyle = fg; g.lineWidth = 16; g.lineCap = 'round'; g.beginPath(); for (let a = 0; a <= 64; a++) { const th = a / 64 * TAU, d = 1 + Math.sin(th) ** 2; g[a ? 'lineTo' : 'moveTo'](x0 + 190 + 110 * Math.cos(th) / d, cy + 110 * Math.sin(th) * Math.cos(th) / d); } g.stroke();
-      word('Loopwell', x0 + 340, cy - 6, 124, fg, { wt: 700, max: 620 }); g.fillStyle = 'rgba(255,255,255,.55)'; g.fillRect(x0 + 1000, 48, 3, h - 96);
+      word('Corvant', x0 + 340, cy - 6, 124, fg, { wt: 700, max: 620 }); g.fillStyle = 'rgba(255,255,255,.55)'; g.fillRect(x0 + 1000, 48, 3, h - 96);
       word('Banking that', x0 + 1030, cy - 20, 32, fg, { wt: 500 }); word('bounces back', x0 + 1030, cy + 22, 32, fg, { wt: 500 });
     } else {   // a watchmaker: deep violet to plum, a fine crown of arcs, spaced capitals
       const gr = g.createRadialGradient(cx, cy, 20, cx, cy, cw * 0.6); gr.addColorStop(0, '#8a4fc6'); gr.addColorStop(1, '#4a2178'); g.fillStyle = gr; g.fillRect(x0, 0, cw, h);
       g.strokeStyle = '#e8d6a0'; g.lineWidth = 5; for (let q = -2; q <= 2; q++) { g.beginPath(); g.arc(cx + q * 26, cy - 34, 22, Math.PI * 1.1, Math.PI * 1.9); g.stroke(); }
-      word('ELASTICA', cx, cy + 14, 78, fg, { align: 'center', wt: 400, track: 30, max: 900 }); word('GENÈVE', cx, cy + 62, 24, '#e8d6a0', { align: 'center', wt: 700, track: 16 });
+      word('AURELIQ', cx, cy + 14, 78, fg, { align: 'center', wt: 400, track: 30, max: 900 }); word('GENÈVE', cx, cy + 62, 24, '#e8d6a0', { align: 'center', wt: 700, track: 16 });
     }
     g.restore();
   });
@@ -4479,13 +4483,14 @@ function* buildScenery(T, details) {   // yields between its biggest parts: a fr
     for (let step = 0; step < T.M; step += 15) for (const sg of [1, -1]) {
       const i = wi(step % 2 ? -step : step), [cx, cz] = at(i, 0, sg * (hw + 70 + w / 2)), rad = Math.hypot(w, l) / 2;
       if (!free(cx, cz, rad)) continue;
-      let ok = true; for (const a of [-.5, 0, .5]) for (const c of [-.5, 0, .5]) { const [x, z] = at(i, a * l, sg * (hw + 70 + w / 2 + c * w)); if (!clearOf(x, z, 45)) ok = false; }
+      let ok = true, lo = Infinity, hi = -Infinity; for (const a of [-.6, -.3, 0, .3, .6]) for (const c of [-.6, -.3, 0, .3, .6]) { const [x, z] = at(i, a * l, sg * (hw + 70 + w / 2 + c * w)); if (Math.abs(a) < .6 && Math.abs(c) < .6 && !clearOf(x, z, 45)) ok = false; const h = T.groundAt(x, z); lo = Math.min(lo, h); hi = Math.max(hi, h); }
+      if (hi - lo > 12) ok = false; lot.bank = Math.max(40, 2.5 * (hi - lo));   // the lot is levelled: only on ground within 12 m of level, its banks 2.5 m out per metre of cut or fill
       if (!ok) continue;
       keep.push([cx, cz, rad]); fill(i, sg, hw + 70, cx, cz, rad); return;
     }
   };
   lot(90, 180, (i, sg, o0, cx, cz, rad) => {
-    T.addPad([cx, cz, rad, T.groundAt(cx, cz), 40]);   // levelled for the tarmac
+    T.addPad([cx, cz, rad, T.groundAt(cx, cz), lot.bank]);   // levelled for the tarmac
     box(i, 0, sg * (o0 + 45), 0, 184, 0.06, 94, 0x6e6d6b);
     const paint = [0xf2f2f2, 0xc7cacd, 0x1c1d20, 0x5a5e63, 0x2b4f86, 0x9b1b30, 0xe8e2d4, 0x3d6b4a];
     for (let row = 0; row < 12; row++) for (let a = -88; a <= 88; a += 2.7) if (r() < 0.82 * DENS + 0.1) { const [x, z] = at(i, a, sg * (o0 + 4 + row * 7.6 + (row % 2) * 1.6)); put('car', x, 0.05, z, yawAt(i) + Math.PI / 2 + (r() - .5) * 0.08, 1, 1, 1, paint[Math.floor(r() * paint.length)]); }
@@ -4501,12 +4506,17 @@ function* buildScenery(T, details) {   // yields between its biggest parts: a fr
   yield;
   // A lake in the biggest open space inside the loop, ringed with reeds and trees.
   let lk = null; V.cells((x, z, d, inn) => { if (inn && d > 110 && free(x, z, d - 55) && (!lk || d > lk[2])) lk = [x, z, d]; });
-  const rad = lk ? Math.min((T.gap(lk[0], lk[1], 400) - edge - 6) / 1.33, 210) : 0;   // the shore reaches 1.33 radii at most: it stops 6 m short of the kerbs
+  let rad = lk ? Math.min((T.gap(lk[0], lk[1], 400) - edge - 6) / 1.33, 210) : 0;   // the shore reaches 1.33 radii at most: it stops 6 m short of the kerbs
+  // Water lies level, so on a hillside the lake would dig into the hill down to its lowest shore: shrink it until the ground
+  // its level pad covers spans 14 m or less, or leave it out (it once cut a 45 m pit with 1 in 1 banks into a hill); its banks
+  // run out 2.5 m per metre dug, so they're never steeper than about 1 in 2.
+  const relief = rd => { let lo = Infinity, hi = -Infinity; for (let k = 0; k < 32; k++) { const a = k / 32 * TAU; for (const f of [0, 0.5, 1, 1.33]) { const h = T.groundAt(lk[0] + Math.cos(a) * rd * f, lk[1] + Math.sin(a) * rd * f); lo = Math.min(lo, h); hi = Math.max(hi, h); } } return hi - lo; };
+  while (VN.lake && rad > 40 && relief(rad) > 14) rad *= 0.85;
   if (VN.lake && rad > 40) {
     const ph = r() * TAU, blob = (s, a) => (1 + 0.16 * Math.sin(3 * a + ph) + 0.08 * Math.sin(5 * a + ph * 2)) * rad * s;
     const shape = s => { const sh = new THREE.Shape(); for (let k = 0; k <= 48; k++) { const a = k / 48 * TAU, d = blob(s, a); sh[k ? 'lineTo' : 'moveTo'](lk[0] + Math.cos(a) * d, -lk[1] - Math.sin(a) * d); } return new THREE.ShapeGeometry(sh, 2).rotateX(-Math.PI / 2); };
     let lv = Infinity; for (let k = 0; k < 64; k++) { const a = k / 64 * TAU; for (const f of [0, 0.5, 1.07]) lv = Math.min(lv, T.groundAt(lk[0] + Math.cos(a) * blob(f, a), lk[1] + Math.sin(a) * blob(f, a))); }
-    T.addPad([lk[0], lk[1], rad * 1.33, lv, 50]); yield* groundSteps(T);   // water lies level: the lake sits in the lowest ground it covers, its banks graded down to it
+    T.addPad([lk[0], lk[1], rad * 1.33, lv, Math.max(50, 2.5 * relief(rad))]); yield* groundSteps(T);   // water lies level: the lake sits in the lowest ground it covers, its banks graded down to it
     for (const [sc, y, mat] of [[1.07, 0.14, M.shore], [1, 0.2, M.shallows], [0.9, 0.26, M.water]]) { const m = new THREE.Mesh(shape(sc).translate(0, lv + y, 0), mat); m.receiveShadow = true; g.add(m); }   // sandy edge, green shallows, dark deep water
     keep.push([lk[0], lk[1], rad * 1.2]);
     for (let k = 0; k < 40 * DENS; k++) { const a = r() * TAU, d = blob(1.2 + r() * 0.35, a); put('broad', lk[0] + Math.cos(a) * d, 0, lk[1] + Math.sin(a) * d, r() * TAU, 0.8, 0.8 + r() * 0.5, 0.8, hsl(0.22 + r() * 0.06, 0.5, 0.25 + r() * 0.1)); }
@@ -4957,7 +4967,7 @@ function helmPaint(mat, U, visor) {
   const b = mat.onBeforeCompile; mat.customProgramCacheKey = () => 'lit-helm-' + (visor ? 'visor' : 'shell') + (mat.iridescence > 0 ? '-irid' : '');
   mat.onBeforeCompile = sh => { b(sh); sh.uniforms.tLivery = LIVERY.u; sh.uniforms.uDec = U.uDec;
     sh.vertexShader = 'varying vec3 vObj;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vObj = position;');
-    sh.fragmentShader = 'varying vec3 vObj; uniform sampler2D tLivery; uniform vec4 uDec[7];\n' + HELM_GLSL + sh.fragmentShader
+    sh.fragmentShader = 'varying vec3 vObj; uniform sampler2D tLivery; uniform vec4 uDec[20];\n' + HELM_GLSL + sh.fragmentShader
       .replace('#include <map_fragment>', `#include <map_fragment>
         vec3 hd = normalize(vObj - vec3(0., ${HELM.c.toFixed(3)}, 0.)); float hpx = max(1e-4, length(fwidth(hd))); vec3 hfx;
         diffuseColor.rgb = helmPaint(vObj, diffuseColor.rgb, hpx, hfx);
@@ -4999,7 +5009,7 @@ function sidewallTex(kind, blur) {   // u runs round the tyre, v from the should
   s.fillStyle = K.col; s.fillRect(0, H * 0.28, W, H * 0.08);   // compound ring
   s.textBaseline = 'middle';
   for (const x0 of [0, W / 2]) {
-    s.fillStyle = K.col; s.font = '800 34px Arial, sans-serif'; s.fillText('SNAPBACK', x0 + 40, H * 0.64);   // the maker's name in the compound's colour
+    s.fillStyle = K.col; s.font = '800 34px Arial, sans-serif'; s.fillText('KORSA', x0 + 40, H * 0.64);   // the maker's name in the compound's colour
     s.fillStyle = '#d6d8da'; s.font = '700 16px Arial, sans-serif'; s.fillText(K.label, x0 + 260, H * 0.64);
     s.fillStyle = '#45464a'; s.font = '600 9px Arial, sans-serif'; s.fillText('720 R18   F1 SPEC   ROTATION >', x0 + 410, H * 0.5);   // moulded small print, just lighter rubber
   }
@@ -5131,7 +5141,7 @@ const carStd = (o, wheel) => carMat(lit(new THREE.MeshStandardMaterial({ roughne
 const SIDEWALL = COMPOUND.map((_, k) => [0, 0.04, 0.15, 1].map(b => sidewallTex(k, b))), TREAD = COMPOUND.map((_, k) => treadTex(k));   // per compound: sharp, then smeared by more of a turn as the wheel spins faster
 const carMats = { dark: carStd({ color: 0x08090a, roughness: 0.9 }), ti: carStd({ color: 0x8e9297, roughness: 0.32, metalness: 1 }),   // ti: titanium and steel, the hubs and driveshafts
   tyre: carStd({ map: TREAD[0].map, roughnessMap: TREAD[0].data, bumpMap: TREAD[0].data, bumpScale: 0.15, roughness: 1, envMapIntensity: 0.6 }, true), sidewall: carStd({ map: SIDEWALL[0][0], roughness: 0.55, envMapIntensity: 0.5 }, true),
-  rim: carStd({ color: 0x9a9fa5, roughness: 0.3, metalness: 0.9 }, true), cover: carStd({ color: 0x1b1d21, roughness: 0.45, metalness: 0.3 }, true),
+  rim: carStd({ color: 0x9a9fa5, roughness: 0.3, metalness: 0.9 }, true),
   mirror: carStd({ color: 0xc8ccd0, roughness: 0.04, metalness: 1, envMapIntensity: 1.2 }),   // mirror glass shows the sky
   chrome: carStd({ color: 0xe2e5e8, roughness: 0.12, metalness: 1 }), clear: carStd({ color: 0xe8eef2, roughness: 0.04, transparent: true, opacity: 0.3, depthWrite: false }) };
 // Livery, painted by the shader in the car's own frame (x forward, y up, z across), as a real team's wrap is: paint,
@@ -5143,14 +5153,16 @@ const carMats = { dark: carStd({ color: 0x08090a, roughness: 0.9 }), ti: carStd(
 // The decal sheet: each sponsor drawn once for every place it goes, at that place's own shape, so nothing stretches.
 // Red is the accent ink, green the gold. Linear, not sRGB: the channels are coverage.
 const LIVERY = (() => {
-  const S = 2048, F = (px, w = 800) => `${w} ${px}px "Atkinson Hyperlegible Next", system-ui, sans-serif`;
-  const brand = [0, 1, 2].map(b => { const y = 16 + b * 560; return { pods: [16, y, 1200, 200], flap: [16, y + 232, 960, 96], cover: [1248, y, 784, 202], plate: [1248, y + 234, 380, 320] }; });
-  const num = [7, 3, 12, 27, 5, 38, 19, 21, 9, 52, 8].map((n, k) => ({ n, r: [16 + k * 184, 1712, 176, 176] })), nose = [16, 1912, 640, 160];
-  const uv = ([x, y, w, h]) => new THREE.Vector4(x / S, 1 - (y + h) / S, (x + w) / S, 1 - y / S);
-  const out = document.createElement('canvas'); out.width = out.height = S;
+  const W = 2048, H = 2272, F = (px, w = 800) => `${w} ${px}px "Atkinson Hyperlegible Next", system-ui, sans-serif`;
+  const brand = [0, 1, 2, 3, 4].map(b => { const y = 8 + b * 268; return { pods: [8, y, 960, 160], flap: [8, y + 176, 760, 76], cover: [984, y, 700, 180], plate: [1700, y, 300, 252] }; });
+  const num = [7, 3, 12, 27, 5, 38, 19, 21, 9, 52, 8].map((n, k) => ({ n, r: [8 + k * 184, 1348, 176, 176] }));
+  const part = [...Array(16).keys()].map(k => [8 + (k % 4) * 508, 1540 + Math.floor(k / 4) * 136, 480, 120]);   // partners, 4:1
+  const mono = [0, 1, 2, 3, 4].map(b => [8 + b * 144, 2084, 128, 128]), fine = [8, 2224, 2032, 40];   // logo tiles; a band of microtext, 50.8:1
+  const uv = ([x, y, w, h]) => new THREE.Vector4(x / W, 1 - (y + h) / H, (x + w) / W, 1 - y / H);
+  const out = document.createElement('canvas'); out.width = W; out.height = H;
   const tex = new THREE.CanvasTexture(out); tex.anisotropy = renderer.capabilities.getMaxAnisotropy();
   function draw() {
-    const cv = () => { const c = document.createElement('canvas'); c.width = c.height = S; const g = c.getContext('2d'); g.fillStyle = '#fff'; g.strokeStyle = '#fff'; g.textAlign = 'center'; g.textBaseline = 'middle'; return g; };
+    const cv = () => { const c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d'); g.fillStyle = '#fff'; g.strokeStyle = '#fff'; g.textAlign = 'center'; g.textBaseline = 'middle'; return g; };
     const A = cv(), G = cv();
     const text = (g, s, cx, cy, w, h, { wt = 800, slant = 0, track = 0, cut = false } = {}) => {   // fitted to w x h, optionally slanted, tracked, or cut out
       g.save(); g.font = F(100, wt); g.letterSpacing = `${track * 100}px`; const k = Math.min(h / 72, w / g.measureText(s).width) * 100;
@@ -5159,46 +5171,93 @@ const LIVERY = (() => {
       g.translate(cx, cy); g.transform(1, 0, -slant, 1, 0, 0); g.fillText(s, 0, k * 0.04); g.restore();
     };
     const round = (g, x, y, w, h, r) => { g.beginPath(); g.roundRect(x, y, w, h, r); g.fill(); };
-    const loop = (cx, cy, h) => { A.lineWidth = h * 0.16; A.beginPath(); A.ellipse(cx, cy, h * 0.62, h * 0.36, -0.35, 0, TAU); A.stroke(); G.beginPath(); G.arc(cx + h * 0.5, cy - h * 0.3, h * 0.11, 0, TAU); G.fill(); };   // a band, dropped
-    const zig = (x, cy, w, h) => { G.lineWidth = h * 0.09; G.lineJoin = 'round'; for (const dy of [-0.32, 0, 0.32]) { G.beginPath(); for (let i = 0; i <= 6; i++) G.lineTo(x + w * i / 6, cy + h * dy + (i % 2 ? -1 : 1) * h * 0.08 * (1 - Math.abs(dy))); G.stroke(); } };   // a plucked string
-    // The three brands, each in a wide strip (pods, flap, cover) or a near-square plate (endplates).
+    // Marks drawn in a unit square: ink in A, gold in G. mono: the one-colour version for tiling, gold drawn as ink.
+    const unit = (x, y, s, f, mono) => { for (const c of [A, G]) { c.save(); c.translate(x, y); c.scale(s, s); } f(A, mono ? A : G, mono); A.restore(); G.restore(); };
+    const poly = (c, pts) => { c.beginPath(); pts.forEach(([u, v]) => c.lineTo(u, v)); c.closePath(); c.fill(); };
+    const drop = (c, cx, cy, r) => { const k = Math.acos(1 / 1.8); c.beginPath(); c.moveTo(cx, cy - 1.8 * r); c.arc(cx, cy, r, -Math.PI / 2 + k, 1.5 * Math.PI - k); c.closePath(); c.fill(); };
+    const cut = (c, f) => { c.globalCompositeOperation = 'destination-out'; f(); c.globalCompositeOperation = 'source-over'; };
+    const MARK = {
+      octanis: (a, g, mono) => { poly(a, [...Array(8).keys()].map(k => [0.5 + 0.5 * Math.cos((k + 0.5) * TAU / 8), 0.5 + 0.5 * Math.sin((k + 0.5) * TAU / 8)])); cut(a, () => drop(a, 0.5, 0.6, 0.21)); if (!mono) drop(g, 0.5, 0.62, 0.13); },   // fuel: a drop in an octagon
+      zentro: (a, g) => { g.beginPath(); g.arc(0.16, 0.84, 0.12, 0, TAU); g.fill(); a.lineWidth = 0.1; a.lineCap = 'round'; for (const r of [0.34, 0.55, 0.76]) { a.beginPath(); a.arc(0.16, 0.84, r, -Math.PI / 2 + 0.06, -0.06); a.stroke(); } },   // telecoms: a signal spreading
+      halden: (a, g) => { poly(a, [[0.04, 0.04], [0.96, 0.04], [0.04, 0.96]]); poly(g, [[0.96, 0.18], [0.96, 0.96], [0.18, 0.96]]); },   // a bank: a folded square
+      solvane: (a, g) => { a.lineWidth = 0.07; a.beginPath(); a.arc(0.5, 0.5, 0.46, 0, TAU); a.stroke(); g.beginPath(); g.arc(0.5, 0.5, 0.33, 0, TAU); g.fill(); cut(g, () => { for (const v of [0.55, 0.67, 0.79]) g.fillRect(0, v, 1, 0.06); }); },   // energy: a sun over the horizon
+    };
+    // A title sponsor's lockup: the mark beside the name in a strip, above it on a near-square plate.
+    const lockup = (name, mark, o, rule) => ([x, y, w, h]) => { const cx = x + w / 2;
+      if (w / h > 2) { unit(x + h * 0.1, y + h * 0.1, h * 0.8, mark); text(A, name, x + h * 1.08 + (w - h * 1.18) / 2, y + h * 0.47, w - h * 1.3, h * 0.64, o); if (rule) G.fillRect(x + h * 1.12, y + h * 0.88, w - h * 1.24, h * 0.05); }
+      else { unit(cx - h * 0.26, y + h * 0.05, h * 0.52, mark); text(A, name, cx, y + h * 0.8, w * 0.92, h * 0.24, o); } };
+    // The three title sponsors, each in a wide strip (pods, flap, cover) or a near-square plate (endplates).
     const BRANDS = [
-      ([x, y, w, h]) => { const cx = x + w / 2, cy = y + h / 2;   // SNAPBACK: the dropped-band mark, slanted wordmark, gold rule
-        if (w / h > 2) { loop(x + h * 0.75, cy, h * 0.8); text(A, 'SNAPBACK', x + h * 1.5 + (w - h * 1.6) / 2, cy - h * 0.04, w - h * 1.7, h * 0.66, { slant: 0.2, track: 0.02 }); G.fillRect(x + h * 1.6, y + h * 0.86, w - h * 1.75, h * 0.06); }
-        else { loop(cx, y + h * 0.3, h * 0.42); text(A, 'SNAPBACK', cx, y + h * 0.72, w * 0.92, h * 0.2, { slant: 0.2 }); G.fillRect(x + w * 0.1, y + h * 0.86, w * 0.8, h * 0.035); } },
-      ([x, y, w, h]) => { const cx = x + w / 2, cy = y + h / 2, p = h * 0.06;   // ELASTICA: a boxed logo, the name cut through to the paint
-        if (w / h > 2) { round(A, x + p, y + p, w - 2 * p, h - 2 * p, h * 0.16); text(A, 'ELASTICA', cx, cy - h * 0.03, w - h * 0.9, h * 0.56, { slant: 0.14, track: 0.06, cut: true }); G.fillRect(x + h * 0.5, y + h * 0.8, w - h, h * 0.045); }
-        else { round(A, x + p, y + p, w - 2 * p, h * 0.6, h * 0.08); text(A, 'E', cx, y + p + h * 0.3, w, h * 0.42, { slant: 0.14, cut: true }); text(A, 'ELASTICA', cx, y + h * 0.82, w * 0.9, h * 0.17, { track: 0.06 }); } },
-      ([x, y, w, h]) => { const cx = x + w / 2, cy = y + h / 2;   // TWANG: an upright, tracked wordmark and a plucked string
-        if (w / h > 2) { text(A, 'TWANG', x + (w - h * 1.4) / 2, cy, w - h * 1.6, h * 0.7, { wt: 800, track: 0.12 }); zig(x + w - h * 1.35, cy, h * 1.2, h); }
-        else { zig(x + w * 0.2, y + h * 0.3, w * 0.6, h * 0.42); text(A, 'TWANG', cx, y + h * 0.74, w * 0.9, h * 0.24, { track: 0.12 }); } },
+      lockup('OCTANIS', MARK.octanis, { slant: 0.18, track: 0.02 }, true),
+      ([x, y, w, h]) => { const cx = x + w / 2, cy = y + h / 2, p = h * 0.06;   // AURELIQ: a boxed logo, the name cut through to the paint
+        if (w / h > 2) { round(A, x + p, y + p, w - 2 * p, h - 2 * p, h * 0.16); text(A, 'AURELIQ', cx, cy - h * 0.03, w - h * 0.9, h * 0.56, { slant: 0.14, track: 0.06, cut: true }); G.fillRect(x + h * 0.5, y + h * 0.8, w - h, h * 0.045); }
+        else { round(A, x + p, y + p, w - 2 * p, h * 0.6, h * 0.08); text(A, 'A', cx, y + p + h * 0.3, w, h * 0.42, { slant: 0.14, cut: true }); text(A, 'AURELIQ', cx, y + h * 0.82, w * 0.9, h * 0.17, { track: 0.06 }); } },
+      lockup('ZENTRO', MARK.zentro, { wt: 800, track: 0.14 }),
+      lockup('HALDEN', MARK.halden, { wt: 700, track: 0.28 }, true),
+      lockup('SOLVANE', MARK.solvane, { slant: 0.1, track: 0.04 }),
+    ];
+    // Eight technical partners, the small logos a modern car is covered in, each with its own mark.
+    const PARTNERS = [
+      ([x, y, w, h]) => { A.lineWidth = h * 0.12; A.beginPath(); A.arc(x + h * 0.5, y + h / 2, h * 0.3, 0, TAU); A.stroke(); text(A, 'CORVANT', x + h + (w - h) / 2, y + h / 2, w - h * 1.1, h * 0.6, { track: 0.04 }); },
+      ([x, y, w, h]) => { A.lineWidth = h * 0.08; A.strokeRect(x + h * 0.08, y + h * 0.1, w - h * 0.16, h * 0.8); text(A, 'AXIAL', x + w / 2, y + h / 2, w - h * 0.6, h * 0.55, { track: 0.3 }); },
+      ([x, y, w, h]) => { G.fillRect(x + h * 0.12, y + h * 0.28, h * 0.44, h * 0.44); text(A, 'QUANTIS', x + h * 0.7 + (w - h * 0.8) / 2, y + h / 2, w - h * 0.9, h * 0.62, { slant: 0.2, track: 0.04 }); },
+      ([x, y, w, h]) => { G.lineWidth = h * 0.1; G.beginPath(); G.arc(x + w / 2, y + h * 1.05, w * 0.36, Math.PI * 1.15, Math.PI * 1.85); G.stroke(); text(A, 'ARVENTA', x + w / 2, y + h * 0.6, w * 0.8, h * 0.5, { wt: 800, track: 0.1 }); },
+      ([x, y, w, h]) => { unit(x + h * 0.1, y + h * 0.1, h * 0.8, (a, g) => poly(g, [[0.04, 0.32], [0.52, 0.32], [0.52, 0.1], [0.96, 0.5], [0.52, 0.9], [0.52, 0.68], [0.04, 0.68]])); text(A, 'FERRANO LOGISTICS', x + h + (w - h * 1.05) / 2, y + h / 2, w - h * 1.15, h * 0.5, { slant: 0.12 }); },
+      ([x, y, w, h]) => { round(A, x + h * 0.06, y + h * 0.06, w - h * 0.12, h * 0.88, h * 0.44); text(A, 'NIMBUS', x + w / 2, y + h / 2, w - h * 0.9, h * 0.58, { cut: true, track: 0.06 }); },
+      ([x, y, w, h]) => { unit(x + h * 0.08, y + h * 0.1, h * 0.84, (a, g) => poly(g, [[0.02, 0.66], [0.5, 0.24], [0.98, 0.2], [0.56, 0.46], [0.36, 0.84]])); text(A, 'KESTREL', x + h + (w - h * 1.05) / 2, y + h / 2, w - h * 1.15, h * 0.55, { wt: 600, track: 0.08 }); },
+      ([x, y, w, h]) => { A.beginPath(); A.moveTo(x + h * 0.1, y + h * 0.85); A.lineTo(x + h * 0.5, y + h * 0.15); A.lineTo(x + h * 0.9, y + h * 0.85); A.fill(); text(A, 'ARC DYNAMICS', x + h + (w - h) / 2, y + h / 2, w - h * 1.1, h * 0.5, { track: 0.05 }); },
+      ...[['HELIX', (a, g) => { for (let k = 1; k < 8; k += 2) g.fillRect(0.06 + k * 0.11, 0.5 - 0.3 * Math.abs(Math.sin(k * 0.11 * 1.5 * Math.PI)), 0.05, 0.6 * Math.abs(Math.sin(k * 0.11 * 1.5 * Math.PI))); a.lineWidth = 0.09; for (const s of [1, -1]) { a.beginPath(); for (let i = 0; i <= 24; i++) a.lineTo(0.06 + i / 24 * 0.88, 0.5 + s * 0.34 * Math.cos(i / 24 * 3 * Math.PI)); a.stroke(); } }, { wt: 800, track: 0.2 }],
+        ['SIGNA', (a, g) => poly(g, [...Array(8).keys()].map(k => { const r = k % 2 ? 0.13 : 0.48; return [0.5 + r * Math.cos(k * TAU / 8 - Math.PI / 2), 0.5 + r * Math.sin(k * TAU / 8 - Math.PI / 2)]; })), { slant: 0.18 }],
+        ['LINKORA', (g, k) => { k.beginPath(); k.arc(0.22, 0.5, 0.13, 0, TAU); k.arc(0.78, 0.5, 0.13, 0, TAU); k.fill(); g.fillRect(0.22, 0.45, 0.56, 0.1); }, { track: 0.12 }],
+        ['TENSOR', g => { for (const [u, v] of [[0.14, 0.14], [0.54, 0.14], [0.14, 0.54]]) g.fillRect(u, v, 0.32, 0.32); }, { wt: 600, track: 0.1 }],
+        ['FASTRA', (g, k) => { k.lineWidth = 0.12; k.lineJoin = 'miter'; for (const u of [0.15, 0.45]) { k.beginPath(); k.moveTo(u, 0.2); k.lineTo(u + 0.25, 0.5); k.lineTo(u, 0.8); k.stroke(); } }, { slant: 0.2, track: 0.02 }],
+        ['MERIDIAN', a => { a.lineWidth = 0.08; a.beginPath(); a.arc(0.5, 0.5, 0.42, 0, TAU); a.moveTo(0.67, 0.5); a.ellipse(0.5, 0.5, 0.17, 0.42, 0, 0, TAU); a.moveTo(0.08, 0.5); a.lineTo(0.92, 0.5); a.stroke(); }, { wt: 600, track: 0.08 }],
+        ['ORBIT', (a, g) => { a.beginPath(); a.arc(0.5, 0.5, 0.26, 0, TAU); a.fill(); g.lineWidth = 0.08; g.beginPath(); g.ellipse(0.5, 0.5, 0.48, 0.15, -0.4, 0, TAU); g.stroke(); }, { wt: 800, track: 0.3 }],
+        ['NOVA MATERIALS', g => { g.lineWidth = 0.1; g.beginPath(); for (let i = 0; i < 6; i++) g.lineTo(0.5 + 0.36 * Math.cos(i * TAU / 6), 0.5 + 0.36 * Math.sin(i * TAU / 6)); g.closePath(); g.stroke(); }, { track: 0.04 }],
+      ].map(([s, mark, o]) => ([x, y, w, h]) => { for (const g of [A, G]) { g.save(); g.translate(x, y); g.scale(h, h); } mark(A, G); A.restore(); G.restore(); text(A, s, x + h * 1.05 + (w - h * 1.15) / 2, y + h / 2, w - h * 1.25, h * 0.55, o); }),
     ];
     brand.forEach((r, b) => Object.values(r).forEach(box => BRANDS[b](box)));
+    part.forEach((r, k) => PARTNERS[k](r));
+    [MARK.octanis, null, MARK.zentro, MARK.halden, MARK.solvane].forEach((f, b) => f && unit(mono[b][0] + 14, mono[b][1] + 14, 100, f, true));   // each title sponsor's mark alone, for tiling
+    { const m1 = mono[1], c = r => [r[0] + 64, r[1] + 64];
+      round(A, m1[0] + 22, m1[1] + 22, 84, 84, 14); text(A, 'A', ...c(m1), 84, 58, { slant: 0.14, cut: true }); }
+    { const [x, y, w, h] = fine; A.save(); A.font = F(h * 0.72, 600); A.textAlign = 'left'; A.letterSpacing = '3px'; let t = '', k = 0;   // fills the strip exactly, so the band tiles without a seam
+      const words = ['RUBBER BAND GP', 'OCTANIS', 'AURELIQ', 'ZENTRO', 'CORVANT', 'AXIAL', 'QUANTIS', 'ARVENTA', 'FERRANO LOGISTICS', 'NIMBUS', 'KESTREL', 'ARC DYNAMICS', 'HALDEN', 'SOLVANE', 'HELIX', 'SIGNA', 'LINKORA', 'TENSOR', 'FASTRA', 'MERIDIAN', 'ORBIT', 'NOVA MATERIALS'];
+      while (A.measureText(t + words[k % words.length] + '   /   ').width < w) t += words[k++ % words.length] + '   /   ';
+      const sx = w / A.measureText(t).width; A.translate(x, y + h / 2); A.scale(sx, 1); A.fillText(t, 0, 2); A.restore(); }
     for (const { n, r: [x, y, w, h] } of num) { G.lineWidth = 7; G.lineJoin = 'round'; G.font = A.font = F(h * 0.95, 800); G.strokeText(n, x + w / 2, y + h * 0.54); A.fillText(n, x + w / 2, y + h * 0.54); }   // gold-edged numerals
-    { const [x, y, w, h] = nose; G.fillRect(x + h * 0.1, y + h * 0.3, h * 0.4, h * 0.4); text(A, 'TENSILE', x + h * 0.7 + (w - h * 0.8) / 2, y + h / 2, w - h * 0.9, h * 0.6, { slant: 0.2, track: 0.04 }); }   // nose: a technical partner
-    const a = A.getImageData(0, 0, S, S).data, gd = G.getImageData(0, 0, S, S).data, o = out.getContext('2d'), id = o.createImageData(S, S), d = id.data;
-    for (let i = 3; i < d.length; i += 4) { d[i - 3] = a[i]; d[i - 2] = gd[i]; d[i] = 255; }
+    const K = cv();   // keyline: ink and gold grown by 10 px, a clear band of plain paint round every logo so no pattern runs through it
+    for (let k = 0; k < 16; k++) for (const src of [A, G]) K.drawImage(src.canvas, 10 * Math.cos(k * TAU / 16), 10 * Math.sin(k * TAU / 16));
+    K.clearRect(0, mono[0][1] - 4, W, H - mono[0][1] + 4);   // not round the tiled marks and microtext, which sit in the pattern
+    const a = A.getImageData(0, 0, W, H).data, gd = G.getImageData(0, 0, W, H).data, kd = K.getImageData(0, 0, W, H).data, o = out.getContext('2d'), id = o.createImageData(W, H), d = id.data;
+    for (let i = 3; i < d.length; i += 4) { d[i - 3] = a[i]; d[i - 2] = gd[i]; d[i - 1] = Math.max(kd[i], a[i], gd[i]); d[i] = 255; }
     o.putImageData(id, 0, 0); tex.needsUpdate = true;
   }
   draw(); document.fonts.load(F(100)).then(draw, () => {});   // again once the typeface arrives
-  const pick = (r, k) => uv(r[k]);
+  // Each team's third colour, the one modern liveries add to base and accent (Alpine's pink on blue, Aston's lime on green).
+  const TRI = [0xffc81e, 0xff5fa2, 0x1e9bd7, 0xc6f23a, 0x00b2a9, 0x52e252, 0xff4d2e, 0xd9b45a, 0xe8202a, 0xeeeeee, 0xffc81e];   // classic pairings only: gold on green, white on maroon
   return { u: { value: tex }, team(i) {   // i: the team's place in TEAM_COLS (10 for any other colour)
-    const t = (i + Math.floor(i / 4)) % 3, sec = (t + 1) % 3, thr = (t + 2) % 3;   // design and title sponsor step at different rates, so no two teams match
-    return { uDesign: { value: i % 4 }, uDec: { value: [pick(brand[t], 'pods'), pick(brand[sec], 'cover'), pick(brand[thr], 'plate'), pick(brand[t], 'flap'), uv(num[Math.min(i, 10)].r), uv(nose), pick(brand[t], 'cover')] } };
+    const t = i % 5, sec = (t + 2) % 5, thr = (t + 4) % 5, P = k => uv(part[(i * 5 + k * 3) % 16]);   // design, pattern, sponsors and partners step at different rates, so no two teams match
+    return { uDesign: { value: i % 4 }, uPattern: { value: (i * 3 + 1) % 4 }, uGeo: { value: [0, 2, 6, 2, 5, 1, 4, 0, 1, 5, 3][i] }, uFinish: { value: [0, 1, 2, 1, 1, 2, 0, 2, 0, 2, 0][i] }, uTri: { value: new THREE.Color(TRI[i]) }, uDec: { value: [uv(brand[t].pods), uv(brand[sec].cover), uv(brand[thr].plate), uv(brand[t].flap), uv(num[Math.min(i, 10)].r),
+      P(0), uv(brand[t].cover), uv(brand[thr].cover), P(1), P(2), P(3), P(4), P(5), uv(brand[sec].flap), P(6), uv(mono[t]), uv(fine), P(7), P(2), P(4)] } };
   } };
 })();
-const LIVERY_HEAD = `varying vec3 vObj, vObjN, vObjV; uniform sampler2D tLivery; uniform vec4 uDec[7]; uniform float uDesign;
+const LIVERY_HEAD = `varying vec3 vObj, vObjN, vObjV; uniform sampler2D tLivery; uniform vec4 uDec[20]; uniform float uDesign, uPattern, uGeo, uFinish; uniform vec3 uTri, uBase;
   #define band(d, hw) clamp(min(((hw) - abs(d)) / px + .5, 2. * (hw) / px), 0., 1.)
   #define edge(d) clamp((d) / px + .5, 0., 1.)
   float hash3(vec3 p) { p = fract(p * .1031); p += dot(p, p.zyx + 31.32); return fract((p.x + p.y) * p.z); }
   // One decal: p on its projection plane (m), inside lo..hi, read from rect r of the sheet. Gradients come from the car's
   // own smooth coordinates, so no seam shows where one decal's box ends. flip: read from the other side, never mirrored.
-  vec2 decal(vec2 p, vec2 gx, vec2 gy, vec2 lo, vec2 hi, vec4 r, float flip) {
-    if (any(lessThan(p, lo)) || any(greaterThan(p, hi))) return vec2(0.);
+  vec3 decal(vec2 p, vec2 gx, vec2 gy, vec2 lo, vec2 hi, vec4 r, float flip) {   // .r ink, .g gold, .b the keyline round both
+    if (any(lessThan(p, lo)) || any(greaterThan(p, hi))) return vec3(0.);
     vec2 sc = (r.zw - r.xy) / (hi - lo), t = (p - lo) * sc;
     if (flip > .5) { t.x = r.z - r.x - t.x; sc.x = -sc.x; }
-    return textureGrad(tLivery, r.xy + t, gx * sc, gy * sc).rg;
+    return textureGrad(tLivery, r.xy + t, gx * sc, gy * sc).rgb;
   }
+  float tiled(vec2 p, vec2 gx, vec2 gy, vec2 cell, vec4 r) {   // a sheet rect repeated every cell (m): logo tiles, fine print
+    vec2 sc = (r.zw - r.xy) / cell; return textureGrad(tLivery, r.xy + fract(p / cell) * (r.zw - r.xy), gx * sc, gy * sc).r;
+  }
+  float fine(vec2 p, vec2 gx, vec2 gy, float h) { return abs(p.y) < h * .5 ? tiled(p + vec2(0., h * .5), gx, gy, vec2(h * 50.8, h), uDec[16]) : 0.; }   // microtext h tall along p.x, centred on p.y = 0
   // 2x2 twill carbon, 4 mm tows, projected along the face's main axis. Each tow is a rounded ribbon that glints when seen
   // across its fibres, so the checker shifts as the camera moves. Fades to its average once a tow is under a pixel.
   vec2 weave(vec3 o, vec3 n, vec3 v, float px) {
@@ -5210,6 +5269,12 @@ const LIVERY_HEAD = `varying vec3 vObj, vObjN, vObjV; uniform sampler2D tLivery;
     float fd = 1. - smoothstep(.0025, .008, px);
     return vec2(mix(1., (.55 + .9 * k) * (.75 + .4 * crown), fd), fd * ((.5 - k) * .5 - .1 * crown));   // on near-black resin the weave shows in its shine, so roughness carries most of it
   }
+  float fieldAt(vec2 c) {   // the design's accent at a side-view point, without edges: picks a logo's colours from its centre
+    if (uDesign < .5) return step(c.y, .3 + .12 * clamp(-(c.x - .6) / 2.2, 0., 1.)) * step(-1.6, c.x) * step(c.x, 1.);
+    if (uDesign < 1.5) return step(.6 - .14 * clamp((-.1 - c.x) / 1.9, 0., 1.), c.y) * step(c.x, .2);
+    if (uDesign < 2.5) return 0.;
+    float bl = c.y - .15 - (.9 - c.x) * .15; return step(abs(bl - .08), .07) * step(-1.5, c.x) * step(c.x, .95);
+  }
   float rubber(vec3 o, float px) {   // marbles flicked up by the tyres: specks on the lower pods and floor behind the fronts, and round the diffuser
     float zone = (1. - smoothstep(.1, .38, o.y)) * smoothstep(1.75, 1.2, o.x) * smoothstep(-1.6, .4, o.x) + (1. - smoothstep(.2, .6, o.y)) * smoothstep(-1.9, -2.2, o.x);
     return zone * mix(.12, step(.88, hash3(floor(o * 220.))), 1. - smoothstep(.003, .01, px));
@@ -5217,60 +5282,155 @@ const LIVERY_HEAD = `varying vec3 vObj, vObjN, vObjV; uniform sampler2D tLivery;
 `;
 const PAINT_GLSL = `
   vec3 o = vObj, on = normalize(vObjN), gx = dFdx(o), gy = dFdy(o); float px = max(1e-4, length(fwidth(o)));
-  vec3 base = diffuseColor.rgb, acc = dot(base, vec3(.2126, .7152, .0722)) > .25 ? vec3(.02) : vec3(.86, .86, .84), gold = vec3(.85, .62, .1);
+  vec3 base = diffuseColor.rgb, ink = dot(base, vec3(.2126, .7152, .0722)) > .25 ? vec3(.02) : vec3(.86, .86, .84), acc = ink, gold = vec3(.85, .62, .1);   // ink and accent: black on light paint, white on dark
   float sideW = smoothstep(.5, .8, abs(on.z)), topW = smoothstep(.55, .8, on.y);   // decals and stripes ease off where a panel turns away, as vinyl wraps round it
   // Four designs, each one base colour and one accent with lines that follow the bodywork, which is what designers
   // praise in the 2025-26 liveries (The Race's designer verdicts): Haas's swoops, Ferrari's pinstriped upper,
   // Aston Martin's dot gradient, Racing Bulls' accents hugging the form.
-  float m = edge(o.x - 2.5), pin = 0., fade = 0.;   // every design: the nose tip in the accent
+  float m = edge(o.x - 2.5), pin = 0., pin2 = 0., fade = 0., dd = -1., fa = 9.;   // every design: the nose tip in the accent. dd: distance into its accent; fa: a fine-print line
+  vec2 fx = vec2(0.);
   if (uDesign < .5) {   // sweep: accent lower pods under a gold pinstripe rising to the tail, and a spine stripe
     float sw = o.y - (.3 + .12 * clamp(-(o.x - .6) / 2.2, 0., 1.));
-    m = max(m, edge(-sw) * step(-1.6, o.x) * step(o.x, 1.)); pin = band(sw - .035, .012) * step(-1.8, o.x) * step(o.x, 1.2);
+    m = max(m, edge(-sw) * step(-1.6, o.x) * step(o.x, 1.)); pin = band(sw - .035, .012) * step(-1.8, o.x) * step(o.x, 1.2); pin2 = band(sw - .066, .005) * step(-1.8, o.x) * step(o.x, 1.2);
+    dd = o.x > -1.6 && o.x < 1. ? -sw : -1.; fa = sw - .088; fx = vec2(-1.6, 1.);
     m = max(m, band(o.z, .03) * step(.6, o.y) * step(-2., o.x) * step(o.x, .1) * topW);
   } else if (uDesign < 1.5) {   // split: the engine cover and wing in the accent above a line falling to the tail, gold at the join
     float sp = o.y - (.6 - .14 * clamp((-.1 - o.x) / 1.9, 0., 1.));
-    m = max(m, edge(sp) * step(o.x, .2)); pin = band(sp + .02, .008) * step(o.x, .2) * step(-2., o.x);
+    m = max(m, edge(sp) * step(o.x, .2)); pin = band(sp + .02, .008) * step(o.x, .2) * step(-2., o.x); pin2 = band(sp + .042, .005) * step(o.x, .2) * step(-2., o.x);
+    dd = o.x < .2 ? sp : -1.; fa = sp + .064; fx = vec2(-2., .2);
   } else if (uDesign < 2.5) {   // fade: the paint breaks into a halftone toward the tail and ends in gloss black
     float t = clamp((.2 - o.x) / 1.8, 0., 1.); vec2 hp = abs(on.z) > abs(on.y) ? o.xy : o.xz, cell = (fract(hp / .025) - .5) * .025;
     fade = mix(t * t, edge(.0178 * t - length(cell)), 1. - smoothstep(.006, .02, px));   // dots grow until they join; under a pixel, their share
     pin = band(o.y - .58 - .1 * clamp(o.x - .3, 0., 1.), .006) * step(.3, o.x) * step(o.x, 1.45) * sideW;   // a pencil line along the tub
+    fa = o.y - .555 - .1 * clamp(o.x - .3, 0., 1.); fx = vec2(.3, 1.45);
   } else {   // blade: an accent band climbing the pods to the cover, gold along its top edge, and a stripe down the nose
     float bl = o.y - .15 - (.9 - o.x) * .15;
-    m = max(m, band(bl - .08, .07) * step(-1.5, o.x) * step(o.x, .95)); pin = band(bl - .165, .008) * step(-1.5, o.x) * step(o.x, .95);
+    m = max(m, band(bl - .08, .07) * step(-1.5, o.x) * step(o.x, .95)); pin = band(bl - .165, .008) * step(-1.5, o.x) * step(o.x, .95); pin2 = band(bl - .19, .005) * step(-1.5, o.x) * step(o.x, .95);
+    dd = o.x > -1.5 && o.x < .95 ? .07 - abs(bl - .08) : -1.; fa = bl - .212; fx = vec2(-1.5, .95);
     m = max(m, band(o.z, .05) * topW * step(1., o.x));
   }
-  vec3 col = mix(mix(base, acc, m), vec3(.012), fade); col = mix(col, gold, pin * .9);
+  vec3 col = mix(base, acc, m);
+  // A tone-on-tone pattern over the base colour, building toward the tail, as most 2025-26 cars carry (Red Bull's pixel
+  // glitch, Mercedes' star motif). Under a pixel each one fades to its average share, so it shimmers neither near nor far.
+  vec2 pp = abs(on.z) > abs(on.y) ? o.xy : o.xz; float rear = clamp((.9 - o.x) / 2.6, 0., 1.), far = smoothstep(.008, .03, px), pat;
+  if (uPattern < .5) pat = mix(step(1. - .6 * rear, hash3(vec3(floor(pp / .04), 3.))), .6 * rear, far);   // pixels scattering toward the tail
+  else if (uPattern < 1.5) pat = mix(band(fract((pp.x + 1.6 * pp.y) / .07) * .07 - .035, .005), .14, far) * rear;   // raked speed lines
+  else if (uPattern < 2.5) { vec2 q = abs(fract(pp / .05) - .5) * .05; float r = .019 * rear; pat = mix(edge(r - q.x - q.y), 2. * r * r / .0025, far); }   // diamonds growing to the tail
+  else pat = mix(band(fract((pp.x + 1.2 * abs(pp.y - .3)) / .09) * .09 - .045, .012), .27, far) * rear;   // chevrons
+  col = mix(col, dot(base, vec3(.2126, .7152, .0722)) > .35 ? base * .78 : mix(base, vec3(1.), .16), pat * (1. - m) * .85);
+  // A geometric layer in the team's third colour, each one taken from a real car: Mercedes' 2026 shockwave rippling into
+  // a black star field, Racing Bulls' angular blocks, Aston Martin's fishscale fin, Red Bull's dazzle test camo, Audi's
+  // colour-block cuts with bare carbon, Sauber's twisting chequers, Alpine's shards. Each fades to its average under a pixel.
+  vec3 tri = uTri, dark = vec3(.018, .019, .022);
+  if (uGeo < .5) {   // shockwave: lines rippling back from the sidepod inlet, thinning out, the bodywork behind darkening into a star field
+    vec2 q = (pp - vec2(1.15, .38)) * vec2(1., 1.7); float r = length(q), w = .011 * (1. - smoothstep(.2, 2.2, r));
+    float ring = mix(band(fract(r / .065) * .065 - .0325, w), w / .0325, far) * step(.25, r) * step(r, 2.5);
+    float blk = smoothstep(1.5, 2.3, r) * step(.22, o.y); vec2 sc = (fract(pp / .07) - .5) * .07;
+    float st = mix(edge(.006 - min(abs(sc.x), abs(sc.y)) - .2 * length(sc)) * step(length(sc), .016), .03, far);
+    col = mix(col, dark, blk * (1. - m)); col = mix(col, tri, max(ring * (1. - blk * .6), st * blk) * (1. - m * .5));
+  } else if (uGeo < 1.5) {   // angular blocks: staggered parallelograms raking back, densest at the tail
+    float rh = .05, row = floor(pp.y / rh), fy = fract(pp.y / rh) * rh, u = pp.x + .7 * pp.y + hash3(vec3(row, 1., 2.)), L = .14 + .16 * hash3(vec3(row, 3., 4.));
+    float id = floor(u / L), fu = fract(u / L) * L, h = hash3(vec3(row, id, 5.)), dens = (.18 + .62 * rear) * step(-2.5, o.x) * step(o.x, 1.3) * step(.2, o.y);
+    float ed = min(min(fy - .007, rh - .007 - fy), min(fu - .012, L - .012 - fu) * .82), on1 = step(h, dens), h2 = fract(h * 7.3);
+    col = mix(col, mix(h2 < .5 ? tri : h2 < .8 ? acc : dark, mix(tri, acc, .3), far), mix(on1 * edge(ed), dens * .5, far));
+  } else if (uGeo < 2.5) {   // fishscale: overlapping scales graded from the third colour to the base, nose to tail, on the fin, cover and pods
+    vec2 q = pp / vec2(.05, .035); float rw = floor(q.y); q.x += .5 * mod(rw, 2.); vec2 f = fract(q) - vec2(.5, 0.);
+    float d1 = length(f * vec2(.05, .07)) - .03, d2 = length((f - vec2(.5 * sign(f.x), 1.)) * vec2(.05, .07)) - .03;   // the scale and the row above lapping it
+    float zone = smoothstep(-2.5, -1.9, o.x) * smoothstep(.9, .2, o.x) * step(.3, o.y), t = clamp((o.x + 2.2) / 2.5, 0., 1.);
+    float sh = max(edge(-d1), edge(-d2)), rim = max(band(d1, .0018) * (1. - edge(-d2)), band(d2, .0018));
+    vec3 sk = mix(tri, base * .7, t + .25 * hash3(vec3(floor(q), 6.)));
+    col = mix(col, mix(mix(base, sk, sh), tri, rim), zone * (1. - m) * (1. - far * .5));
+  } else if (uGeo < 3.5) {   // dazzle: two rotated grids of angular blocks in four tones, sampled four times for clean edges
+    vec3 cs = vec3(0.); float e = px * .35;
+    for (int k = 0; k < 4; k++) { vec2 p2 = pp + vec2(k == 0 ? e : k == 1 ? -e : 0., k == 2 ? e : k == 3 ? -e : 0.), a = mat2(.94, .34, -.34, .94) * p2, b = mat2(.5, -.87, .87, .5) * p2;
+      float v = floor((hash3(vec3(floor(a / vec2(.34, .11)), 1.)) + hash3(vec3(floor(b / vec2(.22, .15)), 2.))) * 2.);
+      cs += v < .5 ? col : v < 1.5 ? dark : v < 2.5 ? mix(base, dark, .55) : tri; }   // test camo is mostly dark tones; the third colour only an eighth
+    col = mix(col, cs * .25, smoothstep(-2.6, -2., o.x) * step(o.x, 2.45) * step(.2, o.y) * (1. - m));
+  } else if (uGeo < 4.5) {   // cuts: sharp blocks in bare carbon and the third colour that follow the pod's lines, a row of arrows on the cover, a chevron on the nose
+    float ln = .26 + (1. - o.x) * .1185, cutC = edge(o.y - .24) * edge(o.x + 1.75) * edge(ln - o.y) * step(o.x, 1.1);
+    float cutT = band(o.y - ln - .028, .01) * step(-1.75, o.x) * step(o.x, 1.1) + edge(o.x + 1.75) * edge(-1.35 - o.x) * edge(o.y - .45) * edge(.78 - o.y + (o.x + 1.75) * .3);
+    float ar = 0.; for (int k = 0; k < 6; k++) { float xc = -.35 - float(k) * .2, s = .08 * (1. - float(k) * .12); ar = max(ar, edge(min(xc - pp.x, (pp.x - xc + s) * .55 - abs(pp.y - (abs(on.z) > abs(on.y) ? .66 : 0.)) * .85))); }
+    float chv = band(o.x - 1.85 - abs(o.z) * 1.3, .025) * step(1.5, o.x);
+    vec2 wv2 = weave(o, on, normalize(vObjV), px); col = mix(col, vec3(.078, .082, .094) * wv2.x, cutC * .95); col = mix(col, tri, max(min(cutT, 1.), max(ar * step(.55, o.y), chv)));
+  } else if (uGeo < 5.5) {   // twisting chequers: a chequered band that turns as it runs back along the car
+    float a = (o.x - .5) * .9, cs2 = cos(a), sn = sin(a); vec2 q = mat2(cs2, sn, -sn, cs2) * (pp - vec2(0., .4)) / .055, f = fract(q) - .5;
+    float ch = mod(floor(q.x) + floor(q.y), 2.), dg = min(abs(f.x), abs(f.y)) * .055, zone = band(pp.y - .42 + (o.x + .3) * .07, .11 + .05 * rear) * step(-2.4, o.x) * step(o.x, 1.3);
+    col = mix(col, mix(ch > .5 ? tri : dark, mix(tri, dark, .5), far), zone * (1. - m) * mix(edge(dg - .003), 1., far));
+  } else {   // shards: a raked band of triangles breaking apart toward the tail, in the third colour, the accent and dark
+    float s = o.y - .2 - .22 * clamp((.6 - o.x) / 2.2, 0., 1.), zone = clamp(1. - abs(s - .14) / .24, 0., 1.) * step(-2.5, o.x) * step(o.x, 1.6);
+    vec2 q = mat2(.87, .5, -.5, .87) * pp / .055, c = floor(q), f = fract(q); float up = step(f.y, f.x), h = hash3(vec3(c, up + 7.)), h2 = fract(h * 13.7);
+    float ed = up > .5 ? min(min(f.y, 1. - f.x), (f.x - f.y) * .707) : min(min(f.x, 1. - f.y), (f.y - f.x) * .707);
+    col = mix(col, mix(h2 < .5 ? tri : h2 < .75 ? acc : dark, mix(tri, acc, .3), far), mix(step(h, zone * (.7 + .3 * rear)) * edge(ed * .055 - .003), zone * .6, far));
+  }
+  // A halftone fringe of accent dots outside every accent shape, and the title sponsor's mark tiled tone-on-tone inside it.
+  if (dd > -.13 && dd < 0.) { float t = 1. + dd / .13; vec2 hc = (fract(pp / .022) - .5) * .022; col = mix(col, acc, mix(edge(.0156 * t - length(hc)), t * t * .5, far)); }
+  float mt = tiled(pp, abs(on.z) > abs(on.y) ? gx.xy : gx.xz, abs(on.z) > abs(on.y) ? gy.xy : gy.xz, vec2(.09), uDec[15]);
+  col = mix(col, acc * .8 + (dot(acc, vec3(.33)) > .5 ? vec3(0.) : vec3(.12)), mt * m * .6);
+  col = mix(col, vec3(.012), fade); col = mix(col, uTri, pin * .95); col = mix(col, ink, pin2);   // the stripe in the team's third colour with a pencil line beside it: three colours, no stray gold
   float az = abs(o.z), lv = band(fract(o.x / .04) * .04 - .02, .006) * topW * step(.3, az) * step(az, .46) * step(-.95, o.x) * step(o.x, -.3) * step(.36, o.y);
   col = mix(col, col * .25, lv * .7);   // cooling louvres cut into the sidepod tops
   float fl = on.z > 0. ? 0. : 1.;   // text reads tail to nose on the right side, nose to tail on the left
-  vec2 d = vec2(0.);
-  if (sideW > 0.) d = sideW * max(max(decal(o.xy, gx.xy, gy.xy, vec2(-.45, .3), vec2(.75, .5), uDec[0], fl), decal(o.xy, gx.xy, gy.xy, vec2(-1.35, .48), vec2(-.4, .725), uDec[1], fl)),
-    max(decal(o.xy, gx.xy, gy.xy, vec2(-2.5, .45), vec2(-2.06, .82), uDec[2], fl), decal(o.xy, gx.xy, gy.xy, vec2(1.6, .3), vec2(2., .4), uDec[5], fl)));   // pods, engine cover, endplates, nose
-  if (sideW > 0.) d = max(d, sideW * decal(o.xy, gx.xy, gy.xy, vec2(-1.98, .6), vec2(-1.72, .86), uDec[4], fl));   // the race number, big on the shark fin
-  if (topW > 0.) d = max(d, topW * decal(o.zx, gx.zx, gy.zx, vec2(-.2, 2.05), vec2(.2, 2.45), uDec[4], 0.));   // and on the nose, read from behind
-  col = mix(col, fade > .5 ? vec3(.86, .86, .84) : m > .5 ? base : acc, d.r); col = mix(col, gold, d.g);
+  // Each logo takes one set of colours, from the field at its own centre, so a design line or the fade's dots behind it
+  // never flip its ink mid-word: the base colour's ink on the base, the base colour on the accent, white on the fade.
+  vec3 d = vec3(0.);
+  #define PUT(sv, f) { vec3 s_ = sv; vec3 g_ = fade_ > .5 ? vec3(.012) : (f) > .5 ? acc : base, k_ = fade_ > .5 ? vec3(.86, .86, .84) : (f) > .5 ? base : ink; col = mix(col, g_, s_.b); col = mix(col, k_, s_.r); col = mix(col, gold, s_.g); d = max(d, s_); }
+  #define SIDE(lo, hi, k) if (sideW > 0.) PUT(sideW * decal(o.xy, gx.xy, gy.xy, lo, hi, uDec[k], fl), fieldAt(((lo) + (hi)) * .5))
+  float fade_ = step(1.5, uDesign) * step(uDesign, 2.5);
+  SIDE(vec2(-.45, .3), vec2(.75, .5), 0)  SIDE(vec2(-1.35, .48), vec2(-.4, .725), 1)  SIDE(vec2(1.6, .3), vec2(2., .4), 5)   // pods, engine cover, nose
+  if (o.z * on.z > 0.) SIDE(vec2(-2.5, .45), vec2(-2.06, .82), 2)   // rear-wing endplates, outside
+  if (o.z * on.z < 0.) SIDE(vec2(-2.45, .62), vec2(-2.1, .7075), 19)   // and a partner inside them
+  SIDE(vec2(-1.98, .6), vec2(-1.72, .86), 4)   // the race number, big on the shark fin
+  // The partners: on the fin ahead of the number, on the mirrors, in a row along the engine cover.
+  SIDE(vec2(-1.65, .62), vec2(-1.25, .72), 8)  SIDE(vec2(.975, .6875), vec2(1.075, .7125), 14)  SIDE(vec2(-1.3, .43), vec2(-1., .505), 11)  SIDE(vec2(-.95, .43), vec2(-.65, .505), 12)
+  // On top: the number on the nose and two partners behind it, read from ahead as the rules ask; the title across the sidepod tops.
+  if (topW > 0.) { vec2 q = -o.zx, qx = -gx.zx, qy = -gy.zx; PUT(topW * decal(q, qx, qy, vec2(-.2, -2.45), vec2(.2, -2.05), uDec[4], 0.), 0.)
+    PUT(topW * decal(q, qx, qy, vec2(-.12, -1.86), vec2(.12, -1.8), uDec[17], 0.), 0.)  PUT(topW * decal(q, qx, qy, vec2(-.12, -1.76), vec2(.12, -1.7), uDec[18], 0.), 0.) }
+  float sz = sign(o.z); vec2 pt = vec2(sz * (o.x - .2), -az), ptg = vec2(sz * gx.x, -sz * gx.z), ptgy = vec2(sz * gy.x, -sz * gy.z);
+  if (topW > 0.) PUT(topW * decal(pt, ptg, ptgy, vec2(-.35, -.62), vec2(.35, -.44), uDec[7], 0.), 0.)
+  // Fine print: microtext along the floor line, beside the design's pinstripe, and either side of the spine, never through a logo.
+  float ax = fl > .5 ? -o.x : o.x, agx = fl > .5 ? -gx.x : gx.x, agy = fl > .5 ? -gy.x : gy.x, fp = 0.;
+  float cl = .2 + .1 * clamp((.3 - o.x) / 1.6, 0., 1.);   // the carbon line: the floor's edge, rising up the sidepod undercut toward the tail as on 2022-26 cars
+  if (sideW > 0.) fp = sideW * max(fine(vec2(ax, o.y - cl - .018), vec2(agx, gx.y), vec2(agy, gy.y), .02) * step(-1.5, o.x) * step(o.x, 1.5),
+    fine(vec2(ax, fa), vec2(agx, gx.y), vec2(agy, gy.y), .016) * step(fx.x, o.x) * step(o.x, fx.y));
+  if (topW > 0. && o.y > .6) fp = max(fp, topW * fine(vec2(sz * o.x, az - .07), vec2(sz * gx.x, sz * gx.z), vec2(sz * gy.x, sz * gy.z), .016) * step(-1.5, o.x) * step(o.x, 0.));
+  fp *= 1. - d.b; col = mix(col, fade > .5 ? vec3(.86, .86, .84) : m > .5 ? base : ink, fp); d.r = max(d.r, fp);
   // Panel joints, 2.4 mm: the nose's bolted crash structure, the engine cover behind the roll hoop, the sidepod panel, with Dzus fasteners every 9 cm.
   float sm = max(band(o.x - 1.55, .0012) * step(az, .3), band(o.x + .25, .0012) * step(.5, o.y) * step(az, .3));
   sm = max(sm, band(o.x + .2, .0012) * step(.45, az) * step(o.y, .58));
   sm = max(sm, band(length(vec2(o.x + .225, mod(o.y, .09) - .045)) - .006, .0012) * step(.45, az) * step(.12, o.y) * step(o.y, .54));
-  col *= 1. - .6 * sm;
-  col *= 1. - .5 * rubber(o, px);
-  float cf = edge(.2 - o.y);   // bare carbon below the floor line, as every car since 2022 runs
+  sm *= 1. - d.b; col *= 1. - .6 * sm;   // joints and marbles stop at a logo's keyline
+  col *= 1. - .5 * rubber(o, px) * (1. - d.b);
+  float cf = edge(cl - o.y);   // bare carbon below it, as every car since 2022 runs
   vec2 wv = weave(o, on, normalize(vObjV), px);
   col = mix(col, vec3(.078, .082, .094) * wv.x, cf);
-  float pRough = mix(.45, .45 + wv.y, cf), pCoat = mix(mix(.12, .06, max(d.r, d.g)), .5, sm), pCoatK = 1. - cf;   // gloss paint (2026 cars went back to it), glossier vinyl, dull joints; bare carbon has no clear coat
+  float pRough = mix(.45, .45 + wv.y, cf), pCoat = mix(mix(.12, .06, max(d.r, d.g)), .5, sm), pCoatK = 1. - cf, pMetal = 0.;   // gloss paint (2026 cars went back to it), glossier vinyl, dull joints; bare carbon has no clear coat
+  // The finish: gloss; metallic with flake, like Alpine's blue and Audi's titanium; satin; or holographic, like Racing Bulls' Vegas car.
+  float paintK = (1. - cf) * (1. - d.b);
+  if (uFinish > .5 && uFinish < 1.5) { float fk = hash3(floor(o * 900.)) * (1. - smoothstep(.0008, .003, px)); pMetal = .65 * paintK; pRough = mix(pRough, .26 + .3 * fk, paintK); col *= 1. + .25 * paintK; }
+  else if (uFinish < 2.5 && uFinish > 1.5) { pRough = mix(pRough, .34, paintK); pCoat = mix(pCoat, .38, paintK); }
+  else if (uFinish > 2.5) { float nv = abs(dot(on, normalize(vObjV))); vec3 holo = .5 + .5 * cos(6.2832 * (nv * 1.6 + o.x * .35 + vec3(0., .33, .67)));
+    col = mix(col, col * .45 + holo * .55 * (.3 + dot(col, vec3(.33))), .5 * paintK); pMetal = .35 * paintK; }
   diffuseColor.rgb = col;`;
 const CARBON_GLSL = `
   vec3 o = vObj, on = normalize(vObjN), gx = dFdx(o), gy = dFdy(o); float px = max(1e-4, length(fwidth(o)));
   vec2 wv = weave(o, on, normalize(vObjV), px);
   vec3 col = diffuseColor.rgb * wv.x;
   // The title sponsor on the rear wing: across the mainplane's top for cameras above, on the flap's trailing face for the one behind.
-  vec2 d = smoothstep(.55, .8, on.y) * step(.7, o.y) * decal(o.zx, gx.zx, gy.zx, vec2(-.48, -2.36), vec2(.48, -2.113), uDec[6], 0.);
+  vec3 d = smoothstep(.55, .8, on.y) * step(.7, o.y) * decal(o.zx, gx.zx, gy.zx, vec2(-.48, -2.36), vec2(.48, -2.113), uDec[6], 0.);
   d = max(d, smoothstep(.2, .45, -on.x) * decal(o.zy, gx.zy, gy.zy, vec2(-.48, .856), vec2(.48, .952), uDec[3], 0.));
-  col = mix(col, vec3(.86, .86, .84), d.r); col = mix(col, vec3(.85, .62, .1), d.g);
+  // Partners on the front wing (endplates, and either side of the nose read from ahead), the second sponsor along the halo.
+  float fl = on.z > 0. ? 0. : 1., sideW = smoothstep(.5, .8, abs(on.z)), topW = smoothstep(.5, .8, on.y), sz = sign(o.z);
+  d = max(d, sideW * decal(o.xy, gx.xy, gy.xy, vec2(2.55, .14), vec2(2.95, .24), uDec[9], fl));
+  if (o.y < .35) d = max(d, topW * max(decal(-o.zx, -gx.zx, -gy.zx, vec2(.32, -3.), vec2(.92, -2.85), uDec[10], 0.), decal(-o.zx, -gx.zx, -gy.zx, vec2(-.92, -3.), vec2(-.32, -2.85), uDec[10], 0.)));
+  float fwf = topW * step(o.y, .35) * step(2.3, o.x), fwd = abs(o.z) - .62 - (o.x - 2.6) * .4;   // the front wing's outer flaps in the team colour, edged in the third, tying it to the bodywork
+  col = mix(col, uBase, fwf * edge(fwd - .012)); col = mix(col, uTri, fwf * band(fwd, .008));
+  float gm = topW * tiled(o.zx, gx.zx, gy.zx, vec2(.12), uDec[15]); col = mix(col, col * 2.4 + .006, gm * .7);   // the title sponsor's mark ghosted in gloss across the wings
+  if (o.y < .1 && abs(o.z) > .7) d.r = max(d.r, sideW * fine(vec2(fl > .5 ? -o.x : o.x, o.y - .056), vec2(fl > .5 ? -gx.x : gx.x, gx.y), vec2(fl > .5 ? -gy.x : gy.x, gy.y), .02));   // microtext on the floor edge
+  if (o.y > .6) d = max(d, topW * decal(vec2(sz * (o.x - .25), -abs(o.z)), vec2(sz * gx.x, -sz * gx.z), vec2(sz * gy.x, -sz * gy.z), vec2(-.25, -.335), vec2(.25, -.285), uDec[13], 0.));
+  col = mix(col, vec3(.078, .082, .094) * wv.x, d.b); col = mix(col, vec3(.86, .86, .84), d.r); col = mix(col, vec3(.85, .62, .1), d.g);
   vec3 ex = o - vec3(-2.42, .44, 0.); float soot = clamp(exp(-dot(ex, ex) / .015) + .6 * exp(-dot(ex.yz, ex.yz) / .01) * step(o.x, -2.3), 0., 1.);   // exhaust soot on the crash structure and the beam wing behind it
   col *= (1. - .7 * soot) * (1. - .5 * rubber(o, px));
-  float pRough = clamp(roughness + wv.y - .2 * max(d.r, d.g) + .25 * soot, .05, 1.);
+  float pRough = clamp(roughness + wv.y - .2 * max(d.r, d.g) - .25 * gm + .25 * soot, .05, 1.);
   diffuseColor.rgb = col;`;
 function livery(mat, U, carbon) {
   const b = mat.onBeforeCompile, kind = carbon ? 'carbon' : 'paint'; mat.customProgramCacheKey = () => 'lit-livery-' + kind;
@@ -5278,7 +5438,8 @@ function livery(mat, U, carbon) {
     sh.vertexShader = 'varying vec3 vObj, vObjN, vObjV;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vObj = position; vObjN = normal; vObjV = (inverse(modelMatrix) * vec4(cameraPosition, 1.)).xyz - position;');
     sh.fragmentShader = LIVERY_HEAD + sh.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\n' + (carbon ? CARBON_GLSL : PAINT_GLSL))
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n roughnessFactor = pRough;')
-      .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\n' + (carbon ? '' : 'material.clearcoat *= pCoatK; material.clearcoatRoughness = clamp(pCoat + geometryRoughness, .0525, 1.);')); };
+      .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\n' + (carbon ? '' : 'material.clearcoat *= pCoatK; material.clearcoatRoughness = clamp(pCoat + geometryRoughness, .0525, 1.);'))
+      .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\n' + (carbon ? '' : 'metalnessFactor = pMetal;')); };
   return mat;
 }
 const paintCache = new Map();
@@ -5310,9 +5471,10 @@ function makeCar(color, ghost) {
   const g = new THREE.Group(), body = new THREE.Group(), ghostMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.32, depthWrite: false });
   if (!paintCache.has(color)) {   // race liveries are deep and saturated: the band's hue at paint depth, under a gloss clear coat
     const hsl = new THREE.Color(color).getHSL({}), base = hsl.s < 0.2 ? new THREE.Color(color) : new THREE.Color().setHSL(hsl.h, Math.max(hsl.s, 0.8), Math.min(hsl.l, 0.42));   // white, silver and black stay as they are
-    const U = LIVERY.team(TEAM_COLS.includes(color) ? TEAM_COLS.indexOf(color) : 10);   // the team's design, sponsors and number, on its paint and its carbon
+    const U = { ...LIVERY.team(TEAM_COLS.includes(color) ? TEAM_COLS.indexOf(color) : 10), uBase: { value: base } };   // the team's design, sponsors and number, on its paint and its carbon
     paintCache.set(color, { paint: carMat(livery(lit(new THREE.MeshPhysicalMaterial({ color: base, roughness: 0.45, clearcoat: 1, clearcoatRoughness: 0.12, envMap: CAR_ENV.tex, envMapIntensity: 0.8 }), 'paint', null, 1), U)),
       carbon: carMat(livery(lit(new THREE.MeshStandardMaterial({ color: 0x141518, roughness: 0.58, envMap: CAR_ENV.tex, envMapIntensity: 0.8 }), 'carbon', null, 1), U, true)),   // satin: a soft sky sheen keeps it grey, not brown
+      cover: carStd({ color: 0x16181b, roughness: 0.4, metalness: 0.3 }, true),   // wheel covers in satin black: bright discs read as a toy
       helmet: helmShell(base, U), visor: helmShell(base, U, true, (hsl.h * 5.3) % 1 > 0.5) });   // the helmet in team colours and sponsors; some drivers run an iridium visor, the rest smoked
   }
   const lamp = new THREE.MeshBasicMaterial({ color: 0x3a0806 }), mats = { ...carMats, ...paintCache.get(color), lamp };
@@ -5416,41 +5578,21 @@ const brakeGrip = v => (CP.m * 9.81 + 0.5 * 1.225 * BRAKE.cl * v * v) / (CP.m * 
 // for the outside of the turn (fully at `usOut` rad), it lifts the throttle and touches `usB` of the brake, so the car
 // slows into the turn it can make. On the steering bench (tools/steer-bench.mjs), with the quicker keys, time running wide
 // at the braking line's speed fell from 261 s to 3 s on a stick and from 317 s to 14 s on keys.
-const TYRE = { b0: Math.tan(Math.PI / 2 / CP.C), tau: 0.03, max: 8 };   // b0: puts peak grip at slip share 1; tau: wheel response (s); max: slip share of a fully locked or spinning wheel
 const STEER = { lim: 1.1, key: 7, kp: 2, kpB: 4, act: 30, align: 0.5, brakeHold: 4, calm: 0.06, us: 0.9, usOut: 0.05, usB: 0.1 };
-// Driving aids, one setting. Full: steering that holds your line, ABS, traction control and stability control (no spins).
+// Driving aids, one setting, two levels: Beginner (`full`) and Experienced (`some`). Full: steering that holds your line, ABS, traction control and stability control (no spins).
 // tc: share of the rear tyres' grip traction control lets the engine use; full aids hold back more, so the car never
 // pushes wide under power.
 // Some: ABS, traction control and understeer control (us); the rear can step out when you lift or brake into a corner.
-// Off: as in F1, nothing, except that a throttle key or button gets a foot (keyFoot, below).
 // The CPU drivers always drive with full aids.
-// The helping hand (`hand`): on a pad, keys or touch, Some and Off add a little underneath that a wheel rig (a taught
-// brake pedal, `rig`) doesn't get, so mistakes cost time without being hopeless. Neither holds your line: run in too
-// fast and you run wide. Both get ABS that brakes each axle to its own grip (`axle`), so you stop where you meant to.
-// Some: slides held at 7° (`cat`), Full's brake assist and a little more traction control. Off: slides held at 18°, so
-// it never spins but a slide costs more, and no traction control: on a pad too much throttle spins the rears (`spin`),
-// as with traction control off in GT7 or F1 25, so Off's skill is the exit, not the brakes. Keys get keyFoot instead.
-// On the handling bench a clumsy pad driver loses the same 2.5% as before, but slides on the brakes fell from 213 to 15
-// and slides on the throttle rose from 16 to 99. The more you turn off, the more a careful driver
-// gains (0.9% on Some, 1.4% on Off), as in GT7 and Forza, since help that keeps merit is the help players accept
-// (Goncalves et al., CHI 2024). Tried and dropped: a hidden copy of Full under both (no difference
-// you could feel), and an Off that spins (a clumsy driver spun 6 times a lap).
-const AIDS = { full: { hold: 1, abs: 1, tc: 0.875, esc: 1, us: 1, brakeTo: 0.05 }, some: { abs: 1, tc: 1, us: 1, cat: 0.2, hand: { axle: 1, cat: 0.12, brakeTo: 0.05, tc: 0.94 } }, off: { hand: { abs: 1, us: 1, cat: 0.32, axle: 1, spin: 0.45 } } };
-AIDS.pro = { ...AIDS.full, tc: 1, brakeTo: 0 };   // how rivals drive when you race with some or no aids: the throttle fed in right to the tyres' limit, as a racing driver does (full aids' traction control holds them 1.5% off it)
+// The helping hand (`hand`): on a pad, keys or touch, Some adds a little underneath that a wheel rig (a taught brake
+// pedal, `rig`) doesn't get, so mistakes cost time without being hopeless. It doesn't hold your line: run in too fast and
+// you run wide. It gets ABS that brakes each axle to its own grip (`axle`), so you stop where you meant to, slides held
+// at 7° (`cat`), Full's brake assist and a little more traction control. A careful driver gains about 1% on Some, as in
+// GT7 and Forza, since help that keeps merit is the help players accept (Goncalves et al., CHI 2024).
+// A third level, Off (no aids, as in F1), was retired: Beginner and Experienced are the two that get played.
+const AIDS = { full: { hold: 1, abs: 1, tc: 0.875, esc: 1, us: 1, brakeTo: 0.05 }, some: { abs: 1, tc: 1, us: 1, cat: 0.2, hand: { axle: 1, cat: 0.12, brakeTo: 0.05, tc: 0.94 } } };
+AIDS.pro = { ...AIDS.full, tc: 1, brakeTo: 0 };   // how rivals drive when you race on Experienced: the throttle fed in right to the tyres' limit, as a racing driver does (full aids' traction control holds them 1.5% off it)
 const AIDS_HAND = Object.fromEntries(Object.entries(AIDS).map(([k, a]) => [k, { ...a, ...a.hand }]));   // what a pad, keys or touch drives
-// A throttle key is all or nothing, and with no aids a held key spun the car out of every slow corner: on the handling
-// bench a robot holding the keys couldn't finish a lap on any of 12 tracks. So with no traction control a key gets a
-// foot: it squeezes the throttle in over `on` s, the way the learned robot does, and eases it as the rear tyres pass
-// their peak slip (fully off at `slip` + 0.6) or the car slides past `slide` rad. You still steer the slide yourself.
-// Pads and pedals are untouched: an analog foot is yours to use well.
-const KEYFOOT = { on: 0.3, off: 0.1, slip: 1, slide: 0.04 };
-function keyFoot(c, down, A, dt) {
-  if (A.tc) return c.kf = down ? 1 : 0;
-  if (!down) return c.kf = Math.max(0, (c.kf || 0) - dt / KEYFOOT.off);   // lifts over `off` s, so taps pick up where they left off and a lift doesn't snap
-  const kr = Math.abs(c.wr || 0), b = Math.abs(Math.atan2(c.vy, Math.max(Math.abs(c.vx), 0.1)));
-  c.kf = Math.min(1, (c.kf || 0) + dt / KEYFOOT.on); if (kr > KEYFOOT.slip) c.kf *= 1 - 4 * dt;
-  return c.kf * clamp(KEYFOOT.slip + 0.6 - kr, 0, 1) * clamp(1 - 8 * (b - KEYFOOT.slide), 0.2, 1);
-}
 function newCarState(T, box = 'auto') {
   const i = (T.M - 3) % T.M, lat = -4.5;
   return { x: T.X[i] + T.NX[i] * lat, z: T.Z[i] + T.NZ[i] * lat, h: Math.atan2(T.TZ[i], T.TX[i]), vx: 0, vy: 0, r: 0, steer: 0, ax: 0, idx: i, lat, y: T.E[i], pitch: 0, spin: 0, slip: 0, surf: 'tarmac', rpm: 4000, thr: 0, bp: 0,
@@ -5477,6 +5619,13 @@ function seamlessShift(c, inp, want, dt) {
     }
   }
   c.rpm = clamp(gearRpm(c.gear, v), c.gear === 1 || c.box === 'auto' ? RPM_MIN : 0, RPM_LIMIT + 200);   // the automatic never lugs: it is a gear down before it could
+}
+// On the grid the automatic and paddle cars sit in neutral, so the engine revs free: the clutch car's own torque and
+// drag, on a flywheel 4x heavier on the rise (2x on the fall) than in gear, so a blip climbs from idle to the limiter in
+// 0.4 s (the LFA: 0.6 s, as Lexus quotes) and falls back over 1.5 s. Held flat it bounces off the limiter.
+function freeRev(c, thr, dt) {
+  const w = c.rpm * Math.PI / 30, fric = BOX.f0 + BOX.f1 * w, free = c.rpm >= RPM_LIMIT ? -fric : thr * powerAt(c.rpm) / Math.max(w, 100) - (1 - thr) * fric;
+  c.rpm = Math.max(BOX.idle, (w + free * dt / (BOX.J * (thr > 0 ? 4 : 2))) * 30 / Math.PI);
 }
 // Clutch: the engine spins on its own and the clutch couples it to the road. Locked, the two turn together; slipping, the
 // clutch passes up to its grip from the faster side to the slower. The rear tyres have a grip of their own (tc, after
@@ -5539,7 +5688,7 @@ function surfaceOf(T, c) {
 }
 function carStep(T, c, inp, dt) {
   const g = 9.81, rho = 1.225, L = CP.a + CP.b, sf = surfaceOf(T, c), mu = sf.mu, A = (inp.rig ? AIDS : AIDS_HAND)[inp.aids] || AIDS.full, kb = brakeGrip(c.vx);   // kb: braking grip over cornering grip
-  if (inp.thrKey !== undefined) inp.thr = Math.max(inp.thrPad || 0, keyFoot(c, inp.thrKey, A, dt));   // keys and touch: the foot, every step
+  if (inp.thrKey !== undefined) inp.thr = Math.max(inp.thrPad || 0, inp.thrKey ? 1 : 0);   // keys and touch: all or nothing
   const muF = mu * (1 - 0.9 * (sf.aq || 0)), muR = mu * CP.rear * (1 - 0.9 * (sf.aqR || 0));   // front and rear grip; aquaplaning tyres keep a tenth of theirs
   c.surf = sf.name;
   // The hill: gravity along the slope (gx, gz: rise per metre east and south under the car), and the load the road's
@@ -5568,15 +5717,9 @@ function carStep(T, c, inp, dt) {
   // spinning or locked wheel gives up most of its cornering. Wheel slip k (per axle) follows the drive or braking asked
   // for within `tau` s; asked for more than the tyre gives, it runs away until you ease off.
   const latF = (al, fz, m) => -m * fz * Math.sin(CP.C * Math.atan(CP.B * al)), roomOf = (fy, fz, m, k = 1) => Math.sqrt(Math.max(0, k * (m * fz) ** 2 - fy * fy));   // grip left for drive or braking, within share k of the circle
-  const axle = (al, fz, fxd, m, w) => {
-    if (A.spin && fxd > 0 && !c.kf) { const room = roomOf(latF(al, fz, m), fz, m); fxd = Math.min(fxd, room + A.spin * (m * fz - room)); }   // Off on a pad: the throttle can ask `spin` of the way past what the rears have left (keys, which have a foot, c.kf, can't)
-    else if (A.abs) { const fy = latF(al, fz, m), room = roomOf(fy, fz, m); c[w] = 0; return [clamp(fxd, -room * kb, room), fy]; }   // ABS and traction control keep the wheels inside the friction circle
-    const cap = m * fz, an = CP.B * al / TYRE.b0, F = k => { const r = Math.hypot(an, k), f = r > 1e-6 ? cap * Math.sin(CP.C * Math.atan(TYRE.b0 * r)) / r : cap * TYRE.b0 * CP.C; return [f * k * (k < 0 ? kb : 1), -f * an]; };
-    c[w] = clamp(c[w] + (fxd - F(c[w])[0]) / Math.max(cap, 1) * Math.min(1, dt / TYRE.tau), -TYRE.max, TYRE.max);
-    return F(c[w]);
-  };
+  const axle = (al, fz, fxd, m) => { const fy = latF(al, fz, m), room = roomOf(fy, fz, m); return [clamp(fxd, -room * kb, room), fy]; };   // every aids level has ABS and traction control: they keep the wheels inside the friction circle
   // Gearbox: what the engine asks of the rear tyres (traction control, if on, trims it below)
-  const tcCap = A.tc ? roomOf(latF(ar, Fzr, muR * A.tc), Fzr, muR * A.tc, BRAKE.abs) : muR * Fzr;
+  const tcCap = roomOf(latF(ar, Fzr, muR * A.tc), Fzr, muR * A.tc, BRAKE.abs);
   const want = Math.sign(inp.shift || 0); inp.shift -= want;   // shift presses are used one gear at a time
   c.wspin = c.lurch = 0;
   let dF = 0, dR = 0;
@@ -5613,19 +5756,16 @@ function carStep(T, c, inp, dt) {
     else { dF -= c.bp * BRAKE.max * BRAKE.bias; dR -= c.bp * BRAKE.max * (1 - BRAKE.bias); }   // a pedal: line pressure
   }
   else if (inp.brk > 0 && c.vx <= 1 && inp.thr <= 0) dR -= inp.brk * (c.vx > -6 ? 4500 : 0);   // reverse
-  c.wf = c.wf || 0; c.wr = c.wr || 0;
   const rF = kb * roomOf(latF(af, Fzf, muF), Fzf, muF, BRAKE.abs), rR = kb * roomOf(latF(ar, Fzr, muR), Fzr, muR, BRAKE.abs);   // what ABS and traction control leave each axle
-  const spun = k => smooth(0.8, 2.5, Math.abs(k));   // a wheel past peak slip, locking or spinning: you hear and feel it start
   const drive = dR;
-  if (A.tc && dR > 0) dR = Math.min(dR, tcCap);   // traction control: cornering grip first
-  if (c.box !== 'clutch' || !A.tc) c.wspin = Math.max(c.wspin, drive > 0 ? (A.tc ? (1 - dR / drive) * inp.thr : spun(c.wr)) : 0);   // wheelspin, or how hard traction control holds it back (for the pad's haptics)
-  if (A.abs && c.bp > 0.002 && c.vx > 1) {   // ABS: with full aids each axle brakes to its own grip, less what it turns with; with some, line pressure drops until neither axle would lock
+  if (dR > 0) dR = Math.min(dR, tcCap);   // traction control: cornering grip first
+  if (c.box !== 'clutch') c.wspin = Math.max(c.wspin, drive > 0 ? (1 - dR / drive) * inp.thr : 0);   // how hard traction control holds wheelspin back (for the pad's haptics)
+  if (c.bp > 0.002 && c.vx > 1) {   // ABS: with full aids each axle brakes to its own grip, less what it turns with; with some, line pressure drops until neither axle would lock
     if (A.esc || A.axle) { dF = -c.bp * rF; dR = -c.bp * rR; } else { const k = Math.min(1, rF / Math.max(-dF, 1), rR / Math.max(-dR, 1)); dF *= k; dR *= k; }
     c.abs = c.bp * (1 + (dF + dR) / (kb * (muF * Fzf + muR * Fzr)) / Math.max(c.bp, 1e-3));
   }
-  else if (A.abs && dR < 0) dR = Math.max(dR, -rR);   // and engine braking never locks the rears
-  const [Fxf, Fyf] = axle(af, Fzf, dF, muF, 'wf'), [Fxr, Fyr] = axle(ar, Fzr, dR, muR, 'wr');
-  if (!A.abs) c.abs = c.bp > 0.05 ? Math.max(spun(c.wf), spun(c.wr)) : 0;   // how much ABS holds back, or the wheels lock (for the pad's haptics)
+  else if (dR < 0) dR = Math.max(dR, -rR);   // and engine braking never locks the rears
+  const [Fxf, Fyf] = axle(af, Fzf, dF, muF), [Fxr, Fyr] = axle(ar, Fzr, dR, muR);
   const drag = 0.5 * rho * CP.CdA * (1 - (c.tow || 0)) * c.vx * Math.abs(c.vx) + sf.roll * Fz * clamp(c.vx, -1, 1);   // tow: less drag in another car's wake
   const cs = Math.cos(c.steer), sn = Math.sin(c.steer), hc = Math.cos(c.h), hs = Math.sin(c.h);
   const ax = (Fxr + Fxf * cs - Fyf * sn - drag) / CP.m + c.vy * c.r - g * (sx * hc + sz * hs) / nl;
@@ -5662,7 +5802,7 @@ function carStep(T, c, inp, dt) {
     c.vx = V[0] * ch + V[1] * sh; c.vy = -V[0] * sh + V[1] * ch; locate(T, c);
     if (hit > 1.5) { c.hit = Math.max(c.hit || 0, hit); c.wall = hit > 12 ? 'Crash!' : 'Wall!'; }   // resting contact stays quiet; the race loop tells the driver
   }
-  c.slip = Math.max(c.lurch * 0.4, Math.max(Math.max(Math.abs(af), Math.abs(ar)) - 0.1, 0.15 * Math.max(spun(c.wf), spun(c.wr))) * Math.min(1, Math.abs(c.vx) / 10));   // tyre scrub and skid marks: sliding, locking or spinning
+  c.slip = Math.max(c.lurch * 0.4, Math.max(Math.max(Math.abs(af), Math.abs(ar)) - 0.1, 0) * Math.min(1, Math.abs(c.vx) / 10));   // tyre scrub and skid marks: sliding
   c.thr = inp.thr; c.bump = sf.bump; c.ay = c.vx * c.r; c.aq = sf.aq || 0; c.wet = sf.W || 0;
 }
 // The car is four 1 m circles down its 5.6 m length. Each one that overlaps something solid at the car's height is
@@ -5822,10 +5962,10 @@ function wxPlan(T) {
 // tools/race-bench.mjs: following, passing, defending and getting out of the way, scored by who touches whom.
 const AI = { brake: 1.12, look0: 9, lookV: 0.4, lead: 0.1, lim: W / 2 - 1.2, gap: 3.4, slide: 3, stop: 1, head: 0.02, tow: 0.25, towR: 40, trail: 0.8, press: 0.15, rt: 0.1, cover: 3, push: 0.04, held: 1.5 };   // brake share, steering look-ahead (m, s), speed look-ahead (s), widest line (m), side-by-side spacing (m), lane change (m/s), share of our own braking we count on behind a car, extra gap per m/s (s), tow: drag cut right behind a car and the distance it fades over (m), trail: share of braking we count on while turning hard (the tyres give a little more than a friction circle), press: how often pressure makes a driver overcook a corner (times 1 - cool), rt: reaction we allow ourselves behind a car (s), cover: how far inside of the middle a defending driver goes (m), push: extra share of the grip a driver uses in an attack, held: seconds stuck behind a car before we hunt it down
 // Measured: how much slower (%) a lap gets when a driver uses this share of the grip. Driver pace is set in % and turned into grip here.
-const PACE = [[0, 0.97], [1.48, 0.92], [3.39, 0.87], [5.63, 0.82], [8.16, 0.77], [11.03, 0.72]];   // 0.97: the braking line's plan, at 97% of the grip
+const PACE = [[-0.45, 0.99], [0, 0.97], [1.48, 0.92], [3.39, 0.87], [5.63, 0.82], [8.16, 0.77], [11.03, 0.72]];   // 0.97: the braking line's plan, at 97% of the grip. 0.99 is as far as a CPU driver can go: past it they run wide and lose time
 const gripFor = pct => { for (let i = 1; i < PACE.length; i++) if (pct <= PACE[i][0]) return lerp(PACE[i - 1][1], PACE[i][1], (pct - PACE[i - 1][0]) / (PACE[i][0] - PACE[i - 1][0])); return PACE[PACE.length - 1][1]; };
 // The field: pace range (% off the limit) for each level, fastest to slowest.
-const FIELDS = { club: [5.25, 7.25], pro: [1.85, 3.85], elite: [0, 2] };   // 2% from fastest to slowest, about a real F1 grid's spread: wider fields put the quickest out of sight
+const FIELDS = { club: [5.25, 7.25], elite: [-0.45, 0.75] };   // Club spans 2%, about a real F1 grid's spread: wider fields put the quickest out of sight. Elite is the best there is: from past the braking line's plan to 0.75% off it, so every place is a fight
 // Talent orders them; cool is consistency (1 = never wobbles).
 const RIVALS = [
   { name: 'Marta Snell', code: 'SNE', talent: 0, cool: 0.88 },
@@ -5841,9 +5981,10 @@ function makeRace(T, field, player, seed) {
   const r = rng(seed), cars = [player], laps = field === 'solo' ? 0 : Math.max(2, Math.round(210 / T.VT.reduce((t, v, i) => t + T.LS[i] / v, 0)));   // about 3.5 minutes at braking-line pace
   if (field !== 'solo') {
     const [lo, hi] = FIELDS[field], cols = TEAM_COLS.filter(c => c !== T.color);
-    const quali = RIVALS.map(p => { const pct = Math.max(0, lerp(lo, hi, p.talent / (RIVALS.length - 1)) + (r() - 0.5) * 1); return { p, pct, q: pct + r() * 0.8 }; });   // talent plus a little form on the day
+    const quali = RIVALS.map(p => { const pct = Math.max(PACE[0][0], lerp(lo, hi, p.talent / (RIVALS.length - 1)) + (r() - 0.5) * 1); return { p, pct, q: pct + r() * 0.8 }; });   // talent plus a little form on the day
     quali.sort((a, b) => a.q - b.q);   // qualifying: fastest at the front, give or take; you start at the back
-    quali.reverse().forEach(({ p, pct }, k) => cars.unshift({ ...newCarState(T), drv: { ...p, color: cols[p.talent % cols.length], pct, grip: gripFor(pct), react: 0.18 + r() * 0.15, off: 0, side: 0, r: rng(seed * 31 + k) } }));
+    // Elite drivers make half the mistakes: their cool is moved halfway to 1.
+    quali.reverse().forEach(({ p, pct }, k) => cars.unshift({ ...newCarState(T), drv: { ...p, cool: field === 'elite' ? 1 - (1 - p.cool) / 2 : p.cool, color: cols[p.talent % cols.length], pct, grip: gripFor(pct), react: 0.18 + r() * 0.15, off: 0, side: 0, r: rng(seed * 31 + k) } }));
   }
   cars.forEach((c, k) => {   // two staggered columns, 8 m apart, behind the line
     const i = (T.M - 3 - k * 2 + T.M) % T.M, lat = k % 2 ? 4.5 : -4.5;
@@ -5862,7 +6003,7 @@ function newLap(T, d, cool) {
   const gF = fightGrip(d); d.VF = cool ? d.V : speedProfile(T, gF, AI.brake * gF);   // the plan when fighting for a place: later brakes, more speed
 }
 // In a fight a driver digs deeper than the pace they can hold for a whole race, up to the car's limit.
-const fightGrip = d => Math.min(0.97, d.grip + AI.push);
+const fightGrip = d => Math.min(PACE[0][1], d.grip + AI.push);
 // How fast a car is crossing the road (m/s, + towards the left edge).
 const latV = (T, c) => { const ch = Math.cos(c.h), sh = Math.sin(c.h); return (c.vx * ch - c.vy * sh) * T.NX[c.idx] + (c.vx * sh + c.vy * ch) * T.NZ[c.idx]; };
 function aiInput(R, c, dt) {
@@ -5988,7 +6129,7 @@ function collide(R) {
 }
 // One 240 Hz step of the whole field. `inp` drives the player's car until it takes the flag.
 function raceStep(R, inp, dt) {
-  const T = R.T, M = T.M, pro = R.field !== 'solo' && inp && inp.aids && inp.aids !== 'full';   // rivals match your driving: with some or no aids on your car, they drive at the tyres' limit too
+  const T = R.T, M = T.M, pro = R.field !== 'solo' && inp && inp.aids && inp.aids !== 'full';   // rivals match your driving: on Experienced, they drive at the tyres' limit too
   for (const c of R.cars) {
     c.prev = { x: c.x, y: c.y, z: c.z, h: c.h }; const was = c.idx;
     carStep(T, c, c.drv ? (pro ? { ...aiInput(R, c, dt), aids: 'pro', rig: true } : aiInput(R, c, dt)) : inp, dt);
@@ -6058,7 +6199,7 @@ addEventListener('keydown', e => {
 });
 addEventListener('keyup', e => { keys[e.code] = false; });
 addEventListener('blur', () => { for (const k in keys) keys[k] = false; if (phase === 'racing') setPhase('paused'); });
-const CAM_NAMES = ['Chase camera', 'T-cam', 'Far chase', 'Drone'];
+const CAM_NAMES = ['Chase camera', 'T-cam', 'Far chase'];
 function cycleCam() { camMode = (camMode + 1) % CAM_NAMES.length; flash(CAM_NAMES[camMode], false, 900); }
 function togglePause() { if (phase === 'racing') setPhase('paused'); else if (phase === 'paused') setPhase('racing'); }
 function readInput(dt) {
@@ -6427,8 +6568,8 @@ function padFeel(dt, now) {
     const afloat = smooth(0.2, 0.6, c.aq || 0);   // aquaplaning: the road goes quiet in your hands, the way a real wheel goes light
     tS = feel.load * 0.2 * (0.7 + 0.3 * vnoise(feel.dist * 0.4)) * (1 - afloat);
     const squirm = smooth(0.2, 0.6, c.esc || 0) * slow; S = Math.max(S, squirm * (0.35 + 0.25 * vnoise(now / 40))); W += squirm * 0.2;
-    spin = smooth(0.3, 0.9, c.wspin || 0) * ((input.rig ? AIDS : AIDS_HAND)[aids].tc ? 1 - smooth(10, 20, v) : 1);   // wheelspin: with traction control only off the line (it cuts on a third of a clean lap); without it, everywhere
-    abs = c.abs > 0.5 ? 1 : 0;   // ABS holding back over half the grip (hard braking while turning), or with no aids, the wheels locking
+    spin = smooth(0.3, 0.9, c.wspin || 0) * (1 - smooth(10, 20, v));   // wheelspin: traction control only lets you feel it off the line (it cuts on a third of a clean lap)
+    abs = c.abs > 0.5 ? 1 : 0;   // ABS holding back over half the grip (hard braking while turning)
     if (abs) S = Math.max(S, 0.35 * pulse(12));
     limiter = c.rpm >= RPM_LIMIT - 50 && input.thr > 0.5 ? 1 : 0;
     if (limiter) W += 0.45 * pulse(16);
@@ -6573,16 +6714,56 @@ const ENGINE_WORKLET = `
 // CEIL: the master's ceiling, -1 dBFS after the 0.5 master gain at full volume (ASWG-R001's true-peak limit), so a hit can
 // rise a long way over the engine instead of being squashed into the same level as everything else.
 // Rivals are darker and less clipped than your car, so the pack sits under you instead of buzzing over you (as Need for Speed Unbound keeps the player's car up front).
-const RDARK = 0.3, RDRIVE = 0.5, RASPY = 1.5;   // RASPY: your car runs the rasp rival's grit and clipping (picked by ear)
-const ASYM = 0.5, REV = 0.85, LIFT = 0.45, BODY = 0.5, WIND = 3.3, ROAD = 0.6, CEIL = 1.78, RAWG = 0.6, KNEE = 0.15, SQ = 0.5, sr = sampleRate, C = 343, RIVALS = 8, REF = 9, CROWD = RIVALS;   // speed of sound (m/s); a rival REF m away is as loud as you
+const RDARK = 0.3, RDRIVE = 0.5, RASPY = 2.2, CAB = 3500, WHOOSH = 9, RIVG = 0.28, VERB = 0.09, SLAP = 0.4;   // RASPY: your engine's harder clipping, the rasp (picked by ear; raw noise on each pulse was tried and hissed like wind on the throttle); CAB: a speaker's roll-off after it, crunch without fizz
+const ASYM = 0.5, REV = 0.85, LIFT = 0.45, BODY = 0.5, WIND = 1.6, ROAD = 0.6, CEIL = 1.78, RAWG = 0.6, KNEE = 0.18, SQ = 0.6, RAWD = 5, MIXG = 1, sr = sampleRate, C = 343, RIVALS = 8, REF = 9, CROWD = RIVALS;   // speed of sound (m/s); a rival REF m away is as loud as you
 let seed = 22222; const rnd = () => (seed = (seed * 1664525 + 1013904223) | 0) / 2147483648;   // cheap noise, -1..1
 const sat = x => x > 3 ? 1 : x < -3 ? -1 : x * (27 + x * x) / (27 + 9 * x * x);              // cheap tanh
+// An overrun pop: unburnt fuel lighting in the hot pipe. A burst of three sharp kicks under 2 ms apart (pops come as
+// rapid pulse clusters, arXiv 2603.09391), a crack of pipe-dulled noise (crk: its 2.5 kHz-filtered noise, from the
+// caller) and a little of the silencer's 170 Hz boom: a crackle centred near 1.6 kHz, between the old hiss (2.7 kHz)
+// and a hollow boom (180 Hz). r: this pop's own spacing. Added after the engine's clipping and the master's squash
+// (POPG), which would flatten a bang to the engine's own level: on a lift the clipping already runs at its ceiling. t: samples since.
+const kick = (t, t0, a) => { if (t < t0) return 0; const u = (t - t0) / (sr * 0.0001); return a * u * Math.exp(1 - u); };
+const bang = (t, r, crk) => 2.2 * (kick(t, 0, 1) + kick(t, sr * (0.0005 + 0.0006 * r), 0.7) + kick(t, sr * (0.0013 + 0.0009 * r), 0.45)) + crk * Math.exp(-t / (sr * 0.0015)) * 4 + Math.sin(t * 6.2832 * 170 / sr) * Math.exp(-t / (sr * 0.012)) * 0.4;
+const CRK = 1 - Math.exp(-6.2832 * 2500 / sr);
+// Chance per firing of a pop, from a rate per second, so the crackle runs at 10-40 bangs a second at any revs (not one
+// every few firings, which at high revs smears into static), and never on top of the last one's first 8 ms.
+const HITD = 0.55, HITE = 1.4, HITV = 0.8;   // the hit: dry, into the far echoes, into the tail
+const POPG = 0.12, popOdds = (rate, rpm, t) => t < sr * 0.008 ? 0 : rate * 120 / (Math.max(rpm, 1000) * CYL);
 const tap = (b, p, m) => { const i = Math.floor(p), f = p - i; return b[i & m] * (1 - f) + b[(i + 1) & m] * f; };   // fractional delay read
 const pole = f => 1 - Math.exp(-6.2832 * Math.min(f, sr * 0.45) / sr);                         // one-pole low-pass coefficient
 class SVF {   // zero-delay state-variable filter; set() once per block, run() per sample
   constructor() { this.s1 = 0; this.s2 = 0; this.set(1000, 0.7); }
   set(f, q) { const g = Math.tan(Math.PI * Math.min(f, sr * 0.45) / sr); this.g = g; this.k = 1 / q; this.a = 1 / (1 + g * (g + this.k)); }
   run(x) { const v1 = this.a * (this.s1 + this.g * (x - this.s2)), v2 = this.s2 + this.g * v1; this.s1 = 2 * v1 - this.s1; this.s2 = 2 * v2 - this.s2; this.bp = v1; return v2; }
+}
+// A hit, built from what a real one is made of (Codemasters records carbon fibre crushed against Armco for its F1 games;
+// BOOM's ROAD RAGE library splits crashes into layers): the crunch of carbon breaking (a few big breaks inside one
+// solid crunch: a thinning crackle of tiny fractures sounded like frying fat), the dull thump of the car's mass (low noise, not a tone), a short bark of the steel barrier,
+// shards skittering away, and the grind of sliding along the wall. s: 0..1, impact speed over 25 m/s; a harder hit
+// is longer and fuller, not only louder, as a 160 mph crash differs from a 40 mph one (Need for Speed's audio team).
+const CLP = pole(2500);
+class Crash {
+  constructor() { this.lo = new SVF(); this.lo.set(110, 0.8); this.md = new SVF(); this.md.set(420, 0.7); this.hi = new SVF(); this.hi.set(1500, 0.8); this.sh = new SVF(); this.gr = new SVF(); this.gr.set(480, 1);
+    this.s = 0; this.t = 1e9; this.cl = 0; this.ck = 0; this.sk = 0; this.fl = 0; this.gn = 0; this.cr = []; this.m = [0, 0, 0]; this.mf = [0, 0, 0]; this.mp = [0, 0, 0]; }
+  hit(s) { if (s < this.s * Math.exp(-this.t / (sr * 0.3))) return;   // a nudge mid-crash doesn't restart it
+    this.s = s; this.t = 0; this.tc = sr * (0.025 + 0.1 * s); this.tm = sr * (0.04 + 0.1 * s);
+    this.cr = Array.from({ length: 1 + Math.round(3 * s) }, (_, i) => i ? sr * 0.13 * s * Math.random() : 0).sort((a, b) => a - b);   // a few big breaks, not a sizzle of small ones
+    [300, 830, 1720].forEach((f, i) => { this.mf[i] = f * (0.9 + 0.2 * Math.random()) / sr; this.m[i] = s * s * (0.5 - 0.12 * i) * (0.6 + 0.4 * Math.random()); }); }
+  run() {
+    const s = this.s, t = this.t++; if (s <= 0 || t > sr * 2.5) return 0;
+    const a = Math.min(1, t / (sr * 0.001));
+    const thump = sat(this.lo.run(rnd()) * 16 * s) * a * Math.exp(-t / this.tm);   // the mass: clipped, so it carries on small speakers
+    if (this.cr.length && t >= this.cr[0]) { this.cr.shift(); this.ck = 0.6 + 0.4 * Math.random(); }
+    this.ck *= 0.9985; this.gn += (rnd() - this.gn) * 0.05;                         // each break lands and dies in about 15 ms; gn: the crunch's coarse grain
+    const x = rnd() * (this.ck + a * Math.exp(-t / this.tc) * (0.5 + 2 * Math.abs(this.gn)));
+    this.md.run(x); this.hi.run(x); this.cl += (sat((this.md.bp * 5 + this.hi.bp * 1.5) * 1.5) - this.cl) * CLP; const crunch = this.cl * s * 1.1;   // rolled off above 2.5 kHz: no sizzle
+    let bark = 0; for (let i = 0; i < 3; i++) if (this.m[i] > 1e-4) { this.mp[i] += this.mf[i]; bark += Math.sin(this.mp[i] * 6.2832) * this.m[i] * Math.exp(-t / (sr * 0.06)); }
+    let shard = 0; if (s > 0.4 && t > sr * 0.05) { if (Math.random() < 7 * s * Math.exp(-t / (sr * 0.4 * s)) / sr) { this.sk = 0.4 + 0.6 * Math.random(); this.sh.set(900 + 1800 * Math.random(), 5); }
+      this.sk *= 0.9985; this.sh.run(rnd()); shard = this.sh.bp * this.sk * 0.5 * s; }   // a few bits clattering down, not a spray
+    let grind = 0; if (s > 0.4) { this.fl += (rnd() - this.fl) * 0.004; grind = sat(this.gr.run(rnd()) * (1.5 + 3 * Math.abs(this.fl)) * 2) * 0.2 * (s - 0.4) * Math.min(1, t / (sr * 0.04)) * Math.exp(-t / (sr * 0.45 * s)); }
+    return thump + crunch + bark * 0.5 + shard + grind;
+  }
 }
 class Pipe {   // one bank's exhaust: primary pipe and tailpipe waveguides with wall losses, tone filter, saturation
   constructor(primary, tail) { this.d1 = new Float32Array(1024); this.d2 = new Float32Array(1024); this.i = 0; this.lp = 0; this.dc = 0; this.len(primary, tail); this.tone = new SVF(); }
@@ -6598,15 +6779,17 @@ class Pipe {   // one bank's exhaust: primary pipe and tailpipe waveguides with 
 // synth's rpm at the car's 4,000 and 12,800. pipes: primary and tail lengths (s) per bank. tone: exhaust brightness at
 // rest, with load, with revs (Hz). drive: clipping at rest and with load (the rasp). howl: the intake. valve: rpm where
 // the silencer's bypass opens and the engine gets louder and brighter (the LFA's at high revs). eng: level in the mix.
+// rasp: how much each firing differs from the last, flat out at the top (a real engine fires steadiest flat out; at 0.8
+// the 800 random kicks a second smeared into a hiss like wind that rose 8 dB whenever you were on the throttle).
 const VOICES = {
-  f1: { cyl: 10, lo: 4500, hi: 19000, pipes: [0.0012, 0.0031, 0.0014, 0.0035], tone: [500, 4200, 2600], grit: [3800, 2200], drive: [1.6, 2], rasp: 0.6, howl: 1, valve: 0, eng: 0.4 },   // a 3-litre F1 V10 of the early 2000s
-  lfa: { cyl: 10, lo: 2500, hi: 9500, pipes: [0.0018, 0.0044, 0.0021, 0.0050], tone: [400, 3800, 2200], grit: [3000, 2000], drive: [2.2, 2.6], rasp: 0.8, howl: 2.2, valve: 6500, eng: 0.4 },   // Lexus LFA: 4.8-litre V10, 9,000 rpm, a howling intake
-  flat8: { cyl: 8, lo: 2500, hi: 9000, pipes: [0.0016, 0.0040, 0.0019, 0.0046], tone: [400, 3600, 2000], grit: [3000, 2000], drive: [2.4, 2.8], rasp: 0.9, howl: 1.4, valve: 6000, eng: 0.4 },   // Ferrari flat-plane V8 (458), 9,000 rpm
+  f1: { cyl: 10, lo: 4500, hi: 19000, pipes: [0.0012, 0.0031, 0.0014, 0.0035], tone: [500, 4200, 2600], grit: [3800, 2200], drive: [1.6, 2], rasp: 0.09, howl: 1, valve: 0, eng: 0.4 },   // a 3-litre F1 V10 of the early 2000s
+  lfa: { cyl: 10, lo: 2500, hi: 9500, pipes: [0.0018, 0.0044, 0.0021, 0.0050], tone: [400, 3800, 2200], grit: [3000, 2000], drive: [2.2, 2.6], rasp: 0.12, howl: 2.2, valve: 6500, eng: 0.4 },   // Lexus LFA: 4.8-litre V10, 9,000 rpm, a howling intake
+  flat8: { cyl: 8, lo: 2500, hi: 9000, pipes: [0.0016, 0.0040, 0.0019, 0.0046], tone: [400, 3600, 2000], grit: [3000, 2000], drive: [2.4, 2.8], rasp: 0.14, howl: 1.4, valve: 6000, eng: 0.4 },   // Ferrari flat-plane V8 (458), 9,000 rpm
 };
 // Every rival runs your LFA at your pitch, kept by team colour race after race, with one small trait so a pack isn't copies:
 // stock, rasp (gritty, clipped), blap (pops and crackle off the throttle) or oomph (chest thump), each a step lower in pitch,
 // never higher, so none gets buzzier than yours. Pitch, rasp, blap, oomph; indexed like TEAM_COLS, the last any other colour.
-const STOCK = [1, 1, 1, 1], RASP = [0.97, 3, 1, 1], BLAP = [0.94, 1, 6, 1], OOMPH = [0.9, 1, 1, 5];
+const STOCK = [1, 1, 1, 1], RASP = [0.97, 3, 1, 1], BLAP = [0.94, 1, 6, 1], OOMPH = [0.9, 1, 1, 3.5];
 const TEAMS = [STOCK, RASP, BLAP, OOMPH, STOCK, RASP, BLAP, OOMPH, STOCK, RASP, STOCK];
 const V = VOICES.lfa, CYL = V.cyl, TOP = V.hi;   // your engine: the LFA, picked by ear (a stack with the F1 V10 an octave up whined)
 const CAR = 11;   // numbers per rival in a world frame: position, velocity, facing, rpm, load, cut, team
@@ -6614,7 +6797,7 @@ const toSynth = rpm => V.lo + (rpm - 4000) * (V.hi - V.lo) / 8800;   // the car'
 // A rival: the same firing model and pipes as yours, without the extras, then the air between it and the camera.
 class Rival {
   constructor(k) {
-    Object.assign(this, { hv: 0, ph: (k * 0.37) % 1, slot: 0, a0: 0, a1: 0, b0: 0, b1: 0, w: 0.2, w0: 0.2, rpm: 1800, rpmT: 1800, load: 0, loadT: 0, cut: 0, pop: 0, v: 0,
+    Object.assign(this, { hv: 0, ph: (k * 0.37) % 1, slot: 0, a0: 0, a1: 0, b0: 0, b1: 0, w: 0.2, w0: 0.2, rpm: 1800, rpmT: 1800, load: 0, loadT: 0, cut: 0, pop: 0, pt: 1e9, pr: 0, cz: 0, pbk: 0, v: 0,
       x: 0, y: 0, z: 0, vx: 0, vz: 0, fx: 1, fz: 0, live: 0, g: 0, gT: 0, dL: 0, dR: 0, gL: 0, gR: 0, src: 0, aL: 1, aR: 1, mL: 0, mR: 0, oL: 0, oR: 0, aS: 1, i: 0 });
     this.k = k; this.pipeL = new Pipe(0.002, 0.005); this.pipeR = new Pipe(0.002, 0.005); this.voice(10);
     this.jit = Float32Array.from({ length: 12 }, () => 1 + rnd() * 0.12); this.roar = new SVF(); this.body = new SVF();
@@ -6623,7 +6806,7 @@ class Rival {
   }
   voice(team) {   // this car's team trait (pitch, rasp, blap, oomph), and pipes a touch its own
     const [pitch, rasp, blap, oomph] = TEAMS[team] || TEAMS[10], [a, b, c, d] = V.pipes, k = this.k;
-    Object.assign(this, { team, pitch, rasp, blap, oomph }); this.pipeL.len(a + k * 0.00004, b + k * 0.00007); this.pipeR.len(c + k * 0.00003, d + k * 0.00006);
+    Object.assign(this, { team, pitch, rasp, blap, oomph, trim: (blap > 1 ? 1.25 : 1) / ((1 + 0.45 * (rasp - 1)) * (1 + 0.2 * (oomph - 1))) });   // trim: each trait different, not louder this.pipeL.len(a + k * 0.00004, b + k * 0.00007); this.pipeR.len(c + k * 0.00003, d + k * 0.00006);
   }
   engine() {
     if (!(this.ph * 64 & 7)) this.hv += (rnd() - this.hv) * 0.0004;   // the idle hunts a little, so no two engines drone alike
@@ -6634,13 +6817,14 @@ class Rival {
       this.slot = slot; this.a0 = this.a1; this.b0 = this.b1; this.b1 = slot & 1;
       this.a1 = this.cut ? 0.06 : (0.5 + 0.5 * load) * this.jit[slot] * (1 + rnd() * 0.05);
       this.w0 = this.w; this.w = 0.09 + 0.2 * (1 - load);
-      if (Math.random() < (this.cut ? 0.4 : load < 0.05 && this.rpm > 5000 ? 0.07 * this.blap : 0)) this.pop = (0.5 + Math.random() * 0.6) * Math.min(2, Math.sqrt(this.blap));
+      if (Math.random() < popOdds(this.cut ? 30 : load < 0.05 && this.rpm > 5000 ? 12 * this.blap : 0, this.rpm, this.pt)) { this.pop = (0.5 + Math.random() * 0.6) * Math.min(2, Math.sqrt(this.blap)); this.pt = 0; this.pr = Math.random(); this.pbk = this.b1; }
     }
     const u = f / this.w, u0 = (f + 1) / this.w0, cur = this.a1 * u * Math.exp(1 - u), tail = u0 < 12 ? this.a0 * u0 * Math.exp(1 - u0) : 0;
     const pl = (this.b1 ? 0 : cur) + (this.b0 ? 0 : tail), pr = cur + tail - pl, drive = (V.drive[0] + V.drive[1] * load) * this.rasp * RDRIVE;
-    let pop = (this.rasp - 1) * 0.15 * rnd() * (cur + tail); if (this.pop > 0.002) { pop += rnd() * this.pop * 0.5; this.pop *= 0.9975; }   // rasp: combustion grit riding each pulse
+    const pop = (this.rasp - 1) * 0.15 * rnd() * (cur + tail);   // rasp: combustion grit riding each pulse
+    let bn = 0; if (this.pop > 0) { this.cz += (rnd() - this.cz) * CRK; bn = this.pop * bang(this.pt, this.pr, this.cz); if (this.pt > sr * 0.05) this.pop = 0; } this.pt++;
     this.body.run(cur + tail);   // the chest thump your own car has: without it a rival is all buzz
-    return this.pipeL.run(pl + 0.2 * pr, pop, drive) + this.pipeR.run(pr + 0.2 * pl, pop, drive) + sat(this.body.bp * 8) * BODY * (0.35 + 0.65 * load) * this.oomph;
+    return (this.pipeL.run(pl + 0.2 * pr, pop, drive) + this.pipeR.run(pr + 0.2 * pl, pop, drive)) * this.trim + sat(bn) * POPG + sat(this.body.bp * 8) * BODY * (0.35 + 0.65 * load) * this.oomph;
   }
 }
 class Car extends AudioWorkletProcessor {
@@ -6649,25 +6833,25 @@ class Car extends AudioWorkletProcessor {
   }
   constructor() {
     super();
-    Object.assign(this, { ph: 0, slot: 0, a0: 0, a1: 0, b0: 0, b1: 0, w: 0.2, w0: 0.2, pop: 0, gph: 0, kph: 0, gain: 0, wasCut: 0, bark: 0, hit: 0, hph: 0, hf: 90, crack: 0, deb: 0, dk: 0, duck: 0, duckS: 0, mfL: 0, mfR: 0, rph: 0, flut: 0, cEnv: 0, view: [10.5, 1], kerb: 0, hl: 0, hr: 0, rpm: 4000, t: 0,
-      wOn: 0, wGain: 0, hv: 0, msgT: 0, tun: 0, tunT: 0, ambV: -1, ambT: 0, ambG: 0, gull: 0, gullF: 0, chirp: 0, chirpF: 0, chirpD: 0, bell: 0, horn: 0, hph2: 0, aph: 0, lx: 0, ly: 0, lz: 0, lvx: 0, lvy: 0, lvz: 0, rx: 1, rz: 0, n: 0, env: [0, 0, 0, 0, 0], eL: 0, eR: 0, egL: 0, egR: 0, eU: 0, egU: 0, rlL: 0, rlR: 0 });
-    this.pipeL = new Pipe(V.pipes[0], V.pipes[1]); this.pipeR = new Pipe(V.pipes[2], V.pipes[3]);
+    Object.assign(this, { ph: 0, slot: 0, a0: 0, a1: 0, b0: 0, b1: 0, w: 0.2, w0: 0.2, pop: 0, pt: 1e9, pr: 0, cz: 0, pbk: 0, gph: 0, kph: 0, gain: 0, wasCut: 0, bark: 0, duck: 0, duckS: 0, mfL: 0, mfR: 0, rph: 0, flut: 0, cEnv: 0, view: [10.5, 1], kerb: 0, hl: 0, hr: 0, rpm: 4000, t: 0,
+      wOn: 0, wGain: 0, hv: 0, msgT: 0, tun: 0, tunT: 0, ambV: -1, ambT: 0, ambG: 0, gull: 0, gullF: 0, chirp: 0, chirpF: 0, chirpD: 0, bell: 0, hph2: 0, aph: 0, lx: 0, ly: 0, lz: 0, lvx: 0, lvy: 0, lvz: 0, rx: 1, rz: 0, n: 0, env: [0, 0, 0, 0, 0], eL: 0, eR: 0, egL: 0, egR: 0, eU: 0, egU: 0, rlL: 0, rlR: 0, cbL: 0, cbR: 0, farT: [0.5, 0.5], farL: 0.5, farR: 0.5, np: 0, whL: 0, whR: 0, whLT: 0, whRT: 0 });
+    this.crash = new Crash(); this.pipeL = new Pipe(V.pipes[0], V.pipes[1]); this.pipeR = new Pipe(V.pipes[2], V.pipes[3]);
     this.er = new Float32Array(16384); this.ei = 0;              // your car, for wall echoes (up to 55 m away)
+    this.pd = new Float32Array(32768); this.pdi = 0; this.pdT = Int32Array.from([0.09, 0.17, 0.26, 0.38], s => Math.round(s * sr)); Object.assign(this, { sdL: 0, sdR: 0, shL: 0, shR: 0 });   // far echoes, up to 0.68 s
     this.deck = new Float32Array(4096);                          // flutter between road and deck
     this.fb = new Float32Array(16384); this.fL = Int32Array.from([1553, 2111, 2593, 3109], n => 4096 - Math.round(n * sr / 48000)); this.flp = new Float32Array(4); this.fi = 0;   // short room tail: four lines
     this.jit = Float32Array.from({ length: CYL }, () => 1 + rnd() * 0.12);   // cylinder-to-cylinder spread
     this.rivals = Array.from({ length: RIVALS + 1 }, (_, k) => new Rival(k));   // the last voice is the crowd
     Object.assign(this.rivals[CROWD], { crowd: true, ex: 0, exT: 0.15, mur: 0, dir: 1, aS: 1, roarG: 0 }); this.rivals[CROWD].hum = new SVF();
-    for (const k of ['grit', 'box', 'windL', 'windR', 'body', 'road', 'gravel', 'popf', 'surf', 'hiss', 'rumble', 'swish', 'gust', 'crk', 'debf', 'scrub', 'fan']) this[k] = new SVF(); this.fph = [0, 0];
+    for (const k of ['grit', 'box', 'windL', 'windR', 'body', 'road', 'gravel', 'surf', 'hiss', 'rumble', 'swish', 'gust', 'wsL', 'wsR', 'scrub', 'fan']) this[k] = new SVF(); this.fph = [0, 0];
     this.port.onmessage = e => {
       const d = e.data;
-      // A hit (impact speed, m/s): a thud whose pitch sinks, a bright crack of carbon, and for a crash, bits skittering away
-      // while everything else drops and dulls for a moment, as if the driver's ears rang (the film trick in Rush and Ford v Ferrari).
-      if (typeof d === 'number') { const s = Math.min(1, d / 25); this.hit = Math.max(this.hit, s); this.hf = 70 + 40 * s; this.crack = Math.max(this.crack, s);
-        if (d > 12) { this.duck = Math.max(this.duck, Math.min(1, (d - 8) / 17)); this.deb = Math.max(this.deb, 0.4 + 0.6 * s); } return; }
+      // A hit (impact speed, m/s), and for a crash everything else drops and dulls for a moment, as if the driver's ears
+      // rang (the film trick in Rush and Ford v Ferrari).
+      if (typeof d === 'number') { this.crash.hit(Math.min(1, d / 25)); if (d > 12) this.duck = Math.max(this.duck, Math.min(1, (d - 8) / 17)); return; }
       // A frame of the world: the camera (position, velocity, facing), the rivals, and what's beside and above your car.
       [this.lx, this.ly, this.lz, this.lvx, this.lvy, this.lvz] = d.L; this.rx = -d.L[7]; this.rz = d.L[6];
-      this.wOn = d.on; this.env = d.env; this.n = Math.min(RIVALS, d.n); this.msgT = this.t; this.tunT = d.tun || 0; this.ambV = d.amb[0]; this.ambT = d.amb[1]; if (d.V) this.view = d.V; if (d.cut) this.cut = 1;
+      this.wOn = d.on; this.env = d.env; this.n = Math.min(RIVALS, d.n); this.msgT = this.t; this.tunT = d.tun || 0; this.ambV = d.amb[0]; this.ambT = d.amb[1]; if (d.V) this.view = d.V; if (d.cut) this.cut = 1; this.px = d.px; this.np = d.px ? d.np : 0; if (d.far) this.farT = d.far;
       const cr = this.rivals[CROWD]; cr.live = !!d.crowd; if (cr.live) { [cr.x, cr.y, cr.z, cr.exT] = d.crowd; cr.vx = cr.vz = 0; }
       for (let k = 0; k < RIVALS; k++) {
         const v = this.rivals[k], c = d.cars, o = k * CAR; v.live = k < this.n;
@@ -6712,7 +6896,7 @@ class Car extends AudioWorkletProcessor {
   roarSet(v) { v.roar.set(500 + v.v * 9, 0.6); v.roarG = 0.25 * Math.min(1, v.v / 90) ** 2; }
   // The place itself, under everything (venue: 0 parkland, 1 forest, 2 desert, 3 ocean town, 4 alpine, 5 city).
   // Sea: surf swelling on a 7 s cycle with a hiss as each wave breaks, and gulls; city: a low traffic rumble, passing
-  // swishes, a far-off horn; country: wind gusting through leaves and birdsong; alpine: cowbells across the valley.
+  // swishes (horns were tried and grated); country: wind gusting through leaves and birdsong; alpine: cowbells across the valley.
   ambience() {
     const V = this.ambV, t = this.t, dt = 1 / sr; let a = 0;
     const gust = 0.5 + 0.5 * Math.sin(t * 0.31 + Math.sin(t * 0.13) * 2);
@@ -6720,10 +6904,9 @@ class Car extends AudioWorkletProcessor {
       if (this.gull <= 0 && Math.random() < 0.25 * dt) { this.gull = 0.32; this.gullF = 1900 + Math.random() * 500; }
       if (this.gull > 0) { this.gull -= dt; const k = 1 - this.gull / 0.32; this.aph += (this.gullF * (1 - 0.35 * k) + 60 * Math.sin(t * 40)) / sr; a += Math.sin(this.aph * 6.2832) * Math.sin(Math.PI * k) * 0.035; } }
     else if (V === 5) { a += this.rumble.run(rnd()) * 0.9 + this.swish.run(rnd()) * (0.3 + 0.7 * Math.max(0, Math.sin(t * 0.45 + Math.sin(t * 0.2) * 3))) * 0.35;
-      if (this.horn <= 0 && Math.random() < 0.05 * dt) this.horn = 0.45;
-      if (this.horn > 0) { this.horn -= dt; this.hph2 += 415 / sr; const sq = (this.hph2 % 1 < 0.5 ? 1 : -1) + ((this.hph2 * 1.26) % 1 < 0.5 ? 1 : -1); a += sq * 0.006 * Math.min(1, this.horn * 20); } }
+    }
     else {
-      a += this.gust.run(rnd()) * (0.15 + 0.85 * gust * gust) * (V === 2 ? 0.9 : 0.5);   // wind (alone, and stronger, in the desert)
+      a += this.gust.run(rnd()) * (0.15 + 0.85 * gust * gust) * (V === 2 ? 0.45 : 0.25);   // wind (alone, and stronger, in the desert)
       if (V !== 2) { if (this.chirp <= 0 && Math.random() < (V === 1 ? 2.5 : 1.2) * dt) { this.chirpD = 0.05 + Math.random() * 0.09; this.chirp = this.chirpD; this.chirpF = 2800 + Math.random() * 3200; }
         if (this.chirp > 0) { this.chirp -= dt; const k = 1 - this.chirp / this.chirpD; this.aph += this.chirpF * (1 + 0.3 * Math.sin(k * 9)) / sr; a += Math.sin(this.aph * 6.2832) * Math.sin(Math.PI * k) * (0.5 + 0.5 * Math.sin(t * 90)) * 0.02; } }
       if (V === 4) { if (this.bell <= 0.001 && Math.random() < 0.4 * dt) { this.bell = 1; this.hph2 = 0; } if (this.bell > 0.001) { this.bell *= 0.99985; this.hph2 += 1 / sr; const p = this.hph2 * 6.2832; a += (Math.sin(p * 640) + 0.6 * Math.sin(p * 1720) + 0.35 * Math.sin(p * 2950)) * this.bell * 0.008; } }
@@ -6753,7 +6936,7 @@ class Car extends AudioWorkletProcessor {
     this.box.set(fire * 2, 2.2); this.body.set(Math.min(140, srpmT / 60), 0.7);   // airbox howl at twice firing; the body sits on the crank's own order, low
     this.windL.set(80 + 10 * v, 0.7); this.windR.set(88 + 9.6 * v, 0.7);   // a low rush of air (rolling off above about 900 Hz at 300 km/h), not a hiss
     this.road.set(surf === 2 ? 260 : surf === 3 ? 400 : 110 + 1.4 * v, surf >= 2 ? 0.9 : 0.7);
-    this.gravel.set(2200, 0.8); this.crk.set(2400, 0.6); this.debf.set(3800, 1.5); this.scrub.set(650, 0.9); this.popf.set(1100, 0.8); this.surf.set(380, 0.5); this.hiss.set(3200, 0.7); this.rumble.set(110, 0.6); this.fan.set(260, 0.9); this.swish.set(700, 0.5); this.gust.set(520, 0.5);
+    this.gravel.set(2200, 0.8); this.scrub.set(650, 0.9); this.surf.set(380, 0.5); this.hiss.set(3200, 0.7); this.rumble.set(110, 0.6); this.fan.set(260, 0.9); this.swish.set(700, 0.5); this.gust.set(520, 0.5);
     // Slicks scrub as they slide: a rough rubbery tearing
     const scr = surf <= 1 ? Math.sqrt(Math.min(1, Math.max(0, slip - 0.02) * 12)) * Math.min(1, v / 15) : 0;
     // A crash: everything but the crash itself drops up to 10 dB and dulls to about 500 Hz, then comes back over about a second
@@ -6777,11 +6960,24 @@ class Car extends AudioWorkletProcessor {
     const boxed = Math.min(1, (sl > 0 && sl < 15 ? 0.3 : 0) + (sr2 > 0 && sr2 < 15 ? 0.3 : 0) + (up > 0 ? 0.6 : 0));
     // A tiled road tunnel rings for 5 to 10 s, longest in the bass (BASt report B80); ours, short and open at both ends,
     // about 4.9 s (measured: it was 1.8), its tail darker, and fed so its energy stays as it was: longer, not louder.
-    const send = 0.03 + 0.2 * boxed + 0.28 * this.tun, aE = pole(3500), fbk = 0.72 + 0.235 * this.tun, damp = 0.35 - 0.2 * this.tun;
+    this.farL += (this.farT[0] - this.farL) * 0.02; this.farR += (this.farT[1] - this.farR) * 0.02;   // about 0.1 s to follow the place
+    const farS = this.farL + this.farR, send = VERB * (0.3 + 0.7 * farS) + 0.2 * boxed + 0.28 * this.tun, aE = pole(3500), fbk = 0.9 + 0.055 * this.tun, damp = 0.25 - 0.1 * this.tun, aD = pole(2200), aH = pole(160);
     for (let k = 0; k < this.n; k++) this.aim(this.rivals[k]);
+    // Air off what you pass (posts, trunks, signs, people): each one a burst of rushing air that swells as it nears, sits
+    // on its side, and drops in pitch as it goes by (the onboard 'zoom, zoom, zoom' past a row of trees). The listener is
+    // carried on from the last frame so a post at 300 km/h lands on its own 3 ms block, not on a 16 ms frame.
+    { const dt = Math.min(0.1, this.t - this.msgT), qx = this.lx + this.lvx * dt, qz = this.lz + this.lvz * dt, vL = Math.hypot(this.lvx, this.lvz), P = this.px;
+      let gl = 0, gr = 0, gv = 0, gs = 0;
+      if (vL > 5) for (let k = 0; k < this.np; k++) {
+        const dx = P[k * 3] - qx, dz = P[k * 3 + 1] - qz, d2 = dx * dx + dz * dz + 1, d = Math.sqrt(d2), q = 16 / (d2 + 16), g = P[k * 3 + 2] * q * q, side = (dx * this.rx + dz * this.rz) / d;
+        gl += g * (1 - side) / 2; gr += g * (1 + side) / 2; gv += g * -(dx * this.lvx + dz * this.lvz) / d / vL; gs += g;
+      }
+      const sp = WHOOSH * Math.min(1.5, vL / 80) ** 2, fc = (500 + 9 * vL) * Math.pow(2, 0.8 * gv / (gs || 1));   // brighter coming, duller going
+      this.whLT = gl * sp; this.whRT = gr * sp; this.wsL.set(fc, 1.1); this.wsR.set(fc * 1.06, 1.1); }
     const cr = this.rivals[CROWD]; if (cr.live) { this.aim(cr); cr.dir = 1; cr.aS = 1; cr.gT *= 2.2; cr.hum.set(700 + 900 * cr.ex, 0.8); cr.roar.set(2400, 2); }   // a crowd, not an exhaust: no directivity
     for (let k = this.n; k < RIVALS; k++) this.rivals[k].gT = 0; if (!cr.live) cr.gT = 0; this.cut = 0;
     let anyRival = false; for (const r of this.rivals) if (r.g > 1e-4 || r.gT > 0) anyRival = true;
+    const cab = pole(CAB);
     for (let n = 0; n < N; n++) {
       if (!(n & 7)) this.hv += (rnd() - this.hv) * 0.0004;
       this.rpm += (srpmT * (1 + this.hv * 0.25 * (1 - load)) - this.rpm) * 0.002; const rpm = this.rpm;
@@ -6793,20 +6989,20 @@ class Car extends AudioWorkletProcessor {
         this.a1 = skip ? 0.06 : (0.5 + 0.5 * load + this.bark * 0.6) * this.jit[slot] * (1 + rnd() * (0.05 + 0.35 * lump + V.rasp * load * rpm / TOP));   // flat out and high, each firing a little different: roughness
         this.bark *= 0.5;
         this.w0 = this.w; this.w = 0.09 + 0.2 * (1 - load);                 // narrow pulse = bright, wide = dull
-        const popChance = cut ? 0.4 : limiter && slot % 2 ? 0.25 : load < 0.05 && rpm > 5000 ? 0.07 : 0;
-        if (Math.random() < popChance) this.pop = 0.5 + Math.random() * 0.6;
+        if (Math.random() < popOdds(cut ? 30 : limiter ? 40 : load < 0.05 && rpm > 5000 ? 8 : 0, rpm, this.pt)) { this.pop = 0.5 + Math.random() * 0.6; this.pt = 0; this.pr = Math.random(); this.pbk = this.b1; }
       }
       const u = f / this.w, u0 = (f + 1) / this.w0;                      // alpha pulse plus the tail of the last one: no step
       const cur = this.a1 * u * Math.exp(1 - u), tail = u0 < 12 ? this.a0 * u0 * Math.exp(1 - u0) : 0, pulse = cur + tail;
       const pl = (this.b1 ? 0 : cur) + (this.b0 ? 0 : tail), pr = pulse - pl;   // split by bank
       const nz = rnd(), wob = 0.88 + 0.12 * nz;
       // Exhaust: each bank down its own pipes, with an X-pipe crossover; combustion grit and overrun pops on top
-      let extra = this.grit.run(nz * pulse) * (0.15 + 0.35 * load) + (RASPY - 1) * 0.6 * rnd() * pulse;   // raw grit riding each pulse, as the rasp rivals have
-      if (this.pop > 0.002) { extra += this.popf.run(rnd() * this.pop) * 1.4; this.pop *= 0.9975; }
+      let extra = this.grit.run(nz * pulse) * (0.15 + 0.35 * load);
+      let bn = 0; if (this.pop > 0) { this.cz += (rnd() - this.cz) * CRK; bn = this.pop * bang(this.pt, this.pr, this.cz); if (this.pt > sr * 0.05) this.pop = 0; } this.pt++;
       const drive = (V.drive[0] + V.drive[1] * load) * RASPY;
       // Louder as it revs and as you open the throttle: sportiness follows how much the level jumps with load (SAE 2006-01-0098)
       const lev = (1 - REV + REV * (rpm / TOP) ** 2) * (1 - LIFT + LIFT * load) * (1 + 0.4 * valve * load);
-      let exL = this.pipeL.run((pl + 0.2 * pr) * wob, extra, drive) * lev * exM, exR = this.pipeR.run((pr + 0.2 * pl) * wob, extra, drive) * lev * exM;
+      this.cbL += (this.pipeL.run((pl + 0.2 * pr) * wob, extra, drive) - this.cbL) * cab; this.cbR += (this.pipeR.run((pr + 0.2 * pl) * wob, extra, drive) - this.cbR) * cab;
+      let exL = this.cbL * lev * exM, exR = this.cbR * lev * exM;
       // The chest thump: the pulses' low end (about 40-160 Hz), clipped so its harmonics carry it on small speakers too
       this.body.run(pulse); const bod = sat(this.body.bp * 8) * BODY * (0.35 + 0.65 * load) * lev * (exM + 0.3 * onb);
       const box = this.box.run(pulse) * (0.1 + 0.3 * load) * (rpm / TOP) * mechM * V.howl;
@@ -6818,16 +7014,22 @@ class Car extends AudioWorkletProcessor {
       if (surf === 3 && Math.random() < 0.004 * sp + 0.0005) road += this.gravel.run(rnd() * 2) * 0.5;
       let scrub = 0; if (scr > 0) { this.flut += (rnd() - this.flut) * 0.01; scrub = this.scrub.run(rnd()) * (0.6 + 2 * Math.abs(this.flut)) * scr * 0.22; }   // flutter: the tearing's grit
       // The hit, kept out of the duck and the engine's clipping so it lands clean
-      let fx = 0;
-      if (this.hit > 0.001) { this.hf += (38 - this.hf) * 0.0006; this.hph += this.hf / sr; fx += (Math.sin(this.hph * 6.2832) + rnd() * 0.3) * this.hit * 0.9; this.hit *= 0.99975; }
-      if (this.crack > 0.001) { fx += this.crk.run(rnd()) * this.crack * 2.2; this.crack *= 0.9985; }
-      if (this.deb > 0.002) { if (Math.random() < 30 * this.deb / sr) this.dk = 0.5 + Math.random() * 0.5; fx += this.debf.run(rnd()) * this.dk * this.deb * 0.8; this.dk *= 0.99; this.deb *= 0.99996; }
+      let fx = bn ? sat(bn) * POPG * exM : 0;   // your pops ride with the hits, past the squash, so each lands as a bang
+      // The hit also goes to the place: it bounces back off the stands and trees as your engine does, so it sits out at
+      // the car instead of at your ear (less dry, more sent, as Wwise and Unreal place a sound by its direct-to-reverb ratio).
+      const hx = this.crash.run() * exM; fx += hx * HITD;
       this.duck *= 0.99997; this.duckS += (this.duck - this.duckS) * 0.01;
       if (this.duckS > 0.05) { this.rph += 3100 / sr; fx += Math.sin(this.rph * 6.2832) * 0.012 * this.duckS * this.duckS; }   // the faint ring in your ears
       const ctr = gear + road + scrub;
       let wl = windG > 0 ? this.windL.run(rnd()) * windG : 0, wr = windG > 0 ? this.windR.run(rnd()) * windG : 0;   // rushing air: everything below the corner, falling away above it
+      this.whL += (this.whLT - this.whL) * 0.004; this.whR += (this.whRT - this.whR) * 0.004;   // 5 ms glide
+      if (this.whL + this.whR > 1e-4) { wl += this.wsL.run(rnd()) * this.whL; wr += this.wsR.run(rnd()) * this.whR; }
       const eL = (exL * 0.5 + exR * 0.24 + box * 0.9 + bod) * V.eng, eR = (exR * 0.5 + exL * 0.24 + box * 0.7 + bod) * V.eng;   // ENG: the V10 against the rest of the car
-      let l = ctr + eL + wl, r = ctr + eR + wr;
+      // Your engine is squashed and driven on its own (the War Tapes rawness, on the car alone), so its dips never lift
+      // the wind, the field or the place under it: they sit where they're set. About 1 ms on, 140 ms off.
+      const epk = Math.max(Math.abs(eL), Math.abs(eR)); this.cEnv += (epk - this.cEnv) * (epk > this.cEnv ? 0.02 : 0.00015);
+      const ecg = this.cEnv > KNEE ? Math.pow(KNEE / this.cEnv, SQ) : 1, eLc = (sat(eL * ecg * RAWD + 0.2) - sat(0.2)) * RAWG, eRc = (sat(eR * ecg * RAWD + 0.2) - sat(0.2)) * RAWG;
+      let l = ctr + eLc + wl, r = ctr + eRc + wr;
       // Your echoes: one off each side, a flutter under a deck; the delays glide, so a passing wall sweeps like a real one
       const ei = this.ei, me = (l + r) * 0.5; this.er[ei] = me;
       this.eL += (tEL - this.eL) * 0.0005; this.eR += (tER - this.eR) * 0.0005; this.eU += (tEU - this.eU) * 0.0005;
@@ -6844,13 +7046,20 @@ class Car extends AudioWorkletProcessor {
         const pL = i - v.dL, iL = Math.floor(pL), fL = pL - iL, pR = i - v.dR, iR = Math.floor(pR), fR = pR - iR;
         v.mL += ((v.buf[iL & 65535] * (1 - fL) + v.buf[(iL + 1) & 65535] * fL) - v.mL) * v.aL; v.oL += (v.mL - v.oL) * v.aL;
         v.mR += ((v.buf[iR & 65535] * (1 - fR) + v.buf[(iR + 1) & 65535] * fR) - v.mR) * v.aR; v.oR += (v.mR - v.oR) * v.aR;
-        wL += v.oL * v.g * v.lL * 0.5; wR += v.oR * v.g * v.lR * 0.5;
+        const k = v.crowd ? 0.5 : RIVG; wL += v.oL * v.g * v.lL * k; wR += v.oR * v.g * v.lR * k;   // RIVG: the field sits under you (picked by ear)
       }
-      // A short room tail (four-line feedback delay), louder when walls or a deck box you in
+      // The place answers. First the far echoes: stands, trees and hills 15 to 65 m off send your engine back 90 to 380 ms
+      // later, dulled by the air and thinned of bass (distance is cut highs and lows, after BOOM Library's outdoor
+      // reverbs), alternating sides. Then they and the engine feed a tail (four-line feedback delay): about 2 s in the
+      // open, dark as distant sound is, longer and louder when walls, a deck or a tunnel box you in.
+      const dry = me * this.gain + (wL + wR) * 0.5 * this.wGain + hx * HITE * this.gain, PD = this.pd, pi = this.pdi; PD[pi] = dry; this.pdi = (pi + 1) & 32767;
+      const PT = this.pdT, fL0 = PD[(pi - PT[0]) & 32767] * 0.5 + PD[(pi - PT[2]) & 32767] * 0.3, fR0 = PD[(pi - PT[1]) & 32767] * 0.4 + PD[(pi - PT[3]) & 32767] * 0.22;
+      this.sdL += (fL0 - this.sdL) * aD; this.sdR += (fR0 - this.sdR) * aD; this.shL += (this.sdL - this.shL) * aH; this.shR += (this.sdR - this.shR) * aH;
+      const slL = (this.sdL - this.shL) * SLAP * 2 * this.farL, slR = (this.sdR - this.shR) * SLAP * 2 * this.farR; l += slL; r += slR;
       const B = this.fb, Lf = this.fL, lp = this.flp, fi = this.fi, o0 = B[(fi + Lf[0]) & 4095], o1 = B[4096 + ((fi + Lf[1]) & 4095)], o2 = B[8192 + ((fi + Lf[2]) & 4095)], o3 = B[12288 + ((fi + Lf[3]) & 4095)];
-      const inR = (me * this.gain + (wL + wR) * 0.5 * this.wGain) * send, hh = (o0 + o1 + o2 + o3) * 0.5;
+      const inR = dry * send + hx * HITV * this.gain * (0.4 + 0.6 * farS) + (slL + slR) * 0.5, hh = (o0 + o1 + o2 + o3) * 0.5;
       lp[0] += (o0 - hh - lp[0]) * damp; lp[1] += (o1 - hh - lp[1]) * damp; lp[2] += (o2 - hh - lp[2]) * damp; lp[3] += (o3 - hh - lp[3]) * damp;   // Householder mix, damped
-      B[fi] = inR + lp[0] * fbk; B[4096 + fi] = inR + lp[1] * fbk; B[8192 + fi] = lp[2] * fbk; B[12288 + fi] = lp[3] * fbk; this.fi = (fi + 1) & 4095;   // under 1 s to fade 60 dB, about 5 s in a tunnel
+      B[fi] = inR + lp[0] * fbk; B[4096 + fi] = inR + lp[1] * fbk; B[8192 + fi] = lp[2] * fbk; B[12288 + fi] = lp[3] * fbk; this.fi = (fi + 1) & 4095;   // about 2 s to fade 60 dB in the open, 5 s in a tunnel
       this.ei = (ei + 1) & 16383;
       l += this.rlL + this.rlR * 0.3 + deck; r += this.rlR + this.rlL * 0.3 + deck;
       this.gain += (on - this.gain) * 0.0005; this.wGain += (this.wOn - this.wGain) * 0.0005; this.t += 1 / sr; this.tun += (this.tunT - this.tun) * 0.0002; this.ambG += (this.ambT - this.ambG) * 0.00005;
@@ -6860,10 +7069,7 @@ class Car extends AudioWorkletProcessor {
       if (this.tun > 1e-3 && this.ambG > 1e-4) { const f = this.fph; f[0] = (f[0] + 197 / sr) % 1; f[1] = (f[1] + 197.6 / sr) % 1;
         L0 += (this.fan.run(rnd()) * 0.5 + (Math.sin(f[0] * 6.2832) + Math.sin(f[1] * 6.2832)) * 0.012 + Math.sin(f[0] * 12.5664) * 0.006) * this.tun * this.ambG; }
       let ml = (l * this.gain + wL * this.wGain + (o0 + o2) * 0.6 + L0) * 0.648, mr = (r * this.gain + wR * this.wGain + (o1 + o3) * 0.6 + L0) * 0.648;
-      // The master is raw (after DICE's War Tapes): the whole mix squashed hard and driven into lopsided clipping, like a camera on the pit wall
-      const pk = Math.max(Math.abs(ml), Math.abs(mr)); this.cEnv += (pk - this.cEnv) * (pk > this.cEnv ? 0.02 : 0.00015);   // about 1 ms on, 140 ms off
-      const cg = this.cEnv > KNEE ? Math.pow(KNEE / this.cEnv, SQ) : 1;   // SQ: 0.8 is 5:1 over the knee, 0.5 is 2:1
-      ml = (sat(ml * cg * 4 + 0.2) - sat(0.2)) * RAWG; mr = (sat(mr * cg * 4 + 0.2) - sat(0.2)) * RAWG;
+      ml *= MIXG; mr *= MIXG;   // no squash on the whole mix: only the ceiling below catches peaks
       // After the squash, so it can't pump the crash's duck back up or flatten the hit: the duck, then the hit on top
       if (muf < 1) { this.mfL += (ml - this.mfL) * muf; this.mfR += (mr - this.mfR) * muf; const g = 1 - 0.68 * this.duckS; ml = this.mfL * g; mr = this.mfR * g; } else { this.mfL = ml; this.mfR = mr; }
       ml += fx * this.gain * 1.6; mr += fx * this.gain * 1.6;   // level to match the raw mix's density
@@ -6888,7 +7094,7 @@ function initAudio() {
   try {
     const ac = new (window.AudioContext || window.webkitAudioContext)();
     const master = ac.createGain(); master.gain.value = soundGain(); master.connect(ac.destination);
-    audio = { ac, master, engine: null, basic: null, cars: new Float32Array(88), last: null, cheer: 0.15 };
+    audio = { ac, master, engine: null, basic: null, cars: new Float32Array(88), px: new Float32Array(24), last: null, cheer: 0.15 };
     // Backup engine (plain oscillator) in case the host blocks the audio-thread synth.
     const basic = () => { const o = ac.createOscillator(), f = ac.createBiquadFilter(), g = ac.createGain(); o.type = 'sawtooth'; f.type = 'lowpass'; g.gain.value = 0; o.connect(f); f.connect(g); g.connect(master); o.start(); audio.basic = { o, f, g }; };
     if (!ac.audioWorklet) basic();
@@ -6914,6 +7120,30 @@ function soundEnv(T, c) {
     if (right ? score > br : score > bl) { if (right) { br = score; env[2] = d; env[3] = q; } else { bl = score; env[0] = d; env[1] = q; } }
   });
   return env;
+}
+// What you'd hear rush past: the nearest posts, trunks, signs and people within 30 m of the camera, nearest first, as
+// x, z and how much air each one throws (a thin post less than a trunk). Into px; returns how many.
+function passBy(T, x, z, px) {
+  const near = [];
+  if (T.hits) T.hits(x, z, 30, s => { if (s.k !== 0 || s.y1 - s.y0 < 1) return; const d = Math.hypot(s.x - x, s.z - z); if (d < 30) near.push([d, s.x, s.z, Math.min(1, s.r + (s.y1 - s.y0) / 8)]); });
+  near.sort((a, b) => a[0] - b[0]); const n = Math.min(8, near.length);
+  for (let k = 0; k < n; k++) px.set(near[k].slice(1), k * 3);
+  return n;
+}
+// How much the place sends your sound back from afar, each side of the camera (0 open desert, 1 a city canyon or a
+// mountain valley): stands, buildings and walls 15 to 70 m off, more the taller, longer and nearer they are, trees a
+// little; plus what isn't built as a solid, the setting's own terrain (rock faces in the mountains, dunes and nothing in
+// the desert). Hills and terrain shape outdoor sound first (Hitman 2's reverb, Intel).
+const FAR_BASE = { desert: 0.03, parkland: 0.12, coast: 0.15, forest: 0.25, city: 0.2, alpine: 0.55 };
+function farEchoes(T, x, z, fx, fz) {
+  const a = [0, 0];
+  if (T.hits) T.hits(x, z, 70, s => {
+    const h = s.y1 - s.y0, d = Math.hypot(s.x - x, s.z - z); if (h < 2 || d < 15 || d > 70) return;
+    const w = Math.min(1, h / 8) * (s.k === 0 ? 0.04 : Math.min(1, s.R / 10)) * 15 / d;
+    a[(s.x - x) * -fz + (s.z - z) * fx > 0 ? 1 : 0] += w;
+  });
+  const b = FAR_BASE[T.venue] ?? 0.15;
+  return a.map(v => Math.min(1, b + 1 - Math.exp(-v / 8)));
 }
 const V_BACKUP = { cyl: 10, lo: 2500, hi: 9500 };   // the backup oscillator's pitch, after the LFA
 const SURF_CODE = { tarmac: 0, kerb: 1, grass: 2, gravel: 3 };
@@ -6993,11 +7223,14 @@ function updateAudio(active) {
     const st = track && track.stands && track.stands.length ? track.stands.reduce((a, s) => [a[0] + s[0] / track.stands.length, a[1] + s[1] / track.stands.length, a[2] + s[2] / track.stands.length], [0, 0, 0]) : null;
     const env = on && track ? soundEnv(track, c) : [0, 0, 0, 0, 0], tun = c && on ? tunnelAt(c.x, c.z) : 0;
     if (tun > 0.5) env[4] = 7.2 - c.y;   // the tunnel roof answers like a deck overhead
+    const np = on && track ? passBy(track, cp.x, cp.z, audio.px) : 0;
+    audio.farN = ((audio.farN || 0) + 1) % 6;   // the place changes slowly: look every 6th frame
+    if (!audio.far || (on && track && !audio.farN)) audio.far = on && track ? farEchoes(track, cp.x, cp.z, camFwd.x / fl, camFwd.z / fl) : [0.5, 0.5];
     // Where the camera hears your car from: how far, and how far behind it (+1 straight behind, where the pipes point)
     const vd = c ? Math.hypot(cp.x - c.x, cp.y - c.y, cp.z - c.z) : 10.5, vb = c ? -((cp.x - c.x) * Math.cos(c.h) + (cp.z - c.z) * Math.sin(c.h)) / Math.max(vd, 0.1) : 1;
     // As the lights come on the crowd hushes and the place falls away under the revs, so lights out lands on a held breath
     const hush = lit > 0 ? 1 : 0;
-    e.port.postMessage({ cut, on: on ? 1 : 0, crowd: st && [st[0], st[2], st[1], hush ? 0.02 : Math.min(1, audio.cheer)], V: [vd, vb], L: [cp.x, cp.y, cp.z, ...lv, camFwd.x / fl, camFwd.z / fl], n, cars: A, env, tun,
+    e.port.postMessage({ cut, on: on ? 1 : 0, crowd: st && [st[0], st[2], st[1], hush ? 0.02 : Math.min(1, audio.cheer)], V: [vd, vb], L: [cp.x, cp.y, cp.z, ...lv, camFwd.x / fl, camFwd.z / fl], n, cars: A, env, tun, px: audio.px, np, far: audio.far,
       amb: [track ? VENUE_KEYS.indexOf(track.venue) : -1, track && !phaseIs('pick', 'settings', 'featured', 'chase', 'dropping') ? (muted ? 0 : hush ? 0.3 : 1) : 0] });
   }
   if (audio.basic) { const b = audio.basic, rpm = c ? c.rpm : 4000; b.o.frequency.setTargetAtTime((V_BACKUP.lo + (rpm - 4000) * (V_BACKUP.hi - V_BACKUP.lo) / 8800) / 120 * V_BACKUP.cyl, t, 0.03); b.f.frequency.setTargetAtTime(600 + (c ? c.thr : 0) * 2000, t, 0.05); b.g.gain.setTargetAtTime(on && c.eng !== 'off' ? 0.05 + (c ? c.thr : 0) * 0.06 : 0, t, 0.08); }
@@ -7010,8 +7243,8 @@ const phaseIs = (...p) => p.includes(phase);
 let sizeKey = 'm', seed = 0, band = null, prep = null, track = null, car = null, carMesh = null, ghostMesh = null, race = null;
 let rivalMesh = null, rivalGhost = null, chaseK = -1;   // solo: the next rival's lap on this band, as a ghost
 let weather = 'dry';   // dry, showers or storm: part of the link, so a shared track comes with its weather
-let aids = AIDS[store.get('rbgp-aids')] ? store.get('rbgp-aids') : 'full';   // driving aids on your car: full, some or off
-let field = ['solo', 'club', 'pro', 'elite'].includes(store.get('rbgp-field')) ? store.get('rbgp-field') : 'pro';   // who you race: solo (time trial), club, pro or elite
+let aids = { full: 'full', some: 'some', off: 'some' }[store.get('rbgp-aids')] || 'full';   // driving aids on your car: full (Beginner) or some (Experienced); a saved Off, since retired, becomes Experienced
+let field = { solo: 'solo', club: 'club', pro: 'club', elite: 'elite' }[store.get('rbgp-field')] || 'club';   // who you race: solo (time trial), club or elite; a saved Pro, since retired, becomes Club
 let simAcc = 0, camMode = 0, overview = { x: 0, y: 0, z: 0, ext: 800, span: 0, a: 0.6 };
 let lap = null;  // per-race timing state
 const cards = { pick: '#pickCard', settings: '#settingsCard', featured: '#featCard', chase: '#chaseCard', dropping: '#dropCard', track: '#trackCard', paused: '#pauseCard', setup: '#setupCard', results: '#resultsCard', replay: '#replayCard' };
@@ -7119,12 +7352,12 @@ function finishRace() {
   car.drv = { cool: 1, off: 0, side: 0, grip: 0.7, react: 0, r: rng(1) }; newLap(track, car.drv, true);
   Object.assign(car, { box: 'auto', gear: Math.max(1, car.gear), eng: 'run' });   // the cool-down lap drives itself
   flash(pos === 1 ? 'You win!' : 'Chequered flag: P' + pos, false, 2500);
-  $('#resultsTrack').textContent = track.name + ' · ' + race.laps + ' laps · ' + { club: 'Club', pro: 'Pro', elite: 'Elite' }[race.field];
+  $('#resultsTrack').textContent = track.name + ' · ' + race.laps + ' laps · ' + FIELD_NAME[race.field];
   $('#resultsTitle').textContent = pos === 1 ? 'You won' : 'You finished P' + pos;
   const won = pos === 1 && WINS.indexOf(race.field) > WINS.indexOf((store.get(lapKey()) || {}).win), notes = [];   // only a step up counts: a first win, or a first win against a faster field
   if (won) keep({ win: race.field });
   if (lap.gain) notes.push(lap.gain === LADDER.length ? 'You drove the limit on 3 bands.' : 'You passed ' + LADDER[lap.gain - 1].name + '.');
-  if (won) notes.push('Your first ' + { club: 'Club', pro: 'Pro', elite: 'Elite' }[race.field] + ' win here.');
+  if (won) notes.push('Your first ' + FIELD_NAME[race.field] + ' win here.');
   $('#resultsAward').textContent = notes.join(' '); $('#resultsAward').hidden = !notes.length;
   TV.shot = TV.search = null; setPhase('results'); drawResults(); if (audio) audio.cheer = 1;
 }
@@ -7224,7 +7457,7 @@ function lapTick(dt, prevIdx) {
 const LADDER = [[6, 16], [5, 13], [4, 9.5], [3, 7.5], [2, 5.5], [1, 3.5], [0, 1.5], [-1, 0]].map(([t, pct]) => {
   const p = RIVALS.find(r => r.talent === t);
   return { name: p ? p.name : 'The limit', first: p ? p.name.split(' ')[0] : 'the limit', pct, col: p ? TEAM_COLS[t % TEAM_COLS.length] : 0xcf9bff };
-}), WINS = ['club', 'pro', 'elite'];
+}), WINS = ['club', 'pro', 'elite'], FIELD_NAME = { club: 'Club', pro: 'Pro', elite: 'Elite' };   // 'pro': wins saved before the Pro field was retired
 const pctTxt = p => p.toFixed(1) + '%';   // hex() is the minimap's colour helper
 function setLimit() { track.limit = planLap(track); track.rivalRec = {}; warmRival(); }   // after every wxInit: the limit knows the weather
 const gapOf = t => (t / track.limit - 1) * 100;   // % off the limit lap
@@ -7308,7 +7541,7 @@ function drawChase() {   // the ladder, top rung first, then every band you've r
   const rungs = LADDER.map((r, k) => `<li class="${k === st.rung ? 'next' : k > st.rung ? 'ahead' : ''}"><i style="background:${hex(r.col)}"></i><span><b>${r.name}</b>${k < st.rung ? 'Passed' : k === st.rung ? pips(st.done) + st.done + ' of 3 bands' : ''}</span><span class="n">${pctTxt(r.pct)}</span></li>`).reverse().join('');
   $('#chaseList').innerHTML = `<ol class="rungs" aria-label="Rivals, fastest first">${rungs}</ol><p class="sub">${paceLine(st)}.</p>`
     + (R.length ? '<div class="eyebrow list-h">Your bands</div>' + R.map(r => `<button data-code="${r.code}"><span></span><span><b>${r.name || 'Band ' + r.code}</b>`
-    + `<span class="note">${r.gap != null ? fmt(r.gapT) + ' · ' + pctTxt(r.gap) + ' off the limit' : r.best ? 'Best ' + fmt(r.best) + ' · no clean lap counted yet' : 'No lap yet'}${r.win ? ' · Won at ' + { club: 'Club', pro: 'Pro', elite: 'Elite' }[r.win] : ''}</span>`
+    + `<span class="note">${r.gap != null ? fmt(r.gapT) + ' · ' + pctTxt(r.gap) + ' off the limit' : r.best ? 'Best ' + fmt(r.best) + ' · no clean lap counted yet' : 'No lap yet'}${r.win ? ' · Won at ' + FIELD_NAME[r.win] : ''}</span>`
     + `<span class="tag">${SIZE_NAMES[r.code[0]]} · ${r.code}</span></span></button>`).join('') : '');
 }
 // ---------- Today's band ----------
@@ -7380,7 +7613,10 @@ const camLook = new THREE.Vector3(); let camSnap = true, flyFrom = null, flyEar 
 // F1 suspension at speed), reprojected through its own motion, and the camera holds steady at speed so temporal AA
 // keeps far detail. The chatter is kept to what a real F1 chassis does: a few millimetres at top speed. An 8 cm
 // chatter blurred the car more (37% of frames above 200 km/h) but made it bounce like a road car on a cobbled street.
-const CAM_SPRING = { w: 4.5, z: 0.7, max: 1.8 };   // natural frequency (rad/s), damping ratio, furthest lag (m)
+const CAM_SPRING = { w: 4.5, z: 0.7, max: 1.8 };
+const CAM_FOV = [[58, 90], [68, 100]];   // vertical fov (deg) standing and flat out: chase views, T-cam
+const CAM_PUNCH = { acc: 6, brk: -5 };   // extra fov (deg) under full power (10 m/s^2 and up) and hard braking (40 m/s^2)
+let camFov = 0;   // natural frequency (rad/s), damping ratio, furthest lag (m)
 const CAM_SHAKE = { on: true, chatter: 0.005 };   // master switch for kerb jolts and chassis chatter (off for still captures); chatter heave at full speed (m): peaks about 4 mm, F1 ride height is about 30 mm
 // Vibration is band-limited (9-18 Hz, under the 30 fps limit), not fresh noise every frame: three sines per axis at
 // unrelated phases. It looks the same at any refresh rate, and temporal AA can follow it.
@@ -7406,11 +7642,15 @@ function chasePose(dt, snap) {
   // onboard on top of the airbox, the F1 games' favourite, high enough to see the apex over the nose and halo (the old
   // cockpit view sat at 1.25 m, too low to judge a corner). Far chase (camMode 2): Gran Turismo's far view, higher and
   // further back than the chase but on the same tight spring (the old TV camera trailed 26 m back on a slow lag).
-  if (camMode === 1) return { pos: new THREE.Vector3(c.x - f2x * 0.2, c.y + 1.55, c.z - f2z * 0.2), look: new THREE.Vector3(c.x + f2x * 35, c.y + 0.4, c.z + f2z * 35) };
-  if (camMode === 3) return fpvPose(dt, c, FPV, snap || dt <= 0, FPV_RACE);   // the drone (see Broadcast cameras)
-  // Speed squat: the faster you go, the lower and closer the camera rides. Ground flow is speed over eye height, so
-  // dropping from 4 m to 2.9 m makes the road rush past 38% faster at full speed, and slow corners keep the high view.
-  const far = camMode === 2, sq = smooth(30, 90, Math.abs(c.vx)), back = far ? 16 - 1.5 * sq : 10.5 - sq, L = camLag, S = CAM_SPRING;
+  // Speed (0 to 1) widens the lens: people judge their own speed from the edges streaming past at the sides of their
+  // view, so a narrow view reads slow (Pretto 2009; SWOV), and a wider one raises perceived speed, the strongest effect
+  // in Holm, Skovhus & Kraus 2017. People notice change far more than a steady state, so the lens also punches out
+  // under power and in under braking: every throttle and brake shows, not just the slow build to top speed.
+  const rush = reducedMotion ? 0 : smooth(25, 88, Math.abs(c.vx)), F = CAM_FOV[camMode === 1 ? 1 : 0], acc = car.ax || 0;
+  const punch = reducedMotion ? 0 : CAM_PUNCH.acc * smooth(0, 10, acc) + CAM_PUNCH.brk * smooth(0, 40, -acc), fovT = F[0] + (F[1] - F[0]) * rush + punch;
+  camFov = snap || !camFov ? fovT : lerp(camFov, fovT, follow(dt, 5));
+  if (camMode === 1) return { pos: new THREE.Vector3(c.x - f2x * 0.2, c.y + 1.55, c.z - f2z * 0.2), look: new THREE.Vector3(c.x + f2x * 35, c.y + 0.4, c.z + f2z * 35), fov: camFov, rush };
+  const far = camMode === 2, back = far ? 16 : 10.5, L = camLag, S = CAM_SPRING;
   // The car's acceleration in the world drives the spring: the camera lags behind it by about a / w^2.
   const jump = !L.last || Math.hypot(c.x - L.last.x, c.z - L.last.z) > 10;   // first frame, respawn or cut: no spring kick
   if (snap || jump || dt <= 0) { L.off.set(0, 0, 0); L.vel.set(0, 0, 0); L.acc.set(0, 0, 0); L.carV = null; }
@@ -7423,8 +7663,18 @@ function chasePose(dt, snap) {
     L.off.addScaledVector(L.vel, dt); if (L.off.length() > S.max) L.off.setLength(S.max);
   }
   L.last = { x: c.x, z: c.z };
-  const o = L.off;
-  return { pos: new THREE.Vector3(c.x - fx * back + o.x, c.y + (far ? 6.2 - sq * 1.2 : 4.0 - sq * 1.1), c.z - fz * back + o.z), look: new THREE.Vector3(c.x + f2x * (far ? 9 : 5) + o.x, c.y + (far ? 1.6 : 1.1), c.z + f2z * (far ? 9 : 5) + o.z) };
+  // Dolly zoom: as the lens widens, the camera slides in along its line of sight just enough to keep the car the same
+  // size (its distance times tan(fov/2) held), so the car stays put and only the world stretches past it. Without
+  // this the car shrank 17% at full speed, which reads as further away, not faster. Held at the rear wing, not the
+  // middle: closer in, the near end looms, and holding the middle grew the car 19%; this holds it within 3%. Sliding along the sight line also
+  // keeps the camera high: about 3.5 m at full speed (it used to drop to 2.9 m), and a higher camera reads faster (Holm 2017).
+  const o = L.off, ahead = far ? 9 : 5;
+  const look = new THREE.Vector3(c.x + f2x * ahead, c.y + (far ? 1.6 : 1.1), c.z + f2z * ahead);
+  const pos = new THREE.Vector3(c.x - fx * back, c.y + (far ? 6.2 : 4.0), c.z - fz * back);
+  const ax = _v.copy(look).sub(pos), Dl = ax.length(), a = (f2x * (ahead + 2.5) * ax.x + f2z * (ahead + 2.5) * ax.z) / Dl;   // a: how far the look point sits past the car's rear wing along the sight line
+  const m = ((Dl - a) * Math.tan(F[0] * Math.PI / 360) / Math.tan(camFov * Math.PI / 360) + a) / Dl;
+  pos.sub(look).multiplyScalar(m).add(look);
+  return { pos: pos.add(_s.set(o.x, 0, o.z)), look: look.add(_s), fov: camFov, rush };
 }
 const follow = (dt, rate = 3) => 1 - Math.exp(-dt * rate);   // frame-rate independent easing
 // A pose can also carry a camera: fov (deg), roll (rad), lens (post.lens), shutter, blurCap, barrel, and cut (a new shot).
@@ -7434,7 +7684,7 @@ function applyPose(p, k) {
   cam.up.set(0, 1, 0);
   if (p.roll) { const f = _v.copy(camLook).sub(cam.position).normalize(); cam.up.multiplyScalar(Math.cos(p.roll)).addScaledVector(_s.crossVectors(f, cam.up), Math.sin(p.roll)); }
   cam.lookAt(camLook);
-  post.lens = p.lens || null; post.shutter = p.shutter ?? 0.5; post.blurCap = p.blurCap ?? 56; post.barrel = p.barrel ?? 0; if (p.cut) post.cut = true;
+  post.lens = p.lens || null; post.shutter = p.shutter ?? 0.5; post.blurCap = p.blurCap ?? 56; post.barrel = p.barrel ?? 0; post.rush = p.rush ?? 0; if (p.cut) post.cut = true;
   if (p.fov && Math.abs(cam.fov - p.fov) > 1e-3) { cam.fov = p.fov; cam.updateProjectionMatrix(); }
 }
 
@@ -7446,7 +7696,7 @@ function applyPose(p, k) {
 //   with the car at 1/60 s. The car stays sharp; the background melts out of focus and streaks with the pan.
 // - 'low': the same lens at knee height just behind the barrier (f/2.8): the boards a soft blur across the bottom.
 // - 'fpv': an FPV racing drone half a metre off the road behind the car, on a wide action-camera lens at 1/60 s, so
-//   the tarmac rushes past in streaks. Also a camera you can race with (camMode 3).
+//   the tarmac rushes past in streaks.
 // One owner, tvPose: it picks each shot, holds it, and cuts when the shot is spent. Lenses frame the car the way a
 // camera operator zooms, holding it at about 40% of the frame's width, so the focal length follows the distance.
 const TV = { shot: null, n: 0, order: ['lens', 'fpv', 'low', 'lens', 'fpv', 'low', 'lens'], ray: new THREE.Raycaster() };
@@ -7502,27 +7752,24 @@ function* tvSpot(T, c, kind) {   // a generator: one candidate stand per step, s
 }
 const _a = new THREE.Vector3();
 // FPV drone: on a spring behind the car, so it lags as the car launches and catches up as it brakes, banks into the
-// turns as a quad does, and never touches the road. Two rigs: the broadcast shot skims half a metre off the tarmac for
-// the rush; the one you race with flies 3 m up and looks 12 m down the road, so you can see the corner coming.
-const FPV_TV = { up: 0.55, back: 7, ahead: 5 }, FPV_RACE = { up: 3, back: 7.5, ahead: 12 };
-function fpvPose(dt, c, st, cut, rig = FPV_TV) {
+// turns as a quad does, and never touches the road.
+function fpvPose(dt, c, st, cut) {
   // Traffic: a pilot climbs over any car that comes within 7 m of the drone, up to 2 m, and drops back after.
   let near = 99; if (race && st.p) for (const o of race.cars) if (Math.abs(o.x - c.x) + Math.abs(o.z - c.z) > 0.5) near = Math.min(near, Math.hypot(o.x - st.p.x, o.z - st.p.z));
   st.lift = lerp(st.lift || 0, 1.8 * smooth(7, 3, near), follow(dt, near < 7 ? 5 : 1.2));
-  const fx = Math.cos(c.h), fz = Math.sin(c.h), want = _v.set(c.x - fx * rig.back, (c.y || 0) + rig.up + st.lift, c.z - fz * rig.back);
+  const fx = Math.cos(c.h), fz = Math.sin(c.h), want = _v.set(c.x - fx * 7, (c.y || 0) + 0.55 + st.lift, c.z - fz * 7);
   if (cut || !st.p || st.p.distanceTo(want) > 30 || dt <= 0) { st.p = want.clone(); st.v = new THREE.Vector3(); st.w = want.clone(); st.roll = 0; }
   // A spring towards the spot behind the car, fed the spot's own speed, so it holds station at 300 km/h and lags only
   // when the car changes speed: about 4 m under full braking, 1 m under full power.
   const w = 3.2, z = 0.9, vw = _a.copy(want).sub(st.w).divideScalar(Math.max(dt, 1e-3)); st.w.copy(want);
   st.v.addScaledVector(_s.copy(want).sub(st.p).multiplyScalar(w * w).addScaledVector(vw.sub(st.v), 2 * z * w), dt); st.p.addScaledVector(st.v, dt);
-  if (track) {   // never under the road or the ground, however the spring lags on a climb: the road behind is where the drone is
-    const T = track, i = ((c.idx ?? car.idx) - Math.round(rig.back / T.ds) + T.M) % T.M, onRoad = Math.hypot(st.p.x - T.X[i], st.p.z - T.Z[i]) < 12;
+  if (track) {   // never under the road or the ground, however the spring lags on a climb: the road 7 m back is where the drone is
+    const T = track, i = ((c.idx ?? car.idx) - Math.round(7 / T.ds) + T.M) % T.M, onRoad = Math.hypot(st.p.x - T.X[i], st.p.z - T.Z[i]) < 12;
     st.p.y = Math.max(st.p.y, T.groundAt(st.p.x, st.p.z) + 0.35, onRoad ? T.E[i] + 0.35 : -1e9); if (st.v.y < 0 && st.p.y > want.y) st.v.y = 0;
   }
   st.roll = lerp(st.roll, clamp(-(c.ay || 0) * 0.012, -0.28, 0.28), follow(dt, 3));
-  return { pos: st.p.clone(), look: new THREE.Vector3(c.x + fx * rig.ahead, (c.y || 0) + 0.45 + st.lift * 0.3, c.z + fz * rig.ahead), fov: 66, roll: st.roll, shutter: 1, blurCap: 150, barrel: 0.14, cut };
+  return { pos: st.p.clone(), look: new THREE.Vector3(c.x + fx * 5, (c.y || 0) + 0.45 + st.lift * 0.3, c.z + fz * 5), fov: 66, roll: st.roll, shutter: 1, blurCap: 150, barrel: 0.14, cut };
 }
-const FPV = {};   // the drone you race with
 // The next shot, worked out a step a frame while the current one runs on (the first shot of all, at once).
 function* tvNext(T, c0) {
   for (let tries = 0; tries < TV.order.length; tries++) {
@@ -7644,6 +7891,31 @@ const rainMesh = (() => {
   });
   const l = new THREE.LineSegments(g, m); l.frustumCulled = false; l.visible = false; wxScene.add(l); return l;
 })();
+// Air streaks: specks hanging in the air round the camera (dust, pollen, a midge) that the moving camera smears into
+// lines, on a long 1/12 s exposure so they read. Flat out they whip past at the sides; the middle of the frame, the
+// road ahead and your car, stays clear. The nearest moving thing you see, so the biggest edge rate on screen: the
+// cue people judge their own speed by (Frontiers 2019 review). Nothing below about 150 km/h.
+const AIR = { n: LOW ? 600 : 1400, box: 40, shutter: 1 / 12, lum: 0.12, amt: 0.5 };   // lum: brightness added at a streak's head; amt: share of specks shown flat out
+const airMesh = (() => {
+  const seed = new Float32Array(AIR.n * 8), r = rng(11);
+  for (let i = 0; i < AIR.n; i++) { const s = [r(), r(), r(), r()]; for (let e = 0; e < 2; e++) seed.set([...s.slice(0, 3), s[3] + e * 2], i * 8 + e * 4); }   // w: share it shows at, +2 on the streak's tail
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(AIR.n * 6), 3)); g.setAttribute('seed', new THREE.BufferAttribute(seed, 4));
+  const m = new THREE.ShaderMaterial({
+    uniforms: { ...OVER, uCam: { value: new THREE.Vector3() }, uVel: { value: new THREE.Vector3() }, uAmt: { value: 0 }, uAsp: { value: 1 } },
+    vertexShader: `attribute vec4 seed; uniform vec3 uCam, uVel; uniform float uAmt, uAsp; varying float vA, vW;
+      void main() {
+        vec3 p = uCam + mod(seed.xyz * ${AIR.box.toFixed(1)} - uCam + ${(AIR.box / 2).toFixed(1)}, ${AIR.box.toFixed(1)}) - ${(AIR.box / 2).toFixed(1)};   // still air, in a box that travels with the camera
+        float tail = step(1.5, seed.w), d = distance(p, uCam), y0 = p.y;
+        vec4 h = projectionMatrix * viewMatrix * vec4(p, 1.); vec2 ndc = h.xy / max(h.w, .1) * vec2(uAsp, 1.);
+        p += uVel * ${AIR.shutter.toFixed(4)} * tail;   // where it was, seen from the moving camera, while the shutter was open
+        vA = step(fract(seed.w), uAmt) * (1. - tail) * smoothstep(1.5, 4., d) * (1. - smoothstep(${(AIR.box * 0.3).toFixed(1)}, ${(AIR.box / 2).toFixed(1)}, d)) * smoothstep(.45, 1.1, length(ndc)) * (1. - smoothstep(-1., .5, y0 - uCam.y));   // low down, over the road and grass: streaks across the sky read as scratches on the lens
+        vec4 mv = viewMatrix * vec4(p, 1.); vW = -mv.z; gl_Position = projectionMatrix * mv;
+      }`,
+    fragmentShader: OVER_GLSL + `varying float vA; void main() { gl_FragColor = vec4(vec3(${AIR.lum}) * vA * behind(), 1.); }`,
+    blending: THREE.AdditiveBlending, depthTest: false, depthWrite: false, transparent: true,
+  });
+  const l = new THREE.LineSegments(g, m); l.frustumCulled = false; l.visible = false; wxScene.add(l); return l;
+})();
 // Spray: every car on a wet track throws water off its tyres, more the faster it goes and the deeper the water.
 // Each wisp is a soft camera-facing card that swells and fades as the mist spreads.
 const SPRAY = { n: LOW ? 600 : 1500, life: 1.1 };
@@ -7661,7 +7933,7 @@ const spray = (() => {
   return { mesh: p, x: new Float32Array(SPRAY.n * 3), v: new Float32Array(SPRAY.n * 3), age: new Float32Array(SPRAY.n).fill(9), next: 0, live: 0 };
 })();
 function drawWeather() {   // over the finished frame
-  if (!rainMesh.visible && !spray.live) return;
+  if (!rainMesh.visible && !spray.live && !airMesh.visible) return;
   OVER.tDepth.value = post.rt.depthTexture; OVER.logF.value = DEPTH_K; renderer.getDrawingBufferSize(OVER.uRes.value);
   renderer.autoClear = false; renderer.render(wxScene, cam); renderer.autoClear = true;
 }
@@ -7741,6 +8013,13 @@ function weatherLook(dt) {
     const u = rainMesh.material.uniforms, pv = look.camPrev || cam.position.clone();
     u.uCam.value.copy(cam.position); u.uVel.value.copy(cam.position).sub(pv).divideScalar(Math.max(dt, 1e-3)); u.uAmt.value = Math.sqrt(look.rain);
     if (u.uVel.value.length() > 150) u.uVel.value.set(0, 0, 0);   // a camera cut is not motion
+  }
+  airMesh.visible = post.rush > 0.3 && phaseIs('racing', 'countdown');
+  if (airMesh.visible) {
+    const u = airMesh.material.uniforms, pv = look.camPrev || cam.position;
+    u.uCam.value.copy(cam.position); u.uVel.value.copy(cam.position).sub(pv).divideScalar(Math.max(dt, 1e-3)); u.uAsp.value = cam.aspect;
+    if (u.uVel.value.length() > 150) u.uVel.value.set(0, 0, 0);   // a camera cut is not motion
+    u.uAmt.value = smooth(0.3, 1, post.rush) * AIR.amt;
   }
   look.camPrev = (look.camPrev || new THREE.Vector3()).copy(cam.position);
   if ((waterAcc += dt) > 0.25) { waterAcc = 0; waterTexture(track); }
@@ -7823,6 +8102,7 @@ function frame(now) {
     case 'flyin': {
       const t = Math.min(1, phaseT / 2.6), k = ease(t), to = chasePose(dt, true);
       flyEar = to.pos; cam.position.lerpVectors(flyFrom.pos, to.pos, k); camLook.lerpVectors(flyFrom.look, to.look, k); cam.position.y += Math.sin(k * Math.PI) * 120 * (1 - k); cam.lookAt(camLook);
+      cam.fov = lerp(55, to.fov, k); cam.updateProjectionMatrix();
       placeCars(dt);
       if (t >= 1) setPhase('countdown');
       break;
@@ -7835,7 +8115,7 @@ function frame(now) {
       if (phaseT < dt * 1.5 && car.box === 'clutch') flash('Hold the clutch and shift up to 1st', false, 3500);
       readInput(dt); car.thr = input.thr;
       if (car.box === 'clutch') for (let k = 0; k < 4; k++) clutchDrive(car, input, k ? 0 : Math.sign(input.shift), Infinity, dt / 4);   // the brakes hold the car: rev it, pick 1st, or stall it
-      else car.rpm = 4000 + input.thr * 6000 + Math.sin(now / 60) * 150;
+      else for (let k = 0; k < 4; k++) freeRev(car, input.thr, dt / 4);
       input.shift = 0; sayNote();
       applyPose(chasePose(dt), 1); placeCars(dt); updateHud();
       if (out) { setPhase('racing'); flash('Lights out!', false, 1200); if (audio) audio.cheer = 1; feel.up = 0.12; }
@@ -7860,8 +8140,11 @@ function frame(now) {
         const a = car.bump * Math.min(1, Math.abs(car.vx) / 40) * 0.06, v = camShake(now / 1000);
         pose.pos.x += v[0] * a; pose.pos.y += v[1] * a; pose.look.y += v[3] * a * 0.5;
       }
+      if (!reducedMotion && CAM_SHAKE.on && camMode !== 1) {   // buffeting flat out, as DriveClub's chase cam: slow (1.5-4 Hz), a few cm and a quarter degree of roll, so far detail survives
+        const b = pose.rush * pose.rush, t = now / 1000, w = k => Math.sin(TAU * 1.7 * t + k) * 0.5 + Math.sin(TAU * 2.9 * t + 2 * k) * 0.3 + Math.sin(TAU * 4.1 * t + 3 * k) * 0.2;
+        pose.pos.x += w(0) * 0.04 * b; pose.pos.y += w(1.3) * 0.03 * b; pose.roll = w(2.6) * 0.0045 * b;
+      }
       applyPose(pose, 1);
-      if (camMode !== 3) { cam.fov = lerp(cam.fov, (camMode === 1 ? 70 : 60) + Math.min(14, Math.abs(car.vx) * 0.13), 0.08); cam.updateProjectionMatrix(); }
       updateHud();
       break;
     }
@@ -7877,7 +8160,7 @@ function frame(now) {
     case 'setup': stepSetup(dt); if (setup && setup.back !== 'paused') applyPose(overviewPose(dt), follow(dt)); break;
   }
   padFeel(dt, now); if (phase !== 'paused') signsTick(track, dt);
-  if (!phaseIs('racing', 'countdown', 'results', 'replay') && cam.fov !== 55) { cam.fov = 55; cam.updateProjectionMatrix(); }
+  if (!phaseIs('flyin', 'racing', 'countdown', 'results', 'replay') && cam.fov !== 55) { cam.fov = 55; cam.updateProjectionMatrix(); }
   if (car && track) updateLine(dt);
   updateAudio(phaseIs('countdown', 'racing', 'flyin', 'results', 'replay'));
   if (car) car.hit = 0;

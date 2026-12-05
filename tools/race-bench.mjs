@@ -1,7 +1,7 @@
 // Race bench: do the CPU drivers race like people? Runs whole races headless through the game's own physics and counts
 // what a viewer would notice: cars touching (and whose fault), passes made, and time lost off the road or spinning.
 // Four fields, 30 races each (10 tracks, 3 grids):
-//   cpu   the player's car is a CPU driver too (8 CPU drivers, Pro).
+//   cpu   the player's car is a CPU driver too (8 CPU drivers, Club).
 //   fast  the player is a blind robot on the racing line at 97% grip: faster than most of the field, never avoids anyone.
 //         Tests whether rivals stay out of the way of a car that will hit them.
 //   slow  the same blind robot at 80% grip: a slow car that won't move over. Tests passing a car that doesn't help.
@@ -16,7 +16,8 @@
 //
 //   node tools/race-bench.mjs              measure index.html
 //   node tools/race-bench.mjs old.html     measure another version (git show HEAD~1:index.html > old.html)
-//   PRO=1 ...                              rivals as they drive against a player on some or no aids
+//   PRO=1 ...                              rivals as they drive against a player on Experienced aids
+//   FIELD=elite ...                        another field (default pro)
 //   MODE=cpu SEEDS=6 DETAIL=1 ...           one field, 6 grids per track, a line per rival-caused touch (DETAIL=bot: robot-caused)
 import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -31,7 +32,7 @@ const module = { exports: {} }; new Function('module', 'exports', threeSrc)(modu
 let code = [pick(/^const (TAU|clamp|lerp|smooth|angDiff) /), grab('function rng(', 'const store'), grab('// ---------- World constants', 'const BAND_COLORS'),
   pick(/^const (BAND_COLORS|TEAM_COLS)/), grab('const BAND_W = RB', '// ---------- Band rendering'), grab('const NAMES_A', '// ---------- Track meshes'),
   grab('function nearestTrack(', '// ---------- Scenery'), grab('const MU = 1.75', '// ---------- Input')].join('\n');
-if (process.env.PRO) code = code.replace("inp && inp.aids && inp.aids !== 'full'", 'true');   // PRO=1: rivals drive as they do against a player on some or no aids
+if (process.env.PRO) code = code.replace("inp && inp.aids && inp.aids !== 'full'", 'true');   // PRO=1: rivals drive as they do against a player on Experienced aids
 // Every contact the game resolves, with both cars as they were just before it.
 const hook = `const contacts = [], st = c => c.drv ? (c.drv.err != null ? 'ERR ' : '') + (c.drv.stuck > 1.5 ? 'STUCK ' : '') + 'off' + c.drv.off.toFixed(1) + ' side' + c.drv.side + (c.drv.def ? ' DEF' + c.drv.def : '') + ' vx' + c.vx.toFixed(0) + ' vy' + c.vy.toFixed(1) + ' lap' + c.lapN : 'P'; const _collide = collide; collide = R => { const cs = R.cars;
   for (let a = 0; a < cs.length; a++) for (let b = a + 1; b < cs.length; b++) { const A = cs[a], B = cs[b];
@@ -69,7 +70,7 @@ for (const mode of MODES) {
     E.contacts.length = 0;
     const player = E.newCarState(T);
     if (mode === 'cpu') player.drv = { name: 'You', talent: 3, cool: 0.9, pct: 3, grip: 0.92, react: 0.2, off: 0, side: 0, r: (n => () => (n = (n * 16807) % 2147483647) / 2147483647)(k + 7) };
-    const R = E.makeRace(T, 'pro', player, 1000 + k), V = mode === 'cpu' ? null : E.speedProfile(T, BOT[mode], 1.12 * BOT[mode]);
+    const R = E.makeRace(T, process.env.FIELD || 'club', player, 1000 + k), V = mode === 'cpu' ? null : E.speedProfile(T, BOT[mode], 1.12 * BOT[mode]);
     const spin = R.cars.map(() => false), seen = new Map(), cpuCar = i => R.cars[i].drv && (mode === 'cpu' || R.cars[i] !== player);
     while (R.t < 500 && !R.cars.every(c => c.fin)) {
       const before = R.cars.map(c => c.dist), lat0 = R.cars.map(c => c.lat);
