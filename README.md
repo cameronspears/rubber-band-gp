@@ -1037,7 +1037,7 @@ Every circuit is built in one of six settings, each made from what famous circui
 - **Parkland:** a patchwork of farms and hedgerows, a lake in the infield, a Ferris wheel by the main straight.
 - **Forest:** pines from 45 m off the tarmac right up to the fences, and forested hills.
 - **Desert:** a watered green verge, then sand and wind ripples, palms, scrub, low dunes and a viewing tower.
-- **Ocean town (street circuit):** painted houses with shutters, balconies and tiled roofs line the road and climb a hillside some 260 m high; the sea comes to within 70 m of the track, with a beach, a marina of yachts and a palm promenade.
+- **Ocean town (street circuit):** painted houses with shutters, balconies and tiled roofs line the road and fill a bay, as at Monaco or Menton: the hills close round it in headlands 300 to 440 m high, the town climbs the lower slopes and two ravines, and above it the hills stay wild, scrub and umbrella pines. The sea comes to within 70 m of the track, with a beach, a marina of yachts and a palm promenade.
 - **City (street circuit):** stone and brick blocks with shop fronts, signs and awnings, plane trees and lamp posts along the pavement, side streets, a downtown of glass and stone towers, and solid blocks out to the horizon.
 - **Alpine:** pasture and conifer woods in a valley ringed by ridged, snow-capped mountains.
 
