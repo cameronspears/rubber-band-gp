@@ -3030,7 +3030,7 @@ function chevrons(T, up = 0.05) {
     const P = ([a, b]) => { const x = T.LX[i] + ux * a - uz * b, z = T.LZ[i] + uz * a + ux * b; return [x, roadY(i, x, z), z]; };
     for (const [p, q, r] of CHEV) lp.push(...P(p), ...P(q), ...P(r));
   }
-  return { lp, along: CHEV.flatMap(t => t.map(([a]) => a)) };   // positions; each vertex's metres along its own arrow (the same for every chevron), so a lifted arrow can tilt
+  return { lp, along: CHEV.flatMap(t => t.map(([a]) => a)) };   // positions; each vertex's metres along its own arrow (the same for every chevron), so an arrow can tip its nose up
 }
 // @chev-end
 function* buildTrackMeshes(T) {   // a step (yield) before the scenery, the biggest part, so the landing spreads over frames
@@ -3104,12 +3104,12 @@ function* buildTrackMeshes(T) {   // a step (yield) before the scenery, the bigg
   T.hits = solidIndex(T.solid);
   const lg = new THREE.BufferGeometry(), { lp: lv, along } = chevrons(T), nv = lv.length / 3; lg.setAttribute('position', new THREE.Float32BufferAttribute(lv, 3));
   lg.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(nv * 4), 4));
-  lg.setAttribute('aLift', new THREE.Float32BufferAttribute(new Float32Array(nv * 2), 2));   // height (m) and slope of each chevron when the line climbs (updateLine)
+  lg.setAttribute('aTilt', new THREE.Float32BufferAttribute(new Float32Array(nv), 1));   // how far each arrow points up, 0 flat to 1 (updateLine)
   lg.setAttribute('aAlong', new THREE.Float32BufferAttribute(Float32Array.from({ length: nv }, (_, k) => along[k % along.length]), 1));
   const lm = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide });
-  lm.onBeforeCompile = sh => { sh.vertexShader = 'attribute vec2 aLift; attribute float aAlong;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed.y += aLift.x + aLift.y * aAlong;'); };
-  lineMesh = new THREE.Mesh(lg, lm); lineMesh.frustumCulled = false;   // a climbing line leaves the track's bounds
-  lineMesh.visible = false; lineMesh.userData.win = []; lineMesh.userData.per = nv / T.M; lineMesh.userData.h = new Float32Array(T.M);   // vertices per chevron; shown height per chevron
+  lm.onBeforeCompile = sh => { sh.vertexShader = 'attribute float aTilt, aAlong;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed.y += aTilt * (aAlong + 0.5);'); };
+  lineMesh = new THREE.Mesh(lg, lm);
+  lineMesh.visible = false; lineMesh.userData.win = []; lineMesh.userData.per = nv / T.M; lineMesh.userData.h = new Float32Array(T.M);   // vertices per chevron; shown tilt per chevron
   g.add(tarmac, lineL, lineR, details, lineMesh); g.userData.details = details; g.userData.scenery = scenery;
   g.traverse(o => { if (o.isMesh && o !== lineMesh) { o.castShadow = true; o.receiveShadow = o.material !== mats.concrete && o.material !== mats.wall; } });   // double-sided walls would shade themselves in stripes
   g.add(scenery);   // sets its own shadows
@@ -4898,31 +4898,57 @@ const helmetGeo = (() => {
 })();
 // Helmet paint, shared by the shell and the clear visor over it (so the paint shows through the visor where it isn't
 // tinted). In the head's own frame: a, e the azimuth and elevation round the shell centre; px one pixel in radians.
-// fx returns how matte (vents, lining) and how metallic (the candy flake in the team colour) each point is.
+// fx returns how matte (the trim), how metallic (the candy flake in the team colour) and whether on the visor strip each point is.
+// Helmet artwork, laid out as real race lids are (photos of Piastri's 2024 and Grosjean's 2012 helmets): the driver
+// sells every patch of it, so it is covered. The title sponsor across the visor strip, on the crown top for the onboard
+// camera and on the chin; partners on the brow, both cheeks and the back; the maker's oval; a small race number on
+// each cheek and a big one at the back; a flag; the FIA homologation hologram. Under it all the design: the team
+// colour over the crown fading out in halftone dots, a swoosh with gold pinstripes, and hatching over the dark lower back.
 const HELM_GLSL = `
-  float dec(int k, vec2 uv) { vec4 r = uDec[k]; return all(greaterThanEqual(uv, vec2(0.))) && all(lessThanEqual(uv, vec2(1.))) ? texture2D(tLivery, mix(r.xy, r.zw, uv)).r : 0.; }   // a decal from the team's sheet (LIVERY): red is its ink
+  vec2 dec(int k, vec2 uv) { vec4 r = uDec[k]; return all(greaterThanEqual(uv, vec2(0.))) && all(lessThanEqual(uv, vec2(1.))) ? texture2D(tLivery, mix(r.xy, r.zw, uv)).rg : vec2(0.); }   // a decal from the team's sheet (LIVERY): red its ink, green its gold
   #define hb(x, hw) clamp(min(((hw) - abs(x)) / px + .5, 2. * (hw) / px), 0., 1.)
   #define hs(x) clamp((x) / px + .5, 0., 1.)
   #define sq(x, y, n) pow(pow(abs(x), n) + pow(abs(y), n), 1. / n)
+  #define GOLD vec3(.85, .62, .1)
+  #define LUM(c) dot(c, vec3(.2126, .7152, .0722))
+  vec3 put(vec3 col, int k, vec2 uv, vec3 ink) { vec2 c = dec(k, uv); return mix(mix(col, ink, c.x), GOLD, c.y * .9); }
   vec3 helmPaint(vec3 o, vec3 team, float px, out vec3 fx) {
     vec3 d = normalize(o - vec3(0., ${HELM.c.toFixed(3)}, 0.)); float a = atan(d.z, d.x), e = asin(clamp(d.y, -1., 1.)), aa = abs(a);
-    vec3 base = dot(team, vec3(.2126, .7152, .0722)) > .55 ? vec3(.025) : vec3(.86, .86, .84);
+    #define SU(back, front) (a > 0. ? (back - aa) / (back - front) : 1. - (back - aa) / (back - front))   // across a patch on either cheek, reading back to front on the right, front to back on the left: never mirrored
+    vec3 base = LUM(team) > .55 ? vec3(.025) : vec3(.86, .86, .84), deep = team * .38;
     float crown = e - (.62 - .55 * smoothstep(.7, 2.8, aa) + .05 * sin(aa * 3.));       // the team colour pours over the top and down the back
     float swoosh = e - (-.28 + .42 * smoothstep(.55, 2.4, aa));                          // a band from the chin bar sweeping back up into it
     float m = max(hs(crown), hb(swoosh, .055) * step(.5, aa));
     m = max(m, hs(-.38 - e) * hs(1.2 - aa));                                             // chin bar
+    // Halftone: dots of the team colour, shrinking as they fall away below the crown.
+    vec2 cell = vec2(a * cos(e), e) / .042, cf = fract(cell) - .5; float fall = clamp(-crown / .2, 0., 1.);
+    float dots = (1. - fall) * step(.001, -crown) * smoothstep(.75, 1.05, aa) * (1. - smoothstep(2.5, 2.8, aa));
+    m = max(m, clamp((dots * .5 - length(cf)) * .042 / px + .5, 0., 1.) * step(.02, dots));
     vec3 col = mix(base, team, m);
-    float low = hs(-(swoosh + .075)) * hs(aa - 1.3);                                   // the lower back in a deep shade of the team colour
-    col = mix(col, team * .38, low); m = max(m, low);
-    col = mix(col, vec3(.85, .62, .1), .9 * max(hb(crown, .007), hb(abs(swoosh) - .07, .005) * step(.62, aa)));   // gold pinstripes
+    float low = hs(-(swoosh + .075)) * hs(aa - 1.3);                                     // the lower back in a deep shade of the team colour,
+    col = mix(col, deep, low); m = max(m, low);
+    col = mix(col, team * .7, low * hb(fract((aa * .8 + e) / .045) - .5, .12) * smoothstep(1.5, 1.9, aa));   // hatched with fine diagonal lines
+    col = mix(col, GOLD, .9 * max(hb(crown, .007), hb(abs(swoosh) - .07, .005) * step(.62, aa)));   // gold pinstripes
+    vec3 ink = LUM(col) > .45 ? (LUM(team) < .45 ? team : vec3(.03)) : vec3(.93);       // decals print in whatever reads on the paint under them
     fx = vec3(0., m * .55, 0.);
-    if (e > .165 && e < .29 && aa < .95) { col = vec3(.02); fx.y = 0.; fx.z = 1.; col = mix(col, vec3(.92), dec(3, vec2(.5 - a / 1.9, (e - .165) / .125))); }   // sponsor strip across the visor top: the title sponsor
-    float side = (2.65 - aa) / 1.05;                                                     // the team sponsor along each side of the crown
-    if (side > 0. && side < 1. && e > .2 && e < .44) col = mix(col, m > .5 ? base : team, dec(1, vec2(a > 0. ? side : 1. - side, (e - .2) / .24)));
-    float ov = sq((aa - 1.15) / .3, (e + .42) / .1, 2.);                                 // the maker's oval on the chin bar
+    if (e > .165 && e < .29 && aa < .95) { col = vec3(.02); fx = vec3(0., 0., 1.); col = put(col, 3, vec2(.5 - a / 1.9, (e - .165) / .125), vec3(.92)); }   // visor strip: the title sponsor
+    else if (e > .31 && e < .39 && aa < .34) { float p = hs(.012 - (sq(a / .34, (e - .35) / .04, 6.) - 1.) * .04); col = mix(col, vec3(.02), p); col = put(col, 5, vec2(.5 - a / .62, (e - .315) / .07), vec3(.92)); fx.y *= 1. - p; }   // brow: a technical partner on a black patch
+    if (d.y > .8) col = put(col, 0, vec2((o.z + .065) / .13, (o.x + .012) / .024), ink);  // crown top, read by the onboard camera
+    if (e > .2 && e < .44) col = put(col, 1, vec2(SU(2.65, 1.6), (e - .2) / .24), ink);  // cheeks: the second sponsor high...
+    if (e > .48 && e < .57) col = put(col, 5, vec2(SU(2.45, 1.85), (e - .48) / .09), ink);   // ...a partner above it...
+    if (e > -.46 && e < -.24) col = put(col, 6, vec2(SU(2.5, 1.55), (e + .46) / .22), ink);  // ...the title sponsor low...
+    if (e > -.62 && e < -.42) col = put(col, 4, vec2(SU(.82, .52), (e + .62) / .2), ink);    // ...and the race number on the chin bar
+    { float u = SU(1.95, 1.71), v = (e - .04) / .1; if (u > -.08 && u < 1.08 && v > -.12 && v < 1.12) {   // a flag sticker behind the pivot, thin dark border
+      col = mix(vec3(.03), u < .333 ? team : u < .667 ? vec3(.93) : GOLD, step(0., u) * step(u, 1.) * step(0., v) * step(v, 1.)); fx.y = 0.; } }
+    if (e > -.66 && e < -.5 && aa < .42) col = put(col, 0, vec2(.5 - a / .84, (e + .66) / .16), ink);   // chin: the title sponsor again
+    float ov = sq((aa - 1.15) / .3, (e + .42) / .1, 2.);                                 // the maker's oval on the cheek
     if (ov < 1.15) { col = mix(col, vec3(.08), hs(1.15 - ov)); col = mix(col, vec3(.93), hs(1. - ov)); float u = (aa - .87) / .56;
-      col = mix(col, vec3(.75, .08, .08), dec(2, vec2(a > 0. ? 1. - u : u, (e + .52) / .2)) * step(ov, 1.)); fx.y *= hs(ov - 1.15); }
-    if (aa > 2.75 && e > -.42 && e < -.05) col = mix(col, m > .5 ? base : team, dec(4, vec2(.5 + sign(a) * (3.1416 - aa) / .78, (e + .42) / .37)));   // race number at the back
+      col = mix(col, vec3(.75, .08, .08), dec(2, vec2(a > 0. ? 1. - u : u, (e + .52) / .2)).x * step(ov, 1.)); fx.y *= hs(ov - 1.15); }
+    float bu = .5 + sign(a) * (3.1416 - aa) / .78;                                       // across the back
+    if (aa > 2.75 && e > -.42 && e < -.05) col = put(col, 4, vec2(bu, (e + .42) / .37), ink);   // the race number at the back...
+    if (aa > 2.6 && e > -.62 && e < -.46) col = put(col, 3, vec2(.5 + sign(a) * (3.1416 - aa) / 1.08, (e + .62) / .16), ink);   // ...a sponsor under it...
+    { float hu = (3.1416 - aa) * sign(a) / .07, hv = (e + .7) / .045; if (abs(hu) < 1. && abs(hv) < 1.) {   // ...and the FIA hologram, a silver tag that shifts colour
+      col = mix(vec3(.75, .77, .8), .55 + .35 * cos(6.2832 * (vec3(0., .33, .67) + hu * .6 + hv * .4)), .35); fx.y = .9; } }
     float trim = hs(.007 - (o.y + .0245 + .0105 * cos(2. * a)));                          // black rubber trim round the shell's bottom edge (measured off the model)
     fx.x = trim; fx.y *= 1. - trim; col = mix(col, vec3(.015), trim);
     return col;
@@ -6032,7 +6058,7 @@ addEventListener('keydown', e => {
 });
 addEventListener('keyup', e => { keys[e.code] = false; });
 addEventListener('blur', () => { for (const k in keys) keys[k] = false; if (phase === 'racing') setPhase('paused'); });
-const CAM_NAMES = ['Chase camera', 'T-cam', 'Far chase', 'Drone'];
+const CAM_NAMES = ['Chase camera', 'T-cam', 'Far chase'];
 function cycleCam() { camMode = (camMode + 1) % CAM_NAMES.length; flash(CAM_NAMES[camMode], false, 900); }
 function togglePause() { if (phase === 'racing') setPhase('paused'); else if (phase === 'paused') setPhase('racing'); }
 function readInput(dt) {
@@ -7413,7 +7439,6 @@ function chasePose(dt, snap) {
   // cockpit view sat at 1.25 m, too low to judge a corner). Far chase (camMode 2): Gran Turismo's far view, higher and
   // further back than the chase but on the same tight spring (the old TV camera trailed 26 m back on a slow lag).
   if (camMode === 1) return { pos: new THREE.Vector3(c.x - f2x * 0.2, c.y + 1.55, c.z - f2z * 0.2), look: new THREE.Vector3(c.x + f2x * 35, c.y + 0.4, c.z + f2z * 35) };
-  if (camMode === 3) return fpvPose(dt, c, FPV, snap || dt <= 0, FPV_RACE);   // the drone (see Broadcast cameras)
   // Speed squat: the faster you go, the lower and closer the camera rides. Ground flow is speed over eye height, so
   // dropping from 4 m to 2.9 m makes the road rush past 38% faster at full speed, and slow corners keep the high view.
   const far = camMode === 2, sq = smooth(30, 90, Math.abs(c.vx)), back = far ? 16 - 1.5 * sq : 10.5 - sq, L = camLag, S = CAM_SPRING;
@@ -7452,7 +7477,7 @@ function applyPose(p, k) {
 //   with the car at 1/60 s. The car stays sharp; the background melts out of focus and streaks with the pan.
 // - 'low': the same lens at knee height just behind the barrier (f/2.8): the boards a soft blur across the bottom.
 // - 'fpv': an FPV racing drone half a metre off the road behind the car, on a wide action-camera lens at 1/60 s, so
-//   the tarmac rushes past in streaks. Also a camera you can race with (camMode 3).
+//   the tarmac rushes past in streaks.
 // One owner, tvPose: it picks each shot, holds it, and cuts when the shot is spent. Lenses frame the car the way a
 // camera operator zooms, holding it at about 40% of the frame's width, so the focal length follows the distance.
 const TV = { shot: null, n: 0, order: ['lens', 'fpv', 'low', 'lens', 'fpv', 'low', 'lens'], ray: new THREE.Raycaster() };
@@ -7508,27 +7533,24 @@ function* tvSpot(T, c, kind) {   // a generator: one candidate stand per step, s
 }
 const _a = new THREE.Vector3();
 // FPV drone: on a spring behind the car, so it lags as the car launches and catches up as it brakes, banks into the
-// turns as a quad does, and never touches the road. Two rigs: the broadcast shot skims half a metre off the tarmac for
-// the rush; the one you race with flies 3 m up and looks 12 m down the road, so you can see the corner coming.
-const FPV_TV = { up: 0.55, back: 7, ahead: 5 }, FPV_RACE = { up: 3, back: 7.5, ahead: 12 };
-function fpvPose(dt, c, st, cut, rig = FPV_TV) {
+// turns as a quad does, and never touches the road.
+function fpvPose(dt, c, st, cut) {
   // Traffic: a pilot climbs over any car that comes within 7 m of the drone, up to 2 m, and drops back after.
   let near = 99; if (race && st.p) for (const o of race.cars) if (Math.abs(o.x - c.x) + Math.abs(o.z - c.z) > 0.5) near = Math.min(near, Math.hypot(o.x - st.p.x, o.z - st.p.z));
   st.lift = lerp(st.lift || 0, 1.8 * smooth(7, 3, near), follow(dt, near < 7 ? 5 : 1.2));
-  const fx = Math.cos(c.h), fz = Math.sin(c.h), want = _v.set(c.x - fx * rig.back, (c.y || 0) + rig.up + st.lift, c.z - fz * rig.back);
+  const fx = Math.cos(c.h), fz = Math.sin(c.h), want = _v.set(c.x - fx * 7, (c.y || 0) + 0.55 + st.lift, c.z - fz * 7);
   if (cut || !st.p || st.p.distanceTo(want) > 30 || dt <= 0) { st.p = want.clone(); st.v = new THREE.Vector3(); st.w = want.clone(); st.roll = 0; }
   // A spring towards the spot behind the car, fed the spot's own speed, so it holds station at 300 km/h and lags only
   // when the car changes speed: about 4 m under full braking, 1 m under full power.
   const w = 3.2, z = 0.9, vw = _a.copy(want).sub(st.w).divideScalar(Math.max(dt, 1e-3)); st.w.copy(want);
   st.v.addScaledVector(_s.copy(want).sub(st.p).multiplyScalar(w * w).addScaledVector(vw.sub(st.v), 2 * z * w), dt); st.p.addScaledVector(st.v, dt);
-  if (track) {   // never under the road or the ground, however the spring lags on a climb: the road behind is where the drone is
-    const T = track, i = ((c.idx ?? car.idx) - Math.round(rig.back / T.ds) + T.M) % T.M, onRoad = Math.hypot(st.p.x - T.X[i], st.p.z - T.Z[i]) < 12;
+  if (track) {   // never under the road or the ground, however the spring lags on a climb: the road 7 m back is where the drone is
+    const T = track, i = ((c.idx ?? car.idx) - Math.round(7 / T.ds) + T.M) % T.M, onRoad = Math.hypot(st.p.x - T.X[i], st.p.z - T.Z[i]) < 12;
     st.p.y = Math.max(st.p.y, T.groundAt(st.p.x, st.p.z) + 0.35, onRoad ? T.E[i] + 0.35 : -1e9); if (st.v.y < 0 && st.p.y > want.y) st.v.y = 0;
   }
   st.roll = lerp(st.roll, clamp(-(c.ay || 0) * 0.012, -0.28, 0.28), follow(dt, 3));
-  return { pos: st.p.clone(), look: new THREE.Vector3(c.x + fx * rig.ahead, (c.y || 0) + 0.45 + st.lift * 0.3, c.z + fz * rig.ahead), fov: 66, roll: st.roll, shutter: 1, blurCap: 150, barrel: 0.14, cut };
+  return { pos: st.p.clone(), look: new THREE.Vector3(c.x + fx * 5, (c.y || 0) + 0.45 + st.lift * 0.3, c.z + fz * 5), fov: 66, roll: st.roll, shutter: 1, blurCap: 150, barrel: 0.14, cut };
 }
-const FPV = {};   // the drone you race with
 // The next shot, worked out a step a frame while the current one runs on (the first shot of all, at once).
 function* tvNext(T, c0) {
   for (let tries = 0; tries < TV.order.length; tries++) {
@@ -7568,9 +7590,9 @@ function tvPose(dt, c0) {
 // - It learns how hard you brake. Squeeze the brake halfway and the red comes earlier; stamp on it and it holds the plan.
 // Tuned with tools/line-bench.mjs, where robot drivers that only read the colours drive 30 tracks.
 // @line-start
-const LINE = { n: 90, react: 0.6, hold: 1, ease: 7, plan: 0.85, jolt: 0.3, slack: 5, climb: 10, steep: 1 };   // chevrons shown, reaction lead (s), how far ahead a release must be safe (s), amber band (m/s), braking the plan counts on (share of grip);
-// way too fast: reaction before a full stamp (s), overshoot forgiven (m/s), overshoot per unit of climb (m/s), steepest climb (rise per run)
-const line = { stage: 'free', press: 1, peak: 0, cue: new Uint8Array(LINE.n), lift: new Float32Array(LINE.n), V: new Float32Array(LINE.n + 120) };   // stage: 'free' or 'brake'; press: how far you push the brake; cue: 0 gas, 1 lift, 2 brake per chevron ahead; lift: height (m) the line climbs to there
+const LINE = { n: 90, react: 0.6, hold: 1, ease: 7, plan: 0.85, jolt: 0.45, jab: 0.15, slack: 4, climb: 10 };   // chevrons shown, reaction lead (s), how far ahead a release must be safe (s), amber band (m/s), braking the plan counts on (share of grip);
+// way too fast: reaction before a full stamp off the brakes and on them (s), overshoot forgiven (m/s), overshoot that stands an arrow fully up (m/s)
+const line = { stage: 'free', press: 1, peak: 0, cue: new Uint8Array(LINE.n), lift: new Float32Array(LINE.n), V: new Float32Array(LINE.n + 120) };   // stage: 'free' or 'brake'; press: how far you push the brake; cue: 0 gas, 1 lift, 2 brake per chevron ahead; lift: how far the arrow there points up (0 to 1)
 function lineCues(T, c) {
   const v = Math.max(0, c.vx), V = line.V, N = V.length, lead = Math.round(v * LINE.react / T.ds);
   if (line.stage === 'brake') line.peak = Math.max(line.peak, c.bp);   // how far you pushed the brake in this zone
@@ -7584,13 +7606,13 @@ function lineCues(T, c) {
     line.stage = line.stage === 'brake' ? 'free' : 'brake'; line.peak = 0;
   }
   for (let d = 0; d < LINE.n; d++) line.cue[d] = v > (line.stage === 'brake' ? low(d) : at(d)) ? 2 : v > at(d) - LINE.ease ? 1 : 0;
-  // Way too fast: stamp on the brake right now (after `jolt` s) and you'd still reach a corner ahead faster than the
-  // tyres can take it. From there the line peels off the road and climbs into the sky, steeper the bigger the overshoot.
-  let vr = v, rise = 0, h = 0; const jolt = Math.round(v * LINE.jolt / T.ds);
+  // Way too fast: stamp on the brake once you've reacted (`jolt` s, or `jab` if you're already braking) and you'd still reach a corner ahead faster than the
+  // tyres can take it. From there on the arrows point up at the sky, steeper the bigger the overshoot; the line stays on the road.
+  let vr = v, tilt = 0; const jolt = Math.round(v * (c.bp > 0.3 ? LINE.jab : LINE.jolt) / T.ds);
   for (let d = 0; d < LINE.n; d++) {
-    const j = (c.idx + d) % T.M; line.lift[d] = h;
+    const j = (c.idx + d) % T.M;
     if (d >= jolt) vr = Math.sqrt(Math.max(0, vr * vr - 2 * (brakeAccel(vr, T.wg ? T.wg[j] ** 2 : 1) + 9.81 * T.GR[j]) * T.LS[j]));
-    rise = Math.max(rise, Math.min(LINE.steep, (vr - T.VC[j] - LINE.slack) / LINE.climb)); h += rise * T.LS[j];
+    tilt = Math.max(tilt, clamp((vr - T.VC[j] - LINE.slack) / LINE.climb, 0, 1)); line.lift[d] = tilt;
   }
 }
 // @line-end
@@ -7599,20 +7621,20 @@ function updateLine(dt) {
   if (!lineMesh) return;
   lineMesh.visible = showLine && phaseIs('racing', 'countdown', 'paused');
   if (!lineMesh.visible) return;
-  const T = track, A = lineMesh.geometry.attributes, col = A.color, arr = col.array, lift = A.aLift.array, H = lineMesh.userData.h, n = lineMesh.userData.per, old = lineMesh.userData.win;
+  const T = track, A = lineMesh.geometry.attributes, col = A.color, arr = col.array, tilt = A.aTilt.array, H = lineMesh.userData.h, n = lineMesh.userData.per, old = lineMesh.userData.win;
   for (const i of old) for (let k = 0; k < n; k++) arr[(i * n + k) * 4 + 3] = 0;
   lineCues(T, car);
-  const win = [], ease = follow(dt, 6);   // the climb rises and settles over a fraction of a second instead of twitching frame to frame
+  const win = [], ease = follow(dt, 6);   // the arrows tip up and settles over a fraction of a second instead of twitching frame to frame
   for (let d = 1; d < LINE.n; d++) { const i = (car.idx + d) % T.M; H[i] = lerp(H[i], line.lift[d], ease); }
   for (let d = 1; d < LINE.n; d++) {
-    const i = (car.idx + d) % T.M, up = H[i] > 0.3, c = LINE_COL[up ? 2 : line.cue[d]], alpha = 0.95 * smooth(1, 3, d) * (up ? 1 : 1 - smooth(60, 90, d)), s = Math.max(0, H[(i + 1) % T.M] - H[i]) / T.ds;   // a climbing line stays bright to its tip
-    for (let k = 0; k < n; k++) { const o = (i * n + k) * 4; arr[o] = c[0]; arr[o + 1] = c[1]; arr[o + 2] = c[2]; arr[o + 3] = alpha; lift[(i * n + k) * 2] = H[i]; lift[(i * n + k) * 2 + 1] = s; }
+    const i = (car.idx + d) % T.M, c = LINE_COL[H[i] > 0.05 ? 2 : line.cue[d]], alpha = 0.95 * smooth(1, 3, d) * (1 - smooth(60, 90, d));
+    for (let k = 0; k < n; k++) { const o = (i * n + k) * 4; arr[o] = c[0]; arr[o + 1] = c[1]; arr[o + 2] = c[2]; arr[o + 3] = alpha; tilt[i * n + k] = H[i]; }
     win.push(i);
   }
-  for (const i of old) if (!win.includes(i)) { H[i] = 0; for (let k = 0; k < n; k++) lift[(i * n + k) * 2] = lift[(i * n + k) * 2 + 1] = 0; }   // behind you: back on the road for next lap
+  for (const i of old) if (!win.includes(i)) { H[i] = 0; for (let k = 0; k < n; k++) tilt[i * n + k] = 0; }   // behind you: flat again for next lap
   // Send the graphics card only the chevrons that changed (the whole buffer is 1-2 MB), unless the window wraps past the start line.
   const all = old.concat(win), lo = Math.min(...all), hi = Math.max(...all), wrap = hi - lo > 2 * LINE.n;
-  for (const [a, w] of [[col, 4], [A.aLift, 2]]) { a.updateRange.offset = wrap ? 0 : lo * n * w; a.updateRange.count = wrap ? -1 : (hi - lo + 1) * n * w; a.needsUpdate = true; }
+  for (const [a, w] of [[col, 4], [A.aTilt, 1]]) { a.updateRange.offset = wrap ? 0 : lo * n * w; a.updateRange.count = wrap ? -1 : (hi - lo + 1) * n * w; a.needsUpdate = true; }
   lineMesh.userData.win = win;
 }
 // ---------- Weather you can see ----------
@@ -7866,7 +7888,7 @@ function frame(now) {
         pose.pos.x += v[0] * a; pose.pos.y += v[1] * a; pose.look.y += v[3] * a * 0.5;
       }
       applyPose(pose, 1);
-      if (camMode !== 3) { cam.fov = lerp(cam.fov, (camMode === 1 ? 70 : 60) + Math.min(14, Math.abs(car.vx) * 0.13), 0.08); cam.updateProjectionMatrix(); }
+      cam.fov = lerp(cam.fov, (camMode === 1 ? 70 : 60) + Math.min(14, Math.abs(car.vx) * 0.13), 0.08); cam.updateProjectionMatrix();
       updateHud();
       break;
     }
