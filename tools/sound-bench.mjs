@@ -190,12 +190,12 @@ console.log(`  Camera                   onboard ${f(vs[0][0])} LUFS, ${f(vs[0][1
 const bed = mono(render(Array(240 * 3).fill([9000, 0.6, 300 / 3.6, 0.02, 0, 0, 0]), { Proc: BedProc }));
 const wl = lowpass(lowpass(bed, 700), 700), wh = highpass(highpass(bed, 2000), 2000);
 console.log(`  Wind at 300 km/h         whoosh (below 700 Hz) vs hiss (above 2 kHz): ${f(10 * Math.log10(energy(wl, 1, 3) / energy(wh, 1, 3)))} dB`);
-// Ring: a hard rev, then the engine stops dead (no ambience). How long the place keeps sounding
-// (to 30 dB down from the rev), and how loud the ringing is against the rev itself, 50 ms after the stop.
-{ const rr = mono(render(Array(240 * 3).fill([11500, 1, 0, 0.02, 0, 0, 0]), { onAt: t => t < 1 ? 1 : 0 })), W = Math.floor(sr * 0.01), lv = [];
-  for (let i = 0; i + W <= rr.length; i += W) { let e = 0; for (let j = i; j < i + W; j++) e += rr[j] * rr[j]; lv.push(10 * Math.log10(e / W + 1e-20)); }
-  const ref = lv.slice(70, 100).reduce((a, b) => a + b) / 30; let k = 100; while (k < lv.length && lv[k] > ref - 30) k++;
-  console.log(`  Ring after a rev          the place sounds on for ${f((k - 100) * 10, 0)} ms after the engine stops (to 30 dB down); 50 ms after, ${f(lv[105] - ref)} dB under the rev`); }
+// Ring: a hard rev, then the engine stops dead (no ambience), with the place open (0), typical (0.5) and walled in by
+// stands or rock (1) on both sides. How long it keeps sounding (to 30 dB down from the rev).
+{ const ring = a => { const rr = mono(render(Array(240 * 3).fill([11500, 1, 0, 0.02, 0, 0, 0]), { onAt: t => t < 1 ? 1 : 0, world: () => ({ far: [a, a] }) })), W = Math.floor(sr * 0.01), lv = [];
+    for (let i = 0; i + W <= rr.length; i += W) { let e = 0; for (let j = i; j < i + W; j++) e += rr[j] * rr[j]; lv.push(10 * Math.log10(e / W + 1e-20)); }
+    const ref = lv.slice(70, 100).reduce((x, y) => x + y) / 30; let k = 100; while (k < lv.length && lv[k] > ref - 30) k++; return (k - 100) * 10; };
+  console.log(`  Ring after a rev          the place sounds on after the engine stops (to 30 dB down): open ${ring(0)} ms, typical ${ring(0.5)} ms, walled in ${ring(1)} ms`); }
 // Crackle: lift off at 11,000 rpm and coast down for 2 s, with a downshift's cut every half second. Real overrun pops
 // are separate bangs with quiet between (peaky, 10-40 a second); a smear of them is static (flat, hundreds a second).
 { const fr = []; for (let i = 0; i < 240 * 2.5; i++) { const t = i / 240; fr.push(t < 0.5 ? [11000, 1, 60, 0.02, 0, 0, 0] : [11000 - 2000 * (t - 0.5), 0, 60, 0.02, (t - 0.5) % 0.5 < 0.08 ? 1 : 0, 0, 0]); }

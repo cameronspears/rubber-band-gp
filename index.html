@@ -6669,7 +6669,7 @@ class Car extends AudioWorkletProcessor {
   constructor() {
     super();
     Object.assign(this, { ph: 0, slot: 0, a0: 0, a1: 0, b0: 0, b1: 0, w: 0.2, w0: 0.2, pop: 0, pt: 1e9, pr: 0, cz: 0, pbk: 0, gph: 0, kph: 0, gain: 0, wasCut: 0, bark: 0, hit: 0, hph: 0, hf: 90, crack: 0, deb: 0, dk: 0, duck: 0, duckS: 0, mfL: 0, mfR: 0, rph: 0, flut: 0, cEnv: 0, view: [10.5, 1], kerb: 0, hl: 0, hr: 0, rpm: 4000, t: 0,
-      wOn: 0, wGain: 0, hv: 0, msgT: 0, tun: 0, tunT: 0, ambV: -1, ambT: 0, ambG: 0, gull: 0, gullF: 0, chirp: 0, chirpF: 0, chirpD: 0, bell: 0, horn: 0, hph2: 0, aph: 0, lx: 0, ly: 0, lz: 0, lvx: 0, lvy: 0, lvz: 0, rx: 1, rz: 0, n: 0, env: [0, 0, 0, 0, 0], eL: 0, eR: 0, egL: 0, egR: 0, eU: 0, egU: 0, rlL: 0, rlR: 0, cbL: 0, cbR: 0, np: 0, whL: 0, whR: 0, whLT: 0, whRT: 0 });
+      wOn: 0, wGain: 0, hv: 0, msgT: 0, tun: 0, tunT: 0, ambV: -1, ambT: 0, ambG: 0, gull: 0, gullF: 0, chirp: 0, chirpF: 0, chirpD: 0, bell: 0, horn: 0, hph2: 0, aph: 0, lx: 0, ly: 0, lz: 0, lvx: 0, lvy: 0, lvz: 0, rx: 1, rz: 0, n: 0, env: [0, 0, 0, 0, 0], eL: 0, eR: 0, egL: 0, egR: 0, eU: 0, egU: 0, rlL: 0, rlR: 0, cbL: 0, cbR: 0, farT: [0.5, 0.5], farL: 0.5, farR: 0.5, np: 0, whL: 0, whR: 0, whLT: 0, whRT: 0 });
     this.pipeL = new Pipe(V.pipes[0], V.pipes[1]); this.pipeR = new Pipe(V.pipes[2], V.pipes[3]);
     this.er = new Float32Array(16384); this.ei = 0;              // your car, for wall echoes (up to 55 m away)
     this.pd = new Float32Array(32768); this.pdi = 0; this.pdT = Int32Array.from([0.09, 0.17, 0.26, 0.38], s => Math.round(s * sr)); Object.assign(this, { sdL: 0, sdR: 0, shL: 0, shR: 0 });   // far echoes, up to 0.68 s
@@ -6687,7 +6687,7 @@ class Car extends AudioWorkletProcessor {
         if (d > 12) { this.duck = Math.max(this.duck, Math.min(1, (d - 8) / 17)); this.deb = Math.max(this.deb, 0.4 + 0.6 * s); } return; }
       // A frame of the world: the camera (position, velocity, facing), the rivals, and what's beside and above your car.
       [this.lx, this.ly, this.lz, this.lvx, this.lvy, this.lvz] = d.L; this.rx = -d.L[7]; this.rz = d.L[6];
-      this.wOn = d.on; this.env = d.env; this.n = Math.min(RIVALS, d.n); this.msgT = this.t; this.tunT = d.tun || 0; this.ambV = d.amb[0]; this.ambT = d.amb[1]; if (d.V) this.view = d.V; if (d.cut) this.cut = 1; this.px = d.px; this.np = d.px ? d.np : 0;
+      this.wOn = d.on; this.env = d.env; this.n = Math.min(RIVALS, d.n); this.msgT = this.t; this.tunT = d.tun || 0; this.ambV = d.amb[0]; this.ambT = d.amb[1]; if (d.V) this.view = d.V; if (d.cut) this.cut = 1; this.px = d.px; this.np = d.px ? d.np : 0; if (d.far) this.farT = d.far;
       const cr = this.rivals[CROWD]; cr.live = !!d.crowd; if (cr.live) { [cr.x, cr.y, cr.z, cr.exT] = d.crowd; cr.vx = cr.vz = 0; }
       for (let k = 0; k < RIVALS; k++) {
         const v = this.rivals[k], c = d.cars, o = k * CAR; v.live = k < this.n;
@@ -6797,7 +6797,8 @@ class Car extends AudioWorkletProcessor {
     const boxed = Math.min(1, (sl > 0 && sl < 15 ? 0.3 : 0) + (sr2 > 0 && sr2 < 15 ? 0.3 : 0) + (up > 0 ? 0.6 : 0));
     // A tiled road tunnel rings for 5 to 10 s, longest in the bass (BASt report B80); ours, short and open at both ends,
     // about 4.9 s (measured: it was 1.8), its tail darker, and fed so its energy stays as it was: longer, not louder.
-    const send = VERB + 0.2 * boxed + 0.28 * this.tun, aE = pole(3500), fbk = 0.9 + 0.055 * this.tun, damp = 0.25 - 0.1 * this.tun, aD = pole(2200), aH = pole(160);
+    this.farL += (this.farT[0] - this.farL) * 0.02; this.farR += (this.farT[1] - this.farR) * 0.02;   // about 0.1 s to follow the place
+    const farS = this.farL + this.farR, send = VERB * (0.3 + 0.7 * farS) + 0.2 * boxed + 0.28 * this.tun, aE = pole(3500), fbk = 0.9 + 0.055 * this.tun, damp = 0.25 - 0.1 * this.tun, aD = pole(2200), aH = pole(160);
     for (let k = 0; k < this.n; k++) this.aim(this.rivals[k]);
     // Air off what you pass (posts, trunks, signs, people): each one a burst of rushing air that swells as it nears, sits
     // on its side, and drops in pitch as it goes by (the onboard 'zoom, zoom, zoom' past a row of trees). The listener is
@@ -6887,7 +6888,7 @@ class Car extends AudioWorkletProcessor {
       const dry = me * this.gain + (wL + wR) * 0.5 * this.wGain, PD = this.pd, pi = this.pdi; PD[pi] = dry; this.pdi = (pi + 1) & 32767;
       const PT = this.pdT, fL0 = PD[(pi - PT[0]) & 32767] * 0.5 + PD[(pi - PT[2]) & 32767] * 0.3, fR0 = PD[(pi - PT[1]) & 32767] * 0.4 + PD[(pi - PT[3]) & 32767] * 0.22;
       this.sdL += (fL0 - this.sdL) * aD; this.sdR += (fR0 - this.sdR) * aD; this.shL += (this.sdL - this.shL) * aH; this.shR += (this.sdR - this.shR) * aH;
-      const slL = (this.sdL - this.shL) * SLAP, slR = (this.sdR - this.shR) * SLAP; l += slL; r += slR;
+      const slL = (this.sdL - this.shL) * SLAP * 2 * this.farL, slR = (this.sdR - this.shR) * SLAP * 2 * this.farR; l += slL; r += slR;
       const B = this.fb, Lf = this.fL, lp = this.flp, fi = this.fi, o0 = B[(fi + Lf[0]) & 4095], o1 = B[4096 + ((fi + Lf[1]) & 4095)], o2 = B[8192 + ((fi + Lf[2]) & 4095)], o3 = B[12288 + ((fi + Lf[3]) & 4095)];
       const inR = dry * send + (slL + slR) * 0.5, hh = (o0 + o1 + o2 + o3) * 0.5;
       lp[0] += (o0 - hh - lp[0]) * damp; lp[1] += (o1 - hh - lp[1]) * damp; lp[2] += (o2 - hh - lp[2]) * damp; lp[3] += (o3 - hh - lp[3]) * damp;   // Householder mix, damped
@@ -6964,6 +6965,21 @@ function passBy(T, x, z, px) {
   near.sort((a, b) => a[0] - b[0]); const n = Math.min(8, near.length);
   for (let k = 0; k < n; k++) px.set(near[k].slice(1), k * 3);
   return n;
+}
+// How much the place sends your sound back from afar, each side of the camera (0 open desert, 1 a city canyon or a
+// mountain valley): stands, buildings and walls 15 to 70 m off, more the taller, longer and nearer they are, trees a
+// little; plus what isn't built as a solid, the setting's own terrain (rock faces in the mountains, dunes and nothing in
+// the desert). Hills and terrain shape outdoor sound first (Hitman 2's reverb, Intel).
+const FAR_BASE = { desert: 0.03, parkland: 0.12, coast: 0.15, forest: 0.25, city: 0.2, alpine: 0.55 };
+function farEchoes(T, x, z, fx, fz) {
+  const a = [0, 0];
+  if (T.hits) T.hits(x, z, 70, s => {
+    const h = s.y1 - s.y0, d = Math.hypot(s.x - x, s.z - z); if (h < 2 || d < 15 || d > 70) return;
+    const w = Math.min(1, h / 8) * (s.k === 0 ? 0.04 : Math.min(1, s.R / 10)) * 15 / d;
+    a[(s.x - x) * -fz + (s.z - z) * fx > 0 ? 1 : 0] += w;
+  });
+  const b = FAR_BASE[T.venue] ?? 0.15;
+  return a.map(v => Math.min(1, b + 1 - Math.exp(-v / 8)));
 }
 const V_BACKUP = { cyl: 10, lo: 2500, hi: 9500 };   // the backup oscillator's pitch, after the LFA
 const SURF_CODE = { tarmac: 0, kerb: 1, grass: 2, gravel: 3 };
@@ -7042,13 +7058,15 @@ function updateAudio(active) {
     audio.cheer = Math.max(0.15, audio.cheer * Math.exp(-dt / 3));   // lights out and the flag set it to 1
     const st = track && track.stands && track.stands.length ? track.stands.reduce((a, s) => [a[0] + s[0] / track.stands.length, a[1] + s[1] / track.stands.length, a[2] + s[2] / track.stands.length], [0, 0, 0]) : null;
     const env = on && track ? soundEnv(track, c) : [0, 0, 0, 0, 0], tun = c && on ? tunnelAt(c.x, c.z) : 0;
-    if (tun > 0.5) env[4] = 7.2 - c.y;
-    const np = on && track ? passBy(track, cp.x, cp.z, audio.px) : 0;   // the tunnel roof answers like a deck overhead
+    if (tun > 0.5) env[4] = 7.2 - c.y;   // the tunnel roof answers like a deck overhead
+    const np = on && track ? passBy(track, cp.x, cp.z, audio.px) : 0;
+    audio.farN = ((audio.farN || 0) + 1) % 6;   // the place changes slowly: look every 6th frame
+    if (!audio.far || (on && track && !audio.farN)) audio.far = on && track ? farEchoes(track, cp.x, cp.z, camFwd.x / fl, camFwd.z / fl) : [0.5, 0.5];
     // Where the camera hears your car from: how far, and how far behind it (+1 straight behind, where the pipes point)
     const vd = c ? Math.hypot(cp.x - c.x, cp.y - c.y, cp.z - c.z) : 10.5, vb = c ? -((cp.x - c.x) * Math.cos(c.h) + (cp.z - c.z) * Math.sin(c.h)) / Math.max(vd, 0.1) : 1;
     // As the lights come on the crowd hushes and the place falls away under the revs, so lights out lands on a held breath
     const hush = lit > 0 ? 1 : 0;
-    e.port.postMessage({ cut, on: on ? 1 : 0, crowd: st && [st[0], st[2], st[1], hush ? 0.02 : Math.min(1, audio.cheer)], V: [vd, vb], L: [cp.x, cp.y, cp.z, ...lv, camFwd.x / fl, camFwd.z / fl], n, cars: A, env, tun, px: audio.px, np,
+    e.port.postMessage({ cut, on: on ? 1 : 0, crowd: st && [st[0], st[2], st[1], hush ? 0.02 : Math.min(1, audio.cheer)], V: [vd, vb], L: [cp.x, cp.y, cp.z, ...lv, camFwd.x / fl, camFwd.z / fl], n, cars: A, env, tun, px: audio.px, np, far: audio.far,
       amb: [track ? VENUE_KEYS.indexOf(track.venue) : -1, track && !phaseIs('pick', 'settings', 'featured', 'chase', 'dropping') ? (muted ? 0 : hush ? 0.3 : 1) : 0] });
   }
   if (audio.basic) { const b = audio.basic, rpm = c ? c.rpm : 4000; b.o.frequency.setTargetAtTime((V_BACKUP.lo + (rpm - 4000) * (V_BACKUP.hi - V_BACKUP.lo) / 8800) / 120 * V_BACKUP.cyl, t, 0.03); b.f.frequency.setTargetAtTime(600 + (c ? c.thr : 0) * 2000, t, 0.05); b.g.gain.setTargetAtTime(on && c.eng !== 'off' ? 0.05 + (c ? c.thr : 0) * 0.06 : 0, t, 0.08); }
