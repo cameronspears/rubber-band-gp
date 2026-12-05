@@ -6008,15 +6008,18 @@ const STEER = { lim: 1.1, key: 7, kp: 2, kpB: 4, act: 30, align: 0.5, brakeHold:
 // tc: share of the rear tyres' grip traction control lets the engine use; full aids hold back more, so the car never
 // pushes wide under power.
 // Some: ABS, traction control and understeer control (us); the rear can step out when you lift or brake into a corner.
-// The CPU drivers always drive with full aids.
+// Full eases off in Dec 2026 (it never let a clumsy robot leave the road): the line hold is half as firm (`hold`), stability
+// control lets a slide reach 6° before catching it (`esc`, rad; was 3°), traction control gives 94% of the rears' grip (was
+// 87.5%), and brake assist eases to 20% of your squeeze, not 5%. Still no spins; a clumsy pad driver now runs wide for 14 s in
+// 36 laps (0 before, 47 on Some), and a careful one gains 0.3%. The CPU drivers keep the old full aids (`cpu`), so rivals are unchanged.
 // The helping hand (`hand`): on a pad, keys or touch, Some adds a little underneath that a wheel rig (a taught brake
 // pedal, `rig`) doesn't get, so mistakes cost time without being hopeless. It doesn't hold your line: run in too fast and
 // you run wide. It gets ABS that brakes each axle to its own grip (`axle`), so you stop where you meant to, slides held
 // at 7° (`cat`), Full's brake assist and a little more traction control. A careful driver gains about 1% on Some, as in
 // GT7 and Forza, since help that keeps merit is the help players accept (Goncalves et al., CHI 2024).
 // A third level, Off (no aids, as in F1), was retired: Beginner and Experienced are the two that get played.
-const AIDS = { full: { hold: 1, abs: 1, tc: 0.875, esc: 1, us: 1, brakeTo: 0.05 }, some: { abs: 1, tc: 1, us: 1, cat: 0.2, hand: { axle: 1, cat: 0.12, brakeTo: 0.05, tc: 0.94 } } };
-AIDS.pro = { ...AIDS.full, tc: 1, brakeTo: 0 };   // how rivals drive when you race on Experienced: the throttle fed in right to the tyres' limit, as a racing driver does (full aids' traction control holds them 1.5% off it)
+const AIDS = { full: { hold: 0.5, abs: 1, tc: 0.94, esc: 0.1, us: 1, brakeTo: 0.2 }, cpu: { hold: 1, abs: 1, tc: 0.875, esc: 0.05, us: 1 }, some: { abs: 1, tc: 1, us: 1, cat: 0.2, hand: { axle: 1, cat: 0.12, brakeTo: 0.05, tc: 0.94 } } };
+AIDS.pro = { ...AIDS.cpu, tc: 1 };   // how rivals drive when you race on Experienced: the throttle fed in right to the tyres' limit, as a racing driver does (full aids' traction control holds them 1.5% off it)
 const AIDS_HAND = Object.fromEntries(Object.entries(AIDS).map(([k, a]) => [k, { ...a, ...a.hand }]));   // what a pad, keys or touch drives
 function newCarState(T, box = 'auto') {
   const i = (T.M - 3) % T.M, lat = -4.5;
@@ -6114,7 +6117,7 @@ function surfaceOf(T, c) {
   return { name: 'grass', mu: 0.9 * lerp(1, 0.5, damp), roll: 0.06, bump: 0.5 };
 }
 function carStep(T, c, inp, dt) {
-  const g = 9.81, rho = 1.225, L = CP.a + CP.b, sf = surfaceOf(T, c), mu = sf.mu, A = (inp.rig ? AIDS : AIDS_HAND)[inp.aids] || AIDS.full, kb = brakeGrip(c.vx);   // kb: braking grip over cornering grip
+  const g = 9.81, rho = 1.225, L = CP.a + CP.b, sf = surfaceOf(T, c), mu = sf.mu, A = (inp.rig ? AIDS : AIDS_HAND)[inp.aids] || AIDS.cpu, kb = brakeGrip(c.vx);   // kb: braking grip over cornering grip
   if (inp.thrKey !== undefined) inp.thr = Math.max(inp.thrPad || 0, inp.thrKey ? 1 : 0);   // keys and touch: all or nothing
   const muF = mu * (1 - 0.9 * (sf.aq || 0)), muR = mu * CP.rear * (1 - 0.9 * (sf.aqR || 0));   // front and rear grip; aquaplaning tyres keep a tenth of theirs
   c.surf = sf.name;
@@ -6126,7 +6129,7 @@ function carStep(T, c, inp, dt) {
   if (c.vx > 3) {   // steer-by-wire: the wheel asks for a turn rate (full lock = the grip limit) and the rack finds the angle
     const rWant = inp.steer * Math.min(aLat * (inp.steerKey ? 1 : STEER.lim) / c.vx, c.vx * Math.tan(0.38) / L);   // keys reach the grip, not past it
     const use = Math.min(0.99, Math.abs(rWant) * c.vx / aLat), slipAt = u => Math.tan(Math.asin(u) / CP.C) / CP.B;   // the slip angle a tyre needs to give fraction u of its grip
-    target = clamp(Math.atan(L * rWant / c.vx) + Math.sign(rWant) * (slipAt(use) - slipAt(use / CP.rear)) + (A.hold ? STEER.kp * (1 + STEER.kpB * c.bp) * L / c.vx * (rWant - c.r) : STEER.align * Math.sign(c.vy) * Math.max(0, Math.abs(Math.atan2(c.vy, c.vx)) - STEER.calm) + (A.axle ? STEER.brakeHold * c.bp * L / c.vx * (rWant - c.r) : 0)), -0.38, 0.38);
+    target = clamp(Math.atan(L * rWant / c.vx) + Math.sign(rWant) * (slipAt(use) - slipAt(use / CP.rear)) + (A.hold ? A.hold * STEER.kp * (1 + STEER.kpB * c.bp) * L / c.vx * (rWant - c.r) : STEER.align * Math.sign(c.vy) * Math.max(0, Math.abs(Math.atan2(c.vy, c.vx)) - STEER.calm) + (A.axle ? STEER.brakeHold * c.bp * L / c.vx * (rWant - c.r) : 0)), -0.38, 0.38);
   } else target = inp.steer * 0.38;
   c.steer += (target - c.steer) * Math.min(1, dt * STEER.act);
   const down = 0.5 * rho * CP.ClA * c.vx * c.vx;
@@ -6214,7 +6217,7 @@ function carStep(T, c, inp, dt) {
     }
     else {
       if (Math.abs(c.r) > rLim) { c.esc = Math.abs(c.r) / rLim - 1; c.r += (Math.sign(c.r) * rLim - c.r) * Math.min(1, dt * 25); }
-      if (Math.abs(beta) > 0.05) { c.esc = Math.max(c.esc, Math.abs(beta) / 0.05 - 1); c.vy -= (c.vy - Math.tan(Math.sign(beta) * 0.05) * c.vx) * Math.min(1, dt * 4); }
+      if (Math.abs(beta) > A.esc) { c.esc = Math.max(c.esc, Math.abs(beta) / A.esc - 1); c.vy -= (c.vy - Math.tan(Math.sign(beta) * A.esc) * c.vx) * Math.min(1, dt * 4); }
     }
   }
   if (Math.abs(c.vx) < 3) { const k = Math.pow(0.02, dt); c.vy *= k; c.r *= Math.pow(0.1, dt); }
