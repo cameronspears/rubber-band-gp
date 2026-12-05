@@ -532,6 +532,14 @@ The price is the chest: an even-firing V10 is smooth, so it throbs and thumps le
 | Share below 150 Hz, a pushing lap | 3.2% | 5.5% |
 | Loudness of a pushing lap | −18.2 LUFS | −18.0 LUFS |
 
+**Every team has its own engine.** Rivals used to run your LFA with up to 1.2% of pitch between them, so a pack sounded like copies. Now each team colour has its own engine, kept race after race, the way fans could tell a Ferrari from a Renault by ear: a silky 60° V12 like the 1990s Ferraris, the burbling cross-plane V8, a flat-plane V8 and the LFA's V10. Ten teams share the four, each with its own pitch, brightness and rasp, and pipes a touch its own. Measured with `node tools/sound-bench.mjs`, each rival alone at 10,000 rpm flat out, levels evened out:
+
+| Measure | Before | Now |
+|---|---|---|
+| How different two rivals sound (median of 28 pairs, RMS across third-octave bands) | 4.1 dB | 14.8 dB |
+| The two most alike | 1.7 dB | 4.4 dB |
+| Loudest rival against quietest | | 3.3 dB |
+
 ### Sound that tells you things
 
 Racing studios agree that the mix matters more than any one sound: Need for Speed Unbound's audio director says good sound design is wasted if the mix isn't clear, and Turn 10 found that finer tyre sound in Forza Motorsport 4 helped drivers set faster laps. Research says the same about speed: drivers who hear 5 dB less noise judge themselves slower ([Horswill & Plooy, 2008](https://journals.sagepub.com/doi/abs/10.1068/p5736)). So the sound is measured on what it tells you (`node tools/sound-bench.mjs`, which drives a pushing lap with the game's own physics and plays it through the game's own synth):
