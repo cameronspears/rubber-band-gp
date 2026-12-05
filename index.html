@@ -748,7 +748,7 @@ float cloudField(vec2 uv) { vec2 st = (uv - uCloudWin.xy) * uCloudWin.z;
   return st.x > .001 && st.y > .001 && st.x < .999 && st.y < .999 ? texture2D(tCloud, st).r : fbm(uv); }
 // Tunnels (TUN): a 2 m mask of where the lap runs under a roof, faded over the first 16 m inside each portal. Inside,
 // sun and sky are shut out and the tunnel's own lamps light everything, car included.
-uniform sampler2D tTun; uniform vec4 uTunWin; uniform vec3 uLamp;
+uniform sampler2D tTun; uniform vec4 uTunWin; uniform vec3 uLamp; uniform vec4 uLampP[24];
 // Sky light at this pixel, from the track's baked volume (SKYV); weight 0 outside it, fading at its edges and top.
 uniform sampler3D tSkyA, tSkyB, tSkyC; uniform sampler2D tSkyBase; uniform vec4 uSkyWin; uniform vec3 uSkyGrid; uniform float uSunK, uSkyFade;
 float skyVolume(vec3 n, out vec3 E) { E = vec3(0.); if (uSkyWin.z == 0.) return 0.;
@@ -788,8 +788,19 @@ function bakeClouds() {   // cloud-space point above the camera (sun-ray offset,
 }
 // Tunnel lighting, owned by the track on show (setTunnel): mask texture, its window, lamp light, and a CPU copy of
 // the mask for the camera's eye adaptation. Empty until a track with a tunnel is built.
-const TUN = { u: { tTun: { value: null }, uTunWin: { value: new THREE.Vector4(0, 0, 0, 0) }, uLamp: { value: new THREE.Vector3(0.95, 1, 1.08) } }, data: null, nx: 0, nz: 0, adapt: 1 };
-function setTunnel(data, nx, nz, win) {
+// The lamps near the car light as real lamps do (uLampP: TUN.NL of them, xyz and a weight that fades the ends of the
+// set in and out as it slides along), so pools of light lie under each one and bands of light sweep over the car;
+// the rest of the tunnel's lamps, and their bounce off the tiles, stay one even fill.
+const TUN = { u: { tTun: { value: null }, uTunWin: { value: new THREE.Vector4(0, 0, 0, 0) }, uLamp: { value: new THREE.Vector3(0.95, 1, 1.08) }, uLampP: { value: Array.from({ length: 24 }, () => new THREE.Vector4()) } }, NL: 24, data: null, nx: 0, nz: 0, adapt: 1, lamps: null, n: 0 };
+function aimTunnelLamps(x, z) {   // the 12 lamp pairs nearest (x, z), a fraction of a lamp at each end of the set
+  const P = TUN.u.uLampP.value, L = TUN.lamps, n = TUN.n; if (!L) return P.forEach(v => v.w = 0);
+  let best = 0, bd = Infinity; for (let i = 0; i < n; i++) { const d = (L[3 * i] - x) ** 2 + (L[3 * i + 2] - z) ** 2; if (d < bd) { bd = d; best = i; } }
+  const i1 = Math.min(n - 1, best + 1), f = ((x - L[3 * best]) * (L[3 * i1] - L[3 * best]) + (z - L[3 * best + 2]) * (L[3 * i1 + 2] - L[3 * best + 2])) / Math.max(1e-6, (L[3 * i1] - L[3 * best]) ** 2 + (L[3 * i1 + 2] - L[3 * best + 2]) ** 2);
+  const c = best + clamp(f, -1, 1), h = TUN.NL / 4, k0 = Math.round(c) - h + 1;   // c: where (x, z) sits, in lamps
+  for (let k = 0; k < TUN.NL / 2; k++) { const i = k0 + k, w = i < 0 || i >= n ? 0 : clamp(h - Math.abs(i - c), 0, 1);
+    for (const s of [0, 1]) { const j = s * n + clamp(i, 0, n - 1); P[2 * k + s].set(L[3 * j], L[3 * j + 1], L[3 * j + 2], w); } }
+}
+function setTunnel(data, nx, nz, win, lamps = null, n = 0) { TUN.lamps = lamps; TUN.n = n; aimTunnelLamps(0, 0);
   if (TUN.u.tTun.value) TUN.u.tTun.value.dispose();
   const t = new THREE.DataTexture(data || new Uint8Array(1), data ? nx : 1, data ? nz : 1, THREE.RedFormat); t.unpackAlignment = 1; t.magFilter = t.minFilter = THREE.LinearFilter; t.needsUpdate = true;
   TUN.u.tTun.value = t; TUN.u.uTunWin.value.set(...(data ? win : [0, 0, 0, 0])); Object.assign(TUN, { data, nx, nz, win });
@@ -1077,7 +1088,10 @@ function lit(mat, key, frag, moving, rough) {   // moving: 1 the car body, 2 its
         // and dims sky reflections by as much as the sky is hidden.
         + '#if NUM_HEMI_LIGHTS > 0\n for (int i = 0; i < NUM_HEMI_LIGHTS; i++) irradiance -= skyW * getHemisphereLightIrradiance(hemisphereLights[i], geometry.normal);\n#endif\n'
         + 'radiance *= mix(1., clamp(dot(skyE, vec3(.2126, .7152, .0722)) / max(dot(iblOpen, vec3(.2126, .7152, .0722)), 1e-4), 0., 1.), skyW);\n'
-        + 'iblIrradiance = mix(iblOpen, skyE, skyW) * (1. - .97 * tunM); radiance = radiance * (1. - .85 * tunM) + tunM * uLamp * .35; irradiance = irradiance * (1. - .97 * tunM) + tunM * uLamp + uFlood * fldE * uFloodC * (1. - tunM);   // one dial for sky fill; tunnel lamps; floodlight bounce\n#include <lights_fragment_end>');
+        // Each near lamp: a 1.1 m LED bar facing down, its light 4 times stronger straight down than sideways.
+        + 'if (tunM > 0.) for (int i = 0; i < 24; i++) { vec4 lp = uLampP[i]; if (lp.w <= 0.) continue; vec3 Lw = lp.xyz - vWorld; float d2 = max(dot(Lw, Lw), .5); vec3 l = Lw * inversesqrt(d2);\n'
+        + '  IncidentLight il; il.direction = normalize((viewMatrix * vec4(l, 0.)).xyz); il.color = uLamp * (lp.w * tunM * 7. * (.25 + .75 * clamp(l.y, 0., 1.)) / d2); il.visible = true; RE_Direct(il, geometry, material, reflectedLight); }\n'
+        + 'iblIrradiance = mix(iblOpen, skyE, skyW) * (1. - .97 * tunM); radiance = radiance * (1. - .85 * tunM) + tunM * uLamp * .2; irradiance = irradiance * (1. - .97 * tunM) + tunM * uLamp * .45 + uFlood * fldE * uFloodC * (1. - tunM);   // one dial for sky fill; tunnel lamps; floodlight bounce\n#include <lights_fragment_end>');
     // Opaque surfaces tell the finishing pass how much of their light is sky fill (alpha = 1 - share), so ambient
     // occlusion darkens only that part: a sunlit wall stays sunlit right down to its foot, its shady side does not.
     if (!mat.transparent) sh.fragmentShader = sh.fragmentShader.replace('#include <output_fragment>', `float skyShare = dot(reflectedLight.indirectDiffuse + reflectedLight.indirectSpecular, vec3(.2126, .7152, .0722)) / max(1e-5, dot(outgoingLight, vec3(.2126, .7152, .0722)));
@@ -3307,7 +3321,8 @@ const PROP = {
   // The debris fence's top arm, leaning 45 degrees in over the track (local -z) from the post head, 1 m long, with a
   // gusset plate where it meets the post, as on Geobrugg's FIA-homologated fences.
   arm: merge([new THREE.BoxGeometry(0.1, 1.02, 0.1).translate(0, 0.51, 0).rotateX(-Math.PI / 4), new THREE.BoxGeometry(0.012, 0.32, 0.32).translate(0, 0.02, -0.12)]),
-  disc: new THREE.CylinderGeometry(1, 1, 1, 20).translate(0, 0.5, 0),   // fountains, drums: radius 1, 1 tall
+  disc: new THREE.CylinderGeometry(1, 1, 1, 20).translate(0, 0.5, 0),
+  jet: new THREE.CylinderGeometry(0.5, 0.5, 1, 16).rotateZ(Math.PI / 2).translate(0, 0.5, 0),   // a jet fan: a steel drum along local x   // fountains, drums: radius 1, 1 tall
   dome: new THREE.SphereGeometry(1, 20, 8, 0, TAU, 0, Math.PI / 2),
   cone: new THREE.ConeGeometry(1, 1, 7, 1, true).translate(0, 0.5, 0),
   yacht: (() => { const sh = new THREE.Shape([[-7, -1.9], [4, -1.9], [7.5, 0], [4, 1.9], [-7, 1.9]].map(([x, y]) => new THREE.Vector2(x, y)));
@@ -3670,7 +3685,7 @@ function sceneryMats() {
       for (let k = 0; k < 400; k++) { g.fillStyle = `rgba(${200 + Math.random() * 40 | 0},${195 + Math.random() * 35 | 0},${180 + Math.random() * 30 | 0},.5)`; g.fillRect((k % 12) * w / 12, y(1 + Math.floor(k / 12) * 0.2 + 0.2), w / 12, h * 0.2 / 7.2); }
       g.fillStyle = '#b3ac9b'; for (let x = 0; x <= w; x += w / 12) g.fillRect(x - 1, y(4.6), 2, y(1) - y(4.6)); for (let m = 1; m <= 4.6; m += 0.2) g.fillRect(0, y(m) - 1, w, 2);
       g.fillStyle = '#5f5c55'; g.fillRect(0, y(5), w, y(4.6) - y(5));
-      const gr = g.createLinearGradient(0, y(2.4), 0, h); gr.addColorStop(0, 'rgba(40,36,30,0)'); gr.addColorStop(1, 'rgba(40,36,30,.55)'); g.fillStyle = gr; g.fillRect(0, y(2.4), w, h - y(2.4)); }), roughness: 0.35, side: THREE.DoubleSide }),
+      const gr = g.createLinearGradient(0, y(2.4), 0, h); gr.addColorStop(0, 'rgba(40,36,30,0)'); gr.addColorStop(1, 'rgba(40,36,30,.55)'); g.fillStyle = gr; g.fillRect(0, y(2.4), w, h - y(2.4)); }), roughness: 0.35 }),   // one-sided, so it takes the sun's shadow cleanly at the portals
     // Two-rail steel barrier (Armco): two corrugated W-beams on posts, see-through between them.
     armco: std({ map: canvasTex(128, 64, (g, w, h) => { g.clearRect(0, 0, w, h);
       for (const y0 of [6, 34]) { const gr = g.createLinearGradient(0, y0, 0, y0 + 22); gr.addColorStop(0, '#d9dde0'); gr.addColorStop(0.3, '#8e959b'); gr.addColorStop(0.55, '#e8ebed'); gr.addColorStop(0.8, '#7d848a'); gr.addColorStop(1, '#c9ced2'); g.fillStyle = gr; g.fillRect(0, y0, w, 22); }
@@ -3735,7 +3750,7 @@ function trackFace(T, off, y0, y1, inc, uLen, flip, offTop = off) {   // offTop:
 }
 function* buildScenery(T, details) {   // yields between its biggest parts: a frame each (landSteps)
   const M = sceneryMats(), V = venueMap(T), VN = VENUES[T.venue], hw = W / 2, r = rng(T.M * 131 + 17), r0 = r, g = new THREE.Group(), s0 = T.solid.length;   // solids from here on stand on the ground: lifted onto it at the end
-  const L = { ibeam: [], arm: [], fan: [], fanSit: [], crew: [], paint: [], door: [], glaze: [], steel: [], hip: [], car: [], tent: [], lump: [], pine: [], broad: [], palm: [], cone: [], yacht: [], tower: [], town: [], block: [], lamp: [], walk: [], iron: [], bird: [], modern: [], pool: [], basin: [], disc: [], dome: [] };
+  const L = { ibeam: [], arm: [], fan: [], fanSit: [], crew: [], paint: [], door: [], glaze: [], steel: [], hip: [], car: [], tent: [], lump: [], pine: [], broad: [], palm: [], cone: [], yacht: [], tower: [], town: [], block: [], lamp: [], jet: [], walk: [], iron: [], bird: [], modern: [], pool: [], basin: [], disc: [], dome: [] };
   const wi = i => (i % T.M + T.M) % T.M, yawAt = i => -Math.atan2(T.TZ[i], T.TX[i]);
   const at = (i, along, off) => [T.X[i] + T.TX[i] * along + T.NX[i] * off, T.Z[i] + T.TZ[i] * along + T.NZ[i] * off];
   const clearOf = (x, z, d) => T.gap(x, z, d) >= d;
@@ -3957,21 +3972,36 @@ function* buildScenery(T, details) {   // yields between its biggest parts: a fr
   // where the walls meet the roof, and in an ocean town the outside of the bend open to daylight through a row of
   // piers. Buildings (or rock) sit on top. Its lighting mask (TUN) shuts sun and sky out of everything inside.
   if (inTun.some(v => v)) {
-    const T0 = inTun.indexOf(1), T1 = inTun.lastIndexOf(1), tin = i => inTun[i] === 1, wo = hw + 3, roofY = 7.2, top = 8.6;
+    const T0 = inTun.indexOf(1), T1 = inTun.lastIndexOf(1), tin = i => inTun[i] === 1, wo = hw + 3, roofY = 7.2, top = 8.6, tg = new THREE.Group(), lamps = [];
     let ks = 0; for (let i = T0; i <= T1; i++) ks += T.K[i]; const open = VN.sea ? (ks > 0 ? -1 : 1) : 0;   // the outside of the bend
     for (const sg of [-1, 1]) {
-      if (sg !== open) g.add(new THREE.Mesh(trackFace(T, () => sg * wo, 0, roofY, tin, 2.4, sg > 0), M.tiles));
-      g.add(new THREE.Mesh(trackFace(T, () => sg * (wo - 0.15), 0.3, 0.95, tin, 2.5, sg > 0), M.armco));
-      g.add(new THREE.Mesh(trackFace(T, i => sg * (wo - 0.1), 0.35, 1.05, i => tin(i) && Math.floor(i / 12) % 3 === (sg > 0 ? 0 : 1), 32, sg > 0), M.ads));
-      if (sg !== open) g.add(new THREE.Mesh(trackFace(T, () => sg * (wo + 1.2), 0, top, tin, 8, sg < 0), mats.concrete));   // the outside of the box
+      if (sg !== open) tg.add(new THREE.Mesh(trackFace(T, () => sg * wo, 0, roofY, tin, 2.4, sg > 0), M.tiles));
+      tg.add(new THREE.Mesh(trackFace(T, () => sg * (wo - 0.15), 0.3, 0.95, tin, 2.5, sg > 0), M.armco));
+      tg.add(new THREE.Mesh(trackFace(T, i => sg * (wo - 0.1), 0.35, 1.05, i => tin(i) && Math.floor(i / 12) % 3 === (sg > 0 ? 0 : 1), 32, sg > 0), M.ads));
+      if (sg !== open) tg.add(new THREE.Mesh(trackFace(T, () => sg * (wo + 1.2), 0, top, tin, 8, sg < 0), mats.concrete));   // the outside of the box
       wallAlong(T, () => sg * wo, 0.15, () => 0, () => roofY, tin);
       for (let i = T0; i <= T1; i++) {
-        const [x, z] = at(i, 0, sg * (hw + 1.6)); L.lamp.push(x, roofY - 0.45, z, yawAt(i), 1.1, 0.3, 0.45, 0xffffff);   // a lamp every 4 m, each side
+        const [x, z] = at(i, 0, sg * (hw + 1.6)); L.lamp.push(x, roofY - 0.45, z, yawAt(i), 1.1, 0.3, 0.45, 0xffffff); lamps.push(x, T.E[i] + roofY - 0.5, z);   // a lamp every 4 m, each side; each one lights (TUN.lamps)
+        L.steel.push(x, roofY - 0.15, z, yawAt(i), 4.05, 0.15, 0.3, 0x55595e);   // the cable tray the lamps hang from
         if (sg === open && i % 2 === 0) { const [px, pz] = at(i, 0, sg * (wo + 0.6)); L.paint.push(px, 0, pz, yawAt(i), 1.4, roofY, 1.6, 0xd8d2c4); }   // piers
+        // Safety fittings at the spacing the EU's tunnel directive (2004/54/EC) sets: an emergency exit sign every 25 m
+        // on the walls, about 1.5 m up, and an emergency station (phone, extinguisher, a lit blue SOS sign) every 150 m.
+        if (sg !== open && (i - T0) % 6 === 3) { const [ex, ez] = at(i, 0, sg * (wo - 0.06)); L.lamp.push(ex, 1.6, ez, yawAt(i), 0.6, 0.3, 0.06, 0x1fbf4f); }
+        if (sg !== open && (i - T0) % 37 === 18 && i < T1 - 6) { const [sx, sz] = at(i, 0, sg * (wo - 0.1)), [bx, bz] = at(i, 0, sg * (wo - 0.05));
+          L.paint.push(sx, 1.1, sz, yawAt(i), 1.1, 1.6, 0.2, 0xd8661e); L.lamp.push(bx, 3, bz, yawAt(i), 1.1, 0.5, 0.1, 0x2a6cff); }
       }
     }
-    g.add(new THREE.Mesh(strip(T, i => tin(i) ? [-wo - 1.2, wo + 1.2] : null, roofY, 6), mats.concrete), new THREE.Mesh(strip(T, i => tin(i) ? [-wo - 1.2, wo + 1.2] : null, top, 6), mats.concrete));
-    for (const e of [T0, T1]) { const [x, z] = at(e, 0, 0); L.paint.push(x, roofY, z, yawAt(e), 1.4, top - roofY + 0.4, 2 * wo + 2.6, 0xcfc8b8); }   // portal lintels
+    // Jet fans in pairs under the roof every 100 m or so, as longitudinal ventilation hangs them, on steel hangers.
+    for (let i = T0 + 8; i < T1 - 6; i += 25) for (const o of [-3, 3]) { const [x, z] = at(i, 0, o); L.jet.push(x, roofY - 1.6, z, yawAt(i), 4.2, 1.1, 1.1, 0x9aa0a6);
+      for (const a of [-1.4, 1.4]) { const [hx, hz] = at(i, a, o); L.steel.push(hx, roofY - 0.5, hz, yawAt(i), 0.08, 0.5, 0.08, 0x55595e); } }
+    tg.add(new THREE.Mesh(strip(T, i => tin(i) ? [-wo - 1.2, wo + 1.2] : null, roofY, 6), mats.concrete), new THREE.Mesh(strip(T, i => tin(i) ? [-wo - 1.2, wo + 1.2] : null, top, 6), mats.concrete));
+    // The box casts the sun's shadow like any building: without it, sun came in through the roof wherever the
+    // buildings on top left a gap, in shafts across the road near each portal.
+    tg.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = o.material !== mats.concrete && o.material !== M.armco && o.material !== M.ads; } }); g.add(tg);   // double-sided faces would shade themselves in stripes
+    // Portals: a concrete head wall round each mouth, its piers covering the hollow between the tiles and the box
+    // (which showed open, end on, as you drove in) and its lintel over the roof's edge.
+    for (const e of [T0, T1]) { const [x, z] = at(e, 0, 0); L.paint.push(x, roofY, z, yawAt(e), 1.4, top - roofY + 0.4, 2 * wo + 4, 0xcfc8b8);   // lintel
+      for (const sg of [-1, 1]) { const [px, pz] = at(e, 0, sg * (wo + 0.9)); L.paint.push(px, 0, pz, yawAt(e), 1.4, top + 0.4, 2, 0xcfc8b8); } }   // piers, wo - 0.1 to wo + 1.9
     // On top: a row of buildings in town, a rocky spur in the mountains.
     for (let i = T0 + 3; i < T1 - 3; i += 7) { const [x, z] = at(i, 0, 0);
       if (T.street) { const fl = 4 + Math.floor(r() * 6), bh = fl * (VN.town ? 3.1 : 3.6) + 1, sz = 2 * wo + 6; L[VN.town ? 'town' : 'block'].push(x, top, z, yawAt(i), 26, bh, sz, (VN.town ? TOWN_COLS : BLOCK_COLS)[Math.floor(r() * 6)]);
@@ -3982,7 +4012,7 @@ function* buildScenery(T, details) {   // yields between its biggest parts: a fr
     x0 -= 20; z0 -= 20; const c = 2, nx = Math.ceil((x1 + 20 - x0) / c), nz = Math.ceil((z1 + 20 - z0) / c), data = new Uint8Array(nx * nz);
     for (let i = T0; i < T1; i++) for (let q = 0; q < 4; q++) { const f = q / 4, k = Math.min(i - T0 + f, T1 - i - f), v = Math.round(255 * clamp(k / 4, 0, 1));
       for (let o = -wo - 0.5; o <= wo + 0.5; o += 1) { const x = lerp(T.X[i], T.X[i + 1], f) + lerp(T.NX[i], T.NX[i + 1], f) * o, z = lerp(T.Z[i], T.Z[i + 1], f) + lerp(T.NZ[i], T.NZ[i + 1], f) * o, a = Math.floor((x - x0) / c), b = Math.floor((z - z0) / c); data[b * nx + a] = Math.max(data[b * nx + a], v); } }
-    T.stage.push(() => setTunnel(data, nx, nz, [x0, z0, 1 / (nx * c), 1 / (nz * c)])); T.tunnel = [T0, T1];
+    T.stage.push(() => setTunnel(data, nx, nz, [x0, z0, 1 / (nx * c), 1 / (nz * c)], new Float32Array(lamps), T1 - T0 + 1)); T.tunnel = [T0, T1];
   }
 
   yield;
@@ -4586,7 +4616,7 @@ function* buildScenery(T, details) {   // yields between its biggest parts: a fr
   yield;
   for (const [geo, mat, list] of [[PROP.box, M.built, L.paint], [PROP.box, M.door, L.door], [PROP.box, M.glaze, L.glaze], [PROP.box, M.steel, L.steel], [PROP.ibeam, M.steel, L.ibeam], [PROP.arm, M.steel, L.arm], [M.fanGeo, M.fan, L.fan], [M.fanGeo, M.crew, L.crew], [M.fanSitGeo, M.fanSit, L.fanSit], [M.fanGeo, M.walk, L.walk], [ROOF_GEO, M.roof, L.hip], [PROP.car, M.paint, L.car], [PROP.tent, M.paint, L.tent], ...(IMPOSTOR.imp_shrub1 ? [] : [[PROP.lump, mats.bush, L.lump]]),
     ...(IMPOSTOR.imp_quiver ? [] : [[PROP.palm, M.frond, L.palm], [TREE_GEO.trunk, mats.trunk, L.palm.map((v, k) => k % 8 === 7 ? 0xffffff : v)]]),
-    ...impostorLists(L, (x, z) => clearOf(x, z, edge + 4) && (!builtReach || offBuilt(x, z, 4)) ? (T.solid.push(hitCircle(x, z, 0.5, 0, 6)), true) : false).map(([key, list]) => (key === NEAR.key && (nearList = list), (T.trees = T.trees || []).push(list), [M.impGeo[key], M[key], list])), [PROP.yacht, M.paint, L.yacht], [PROP.box, M.tower, L.tower], [PROP.box, M.town, L.town], [PROP.box, M.block, L.block], [PROP.box, M.modern, L.modern], [PROP.disc, M.built, L.disc], [PROP.dome, M.built, L.dome]]) { if (list.length && mat.userData.want) want([mat.userData.want]); props(geo, mat, onGround(list), g); yield; }
+    ...impostorLists(L, (x, z) => clearOf(x, z, edge + 4) && (!builtReach || offBuilt(x, z, 4)) ? (T.solid.push(hitCircle(x, z, 0.5, 0, 6)), true) : false).map(([key, list]) => (key === NEAR.key && (nearList = list), (T.trees = T.trees || []).push(list), [M.impGeo[key], M[key], list])), [PROP.yacht, M.paint, L.yacht], [PROP.box, M.tower, L.tower], [PROP.box, M.town, L.town], [PROP.box, M.block, L.block], [PROP.box, M.modern, L.modern], [PROP.disc, M.built, L.disc], [PROP.jet, M.steel, L.jet], [PROP.dome, M.built, L.dome]]) { if (list.length && mat.userData.want) want([mat.userData.want]); props(geo, mat, onGround(list), g); yield; }
   for (let k = s0; k < T.solid.length; k++) { const so = T.solid[k], gy = T.groundAt(so.x, so.z); so.y0 += gy; so.y1 += gy; }
   T.signs = brakeSigns(T, signs, M, g);
   return g;
@@ -4662,7 +4692,18 @@ function wing(chord, thick, span, pitch, tipLift = 0, from = 0) {
   sh.moveTo(pts[0][0], pts[0][1]); for (const p of pts) sh.lineTo(p[0], p[1]); for (let i = N; i >= 0; i--) sh.lineTo(pts[i][2], pts[i][3]);
   const g = new THREE.ExtrudeGeometry(sh, { depth: span, steps: 16, bevelEnabled: false }); g.translate(0, 0, -span / 2); g.rotateZ(-pitch);
   if (tipLift) { const p = g.attributes.position; for (let i = 0; i < p.count; i++) { const u = Math.max(0, (Math.abs(p.getZ(i)) - from) / (span / 2 - from)); p.setY(i, p.getY(i) + tipLift * u * u * (3 - 2 * u)); } g.computeVertexNormals(); }
-  return g;
+  return smoothSkin(g);
+}
+// Extrusions come out flat-shaded, so a glossy wing showed every facet as a checker of sky. Average each corner's
+// normal with its neighbours' where they meet at under 60 degrees: one smooth skin, still a crisp trailing edge and tips.
+function smoothSkin(g) {
+  const p = g.attributes.position, n = g.attributes.normal, at = new Map(), out = new Float32Array(n.count * 3), v = new THREE.Vector3(), w = new THREE.Vector3(), u = new THREE.Vector3();
+  for (let i = 0; i < p.count; i++) { const k = `${p.getX(i).toFixed(4)},${p.getY(i).toFixed(4)},${p.getZ(i).toFixed(4)}`; if (!at.has(k)) at.set(k, []); at.get(k).push(i); }
+  for (const list of at.values()) for (const i of list) {
+    v.set(0, 0, 0); for (const j of list) { w.fromBufferAttribute(n, j); if (w.dot(u.fromBufferAttribute(n, i)) > 0.5) v.add(w); }
+    v.normalize().toArray(out, i * 3);
+  }
+  n.array.set(out); n.needsUpdate = true; return g;
 }
 const plate = (pts, depth) => { const sh = new THREE.Shape(); sh.moveTo(...pts[0]); for (const p of pts.slice(1)) sh.lineTo(...p); const g = new THREE.ExtrudeGeometry(sh, { depth, bevelEnabled: false }); g.translate(0, 0, -depth / 2); return g; };
 const rod = (a, b, r = 0.016) => { const A = new THREE.Vector3(...a), B = new THREE.Vector3(...b), d = B.clone().sub(A), g = new THREE.CylinderGeometry(r, r, d.length(), 6, 1);
@@ -4680,17 +4721,22 @@ function bake(parts) {
   const by = new Map();
   for (const [g0, key, mirror] of parts) for (const m of mirror ? [1, -1] : [1]) {
     const g = g0.index ? g0.toNonIndexed() : g0.clone(); if (m < 0) mirrorZ(g);
+    if (m < 0 && g.attributes.bone) { const b = g.attributes.bone.array; for (let i = 0; i < b.length; i++) if (b[i] % 2) b[i]++; }   // a mirrored corner hangs off the other side's wheel
     if (!by.has(key)) by.set(key, []); by.get(key).push(g);
   }
-  const pos = [], nor = [], col = [], uv = [], out = new THREE.BufferGeometry(), keys = [];
+  const pos = [], nor = [], uv = [], bone = [], out = new THREE.BufferGeometry(), keys = [];
   for (const [key, list] of by) {
     const start = pos.length / 3;
-    for (const g of list) { const p = g.attributes.position.array, t = g.attributes.uv; pos.push(...p); nor.push(...g.attributes.normal.array);
-      for (let i = 0; i < p.length / 3; i++) { const v = key === 'paint' ? lerp(0.07, 1, smooth(0.17, 0.24, p[3 * i + 1])) : 1; col.push(v, v, v); uv.push(t ? t.getX(i) : 0, t ? t.getY(i) : 0); } }   // bare carbon below the sidepod line
+    for (const g of list) { const p = g.attributes.position.array, t = g.attributes.uv, bn = g.attributes.bone; pos.push(...p); nor.push(...g.attributes.normal.array);
+      for (let i = 0; i < p.length / 3; i++) { uv.push(t ? t.getX(i) : 0, t ? t.getY(i) : 0); bone.push(bn ? bn.getX(i) : 0); } }
     out.addGroup(start, pos.length / 3 - start, keys.length); keys.push(key);
   }
+  if (bone.some(b => b)) {   // skinned: each vertex rides one bone, the chassis (0) or a wheel's upright (1 to 4)
+    out.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(bone.flatMap(b => [b, 0, 0, 0]), 4));
+    out.setAttribute('skinWeight', new THREE.Float32BufferAttribute(bone.flatMap(() => [1, 0, 0, 0]), 4));
+  }
   out.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); out.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
-  out.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); out.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); out.computeBoundingSphere();
+  out.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); out.computeBoundingSphere();
   return { geo: out, keys };
 }
 const carGeo = (() => {
@@ -4720,11 +4766,8 @@ const carGeo = (() => {
   const drs = loft([[-2.12, 0.012, 0.8, 0.83, 2, 0], [-2.2, 0.026, 0.78, 0.88, 2.4, 0], [-2.42, 0.026, 0.79, 0.9, 2.4, 0], [-2.5, 0.012, 0.86, 0.9, 2, 0]], 12, 2);   // DRS actuator pod, joining mainplane to flap on the centreline
   P.push([drs.skin, 'carbon'], [drs.back, 'carbon']);
   P.push([new THREE.BoxGeometry(0.012, 0.28, 0.026).rotateZ(0.17).translate(-2.522, 0.68, 0.51), 'lamp', true]);   // endplate LED strips along the trailing edge, facing back, lit with the rain light
-  // Rear brake ducts: tall carbon fences inboard of the rear tyres, topped with the little winglets every car stacks there.
-  P.push([plate([[-1.42, 0.16], [-1.42, 0.48], [-1.55, 0.6], [-1.98, 0.64], [-2.02, 0.16]], 0.012).translate(0, 0, D.trackR - D.tyreR / 2 - 0.02), 'carbon', true]);
-  for (const [y, x] of [[0.6, -1.8], [0.68, -1.86]]) P.push([wing(0.16, 0.008, 0.12, 0.3).translate(x, y, D.trackR - D.tyreR / 2 - 0.08), 'carbon', true]);
-  // Engine-cover fin, halo, mirrors, cockpit opening and suspension.
-  P.push([plate([[-0.35, 0.9], [-1.95, 0.6], [-2.05, 0.6], [-2.0, 0.66], [-0.4, 0.95]], 0.012), 'paint']);
+  // Shark fin, halo, mirrors and cockpit opening. (The suspension and rear brake ducts are their own mesh: suspGeo.)
+  P.push([plate([[-0.35, 0.9], [-1.95, 0.42], [-2.05, 0.42], [-2.05, 0.88], [-0.4, 0.95]], 0.012), 'paint']);   // shark fin, deep enough at the back to carry the race number, as the 2025-26 cars do
   const halo = new THREE.CatmullRomCurve3([[-0.12, 0.42, 0.3], [-0.06, 0.62, 0.31], [0.2, 0.8, 0.3], [0.55, 0.87, 0.2], [0.76, 0.88, 0], [0.55, 0.87, -0.2], [0.2, 0.8, -0.3], [-0.06, 0.62, -0.31], [-0.12, 0.42, -0.3]].map(p => new THREE.Vector3(...p)));
   P.push([new THREE.TubeGeometry(halo, 40, 0.03, 8), 'carbon'], [rod([0.76, 0.88, 0], [0.98, 0.63, 0], 0.03), 'carbon']);
   P.push([new THREE.ExtrudeGeometry(new THREE.Shape().absellipse(0, 0, 0.38, 0.22, 0, TAU), { depth: 0.05, bevelEnabled: false, curveSegments: 24 }).rotateX(Math.PI / 2).translate(0.42, 0.617, 0), 'dark']);   // cockpit opening: a solid inset, not a paper disc
@@ -4740,13 +4783,6 @@ const carGeo = (() => {
   // Headrest: padded wings either side of the helmet and a cushion behind it, as the rules require round the cockpit.
   for (const z of [0.17, -0.17]) P.push([loft([[0.62, 0.015, 0.6, 0.64, 2, 0], [0.5, 0.045, 0.6, 0.7, 3, 0], [0.12, 0.05, 0.6, 0.72, 3, 0], [0.05, 0.04, 0.6, 0.7, 3, 0]], 16, 2).skin.translate(0, 0, z), 'dark']);
   P.push([new THREE.BoxGeometry(0.08, 0.13, 0.3).translate(0.08, 0.66, 0), 'dark']);
-  for (const [ax, t, inX, len, w] of [[D.front, D.trackF, 0.16, 0.2, D.tyreF], [D.rear, D.trackR, 0.22, 0.2, D.tyreR]]) {
-    const hub = t - w / 2;   // arms end at the tyre's inner face; the upright hides inside the wheel
-    P.push([rod([ax - len, 0.2, inX], [ax, 0.22, hub]), 'carbon', true], [rod([ax + len, 0.2, inX], [ax, 0.22, hub]), 'carbon', true]);
-    P.push([rod([ax - len, 0.44, inX], [ax, 0.5, hub]), 'carbon', true], [rod([ax + len, 0.44, inX], [ax, 0.5, hub]), 'carbon', true]);
-    P.push([rod([ax, 0.25, hub - 0.06], [ax - 0.05, 0.55, inX], 0.012), 'carbon', true]);
-  }
-  P.push([rod([D.rear, D.r, 0.22], [D.rear, D.r, D.trackR - D.tyreR / 2], 0.02), 'carbon', true]);
   P.push([new THREE.BoxGeometry(0.03, 0.06, 0.12).translate(-2.33, 0.31, 0), 'lamp']);
   return bake(P);
 })();
@@ -4830,12 +4866,65 @@ function makeWheelGeo(w) {
   const parts = [[crownG, 'tyre'], [sv(sideOut, false), 'sidewall'], [sv(sideIn, true), 'sidewall'], [lip, 'rim', true], [cover, 'cover', true], [nut, 'rim', true]];
   const b = bake(parts); wheelGeo.set(w, b); return b;
 }
-// Wheel-wake deflectors: the small carbon arcs over the front tyres (2022 rules). They steer with the wheel but don't spin.
-const deflectorGeo = (() => {
-  const sector = (r0, r1, a0, a1) => { const sh = new THREE.Shape(); sh.absarc(0, 0, r1, a0, a1, false); sh.absarc(0, 0, r0, a1, a0, true); return sh; };
-  const arc = new THREE.ExtrudeGeometry(sector(0.392, 0.404, 1.05, 1.7), { depth: 0.12, bevelEnabled: false, curveSegments: 16 }).translate(0, 0, -0.06);
-  const fin = new THREE.ExtrudeGeometry(sector(0.25, 0.393, 1.12, 1.62), { depth: 0.01, bevelEnabled: false, curveSegments: 12 }).translate(0, 0, -0.065);   // the brake-duct fence it hangs from
-  return bake([[arc, 'carbon'], [fin, 'carbon']]).geo;
+// Suspension, laid out like a 2024 car's: per corner an upper and a lower wishbone, a pushrod (front) or pullrod (rear)
+// to the springs inside the chassis, and a track rod (front, it steers) or toe link (rear), six members as the rules
+// allow, plus the rear driveshaft. Every member is a symmetric aerofoil, about 4:1, chord along the airflow, as the real
+// carbon ones are. One skinned mesh: each member's inboard end rides the chassis and its outboard end the wheel's upright,
+// so the wheels stay on the road while the body dives and rolls, and the arms swing between them (as Unreal's
+// double-wishbone rig ties the arm tips to the wheel). Bones: 0 chassis, 1 front-left upright, 3 rear-left; the
+// mirrored right side takes 2 and 4.
+const tagBone = (g, b) => { g.setAttribute('bone', new THREE.Float32BufferAttribute(new Array(g.attributes.position.count).fill(b), 1)); return g; };
+function strut(a, b, chord, thick, ba, bb, round = false, n = 16) {
+  const A = new THREE.Vector3(...a), B = new THREE.Vector3(...b), d = B.clone().sub(A).normalize();
+  const c = new THREE.Vector3(1, 0, 0).addScaledVector(d, -d.x); if (c.lengthSq() < 1e-4) c.set(0, 1, 0).addScaledVector(d, -d.y); c.normalize();   // chord: the airflow, square to the member
+  const t = new THREE.Vector3().crossVectors(d, c), pos = [], bone = [], idx = [], tt = thick / chord;
+  for (const [E, be] of [[A, ba], [B, bb]]) for (let i = 0; i < n; i++) {
+    const th = i / n * TAU, sg = Math.sin(th) < 0 ? -1 : 1, s = (1 - Math.cos(th)) / 2;   // s: 0 leading edge, 1 trailing edge
+    const x = round ? Math.cos(th) * chord / 2 : chord * (0.42 - s), y = round ? Math.sin(th) * thick / 2 : sg * 5 * tt * chord * (0.2969 * Math.sqrt(s) - 0.126 * s - 0.3516 * s * s + 0.2843 * s ** 3 - 0.1036 * s ** 4);   // NACA 00xx
+    pos.push(...E.clone().addScaledVector(c, x).addScaledVector(t, y).toArray()); bone.push(be);
+  }
+  for (let i = 0; i < n; i++) { const j = (i + 1) % n; idx.push(i, j, n + j, i, n + j, n + i); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('bone', new THREE.Float32BufferAttribute(bone, 1)); g.setIndex(idx);
+  g.computeVertexNormals(); return g;
+}
+// What rides on each upright and steers with a front wheel but doesn't spin, built in the wheel's own frame (z out of
+// the car) and skinned whole to its upright's bone, so it costs no draw call of its own. Brake drums: the carbon "cake tin" round each brake on the inner face, holding the
+// disc's cooling air. Front: the duct's intake scoop under it and the 2022-rules wheel-wake deflector, a small carbon
+// arc over the tyre. Rear: the tall brake-duct fence and its stacked winglets, which ride the upright on a real car.
+function cornerGeo(front) {
+  const h = (front ? CARDIM.tyreF : CARDIM.tyreR) / 2, P = [];
+  P.push([new THREE.CylinderGeometry(0.2, 0.2, 0.07, 32).rotateX(Math.PI / 2).translate(0, 0, -(h + 0.005)), 'carbon']);
+  P.push([new THREE.CylinderGeometry(0.05, 0.05, 0.01, 16).rotateX(Math.PI / 2).translate(0, 0, -(h + 0.045)), 'ti']);   // the upright's hub boss
+  if (front) {
+    const sector = (r0, r1, a0, a1) => { const sh = new THREE.Shape(); sh.absarc(0, 0, r1, a0, a1, false); sh.absarc(0, 0, r0, a1, a0, true); return sh; };
+    P.push([new THREE.ExtrudeGeometry(sector(0.392, 0.404, 1.05, 1.7), { depth: 0.12, bevelEnabled: false, curveSegments: 16 }).translate(0, 0, -0.13), 'carbon']);
+    P.push([new THREE.ExtrudeGeometry(sector(0.25, 0.393, 1.12, 1.62), { depth: 0.01, bevelEnabled: false, curveSegments: 12 }).translate(0, 0, -0.135), 'carbon']);   // the fence the deflector hangs from
+    const scoop = loft([[0.24, 0.02, -0.17, -0.1, 2.6, 0], [0.2, 0.035, -0.18, -0.08, 3, 0], [0.08, 0.035, -0.16, -0.06, 3, 0], [0.0, 0.025, -0.12, -0.06, 2.4, 0]], 16, 2);
+    for (const g of [scoop.skin, scoop.front, scoop.back]) g.translate(0, 0, -(h + 0.05));
+    P.push([scoop.skin, 'carbon'], [scoop.front, 'dark'], [scoop.back, 'carbon']);   // brake-duct intake, mouth facing forward
+  } else {
+    const at = (g, z) => g.translate(-CARDIM.rear, -CARDIM.r, z);
+    P.push([at(plate([[-1.42, 0.16], [-1.42, 0.48], [-1.55, 0.6], [-1.98, 0.64], [-2.02, 0.16]], 0.012), -(h + 0.02)), 'carbon']);
+    for (const [y, x] of [[0.6, -1.8], [0.68, -1.86]]) P.push([at(wing(0.16, 0.008, 0.12, 0.3).translate(x, y, 0), -(h + 0.08)), 'carbon']);
+  }
+  return P;
+}
+const suspGeo = (() => {
+  const S = [], arm = (a, b, ch, th, bb, round) => S.push([strut(a, b, ch, th, 0, bb, round), round ? 'ti' : 'carbon', true]);
+  // Front (bone 1): outboard ends sit inside the wheel, behind the brake drum.
+  arm([2.16, 0.42, 0.12], [1.89, 0.545, 0.69], 0.075, 0.019, 1); arm([1.56, 0.5, 0.18], [1.89, 0.545, 0.69], 0.075, 0.019, 1);   // upper wishbone
+  arm([2.26, 0.22, 0.12], [1.92, 0.185, 0.69], 0.08, 0.02, 1); arm([1.46, 0.2, 0.18], [1.92, 0.185, 0.69], 0.08, 0.02, 1);   // lower wishbone
+  S.push([strut([1.79, 0.49, 0.15], [1.89, 0.21, 0.67], 0.045, 0.026, 0, 1), 'carbon', true]);   // pushrod, lower wishbone up to the rocker
+  arm([2.03, 0.4, 0.13], [2.0, 0.42, 0.69], 0.05, 0.015, 1);   // track rod, ahead of the axle
+  // Rear (bone 3).
+  arm([-1.45, 0.48, 0.13], [-1.72, 0.535, 0.6], 0.075, 0.019, 3); arm([-1.95, 0.4, 0.08], [-1.72, 0.535, 0.6], 0.075, 0.019, 3);   // upper wishbone
+  arm([-1.4, 0.22, 0.2], [-1.68, 0.185, 0.6], 0.08, 0.02, 3); arm([-1.96, 0.24, 0.08], [-1.68, 0.185, 0.6], 0.08, 0.02, 3);   // lower wishbone
+  S.push([strut([-1.58, 0.16, 0.13], [-1.7, 0.52, 0.59], 0.045, 0.024, 0, 3), 'carbon', true]);   // pullrod, upper wishbone down to the gearbox
+  arm([-1.97, 0.31, 0.08], [-1.88, 0.31, 0.6], 0.05, 0.015, 3);   // toe link
+  arm([CARDIM.rear, CARDIM.r, 0.12], [CARDIM.rear, CARDIM.r, 0.6], 0.044, 0.044, 3, true);   // driveshaft, steel
+  S.push([tagBone(new THREE.CylinderGeometry(0.04, 0.034, 0.09, 14).rotateX(Math.PI / 2).translate(CARDIM.rear, CARDIM.r, 0.17), 0), 'dark', true]);   // inboard CV boot
+  for (const front of [1, 0]) for (const [g, key] of cornerGeo(front)) S.push([tagBone(g.translate(front ? CARDIM.front : CARDIM.rear, CARDIM.r, front ? CARDIM.trackF : CARDIM.trackR), front ? 1 : 3), key, true]);
+  return bake(S);
 })();
 // The car reflects the sky above a dark ground, not sky all round: glossy paint shows a horizon line, and its
 // undersides stop glowing with reflected haze. Baked again whenever the sky changes (weatherLook), for every car material.
@@ -4852,51 +4941,156 @@ bakeCarEnv();
 const carMat = m => { CAR_ENV.mats.add(m); m.shadowSide = THREE.DoubleSide; return m; };
 const carStd = (o, wheel) => carMat(lit(new THREE.MeshStandardMaterial({ roughness: 0.85, envMap: CAR_ENV.tex, ...o }), wheel ? 'wheel' : 'car', null, wheel ? 2 : 1));
 const SIDEWALL = COMPOUND.map((_, k) => [0, 0.04, 0.15, 1].map(b => sidewallTex(k, b))), TREAD = COMPOUND.map((_, k) => treadTex(k));   // per compound: sharp, then smeared by more of a turn as the wheel spins faster
-// Bare carbon is satin: a soft sky sheen keeps it grey, not brown.
-const carMats = { carbon: carStd({ color: 0x141518, roughness: 0.6, envMapIntensity: 0.8 }), dark: carStd({ color: 0x08090a, roughness: 0.9 }),
+const carMats = { dark: carStd({ color: 0x08090a, roughness: 0.9 }), ti: carStd({ color: 0x8e9297, roughness: 0.32, metalness: 1 }),   // ti: titanium and steel, the hubs and driveshafts
   tyre: carStd({ map: TREAD[0].map, roughnessMap: TREAD[0].data, bumpMap: TREAD[0].data, bumpScale: 0.15, roughness: 1, envMapIntensity: 0.6 }, true), sidewall: carStd({ map: SIDEWALL[0][0], roughness: 0.55, envMapIntensity: 0.5 }, true),
   rim: carStd({ color: 0x9a9fa5, roughness: 0.3, metalness: 0.9 }, true), cover: carStd({ color: 0x1b1d21, roughness: 0.45, metalness: 0.3 }, true),
   helmet: carStd({ color: 0xf4f4f2, roughness: 0.3 }), visor: carStd({ color: 0x101418, roughness: 0.1, metalness: 0.5 }),
   mirror: carStd({ color: 0xc8ccd0, roughness: 0.04, metalness: 1, envMapIntensity: 1.2 }) };   // mirror glass shows the sky
-// Livery, painted by the shader in the car's own frame (x forward, y up, z across): a contrasting nose, a pinstriped
-// sweep rising along the sidepods, a spine stripe over the engine cover, and sponsor names and the race number as
-// decals projected from the side and from above, like every real F1 car's wrap. Accent: white on dark paint, black on light.
-const LIVERY_TEX = canvasTex(1024, 512, (g, w, h) => {
-  g.clearRect(0, 0, w, h); g.fillStyle = '#fff'; g.textAlign = 'center'; g.textBaseline = 'middle';
-  const f = (px, wgt = 800) => `${wgt} ${px}px "Atkinson Hyperlegible Next", system-ui, sans-serif`;
-  g.font = f(150); g.fillText('SNAPBACK', w / 2, h * 0.17, w * 0.94);        // row 0: sidepod sponsor
-  g.font = f(130); g.fillText('ELASTICA', w / 2, h * 0.5, w * 0.9);           // row 1: engine cover sponsor
-  g.font = f(160, 900); g.fillText('7', w * 0.25, h * 0.83); g.font = f(110); g.fillText('TWANG', w * 0.7, h * 0.83, w * 0.5);   // row 2: number, endplate sponsor
-});
-LIVERY_TEX.wrapS = LIVERY_TEX.wrapT = THREE.ClampToEdgeWrapping;
-const LIVERY_GLSL = `
-  vec3 o = vObj, on = normalize(vObjN); float side = step(.55, abs(on.z)), topF = step(.6, on.y);
-  #define rd(t) (o.z > 0. ? (t) : 1. - (t))   // text reads front to back on the right side, back to front on the left, so it's never mirrored
-  vec3 acc = dot(diffuseColor.rgb, vec3(.2126, .7152, .0722)) > .25 ? vec3(.02) : vec3(.86, .86, .84);
-  // Antialiased by coverage: px is the car-space size of one pixel. A stripe narrower than a pixel fades to the share of
-  // it the stripe covers. (Widening it instead, as before, flooded the whole car with the gold pinstripe from a distance.)
-  float px = max(1e-4, length(fwidth(o)));
+// Livery, painted by the shader in the car's own frame (x forward, y up, z across), as a real team's wrap is: paint,
+// then vinyl, over a carbon tub. Every team on the grid gets its own design, title sponsor and race number (teamLivery),
+// so rivals read as rival teams, not one car in ten colours. Accent: white on dark paint, black on light; gold trims.
+// What makes it read as real, from the reference work on car paint (Autodesk VRED, Unreal's automotive materials):
+// satin paint under a clear coat, glossier vinyl decals, bare carbon below the floor line with its 2x2 twill visible up
+// close, panel joints and fasteners, rubber marbles flicked onto the pods and soot round the exhaust.
+// The decal sheet: each sponsor drawn once for every place it goes, at that place's own shape, so nothing stretches.
+// Red is the accent ink, green the gold. Linear, not sRGB: the channels are coverage.
+const LIVERY = (() => {
+  const S = 2048, F = (px, w = 800) => `${w} ${px}px "Atkinson Hyperlegible Next", system-ui, sans-serif`;
+  const brand = [0, 1, 2].map(b => { const y = 16 + b * 560; return { pods: [16, y, 1200, 200], flap: [16, y + 232, 960, 96], cover: [1248, y, 784, 202], plate: [1248, y + 234, 380, 320] }; });
+  const num = [7, 3, 12, 27, 5, 38, 19, 21, 9, 52, 8].map((n, k) => ({ n, r: [16 + k * 184, 1712, 176, 176] })), nose = [16, 1912, 640, 160];
+  const uv = ([x, y, w, h]) => new THREE.Vector4(x / S, 1 - (y + h) / S, (x + w) / S, 1 - y / S);
+  const out = document.createElement('canvas'); out.width = out.height = S;
+  const tex = new THREE.CanvasTexture(out); tex.anisotropy = renderer.capabilities.getMaxAnisotropy();
+  function draw() {
+    const cv = () => { const c = document.createElement('canvas'); c.width = c.height = S; const g = c.getContext('2d'); g.fillStyle = '#fff'; g.strokeStyle = '#fff'; g.textAlign = 'center'; g.textBaseline = 'middle'; return g; };
+    const A = cv(), G = cv();
+    const text = (g, s, cx, cy, w, h, { wt = 800, slant = 0, track = 0, cut = false } = {}) => {   // fitted to w x h, optionally slanted, tracked, or cut out
+      g.save(); g.font = F(100, wt); g.letterSpacing = `${track * 100}px`; const k = Math.min(h / 72, w / g.measureText(s).width) * 100;
+      g.font = F(k, wt); g.letterSpacing = `${(track * k).toFixed(1)}px`;
+      if (cut) g.globalCompositeOperation = 'destination-out';
+      g.translate(cx, cy); g.transform(1, 0, -slant, 1, 0, 0); g.fillText(s, 0, k * 0.04); g.restore();
+    };
+    const round = (g, x, y, w, h, r) => { g.beginPath(); g.roundRect(x, y, w, h, r); g.fill(); };
+    const loop = (cx, cy, h) => { A.lineWidth = h * 0.16; A.beginPath(); A.ellipse(cx, cy, h * 0.62, h * 0.36, -0.35, 0, TAU); A.stroke(); G.beginPath(); G.arc(cx + h * 0.5, cy - h * 0.3, h * 0.11, 0, TAU); G.fill(); };   // a band, dropped
+    const zig = (x, cy, w, h) => { G.lineWidth = h * 0.09; G.lineJoin = 'round'; for (const dy of [-0.32, 0, 0.32]) { G.beginPath(); for (let i = 0; i <= 6; i++) G.lineTo(x + w * i / 6, cy + h * dy + (i % 2 ? -1 : 1) * h * 0.08 * (1 - Math.abs(dy))); G.stroke(); } };   // a plucked string
+    // The three brands, each in a wide strip (pods, flap, cover) or a near-square plate (endplates).
+    const BRANDS = [
+      ([x, y, w, h]) => { const cx = x + w / 2, cy = y + h / 2;   // SNAPBACK: the dropped-band mark, slanted wordmark, gold rule
+        if (w / h > 2) { loop(x + h * 0.75, cy, h * 0.8); text(A, 'SNAPBACK', x + h * 1.5 + (w - h * 1.6) / 2, cy - h * 0.04, w - h * 1.7, h * 0.66, { slant: 0.2, track: 0.02 }); G.fillRect(x + h * 1.6, y + h * 0.86, w - h * 1.75, h * 0.06); }
+        else { loop(cx, y + h * 0.3, h * 0.42); text(A, 'SNAPBACK', cx, y + h * 0.72, w * 0.92, h * 0.2, { slant: 0.2 }); G.fillRect(x + w * 0.1, y + h * 0.86, w * 0.8, h * 0.035); } },
+      ([x, y, w, h]) => { const cx = x + w / 2, cy = y + h / 2, p = h * 0.06;   // ELASTICA: a boxed logo, the name cut through to the paint
+        if (w / h > 2) { round(A, x + p, y + p, w - 2 * p, h - 2 * p, h * 0.16); text(A, 'ELASTICA', cx, cy - h * 0.03, w - h * 0.9, h * 0.56, { slant: 0.14, track: 0.06, cut: true }); G.fillRect(x + h * 0.5, y + h * 0.8, w - h, h * 0.045); }
+        else { round(A, x + p, y + p, w - 2 * p, h * 0.6, h * 0.08); text(A, 'E', cx, y + p + h * 0.3, w, h * 0.42, { slant: 0.14, cut: true }); text(A, 'ELASTICA', cx, y + h * 0.82, w * 0.9, h * 0.17, { track: 0.06 }); } },
+      ([x, y, w, h]) => { const cx = x + w / 2, cy = y + h / 2;   // TWANG: an upright, tracked wordmark and a plucked string
+        if (w / h > 2) { text(A, 'TWANG', x + (w - h * 1.4) / 2, cy, w - h * 1.6, h * 0.7, { wt: 800, track: 0.12 }); zig(x + w - h * 1.35, cy, h * 1.2, h); }
+        else { zig(x + w * 0.2, y + h * 0.3, w * 0.6, h * 0.42); text(A, 'TWANG', cx, y + h * 0.74, w * 0.9, h * 0.24, { track: 0.12 }); } },
+    ];
+    brand.forEach((r, b) => Object.values(r).forEach(box => BRANDS[b](box)));
+    for (const { n, r: [x, y, w, h] } of num) { G.lineWidth = 7; G.lineJoin = 'round'; G.font = A.font = F(h * 0.95, 800); G.strokeText(n, x + w / 2, y + h * 0.54); A.fillText(n, x + w / 2, y + h * 0.54); }   // gold-edged numerals
+    { const [x, y, w, h] = nose; G.fillRect(x + h * 0.1, y + h * 0.3, h * 0.4, h * 0.4); text(A, 'TENSILE', x + h * 0.7 + (w - h * 0.8) / 2, y + h / 2, w - h * 0.9, h * 0.6, { slant: 0.2, track: 0.04 }); }   // nose: a technical partner
+    const a = A.getImageData(0, 0, S, S).data, gd = G.getImageData(0, 0, S, S).data, o = out.getContext('2d'), id = o.createImageData(S, S), d = id.data;
+    for (let i = 3; i < d.length; i += 4) { d[i - 3] = a[i]; d[i - 2] = gd[i]; d[i] = 255; }
+    o.putImageData(id, 0, 0); tex.needsUpdate = true;
+  }
+  draw(); document.fonts.load(F(100)).then(draw, () => {});   // again once the typeface arrives
+  const pick = (r, k) => uv(r[k]);
+  return { u: { value: tex }, team(i) {   // i: the team's place in TEAM_COLS (10 for any other colour)
+    const t = (i + Math.floor(i / 4)) % 3, sec = (t + 1) % 3, thr = (t + 2) % 3;   // design and title sponsor step at different rates, so no two teams match
+    return { uDesign: { value: i % 4 }, uDec: { value: [pick(brand[t], 'pods'), pick(brand[sec], 'cover'), pick(brand[thr], 'plate'), pick(brand[t], 'flap'), uv(num[Math.min(i, 10)].r), uv(nose), pick(brand[t], 'cover')] } };
+  } };
+})();
+const LIVERY_HEAD = `varying vec3 vObj, vObjN, vObjV; uniform sampler2D tLivery; uniform vec4 uDec[7]; uniform float uDesign;
   #define band(d, hw) clamp(min(((hw) - abs(d)) / px + .5, 2. * (hw) / px), 0., 1.)
-  float sweep = o.y - (.3 + .12 * clamp(-(o.x - .6) / 2.2, 0., 1.));            // rises front to back along the pods
-  float m = clamp((o.x - 2.5) / px + .5, 0., 1.);                              // nose
-  m = max(m, clamp(-sweep / px + .5, 0., 1.) * step(-1.6, o.x) * step(o.x, 1.));   // lower pods in the accent
-  float pin = band(sweep - .035, .012) * step(-1.8, o.x) * step(o.x, 1.2);      // pinstripe, 24 mm
-  m = max(m, band(o.z, .03) * step(.6, o.y) * step(-2., o.x) * step(o.x, .1) * topF);   // spine stripe, 6 cm
-  vec3 col = mix(diffuseColor.rgb, acc, m); col = mix(col, vec3(.85, .62, .1), pin * .9);
-  float az = abs(o.z), lv = band(fract(o.x / .04) * .04 - .02, .006) * topF * step(.3, az) * step(az, .46) * step(-.95, o.x) * step(o.x, -.3) * step(.36, o.y);
+  #define edge(d) clamp((d) / px + .5, 0., 1.)
+  float hash3(vec3 p) { p = fract(p * .1031); p += dot(p, p.zyx + 31.32); return fract((p.x + p.y) * p.z); }
+  // One decal: p on its projection plane (m), inside lo..hi, read from rect r of the sheet. Gradients come from the car's
+  // own smooth coordinates, so no seam shows where one decal's box ends. flip: read from the other side, never mirrored.
+  vec2 decal(vec2 p, vec2 gx, vec2 gy, vec2 lo, vec2 hi, vec4 r, float flip) {
+    if (any(lessThan(p, lo)) || any(greaterThan(p, hi))) return vec2(0.);
+    vec2 sc = (r.zw - r.xy) / (hi - lo), t = (p - lo) * sc;
+    if (flip > .5) { t.x = r.z - r.x - t.x; sc.x = -sc.x; }
+    return textureGrad(tLivery, r.xy + t, gx * sc, gy * sc).rg;
+  }
+  // 2x2 twill carbon, 4 mm tows, projected along the face's main axis. Each tow is a rounded ribbon that glints when seen
+  // across its fibres, so the checker shifts as the camera moves. Fades to its average once a tow is under a pixel.
+  vec2 weave(vec3 o, vec3 n, vec3 v, float px) {
+    vec3 a = abs(n); vec2 p = o.xy, vp = v.xy;
+    if (a.x > a.y && a.x > a.z) { p = o.zy; vp = v.zy; } else if (a.y > a.z) { p = o.xz; vp = v.xz; }
+    vec2 q = p / .004, c = floor(q), f = fract(q);
+    float alongX = step(2., mod(c.x + c.y, 4.)), crown = sin(mix(f.y, f.x, alongX) * 3.1416);
+    vec2 dir = vp / max(length(vp), .25); float k = mix(dir.x * dir.x, dir.y * dir.y, alongX) * .5 + .25 + .25 * (1. - length(dir));
+    float fd = 1. - smoothstep(.0025, .008, px);
+    return vec2(mix(1., (.55 + .9 * k) * (.75 + .4 * crown), fd), fd * ((.5 - k) * .5 - .1 * crown));   // on near-black resin the weave shows in its shine, so roughness carries most of it
+  }
+  float rubber(vec3 o, float px) {   // marbles flicked up by the tyres: specks on the lower pods and floor behind the fronts, and round the diffuser
+    float zone = (1. - smoothstep(.1, .38, o.y)) * smoothstep(1.75, 1.2, o.x) * smoothstep(-1.6, .4, o.x) + (1. - smoothstep(.2, .6, o.y)) * smoothstep(-1.9, -2.2, o.x);
+    return zone * mix(.12, step(.88, hash3(floor(o * 220.))), 1. - smoothstep(.003, .01, px));
+  }
+`;
+const PAINT_GLSL = `
+  vec3 o = vObj, on = normalize(vObjN), gx = dFdx(o), gy = dFdy(o); float px = max(1e-4, length(fwidth(o)));
+  vec3 base = diffuseColor.rgb, acc = dot(base, vec3(.2126, .7152, .0722)) > .25 ? vec3(.02) : vec3(.86, .86, .84), gold = vec3(.85, .62, .1);
+  float sideW = smoothstep(.5, .8, abs(on.z)), topW = smoothstep(.55, .8, on.y);   // decals and stripes ease off where a panel turns away, as vinyl wraps round it
+  // Four designs, each one base colour and one accent with lines that follow the bodywork, which is what designers
+  // praise in the 2025-26 liveries (The Race's designer verdicts): Haas's swoops, Ferrari's pinstriped upper,
+  // Aston Martin's dot gradient, Racing Bulls' accents hugging the form.
+  float m = edge(o.x - 2.5), pin = 0., fade = 0.;   // every design: the nose tip in the accent
+  if (uDesign < .5) {   // sweep: accent lower pods under a gold pinstripe rising to the tail, and a spine stripe
+    float sw = o.y - (.3 + .12 * clamp(-(o.x - .6) / 2.2, 0., 1.));
+    m = max(m, edge(-sw) * step(-1.6, o.x) * step(o.x, 1.)); pin = band(sw - .035, .012) * step(-1.8, o.x) * step(o.x, 1.2);
+    m = max(m, band(o.z, .03) * step(.6, o.y) * step(-2., o.x) * step(o.x, .1) * topW);
+  } else if (uDesign < 1.5) {   // split: the engine cover and wing in the accent above a line falling to the tail, gold at the join
+    float sp = o.y - (.6 - .14 * clamp((-.1 - o.x) / 1.9, 0., 1.));
+    m = max(m, edge(sp) * step(o.x, .2)); pin = band(sp + .02, .008) * step(o.x, .2) * step(-2., o.x);
+  } else if (uDesign < 2.5) {   // fade: the paint breaks into a halftone toward the tail and ends in gloss black
+    float t = clamp((.2 - o.x) / 1.8, 0., 1.); vec2 hp = abs(on.z) > abs(on.y) ? o.xy : o.xz, cell = (fract(hp / .025) - .5) * .025;
+    fade = mix(t * t, edge(.0178 * t - length(cell)), 1. - smoothstep(.006, .02, px));   // dots grow until they join; under a pixel, their share
+    pin = band(o.y - .58 - .1 * clamp(o.x - .3, 0., 1.), .006) * step(.3, o.x) * step(o.x, 1.45) * sideW;   // a pencil line along the tub
+  } else {   // blade: an accent band climbing the pods to the cover, gold along its top edge, and a stripe down the nose
+    float bl = o.y - .15 - (.9 - o.x) * .15;
+    m = max(m, band(bl - .08, .07) * step(-1.5, o.x) * step(o.x, .95)); pin = band(bl - .165, .008) * step(-1.5, o.x) * step(o.x, .95);
+    m = max(m, band(o.z, .05) * topW * step(1., o.x));
+  }
+  vec3 col = mix(mix(base, acc, m), vec3(.012), fade); col = mix(col, gold, pin * .9);
+  float az = abs(o.z), lv = band(fract(o.x / .04) * .04 - .02, .006) * topW * step(.3, az) * step(az, .46) * step(-.95, o.x) * step(o.x, -.3) * step(.36, o.y);
   col = mix(col, col * .25, lv * .7);   // cooling louvres cut into the sidepod tops
-  vec2 duv = vec2(-1.); vec3 dcol = acc;
-  if (side > .5 && o.x > -.45 && o.x < .75 && o.y > .3 && o.y < .5) duv = vec2(rd((o.x + .45) / 1.2), .66 + (o.y - .3) / .2 * .32);   // pods
-  if (side > .5 && o.x > -1.5 && o.x < -.45 && o.y > .55 && o.y < .82) duv = vec2(rd((o.x + 1.5) / 1.05), .34 + (o.y - .55) / .27 * .3);   // engine cover
-  if (topF > .5 && o.x > 2.05 && o.x < 2.45) { duv = vec2(.06 + (o.z + .2) / .4 * .38, .04 + (o.x - 2.05) / .4 * .28); dcol = acc; }   // number on the nose
-  if (side > .5 && o.x < -2.06 && o.x > -2.5 && o.y > .45 && o.y < .82) duv = vec2(.45 + .52 * rd((o.x + 2.5) / .44), .04 + (o.y - .45) / .37 * .26);   // endplates
-  if (duv.x >= 0.) { float a = texture2D(tLivery, duv).a; col = mix(col, m > .5 ? diffuseColor.rgb : dcol, a); }
+  float fl = on.z > 0. ? 0. : 1.;   // text reads tail to nose on the right side, nose to tail on the left
+  vec2 d = vec2(0.);
+  if (sideW > 0.) d = sideW * max(max(decal(o.xy, gx.xy, gy.xy, vec2(-.45, .3), vec2(.75, .5), uDec[0], fl), decal(o.xy, gx.xy, gy.xy, vec2(-1.35, .48), vec2(-.4, .725), uDec[1], fl)),
+    max(decal(o.xy, gx.xy, gy.xy, vec2(-2.5, .45), vec2(-2.06, .82), uDec[2], fl), decal(o.xy, gx.xy, gy.xy, vec2(1.6, .3), vec2(2., .4), uDec[5], fl)));   // pods, engine cover, endplates, nose
+  if (sideW > 0.) d = max(d, sideW * decal(o.xy, gx.xy, gy.xy, vec2(-1.98, .6), vec2(-1.72, .86), uDec[4], fl));   // the race number, big on the shark fin
+  if (topW > 0.) d = max(d, topW * decal(o.zx, gx.zx, gy.zx, vec2(-.2, 2.05), vec2(.2, 2.45), uDec[4], 0.));   // and on the nose, read from behind
+  col = mix(col, fade > .5 ? vec3(.86, .86, .84) : m > .5 ? base : acc, d.r); col = mix(col, gold, d.g);
+  // Panel joints, 2.4 mm: the nose's bolted crash structure, the engine cover behind the roll hoop, the sidepod panel, with Dzus fasteners every 9 cm.
+  float sm = max(band(o.x - 1.55, .0012) * step(az, .3), band(o.x + .25, .0012) * step(.5, o.y) * step(az, .3));
+  sm = max(sm, band(o.x + .2, .0012) * step(.45, az) * step(o.y, .58));
+  sm = max(sm, band(length(vec2(o.x + .225, mod(o.y, .09) - .045)) - .006, .0012) * step(.45, az) * step(.12, o.y) * step(o.y, .54));
+  col *= 1. - .6 * sm;
+  col *= 1. - .5 * rubber(o, px);
+  float cf = edge(.2 - o.y);   // bare carbon below the floor line, as every car since 2022 runs
+  vec2 wv = weave(o, on, normalize(vObjV), px);
+  col = mix(col, vec3(.078, .082, .094) * wv.x, cf);
+  float pRough = mix(.45, .45 + wv.y, cf), pCoat = mix(mix(.12, .06, max(d.r, d.g)), .5, sm), pCoatK = 1. - cf;   // gloss paint (2026 cars went back to it), glossier vinyl, dull joints; bare carbon has no clear coat
   diffuseColor.rgb = col;`;
-function livery(mat) {
-  const b = mat.onBeforeCompile; mat.customProgramCacheKey = () => 'lit-paint-livery';
-  mat.onBeforeCompile = sh => { b(sh); sh.uniforms.tLivery = { value: LIVERY_TEX };
-    sh.vertexShader = 'varying vec3 vObj, vObjN;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vObj = position; vObjN = normal;');
-    sh.fragmentShader = 'varying vec3 vObj, vObjN; uniform sampler2D tLivery;\n' + sh.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\n' + LIVERY_GLSL); };
+const CARBON_GLSL = `
+  vec3 o = vObj, on = normalize(vObjN), gx = dFdx(o), gy = dFdy(o); float px = max(1e-4, length(fwidth(o)));
+  vec2 wv = weave(o, on, normalize(vObjV), px);
+  vec3 col = diffuseColor.rgb * wv.x;
+  // The title sponsor on the rear wing: across the mainplane's top for cameras above, on the flap's trailing face for the one behind.
+  vec2 d = smoothstep(.55, .8, on.y) * step(.7, o.y) * decal(o.zx, gx.zx, gy.zx, vec2(-.48, -2.36), vec2(.48, -2.113), uDec[6], 0.);
+  d = max(d, smoothstep(.2, .45, -on.x) * decal(o.zy, gx.zy, gy.zy, vec2(-.48, .856), vec2(.48, .952), uDec[3], 0.));
+  col = mix(col, vec3(.86, .86, .84), d.r); col = mix(col, vec3(.85, .62, .1), d.g);
+  vec3 ex = o - vec3(-2.42, .44, 0.); float soot = clamp(exp(-dot(ex, ex) / .015) + .6 * exp(-dot(ex.yz, ex.yz) / .01) * step(o.x, -2.3), 0., 1.);   // exhaust soot on the crash structure and the beam wing behind it
+  col *= (1. - .7 * soot) * (1. - .5 * rubber(o, px));
+  float pRough = clamp(roughness + wv.y - .2 * max(d.r, d.g) + .25 * soot, .05, 1.);
+  diffuseColor.rgb = col;`;
+function livery(mat, U, carbon) {
+  const b = mat.onBeforeCompile, kind = carbon ? 'carbon' : 'paint'; mat.customProgramCacheKey = () => 'lit-livery-' + kind;
+  mat.onBeforeCompile = sh => { b(sh); Object.assign(sh.uniforms, U); sh.uniforms.tLivery = LIVERY.u;
+    sh.vertexShader = 'varying vec3 vObj, vObjN, vObjV;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vObj = position; vObjN = normal; vObjV = (inverse(modelMatrix) * vec4(cameraPosition, 1.)).xyz - position;');
+    sh.fragmentShader = LIVERY_HEAD + sh.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\n' + (carbon ? CARBON_GLSL : PAINT_GLSL))
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n roughnessFactor = pRough;')
+      .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\n' + (carbon ? '' : 'material.clearcoat *= pCoatK; material.clearcoatRoughness = clamp(pCoat + geometryRoughness, .0525, 1.);')); };
   return mat;
 }
 const paintCache = new Map();
@@ -4924,24 +5118,29 @@ function bakeCarAO(color) {   // color: one already painted, so the bake adds no
 }
 function makeCar(color, ghost) {
   const g = new THREE.Group(), body = new THREE.Group(), ghostMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.32, depthWrite: false });
-  if (!paintCache.has(color)) {   // race liveries are deep and saturated: the band's hue at paint depth, under a thin hard clearcoat
+  if (!paintCache.has(color)) {   // race liveries are deep and saturated: the band's hue at paint depth, under a gloss clear coat
     const hsl = new THREE.Color(color).getHSL({}), base = hsl.s < 0.2 ? new THREE.Color(color) : new THREE.Color().setHSL(hsl.h, Math.max(hsl.s, 0.8), Math.min(hsl.l, 0.42));   // white, silver and black stay as they are
-    paintCache.set(color, { paint: carMat(livery(lit(new THREE.MeshPhysicalMaterial({ color: base, vertexColors: true, roughness: 0.42, clearcoat: 1, clearcoatRoughness: 0.04, envMap: CAR_ENV.tex, envMapIntensity: 0.8 }), 'paint', null, 1))),
+    const U = LIVERY.team(TEAM_COLS.includes(color) ? TEAM_COLS.indexOf(color) : 10);   // the team's design, sponsors and number, on its paint and its carbon
+    paintCache.set(color, { paint: carMat(livery(lit(new THREE.MeshPhysicalMaterial({ color: base, roughness: 0.45, clearcoat: 1, clearcoatRoughness: 0.12, envMap: CAR_ENV.tex, envMapIntensity: 0.8 }), 'paint', null, 1), U)),
+      carbon: carMat(livery(lit(new THREE.MeshStandardMaterial({ color: 0x141518, roughness: 0.58, envMap: CAR_ENV.tex, envMapIntensity: 0.8 }), 'carbon', null, 1), U, true)),   // satin: a soft sky sheen keeps it grey, not brown
       helm: carStd({ color: hsl.l > 0.85 ? 0x15171a : base, roughness: 0.3 }) });   // the helmet stripe in team colours (black on a white car)
   }
   const lamp = new THREE.MeshBasicMaterial({ color: 0x3a0806 }), mats = { ...carMats, ...paintCache.get(color), lamp };
   const mesh = (b) => { const m = new THREE.Mesh(b.geo, ghost ? ghostMat : b.keys.map(k => mats[k])); m.castShadow = !ghost; return m; };
   body.add(mesh(carGeo));
   const head = mesh(helmetGeo); head.position.set(HEAD.x, HEAD.y, 0); head.rotation.order = 'YXZ'; body.add(head);
-  const wheels = [];
+  // frame: follows the road (its slope); body: rides on the springs above it (dive, roll, chatter); the wheels stay
+  // in the frame, on the road, and the suspension's skinned arms join the two.
+  const frame = new THREE.Group(), wheels = [], bones = [new THREE.Bone()]; body.add(bones[0]);
   for (const [x, z, front] of [[CARDIM.front, CARDIM.trackF, 1], [CARDIM.front, -CARDIM.trackF, 1], [CARDIM.rear, CARDIM.trackR, 0], [CARDIM.rear, -CARDIM.trackR, 0]]) {
-    const pivot = new THREE.Group(), wm = mesh(makeWheelGeo(front ? CARDIM.tyreF : CARDIM.tyreR)); pivot.position.set(x, CARDIM.r, z); pivot.add(wm); body.add(pivot); wheels.push({ pivot, wm, front });
-    if (front) { const d = new THREE.Mesh(deflectorGeo, ghost ? ghostMat : mats.carbon); d.castShadow = !ghost; d.position.z = -Math.sign(z) * 0.07; if (z < 0) d.scale.z = -1; pivot.add(d); }   // over the inner half of the tyre, fin inboard
+    const pivot = new THREE.Group(), wm = mesh(makeWheelGeo(front ? CARDIM.tyreF : CARDIM.tyreR)); pivot.position.set(x, CARDIM.r, z); pivot.add(wm); frame.add(pivot); wheels.push({ pivot, wm, front });
+    const bone = new THREE.Bone(); pivot.add(bone); bones.push(bone);
   }
-  g.add(body);
+  const susp = new THREE.SkinnedMesh(suspGeo.geo, ghost ? ghostMat : suspGeo.keys.map(k => mats[k])); susp.castShadow = !ghost; body.add(susp);
+  frame.add(body); g.add(frame); g.updateMatrixWorld(true); susp.bind(new THREE.Skeleton(bones));
   if (!ghost) { const sh = new THREE.Mesh(new THREE.PlaneGeometry(CAR_AO.LX, CAR_AO.LZ), CAR_AO.mat || bakeCarAO(color)); sh.rotation.set(-Math.PI / 2, 0, 0, 'ZYX'); sh.position.set(CAR_AO.CX, 0.05, 0); g.add(sh); g.userData.ao = sh; }
   body.rotation.order = 'YZX';
-  g.userData = { body, wheels, lamp, head, ao: g.userData.ao }; return g;
+  g.userData = { frame, body, wheels, lamp, head, ao: g.userData.ao }; return g;
 }
 const MU = 1.75;  // tarmac grip
 // Car: 2024 F1 figures where they exist (798 kg minimum mass, ~1000 hp ICE + ERS), drag sized for ~345 km/h.
@@ -6264,7 +6463,7 @@ class Car extends AudioWorkletProcessor {
     this.jit = Float32Array.from({ length: CYL }, () => 1 + rnd() * 0.12);   // cylinder-to-cylinder spread
     this.rivals = Array.from({ length: RIVALS + 1 }, (_, k) => new Rival(k));   // the last voice is the crowd
     Object.assign(this.rivals[CROWD], { crowd: true, ex: 0, exT: 0.15, mur: 0, dir: 1, aS: 1, roarG: 0 }); this.rivals[CROWD].hum = new SVF();
-    for (const k of ['grit', 'box', 'windL', 'windR', 'cvL', 'cvR', 'cwL', 'cwR', 'body', 'road', 'gravel', 'q1', 'q2', 'q3', 'popf', 'surf', 'hiss', 'rumble', 'swish', 'gust', 'crk', 'debf', 'scrub']) this[k] = new SVF();
+    for (const k of ['grit', 'box', 'windL', 'windR', 'cvL', 'cvR', 'cwL', 'cwR', 'body', 'road', 'gravel', 'q1', 'q2', 'q3', 'popf', 'surf', 'hiss', 'rumble', 'swish', 'gust', 'crk', 'debf', 'scrub', 'fan']) this[k] = new SVF(); this.fph = [0, 0];
     this.port.onmessage = e => {
       const d = e.data;
       // A hit (impact speed, m/s): a thud whose pitch sinks, a bright crack of carbon, and for a crash, bits skittering away
@@ -6359,7 +6558,7 @@ class Car extends AudioWorkletProcessor {
     this.box.set(fire * 2, 2.2); this.body.set(Math.min(140, srpmT / 60), 0.7);   // airbox howl at twice firing; the body sits on the crank's own order, low
     this.windL.set(80 + 10 * v, 0.7); this.windR.set(88 + 9.6 * v, 0.7);   // a low rush of air (rolling off above about 900 Hz at 300 km/h), not a hiss
     this.road.set(surf === 2 ? 260 : surf === 3 ? 400 : 110 + 1.4 * v, surf >= 2 ? 0.9 : 0.7);
-    this.gravel.set(2200, 0.8); this.crk.set(2400, 0.6); this.debf.set(3800, 1.5); this.scrub.set(650, 0.9); this.popf.set(1100, 0.8); this.surf.set(380, 0.5); this.hiss.set(3200, 0.7); this.rumble.set(110, 0.6); this.swish.set(700, 0.5); this.gust.set(520, 0.5);
+    this.gravel.set(2200, 0.8); this.crk.set(2400, 0.6); this.debf.set(3800, 1.5); this.scrub.set(650, 0.9); this.popf.set(1100, 0.8); this.surf.set(380, 0.5); this.hiss.set(3200, 0.7); this.rumble.set(110, 0.6); this.fan.set(260, 0.9); this.swish.set(700, 0.5); this.gust.set(520, 0.5);
     const wob = Math.sin(this.t * 31) * 0.03 + Math.sin(this.t * 13.7) * 0.02;
     this.q1.set(1080 * (1 + wob), 24); this.q2.set(1370 * (1 - wob), 24); this.q3.set(1690 * (1 + wob * 0.6), 20);
     const sq = Math.sqrt((surf <= 1 ? 1 : 0) * Math.min(1, Math.max(0, slip - 0.02) * 5) * Math.min(1, v / 8));
@@ -6382,7 +6581,9 @@ class Car extends AudioWorkletProcessor {
     const far = 4 / C * sr; if (Math.abs(tEL - this.eL) > far) { gEL = 0; if (this.egL < 0.005) this.eL = tEL; } if (Math.abs(tER - this.eR) > far) { gER = 0; if (this.egR < 0.005) this.eR = tER; }
     if (Math.abs(tEU - this.eU) > far) { gEU = 0; if (this.egU < 0.005) this.eU = tEU; }
     const boxed = Math.min(1, (sl > 0 && sl < 15 ? 0.3 : 0) + (sr2 > 0 && sr2 < 15 ? 0.3 : 0) + (up > 0 ? 0.6 : 0));
-    const send = 0.03 + 0.2 * boxed + 0.3 * this.tun, aE = pole(3500), fbk = 0.72 + 0.17 * this.tun, damp = 0.35 - 0.17 * this.tun;   // a tunnel rings for about 3 s, its tail darker
+    // A tiled road tunnel rings for 5 to 10 s, longest in the bass (BASt report B80); ours, short and open at both ends,
+    // about 4.9 s (measured: it was 1.8), its tail darker, and fed so its energy stays as it was: longer, not louder.
+    const send = 0.03 + 0.2 * boxed + 0.28 * this.tun, aE = pole(3500), fbk = 0.72 + 0.235 * this.tun, damp = 0.35 - 0.2 * this.tun;
     for (let k = 0; k < this.n; k++) this.aim(this.rivals[k]);
     const cr = this.rivals[CROWD]; if (cr.live) { this.aim(cr); cr.dir = 1; cr.aS = 1; cr.gT *= 2.2; cr.hum.set(700 + 900 * cr.ex, 0.8); cr.roar.set(2400, 2); }   // a crowd, not an exhaust: no directivity
     for (let k = this.n; k < RIVALS; k++) this.rivals[k].gT = 0; if (!cr.live) cr.gT = 0;
@@ -6460,11 +6661,15 @@ class Car extends AudioWorkletProcessor {
       const B = this.fb, Lf = this.fL, lp = this.flp, fi = this.fi, o0 = B[(fi + Lf[0]) & 4095], o1 = B[4096 + ((fi + Lf[1]) & 4095)], o2 = B[8192 + ((fi + Lf[2]) & 4095)], o3 = B[12288 + ((fi + Lf[3]) & 4095)];
       const inR = (me * this.gain + (wL + wR) * 0.5 * this.wGain) * send, hh = (o0 + o1 + o2 + o3) * 0.5;
       lp[0] += (o0 - hh - lp[0]) * damp; lp[1] += (o1 - hh - lp[1]) * damp; lp[2] += (o2 - hh - lp[2]) * damp; lp[3] += (o3 - hh - lp[3]) * damp;   // Householder mix, damped
-      B[fi] = inR + lp[0] * fbk; B[4096 + fi] = inR + lp[1] * fbk; B[8192 + fi] = lp[2] * fbk; B[12288 + fi] = lp[3] * fbk; this.fi = (fi + 1) & 4095;   // about 1 s to fade 60 dB, 3 s in a tunnel
+      B[fi] = inR + lp[0] * fbk; B[4096 + fi] = inR + lp[1] * fbk; B[8192 + fi] = lp[2] * fbk; B[12288 + fi] = lp[3] * fbk; this.fi = (fi + 1) & 4095;   // under 1 s to fade 60 dB, about 5 s in a tunnel
       this.ei = (ei + 1) & 16383;
       l += this.rlL + this.rlR * 0.3 + deck; r += this.rlR + this.rlL * 0.3 + deck;
       this.gain += (on - this.gain) * 0.0005; this.wGain += (this.wOn - this.wGain) * 0.0005; this.t += 1 / sr; this.tun += (this.tunT - this.tun) * 0.0002; this.ambG += (this.ambT - this.ambG) * 0.00005;
-      const L0 = this.ambG > 1e-4 ? this.ambience() * this.ambG * (1 - 0.8 * this.tun) : 0;   // the tunnel shuts the outside out
+      let L0 = this.ambG > 1e-4 ? this.ambience() * this.ambG * (1 - 0.8 * this.tun) : 0;   // the tunnel shuts the outside out
+      // and has its own sound: the jet fans' roar under the roof, with their blade tone (about 200 Hz, a 1.25 m fan at
+      // 1,480 rpm with 8 blades), two fans a hair apart in speed so it beats slowly, as a pair does.
+      if (this.tun > 1e-3 && this.ambG > 1e-4) { const f = this.fph; f[0] = (f[0] + 197 / sr) % 1; f[1] = (f[1] + 197.6 / sr) % 1;
+        L0 += (this.fan.run(rnd()) * 0.5 + (Math.sin(f[0] * 6.2832) + Math.sin(f[1] * 6.2832)) * 0.012 + Math.sin(f[0] * 12.5664) * 0.006) * this.tun * this.ambG; }
       let ml = (l * this.gain + wL * this.wGain + (o0 + o2) * 0.6 + L0) * 0.648, mr = (r * this.gain + wR * this.wGain + (o1 + o3) * 0.6 + L0) * 0.648;
       // The master is raw (after DICE's War Tapes): the whole mix squashed hard and driven into lopsided clipping, like a camera on the pit wall
       const pk = Math.max(Math.abs(ml), Math.abs(mr)); this.cEnv += (pk - this.cEnv) * (pk > this.cEnv ? 0.02 : 0.00015);   // about 1 ms on, 140 ms off
@@ -7476,6 +7681,7 @@ function frame(now) {
   const close = car && (phaseIs('flyin', 'countdown', 'racing', 'paused', 'results', 'replay') || (setup && setup.back === 'paused'));
   post.blur = phaseIs('racing', 'countdown', 'results', 'replay');
   post.dof = lerp(post.dof, close ? 0 : 1, phase === 'flyin' ? Math.min(1, phaseT / 1.5) : follow(dt, 4));   // focus pulls out to full scale for the race
+  if (TUN.lamps) { const p = cam.position; close ? aimTunnelLamps((p.x + car.x) / 2, (p.z + car.z) / 2) : aimTunnelLamps(p.x, p.z); }   // the lamps between the camera and the car
   if (close) aimSun(car.x + Math.cos(car.h) * 45, car.z + Math.sin(car.h) * 45, camMode === 2 ? 95 : 80, 60, car.y);
   else { const lift = overview.y / Math.max(SUN_DIR.y, 0.47); aimSun(overview.x - SUN_DIR.x * lift, overview.z - SUN_DIR.z * lift, overview.ext * 1.25 + overview.span * 2 + 80, overview.y + overview.span, track ? track.gMid : 0); }   // centred on the band's shadow: watch them meet as it lands (a low sun throws it far off: the box stays on the circuit)
   weatherLook(phase === 'paused' ? 0 : dt);
@@ -7493,7 +7699,10 @@ function placeCars(dt) { for (const c of race.cars) placeCar(c === car ? carMesh
 // 10 m back moves its nose 2 px: braking looked like nothing at all. Pitch is a spring hit by this step's push, not a
 // smoothed one, so the nose drops in the same frames the brakes bite, overshoots a touch as the weight lands on the
 // front tyres, and bobs back past level when you let go. Rivals dip too, so you see the car ahead brake.
-const FEEL = { pitch: 0.0018, max: 0.07, w: 20, z: 0.6, roll: 0.00035, rollMax: 0.03 };   // pitch per m/s² (1 deg per g), most pitch (rad), spring (rad/s), damping ratio, roll per m/s² and most roll
+// The wheels stay on the road and the body moves on its springs above them (the suspension's arms swing between), so
+// the most pitch is 1 degree: past that the front wing (6 cm off the road, 3 m ahead of the pivot) or the diffuser
+// would touch the tarmac. A real car, on 30 mm of front ride height and anti-dive geometry, pitches about a quarter of that.
+const FEEL = { pitch: 0.0018, max: 0.018, w: 20, z: 0.6, roll: 0.00035, rollMax: 0.03 };   // pitch per m/s² (1 deg per g), most pitch (rad), spring (rad/s), damping ratio, roll per m/s² and most roll
 function bodyFeel(s, c, dt) {
   const want = clamp((c.axr ?? c.ax ?? 0) * FEEL.pitch, -FEEL.max, FEEL.max);
   s.dive ??= 0; s.diveV ??= 0;
@@ -7506,7 +7715,7 @@ function placeCar(m, c0, dt) {
   const c = carView(c0), ud = m.userData;
   m.position.set(c.x, c.y, c.z); m.rotation.y = -c.h;
   bodyFeel(ud, c, dt);
-  ud.body.rotation.z = c.pitch + ud.dive; ud.body.rotation.x = ud.roll;
+  ud.frame.rotation.z = c.pitch; ud.body.rotation.z = ud.dive; ud.body.rotation.x = ud.roll;
   if (ud.ao) { ud.ao.rotation.z = c.pitch; ud.ao.position.y = 0.05 + CAR_AO.CX * Math.tan(c.pitch); }   // the patch lies on the slope, as the car does
   if (m === carMesh) {   // chassis chatter: heave and pitch, growing with speed squared, so the car smears with its own motion
     const sp = Math.min(1, Math.abs(c.vx) / 90), h = CAM_SHAKE.on && !reducedMotion ? CAM_SHAKE.chatter * sp * sp : 0, v = camShake(last / 1000 + 7.3);
