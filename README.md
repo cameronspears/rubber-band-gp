@@ -453,7 +453,7 @@ What makes the car honest without aids:
 - **The wheel helps you catch a slide.** When the rear steps out past 3°, the front wheels drift towards where the car is going, the way a castored wheel does in your hands. You add the rest of the opposite lock.
 - **You can hear and feel it.** The tyres squeal as a wheel starts to lock or spin. On a controller, the throttle trigger shakes with wheelspin, the brake judders as the wheels lock, and the left grip squirms when the car slides.
 
-The CPU drivers always drive with full aids. They still get no extra grip and no catch-up.
+The CPU drivers match you. When you drive with full aids, so do they. With some or no aids, they drive the way a racing driver would without them: the throttle fed in right to the tyres' limit, which full aids' traction control holds them about 1.5% short of (2% in a storm). Same car either way, no extra grip and no catch-up, and 0 spins over 60 races. Your pace and the rivals' ladder are still measured against the full-aids limit lap, so saved results keep their meaning.
 
 Measured with `node tools/handling-bench.mjs`. First, set moves: the car holds a steady corner, then one input changes for 3 s. Peak slide angle; "spun" means past 45°:
 
@@ -574,10 +574,13 @@ How they drive:
 - **Line and speed.** They follow the racing line and work out the fastest speed for every metre of it. Tyres can't brake and turn flat out at once, so braking that runs into a corner gets only the grip the turn leaves (plus a little: these tyres give more than a textbook friction circle). The fastest driver uses 97% of the grip, the same plan as the braking line, just inside full lock.
 - **Lanes.** Every car plans its lane at the point it's steering towards. A car alongside fences it in on that side, and a car pinned to the edge on a corner exit keeps a car's width. A car alongside is fenced where it actually is, not where the racing line would take it, so two cars go through a corner side by side instead of one turning in on the other. If it's coming across, they move away before it arrives.
 - **Following.** They never drive into the back of anyone. They leave just enough room to stop behind you even if you brake as hard as your car can, the safe-gap rule self-driving cars use ([Mobileye's RSS](https://arxiv.org/abs/1708.06374)), so they still sit right on your gearbox through the corners and take the slipstream. They watch where you're heading as well as where you are: a car drifting into their path counts before it gets there. On the bunched first lap they leave an extra car's length.
-- **Passing.** They wait in the slipstream and go for the inside of the next corner, or either side on a straight. They never stay out on the outside of a corner, where the longer path means they gain nothing.
-- **Yielding.** With no room beside a car that's level or ahead, they back out and tuck in behind. About to be lapped, they take the blue flag: off the line and a lift, so the leader gets by within about 15 seconds.
-- **Defending.** With a car tucked in behind and a corner coming, they make one move to cover the inside, before the braking zone, then hold it, as F1's [driving standards](https://www.formula1.com/en/latest/article/explained-everything-you-need-to-know-about-f1s-driving-standards-guidelines.6VnN5LyImVruJmzaq7kZbh.6VnN5LyImVruJmzaq7kZbh) allow. No moves under braking, none once your nose is alongside their rear wheels (that room is yours), and none against a car closing much faster.
-- **Mirrors.** A car coming up behind faster than it's slowing, that would hit them when they brake for the corner, gets out of the way: they move a car's width aside, quicker than a normal lane change.
+- **Passing.** They wait in the slipstream and go for the inside of the next corner, or either side on a straight. If you've shut the inside, they go round the outside.
+- **Hunting.** Stuck for 1.5 s close behind a car they're quicker than somewhere on that stretch, they go after it. That car stays their target, even once they've pulled out beside it, until they're past or the gap opens.
+- **Fighting.** Going for a gap or alongside a car, they dig deeper than the pace they can hold for a whole race: up to 4% more of the grip (never past the braking line's 97%), so they brake later and carry more speed. Only the attacker does this. Defenders who dig deeper too just cancel it out, and nobody gets past.
+- **The start.** Off the grid they hold their own lane on the run to the first corner and drift onto the line, instead of all diving for it at once.
+- **Yielding.** With no room beside a car that's clearly ahead, they back out and tuck in behind. Level with it, they hold their ground: the other car has to leave them room. About to be lapped, they take the blue flag: off the line and a lift, so the leader gets by within about 15 seconds.
+- **Defending.** With a car tucked in behind and a braking zone coming, they make one move to cover the inside, before they brake, then hold it until the braking is done, as F1's [driving standards](https://www.formula1.com/en/latest/article/explained-everything-you-need-to-know-about-f1s-driving-standards-guidelines.6VnN5LyImVruJmzaq7kZbh.6VnN5LyImVruJmzaq7kZbh) allow. No moves under braking, none once your nose is alongside their rear wheels (that room is yours), and none against a car closing much faster.
+- **Mirrors.** A car coming in hot, one that would hit them at 2 m/s or more when they brake for the corner, gets out of the way: they move a car's width aside, quicker than a normal lane change. A car just sitting on their gearbox doesn't.
 - **Pressure.** A driver with a faster car glued to their gearbox may brake too late into a corner, run wide and leave the inside open. Cool heads crack less often. On these twisty tracks the car in front usually holds the inside, so this is where most passes come from, as on tight street circuits.
 
 **The tow is new physics for everyone.** Right behind another car you get up to 25% less drag, fading out over 40 m. That works for you too.
@@ -623,6 +626,25 @@ The rivals used to cause most of their own crashes. A race bench (`node tools/ra
 Passes fell because many of the old ones were cars bumping each other out of the way. Cars now get past the slow car twice as fast.
 
 Borrowed: the safe following gap from [Mobileye's RSS](https://arxiv.org/abs/1708.06374); one defensive move, no moves under braking and the overlap rule from F1's driving standards; and from [Gran Turismo Sophy](https://ai.sony/blog/dont-cross-that-line-how-our-ai-agent-learned-sportsmanship), the lesson that a driver punished for every touch turns timid, so only the touches that are your fault count (rear-ending, moving across into a car beside you). Fixing these also found a game bug: on one figure-eight track, cars on two stretches side by side touched through the barrier between them at up to 107 m/s. Cars now only touch when they're within 30 m of each other along the lap.
+
+#### Racers, not passengers
+
+Play testing said the safer rivals were scared to pass. The race bench agreed: faster rivals sat behind a mid-pack player for 50 s a race and passed them 0 times after the start. A fourth field tests that: the blind robot at 86% grip, about 3.8% off the limit and slower than 5 of the 7 rivals. Five things were holding them back. They planned off-line braking as if downforce didn't help, so any move meant braking early. They only ever tried the inside, which a defender always shut. A defence fired whenever a corner was within 160 m, which on these tracks is most of the lap. Pulled out to pass, they stopped counting the car as in their way, forgot the attack and tucked back in. And they braked hard for a car level with them, or dodged one that was only following closely.
+
+Shipped version against now, 60 races per field (these tracks have changed since the table above, so the numbers differ from it):
+
+| Per 60 races | Before | After |
+|---|---|---|
+| Passes, CPU only | 449 | 1,011 (2.3×) |
+| Side by side, CPU only, per race | 13 s | 29 s |
+| Touches caused by rivals, CPU only | 27 | 28 |
+| Mid-pack robot: faster rivals stuck behind it, per race | 50 s | 26 s |
+| Mid-pack robot: side by side with it, per race | 4 s | 21 s (5×) |
+| Mid-pack robot: rivals pass it after the start, per race | 0.0 | 0.6 |
+| Touches caused by rivals, the three blind-robot fields | 79 | 166 |
+| Hard touches (over 4 m/s), all four fields | 473 | 351 |
+
+The price of fighting is contact: against a robot that never gives room, rivals now cause twice as many touches, because they hold their ground instead of backing off. Hard touches still fell.
 
 ### Every device drops the same band
 
@@ -782,7 +804,7 @@ tools/corner-bench.mjs      Measures how harsh the circuits are: slow corners pe
 tools/line-bench.mjs        Measures the braking line: robot drivers that only read its colours drive 30 tracks
 tools/brake-bench.mjs       Measures braking: how fast it shows on screen, and how forgiving the trigger is
 tools/handling-bench.mjs    Measures each driving aids level: set moves, robot drivers of different skill, CPU races
-tools/race-bench.mjs        Measures race craft: whole races, who touches whom, passes, and time stuck behind a slow car
+tools/race-bench.mjs        Measures race craft: whole races, who touches whom, passes, fights, and time stuck behind a slower car
 tools/gearbox-bench.mjs     Measures the gearboxes: launches, shift points, downshifts, and robots that shift like people
 tools/frame-bench.mjs       Measures frame time: races in real Chrome at a MacBook Air's screen size and times every pass
 tools/sound-bench.mjs       Measures the sound: a robot's lap through the game's own synth, for loudness, squeal and speed you hear
@@ -796,7 +818,7 @@ Built with [three.js](https://threejs.org) r147 and the Web Audio API. No other 
 
 ### The car model
 
-The car is built in code from the 2024 FIA Technical Regulations, not downloaded. It has a 3.6 m wheelbase, is 2.0 m wide and 0.95 m tall, and runs 18-inch wheels on 720 mm tyres (305 mm wide at the front, 405 mm at the rear). It has a four-element front wing, halo, sidepods with cooling louvres, floor, diffuser, a rear wing with DRS flap, actuator pod and beam wing, rear brake ducts with their winglets, and visible suspension. The details you stare at from the chase camera are there too: mirrors with real glass that shows the sky, on stalks with a vane; the T-camera and antenna on the airbox; padded headrest wings; and a helmet striped in the team's colour. The driver's head leans out in corners, nods under braking and turns where the wheel points. The rain light and the LED strips on the rear-wing endplates flash under heavy braking, as they do when a real car harvests energy. The tyres follow rFactor 2's tyre shader: rubber is a charcoal grey (sRGB 53), not black, which in warm light had read as brown. The tread is matte and scuffed where it meets the road, with little torn ridges of graining, and darker and stickier at the shoulders, where marbles of shed rubber cling. The sidewall is satin, lettered in the compound's colour as Pirelli marks it: yellow for the medium slick, green for intermediates, blue for full wets. Intermediates and wets carry their grooves.
+The car is built in code from the 2024 FIA Technical Regulations, not downloaded. It has a 3.6 m wheelbase, is 2.0 m wide and 0.95 m tall, and runs 18-inch wheels on 720 mm tyres (305 mm wide at the front, 405 mm at the rear). It has a four-element front wing, halo, sidepods with cooling louvres, floor, diffuser, a rear wing with DRS flap, actuator pod and beam wing, rear brake ducts with their winglets, and visible suspension. The details you stare at from the chase camera are there too: mirrors with real glass that shows the sky, on stalks with a vane; the T-camera and antenna on the airbox; padded headrest wings; and a helmet striped in the team's colour. The driver's head leans out in corners, nods under braking and turns where the wheel points. The rain light and the LED strips on the rear-wing endplates flash under heavy braking, as they do when a real car harvests energy. The tyres follow rFactor 2's tyre shader: rubber is a charcoal grey (sRGB 53), not black, which in warm light had read as brown. The tread is matte where it meets the road and darker at the shoulders, with only a trace of scuffing and shed rubber: more read as gunk from the chase camera. The sidewall is satin, lettered in the compound's colour as Pirelli marks it: yellow for the medium slick, green for intermediates, blue for full wets. Intermediates and wets carry their grooves.
 
 Measured against those rule-book sizes (length, width, height, wheelbase, wheel size, both tyre widths), the old downloaded kit car was off by 55% on average: its wheels were 83% too big and it stood 70% too tall. The built car is off by 0.1%. It draws in the same time (3.5 ms a frame at 1280 × 720 on Apple M4, against 3.6 ms) and saves a 223 KB model download plus the loader script.
 
