@@ -800,7 +800,9 @@ Over 300 drops (100 each of large, medium and small):
 - **The coast goes on the low side.** In the ocean town the sea faces the lap's low side, as a harbour front is a town's lowest street, and the water sits a few metres under the lowest road near it. The hills sink to the sea only past the road's banks, and the slope down to the water widens where the land stands high. Before, the sea faced a random way and flattened the land under the road after it was graded, leaving the banks standing as a block of land (l-79203). Steep drops after the sea on 16 coast tracks: 905 → 0.
 - **Lakes and car parks only on near-level ground.** Water lies level, so on a hillside a lake dug a pit (45 m on l-4). A lake now shrinks until the ground under it spans 14 m or less, a car park needs ground within 12 m, and both get banks 2.5 m out per metre dug. Steep drops from scenery on 20 inland tracks: 36 → 0, with 22 of 25 lakes and car parks kept.
 
-Across all 7,500 featured-hunt drops, tracks with any land defect: 932 before this work, 139 now (road edges over a drop 836 → 37). Still to fix: 138 spots steeper than 1 in 1.5, mostly beside bridge ends on a handful of tracks (worst l-5010).
+- **A bridge carries on over a cutting.** Where a bridge's approach runs on the hillside right beside a sunken road, there's no room for a bank between them, and the land dropped in a near-vertical step. Now the bridge is lengthened over it on pillars, as engineers lengthen one over a cutting, and gaps of a few metres between two spans become one deck. Spots steeper than 1 in 1.5 over all 7,500 drops: 138 → 4.
+
+Across all 7,500 featured-hunt drops, tracks with a land defect (folds aside): 932 before this work, 103 at the last release, 42 now. Still to fix: 28 road edges just over 0.5 m above the land, 18 places a bridge deck runs within 1.5 m of the ground, 6 short raised stretches beside a bridge with air under them, and 4 steep spots.
 
 ### Nothing stands on the road, and everything beside it is solid
 

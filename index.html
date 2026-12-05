@@ -2484,7 +2484,7 @@ function spansOf(T, add) {   // add: [[i, level below], ...] raised road whose b
   } }
   const sp = T.spanBase[0].slice(), low = T.spanBase[1].slice();
   for (const [i, lv] of add || []) { T.spanBase[0][i] = sp[i] = 1; T.spanBase[1][i] = low[i] = Math.min(low[i], lv); }
-  for (let i = 0; i < M; i++) if (sp[i] === 1) for (let k = 2; k <= 6; k++) if (sp[w(i + k)] === 1) { for (let q = 1; q < k; q++) if (T.L[w(i + q)] > 0.25) { sp[w(i + q)] = 1; low[w(i + q)] = Math.min(low[i], low[w(i + k)]); } break; }   // no bank islands a few metres long between two spans
+  for (let i = 0; i < M; i++) if (sp[i] === 1) for (let k = 2; k <= 6; k++) if (sp[w(i + k)] === 1) { for (let q = 1; q < k; q++) { const j = w(i + q); sp[j] = 1; low[j] = Math.min(low[i], low[w(i + k)]); T.L[j] = Math.max(T.L[j], Math.min(T.L[i], T.L[w(i + k)])); } break; }   // no bank islands, or road left on the ground, a few metres long between two spans: one deck, on pillars all along
   const abut = [];
   for (let i = 0; i < M; i++) if (sp[i] === 1) for (const st of [-1, 1]) if (!sp[w(i + st)]) {
     abut.push([i, st]);
@@ -2568,7 +2568,8 @@ function* groundSteps(T) {   // groundOf in slices of 64 road samples, so the la
   // another road's cutting takes away stands on a span instead, over the land as it is. Then the ground again, but only
   // near what changed: every square within R1 of a stretch that became a span or lost its bank, from every stretch that reaches it.
   for (let round = 0; round < 12; round++) {
-    yield; const add = new Map(); for (let k = 0; k < n; k++) if (EMB[k] > CAP[k] + 0.3 && Math.min(Math.abs(EI[k] - CI[k]), T.M - Math.abs(EI[k] - CI[k])) > 6) for (let q = -3; q <= 3; q++) { const i = (EI[k] + q + T.M) % T.M; if ((T.L[i] > SPAN_MIN || T.L[i] > SPAN_MIN / 2 && T.E[i] - CAP[k] > SPAN_MIN) && T.span[i] !== 1) add.set(i, Math.min(add.get(i) ?? Infinity, CAP[k])); }   // and 12 m either way: a span grown one stretch at a time would take a round per stretch. A bank meeting its own span's clearance (within 6 samples along the lap) is an abutment's wall, not a clash
+    const bySpan = new Uint8Array(T.M); for (let i = 0; i < T.M; i++) if (T.span[i] === 1) for (let q = -40; q <= 40; q++) bySpan[(i + q + T.M) % T.M] = 1;   // by a bridge, a road at grass level whose bank another road's cutting takes 8 m+ away stands on the bridge too: a longer span, as engineers lengthen one over a cutting
+    yield; const add = new Map(); for (let k = 0; k < n; k++) if (EMB[k] > CAP[k] + 0.3 && Math.min(Math.abs(EI[k] - CI[k]), T.M - Math.abs(EI[k] - CI[k])) > 6) for (let q = -3; q <= 3; q++) { const i = (EI[k] + q + T.M) % T.M; if ((T.L[i] > SPAN_MIN || T.L[i] > SPAN_MIN / 2 && T.E[i] - CAP[k] > SPAN_MIN || T.E[i] - CAP[k] > 2 * SPAN_MIN && bySpan[i]) && T.span[i] !== 1) { add.set(i, Math.min(add.get(i) ?? Infinity, CAP[k])); if (T.L[i] <= SPAN_MIN / 2) T.L[i] = Math.max(T.L[i], T.E[i] - CAP[k]); } }   // and 12 m either way: a span grown one stretch at a time would take a round per stretch. A bank meeting its own span's clearance (within 6 samples along the lap) is an abutment's wall, not a clash
     if (!add.size) break;
     const was = SPN; spansOf(T, [...add]); SPN = T.span.map(v => v === 1);
     const changed = []; for (let i = 0; i < T.M; i++) if (SPN[i] !== was[i]) changed.push(i);
