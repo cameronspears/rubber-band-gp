@@ -43,10 +43,12 @@ Race at **dawn**, in the **day**, at **sunset** or at **night**. Pick it on the 
 ![The same circuit at dawn, day, sunset and night](docs/time-of-day.jpg)
 
 Each one is a fixed look, tuned once, like the time presets in Forza Horizon and Gran Turismo 7:
-- **Dawn**: a low sun in clean air, so the sky goes pink and lilac, with mist lying in the valleys.
+- **Dawn**: a low sun under a real photographed sky, lilac with pink high cloud, and mist lying in the valleys.
 - **Day**: the measured afternoon light from [The light is measured](#the-light-is-measured).
-- **Sunset**: a low 2,700 K sun in dusty air. Long shadows, orange clouds, and walls that glow.
+- **Sunset**: a low 2,700 K sun under a real photographed sky of golden high cloud. Long shadows and walls that glow.
 - **Night**: floodlit like Singapore's and Losail's night races. Poles 16 m tall stand behind the fences every 32 m, and their lamps glow and flare. The light falls in pools from those lamps, worked out once per track the way games bake lights into a lightmap, so it fades past the fences and up the walls. Where no pole fits, on a bridge or past the pits, lamps hang overhead instead, so no part of the lap is dark. Underpasses and the tunnel get their own bright lamps. The world beyond goes dark, windows light up one by one, and above it all is a navy sky with stars, a moon, and the glow of the lights near the horizon.
+
+**Real skies when the sun is low.** Dawn and sunset use photographed skies (CC0 "pure sky" panoramas from Poly Haven) instead of the drawn one. The drawn sky could only tint one day's cumulus orange or pink, which looked painted: real low-sun skies are mostly blue or lilac, warm only round the sun, with different clouds. Each photo is turned so its sun sits where the game's sun is, set to the same total skylight as the drawn sky at that hour (measured), and the haze takes the photo's own horizon colour. The photo also lights the scene, since the paint, puddles and sky-light bake all read the sky. Each is a 64 to 130 KB webp. By day the drawn sky stays: a clear-sky photo lost to it (see [Judged against photos](#judged-against-photos)).
 
 The sun, the clouds' shadows, the haze, the light baked into each track, and what the paint reflects all move together. A low sun needs the camera to open up, as a real one would: about 1.5 stops at dawn and 1.7 at sunset.
 
@@ -66,13 +68,13 @@ Borrowed from the best: a timing strip at the top like F1 TV's, with your positi
 | Rewind (hold) | Backspace | Y | Rewind button |
 | Back on track | R | X | |
 | Braking line on or off | L | Left bumper | Pause menu |
-| Camera (chase, T-cam, far chase) | C | Right bumper or View | |
+| Camera (chase, T-cam, far chase, drone) | C | Right bumper or View | |
 | Sound on or off (volume in the pause menu) | M | | Pause menu |
 | Pause | Esc or P | Menu | Pause button |
 
 **Gearbox.** Pick it on the track screen or in the pause menu. **Automatic** shifts itself. **Manual** is a real F1 car: you shift, and the car works the clutch, blips your downshifts, refuses a downshift that would over-rev, and drops to a low gear before you stall. **Clutch** hands you all of it: hold the clutch to change gear, rev it up and let it out to launch, blip the throttle to match revs on the way down, or stall it. You start in neutral. In both manual modes the rev dial round the gear becomes an F1 wheel's shift lights: green, yellow and red as the revs climb, all blue to shift. They learn your reaction time, so the blue comes on early enough for you. Click your downshifts as early as you like: each one waits and goes in the moment the revs allow. The bumpers become paddles, so the braking line moves to the d-pad (up) and the camera to View.
 
-**Controllers.** Xbox, PlayStation, Switch Pro, 8BitDo and most other pads work as soon as you press a button. Menus work like a console racer's: the d-pad or stick moves, left and right change a setting, A picks, B goes back on every screen, and the bottom of each menu shows your controller's own buttons. Wheels move with their d-pad; a wheel without one moves by turning, any button picks, and your pause button goes back. On a keyboard the arrows, Enter and Esc do the same. On-screen hints switch to your controller's own button names. In Chrome and Edge you can feel the car through the pad (see below). Set rumble to full, soft or off in the pause menu.
+**Controllers.** Xbox, PlayStation, Switch Pro, 8BitDo and most other pads work as soon as you press a button. Menus work like a console racer's: up and down walk every item in order and wrap round, so nothing is ever off to one side; left and right change a setting, A picks, B goes back on every screen, and the bottom of each menu shows your controller's own buttons. Wheels move with their d-pad; a wheel without one moves by turning, any button picks, and your pause button goes back. On a keyboard the arrows, Enter and Esc do the same. On-screen hints switch to your controller's own button names. In Chrome and Edge you can feel the car through the pad (see below). Set rumble to full, soft or off in the pause menu, or in Settings on the start screen (Options or Menu opens it).
 
 **What you feel.** Copied from how Forza, Gran Turismo 7 and the F1 games use a pad, then tuned with a robot driver that laps the track and logs every rumble command. Clean driving is quiet, so the moments that matter stand out:
 
@@ -82,7 +84,7 @@ Borrowed from the best: a timing strip at the top like F1 TV's, with your positi
 - **Car:** a thump on every upshift, a blip on downshifts, the rev limiter bouncing, ABS pumping when you brake hard mid-corner, and impacts.
 - **The grid:** still while you rev, then one thump at lights out. A pulse that grew as you revved felt to a play tester like a warning, as if she was doing something wrong.
 
-**PS5 triggers.** Browsers can't reach the DualSense's adaptive triggers on their own. In Chrome or Edge, pause and press **PS5 triggers** once to connect the controller directly. The brake then firms up as you squeeze it and judders under ABS. The throttle gets a light spring and shakes with wheelspin, the rev limiter and each upshift. On Xbox controllers under Windows, the triggers buzz for ABS, wheelspin and upshifts instead.
+**PS5 triggers.** Browsers can't reach the DualSense's adaptive triggers on their own. In Chrome or Edge, turn on **PS5 triggers** once, in Settings on the start screen or in the pause menu, and pick your controller. After that they reconnect by themselves whenever the controller pairs or wakes, until you turn them off. The brake then firms up as you squeeze it and judders under ABS. The throttle gets a light spring and shakes with wheelspin, the rev limiter and each upshift. On Xbox controllers under Windows, the triggers buzz for ABS, wheelspin and upshifts instead.
 
 Big moments briefly quiet the background textures. Rumble motors don't turn at all below about 15% power, so every cue is lifted above that, and events start with a short kick.
 
@@ -90,9 +92,17 @@ Big moments briefly quiet the background textures. Rumble motors don't turn at a
 
 Every track has a code like `m-204` (size and seed) in the page address. Send someone the link and they get the exact same drop, the same circuit and the same physics. Your best lap and a ghost of it are saved in your browser per track.
 
-**Featured tracks.** Not sure which band to drop? The start screen has 11 featured tracks, each the standout of its kind from 4,000 simulated drops: the most bridges, roads stacked three high, the most hairpins, the biggest climb, the fastest lap, the longest straight and more. Each shows a map of its circuit before you pick it.
+**Featured tracks.** Not sure which band to drop? The start screen has 11 featured tracks from 7,500 simulated drops. Nine are shaped like real F1 circuits: every drop is measured against 20 real circuits from the [TUM racetrack database](https://github.com/TUMFTM/racetrack-database), driven by this game's own car (it laps Monza in 1:16.9, against a real pole of about 1:18.8). Those nine come from the 45 drops closest to the real range on lap length, corners, longest straight, average speed and braking, with at most one bridge, and each is the standout of its kind: the most like a real circuit, a power circuit, the most technical, the stop-and-go, a figure of eight like Suzuka and more. Each note names the real circuit it is closest to. The last two are the weird ones: the most bridges, and roads stacked three high. Each shows a map of its circuit before you pick it.
 
-The featured list belongs to the current drop physics: change the band and every track changes. After any change to the drop, run the check (about 5 seconds). If it reports changed tracks, run the hunt, which takes about half an hour on 10 cores and rewrites the list in `index.html`. Neither needs anything installed beyond Node.
+The featured list belongs to the current drop physics: change the band and every track changes. After any change to the drop, run the check (about 5 seconds). If it reports changed tracks, run the hunt, which rewrites the list in `index.html`. The first hunt after a physics change drops every band (about 13 minutes on 4 cores). Every drop it measures is kept in `tools/.seed-cache.json`, keyed by the exact game code that made it, so changing the picker and hunting again takes about 3 seconds. Neither needs anything installed beyond Node.
+
+| Featured tracks, measured against 20 real F1 circuits | Before | Now |
+|---|---|---|
+| Inside the real range on every measure | 0 of 11 | 1 of 11 |
+| Outside on one measure at most | 0 of 11 | 9 of 11 |
+| Measures missed, all 11 tracks together | 60 | 15 |
+| One bridge at most | 2 of 11 | 9 of 11 |
+| Average lap | 3.8 km | 5.1 km |
 
 ```bash
 node tools/seed-hunt.mjs check
@@ -266,7 +276,26 @@ Measured with the game's own car and physics:
 | CPU races, 10 tracks, 8 cars: winner's average lap | 86.6 s | 81.1 s |
 | Same races: wall hits, and car-seconds off the track | 1,546, 71 s | 584, 18 s |
 
-Every one of the 30 tracks got quicker. Letting the line use more of the track's width, or practising longer, gained under 0.1% and made the line harder to follow, so it doesn't. Building the line takes about 0.1 to 0.2 s per track, once, when the band lands (it used to take 20 ms). Tracks that are only built to check they can be raced skip the line.
+Every one of the 30 tracks got quicker. Tracks that are only built to check they can be raced skip the line.
+
+**Practised longer, and wider.** The practice now starts with much longer sweeps (up to 256 m each side of a point) before the short ones. The line may also come to 1.2 m from the white line instead of 1.8 m, the same widest line the CPU drivers already allow themselves. The tyres grip right to the line, so the old margin left road unused. A perfect robot driving the CPU plan on the same 30 tracks, 2 laps each, averaged:
+
+| | Before | Now |
+|---|---|---|
+| Driven lap, 30 tracks summed | 2,215.9 s | 2,195.5 s (0.9% faster) |
+| Its time with the car's centre past the white line, per lap, summed | 0.0 s | 2.6 s |
+| CPU races (6, Pro field): spins, off road | 0, 0.0 s | 0, 0.1 s |
+| Corners the braking-line drivers reach too fast, per lap, all 30 tracks | 1 | 1 |
+
+What didn't make it, measured the same way:
+- **Finer nudges (0.15 m) after the long sweeps.** The perfect robot gains another 0.5%, but the stand-ins for players in `tools/handling-bench.mjs` run off the road far more (with no aids, a wheel driver spun 61 times instead of 16). That's speed only a robot can use.
+- **Fine nudges without the long sweeps first, or a second round after them.** The lap timer finds wiggles it likes that the car can't follow: the planned lap gets quicker and the driven lap slower.
+- **Closer to the edge than 1.2 m.** The robot starts putting the car over the white line, and the driven lap stops improving.
+- **A limit on how fast the car can build cornering force.** It didn't stop the wiggles and made the line slower.
+
+The modern F1 lesson is the reason this works by lap time and not by rule. Late apexes, V-shaped corners in the 2022 to 2025 ground-effect cars, and slower sweeps in the energy-limited 2026 cars all follow from what each car can do ([Autosport](https://www.autosport.com/f1/news/the-v-shaped-driving-demand-that-has-hurt-magnussen-in-f1-2023/10519612/), [The Race](https://www.the-race.com/formula-1/what-weve-learned-about-f1-2026-driving-styles-so-far/)). A line timed on this game's own car finds whichever style suits this car.
+
+Building the line takes about 0.15 s per track, in slices of under 3 ms, one slice per frame while you pick a track, so the screen never stops. It used to run in one go, a 0.1 s freeze. If you drop before it's done, the landing finishes it.
 
 ### A braking line that's hard to get wrong
 
@@ -352,7 +381,7 @@ A held gas key on Off also launches cleanly: 0 to 100 km/h in 2.19 s instead of 
 **Harder levels with real consequences.** On a controller, keyboard or touch screen, Some and Off get a little help underneath that a wheel with pedals doesn't, so a mistake costs time without being hopeless. Neither holds your line the way Full does: come in too fast and you run wide. Both brake each axle to its own grip, so you stop where you meant to.
 
 - **Some:** slides are held at about 7°, the brakes ease off as you reach the corner's speed, as on Full, and traction control holds back a little power.
-- **Off:** slides are held at about 18° and there's no traction control. You never spin, but a slide costs more, you brake for yourself, and all the power is yours to use.
+- **Off:** slides are held at about 18° and there's no traction control. You never spin, but a slide costs more, you brake for yourself, and on a controller too much throttle spins the rear tyres (see "Brakes you can trust, exits you have to earn" below).
 - **The more you turn off, the more a good driver gains.** A careful driver laps about 0.6% faster than Full on Some and 1.5% faster on Off; a clumsy one loses the most on Off. Gran Turismo 7's [manual](https://gran-turismo.com/us/gt7/manual/drivingoption/03) warns that its aids cost speed, and Forza pays a bonus for each one you switch off. On both levels a careful driver beats Full, since players accept help that keeps the sense of earning it ([Gonçalves et al., CHI 2024](https://techandpeople.github.io/downloads/2024_chi_balancing.pdf)). DiRT Rally 2.0 grades its assists the same way, [from 0 to 5](https://racinggames.gg/article/dirt-rally-20-driving-assists-guide-which-driving-assists-should-you-turn-off-first) instead of on or off.
 - **Tried and dropped:** a hidden copy of Full under both, after Forza's [Normal steering](https://support.forza.net/hc/en-us/articles/4409761195923-FH5-Wheel-Setup-and-Tuning): nobody spun, but nothing you did had a consequence. And an Off that spins: a clumsy controller driver spun about 6 times a lap, a step too far above Some.
 
@@ -366,6 +395,42 @@ Measured with `node tools/handling-bench.mjs`, 36 laps per robot, lap time again
 | Clumsy, keyboard | 397 s off the road, 4.4% slower, 3 runs unfinished | 425 s off the road, 8.0% slower |
 
 No robot spins on either. When a robot sits stuck in gravel, faces the wrong way or wanders off for 3 s, it presses R, as you would. Unfinished runs are robots that lose their way on a track and run out of time, without spinning. Wheel-and-pedal results and CPU races are unchanged.
+
+**Brakes you can trust, exits you have to earn.** A play tester on a controller with aids off spun on the brakes however gently they squeezed. The bench agreed: of 229 slides past 10° a clumsy controller driver had on Off, 213 started on the brakes, and capping the trigger at 20% still left 40. Two causes, two fixes:
+
+- **The rear was too light under braking.** Braking shifts weight to the front. The car worked out that shift from its whole deceleration, but the tyres only counted the cornering downforce, not the extra the car brakes on. So a hard stop took 57% of the load off the rear tyres and the rear swapped ends in any turn. Now the shift is measured against the load the car actually brakes on. This is physics, so it helps every car and every setting: a wheel-and-pedals driver on Off spins 21 times in 36 laps instead of 48.
+- **The front wheels help you catch it.** On a controller, keyboard or touch screen, the front wheels already turn a little toward a slide by themselves. Under braking they now do it up to 7 times harder, the way Forza's [Normal steering](https://support.forza.net/hc/en-us/articles/4409761195923-FH5-Wheel-Setup-and-Tuning) catches a controller driver. A thumb can't countersteer as fast as a rear steps out under brakes. Real road cars do the same job with [cornering brake control](https://en.wikipedia.org/wiki/Cornering_brake_control). We tried that too (easing the rear brake in a slide), and it made no difference here, since the rear brake wasn't the cause.
+
+Easier brakes would make Off too easy, so the challenge moves to the exit. With traction control off in Gran Turismo 7 or the F1 games, the throttle out of a slow corner is the skill. Now it is here too: on a controller, Off lets the throttle ask 45% of the way past what the rear tyres have left, so a thumb that floors it spins the rears and the car slides (still caught at 18°). The trigger rumbles and the tyres squeal as they spin. Squeeze it on and you're fine. Keys keep their foot (above), since a key can't feather. A first try let the throttle ask for everything: a clumsy driver went twice as slow and failed 7 of 12 tracks, which is awful, not balanced.
+
+Measured with `node tools/handling-bench.mjs`, 36 laps per robot, aids off on a controller:
+
+| | Before | Now |
+|---|---|---|
+| Clumsy driver: slides that start on the brakes | 213 | 15 (14x fewer) |
+| Clumsy driver: slides that start on the throttle | 16 | 99 |
+| Clumsy driver: time off the road | 368 s | 166 s |
+| Clumsy driver: lap time against Full | 2.3% slower | 2.5% slower |
+| Careful driver: lap time against Full | 1.5% faster | 1.4% faster |
+| Stamp the brakes mid-corner, 200 km/h: peak slide | 8.3° | 5.2° |
+| Trail the brakes in, 200 km/h: peak slide | 9.7° | 5.7° |
+
+A clumsy driver loses as much time as before, so Off is just as hard overall. The difference is where you lose it. On Some, the clumsy driver's time off the road falls from 390 s to 53 s. Full aids barely change (peak slides move by 0.1 to 0.2°) and the CPU drivers still have 0 spins in races.
+
+**Steering that goes where your thumb goes.** A play tester felt the car understeer. The car itself was fine: its front wheels turn up to 22°, against [17° to 21°](https://www.gtplanet.net/forum/threads/debate-about-real-f1-steering-rotation-angle.305406) on a real F1 car, it answers a flick of the stick in 40 to 150 ms, and it's balanced close to neutral (real teams aim for a [touch of understeer](https://f1chronicle.com/understeer-vs-oversteer-in-f1-explained)). The stick was the problem, three ways:
+
+- **A thumb pushes up and out, not straight out.** The game read only the stick's left-right part, so full tilt at 45° gave 57% of the turn. Now the stick is read as a push and a direction, the "2D steering" from [Inversus](https://www.gamedeveloper.com/design/interpreting-analog-sticks-in-inversus): how far you push sets the turn, at full strength up to 55° above sideways, fading to nothing straight up. Straight sideways reads as before.
+- **The middle was numb.** A 12% dead zone and a steep curve gave 31% of the turn at half stick. Now a round 5% dead zone ([Doing thumbstick dead zones right](https://www.gamedeveloper.com/disciplines/doing-thumbstick-dead-zones-right)) and a near-straight curve give 44%.
+- **Full stick had nothing more to give.** It asked for exactly the tyres' grip, and corners at the braking line's speed need 97% of it, so you drove with the stick against its stop. A real F1 wheel has more angle than any corner needs. Now full stick asks 110% of the grip, so those corners sit near 88% of the stick, and pushing past the grip makes the front slide wide, which you can feel and back out of. Keys still stop at the grip: a key is all or nothing, so a held key would always ask too much.
+
+| Thumb on the stick | Before | Now |
+|---|---|---|
+| Full tilt, straight sideways | 100% of the turn | 100% |
+| Full tilt, 45° up | 57% | 100% |
+| Full tilt, 60° up | 31% | 83% |
+| Half tilt, 45° up | 16% | 44% |
+
+Measured with `node tools/steer-bench.mjs` (a driver at the braking line's speed with a 0.12 s reaction, full aids, 24 laps): corner time with the stick pinned at its stop fell from 17% to 4%, and time 2 m or more wide of the line from 28 s to 24 s. The handling bench's careful driver now spends 0 s off the road on Full (12 s before). Keys are unchanged (50% pinned against 51%). The clumsy keyboard robot on Off reads 13.7% slower against 5.2%, but its key steering is untouched and this robot swings by several points between runs with identical key physics, so treat that as noise rather than proof.
 
 **A brake trigger you can't fumble.** A controller trigger has a few millimetres of travel. When it pushed a fixed brake force, a soft squeeze with aids off locked the wheels: the best stop was at 65% of the trigger and a lock came at 70%. Once locked, the wheels only caught again if you let off to 15%. Now a trigger or key asks each axle for a share of the grip it has right now, so the same squeeze works at any speed and in the rain. The last quarter of travel eases up to just short of the tyres' limit, and the rears ask for less than the fronts, so if a wheel does lock it's a front (the car runs wide) rather than a rear (it spins). Pedals you set up still push a real force. Taken from Forza players' fix for twitchy controller brakes (a deadzone and linearity setting) and F1 games' braking assist, but done without a setting to find. Measured with `node tools/brake-bench.mjs` (a squeeze held with a little hand tremor, aids off):
 
@@ -507,10 +572,12 @@ They get no help. Each one drives the same car through the same physics with the
 
 How they drive:
 - **Line and speed.** They follow the racing line and work out the fastest speed for every metre of it. Tyres can't brake and turn flat out at once, so braking that runs into a corner gets only the grip the turn leaves (plus a little: these tyres give more than a textbook friction circle). The fastest driver uses 97% of the grip, the same plan as the braking line, just inside full lock.
-- **Lanes.** Every car plans its lane at the point it's steering towards. A car alongside fences it in on that side, and a car pinned to the edge on a corner exit keeps a car's width.
-- **Following.** They never drive into the back of anyone. They leave just enough room to stop behind you, using their own braking ability, so they sit right on your gearbox through the corners and take the slipstream. On the bunched first lap they leave an extra car's length.
+- **Lanes.** Every car plans its lane at the point it's steering towards. A car alongside fences it in on that side, and a car pinned to the edge on a corner exit keeps a car's width. A car alongside is fenced where it actually is, not where the racing line would take it, so two cars go through a corner side by side instead of one turning in on the other. If it's coming across, they move away before it arrives.
+- **Following.** They never drive into the back of anyone. They leave just enough room to stop behind you even if you brake as hard as your car can, the safe-gap rule self-driving cars use ([Mobileye's RSS](https://arxiv.org/abs/1708.06374)), so they still sit right on your gearbox through the corners and take the slipstream. They watch where you're heading as well as where you are: a car drifting into their path counts before it gets there. On the bunched first lap they leave an extra car's length.
 - **Passing.** They wait in the slipstream and go for the inside of the next corner, or either side on a straight. They never stay out on the outside of a corner, where the longer path means they gain nothing.
 - **Yielding.** With no room beside a car that's level or ahead, they back out and tuck in behind. About to be lapped, they take the blue flag: off the line and a lift, so the leader gets by within about 15 seconds.
+- **Defending.** With a car tucked in behind and a corner coming, they make one move to cover the inside, before the braking zone, then hold it, as F1's [driving standards](https://www.formula1.com/en/latest/article/explained-everything-you-need-to-know-about-f1s-driving-standards-guidelines.6VnN5LyImVruJmzaq7kZbh.6VnN5LyImVruJmzaq7kZbh) allow. No moves under braking, none once your nose is alongside their rear wheels (that room is yours), and none against a car closing much faster.
+- **Mirrors.** A car coming up behind faster than it's slowing, that would hit them when they brake for the corner, gets out of the way: they move a car's width aside, quicker than a normal lane change.
 - **Pressure.** A driver with a faster car glued to their gearbox may brake too late into a corner, run wide and leave the inside open. Cool heads crack less often. On these twisty tracks the car in front usually holds the inside, so this is where most passes come from, as on tight street circuits.
 
 **The tow is new physics for everyone.** Right behind another car you get up to 25% less drag, fading out over 40 m. That works for you too.
@@ -532,7 +599,30 @@ Two cars alone, neither making mistakes, over 4 minutes on 6 drops × 2 starts: 
 
 What testing caught on the way: cars squeezed into the barrier on corner exits, cars reversing off the grid, faster cars sitting on the outside of corners where they gain nothing, faster cars hanging back because they assumed they braked worse than they do, cars braking too late into long corners once the circuits got twistier, mistakes that made a slow driver faster instead of wide, and bumper-to-bumper nudging in the first-lap pack. The first version had the pole sitter winning most races (rank correlation 0.22).
 
-Against a player who never gives room (drives their line and ignores cars beside them), there are about 3 touches per race.
+Against a player who never gives room (drives their line at near the limit and ignores everyone), there are about 6 touches per race, and in 5.5 of them the player hits a rival (see Race craft below).
+
+#### Race craft: following, passing, defending, getting out of the way
+
+The rivals used to cause most of their own crashes. A race bench (`node tools/race-bench.mjs`) runs whole races and counts every touch at 1 m/s or more, and whose fault it was: the car behind in a nose-to-tail, otherwise the car that moved across. Three fields, 60 races each (10 tracks, 6 grids):
+- **CPU only:** all 8 cars are CPU drivers.
+- **Fast blind car:** the player is a robot on the racing line at 97% grip that never looks at anyone, like a player who dive-bombs.
+- **Slow blind car:** the same robot at 80% grip, a slow car that won't move over.
+
+| Per 60 races | Before | After |
+|---|---|---|
+| Touches caused by rivals, CPU only | 134 | 25 (5.4× fewer) |
+| Touches caused by rivals, fast blind car | 120 | 35 (3.4× fewer) |
+| Touches caused by rivals, slow blind car | 289 | 37 (7.8× fewer) |
+| Rivals hit by the fast blind car | 530 | 330 (1.6× fewer) |
+| Every touch, all three fields | 1,246 | 568 |
+| Rival time off the road, all three fields | 97 s | 0 s |
+| Rival time stuck behind the slow car, per race | 259 s | 129 s |
+| Winning lap, CPU only | 78.4 s | 78.7 s |
+| Passes, CPU only | 641 | 473 |
+
+Passes fell because many of the old ones were cars bumping each other out of the way. Cars now get past the slow car twice as fast.
+
+Borrowed: the safe following gap from [Mobileye's RSS](https://arxiv.org/abs/1708.06374); one defensive move, no moves under braking and the overlap rule from F1's driving standards; and from [Gran Turismo Sophy](https://ai.sony/blog/dont-cross-that-line-how-our-ai-agent-learned-sportsmanship), the lesson that a driver punished for every touch turns timid, so only the touches that are your fault count (rear-ending, moving across into a car beside you). Fixing these also found a game bug: on one figure-eight track, cars on two stretches side by side touched through the barrier between them at up to 107 m/s. Cars now only touch when they're within 30 m of each other along the lap.
 
 ### Every device drops the same band
 
@@ -545,6 +635,31 @@ So the drop uses only add, subtract, multiply, divide and square root, which eve
 The drop is deterministic, so each band is simulated once before you see it. If two parts of the circuit would share the same space, the game picks the next variation of that band instead. Where the band crossed itself, the upper road climbs onto a bridge (up to three levels, ramps no steeper than 12% and rounded at the top and bottom, and never steeper than 18% where a ramp meets a hill), and crossings close together along the lap are set to agree about which road goes over.
 
 In testing, 150 of 180 drops were raceable on the first try (163 on flat ground), and the next variation fixed all of the rest. Most of the extra misses are stacked decks on a slope: one part of a high deck gets lifted over its neighbour until both reach the 26 m limit side by side.
+
+### Bridges stand on the ground
+
+`node tools/terrain-bench.mjs` drops bands through the game's own code and counts what goes wrong with the land: ground through the road, road edges over a drop, decks with air under them, pillars that miss the ground, lumps under bridges, slopes too steep for grass, and folds. The untouched hills score zero on every one, so every defect it finds comes from fitting the land to the road.
+
+Over 300 drops (100 each of large, medium and small):
+
+| | Before | After |
+|---|---|---|
+| Pillars whose foot misses the ground | 1,093 | 0 |
+| Road samples with a deck over air and no pillar | 1,380 | 0 |
+| Ground squares steeper than 1 in 1.5 | 27,868 | 9 |
+| Ground squares with a fold | 35,973 | 18 |
+| Road edges standing 0.5 m+ over the land (a retaining wall) | 407 | 16 |
+| Spots where ground pokes through the road | 0 | 5, at most 11 cm |
+
+- **The whole site is graded at once.** Each road's height used to be smoothed along the lap without looking at the parts of the lap beside it, so two roads 40 m apart could end up 30 m apart in height with no room for a slope between them. Now every pair of roads within 160 m is kept within what a 1 in 2 bank can join, and that's solved together with the smoothing and the grade limit, as a site engineer grades a whole plot rather than one road at a time.
+- **The land is a smooth sheet pinned to the roads.** Instead of pushing the hills up or down near each road, the change from the natural hills is solved as a stretched membrane (as in Hnaidi et al. 2010): held at each road's height, resting on its banks and cuttings, and easing back to the natural hills 600 m out. Beyond the detailed 5 m grid the same 1 in 2 limits still hold, so it never steps where the two grids meet.
+- **Bridge or bank, decided by whether the bank fits.** A raised road gets an earth bank where there's room for one, and a span on pillars where another road's cutting would take the bank away (the rule Galin et al. 2010 use per stretch of road). A bridge spans the road below, then room for the earth bank at each end to come down at 1 in 2, as bridge manuals draw a spill-through slope. Under a span the land stays as it was, 2 m clear of the deck.
+- **Pillars find the ground.** Each pillar's foot sits under the lowest ground beneath its square, so on a slope it's buried on the uphill side. It's placed again after the pit lane, lakes and tunnel have reshaped the ground, and wherever a deck stands 1.3 m or more clear of it.
+- **Abutments are solid.** Each bridge end is a 5 m deep concrete block with the earth bank right up to it, not a thin wall with a hole behind it.
+- **Gravel traps fit the room.** A trap stops short of another road with room for a bank between them, counting a trap that faces it from the other side.
+- **Hairpins on hills are flatter**, as road engineers ease the grade round a switchback. The ground's 5 m squares can't follow a road that twists that fast, so the verge sank and got a retaining wall. Now a 40 m hairpin climbs at most 8%.
+
+Still to fix: a few road edges where the road's height bends sharply over a crest next to a bridge (the worst is 1.1 m, on m-43), and a few squares just steeper than 1 in 1.5 beside bridge ends.
 
 ### Nothing stands on the road, and everything beside it is solid
 
@@ -667,9 +782,11 @@ tools/corner-bench.mjs      Measures how harsh the circuits are: slow corners pe
 tools/line-bench.mjs        Measures the braking line: robot drivers that only read its colours drive 30 tracks
 tools/brake-bench.mjs       Measures braking: how fast it shows on screen, and how forgiving the trigger is
 tools/handling-bench.mjs    Measures each driving aids level: set moves, robot drivers of different skill, CPU races
+tools/race-bench.mjs        Measures race craft: whole races, who touches whom, passes, and time stuck behind a slow car
 tools/gearbox-bench.mjs     Measures the gearboxes: launches, shift points, downshifts, and robots that shift like people
 tools/frame-bench.mjs       Measures frame time: races in real Chrome at a MacBook Air's screen size and times every pass
 tools/sound-bench.mjs       Measures the sound: a robot's lap through the game's own synth, for loudness, squeal and speed you hear
+tools/fit-grade.py          Fits the colour grade to reference photos: lightness, contrast, shadows, strongest colours, colourfulness, road colour
 textures/                   Photo-scanned ground, road, gravel, bark, shutters and facades (CC0), and the tree atlases, 27 MB
 lib/three.min.js            three.js r147 with its Sky and Pass examples, served with the game (one file, no CDN), patched to compile shaders in parallel
 ```
@@ -964,13 +1081,13 @@ All of it runs on the graphics card from your car's position, so it costs nothin
 - As a circuit appears, its scenery grows out of the ground at the circuit's average height, so on a big hill some of it rises from inside the slope for a third of a second.
 - Echoes come from the nearest wall each side and a deck overhead, not from every surface. Rivals don't echo.
 - With some or no aids, even the careful test robot runs wide on a few corners (about 11 s off the road per lap with some aids), because it floors the throttle wherever the plan says and a grippier rear then pushes the front wide. A person lifts. The robots don't yet, so these off-road figures are a ceiling, not what you'll see.
-- Rivals don't defend. They hold their line and give room, so a brave dive up the inside works.
+- Rivals still get hit by a driver who brakes 10 m later than them into a corner: they move aside when there's room, but on a narrow entry there often isn't.
 
 ## Credits
 
 - Sky: Preetham, Shirley & Smits, *A Practical Analytic Model for Daylight* (1999), via the three.js `Sky` example (MIT). Tone curve: Khronos PBR Neutral (2024). Colour chart: X-Rite ColorChecker reference values.
 - Ribbon physics: Kugelstadt & Schömer, *Position and Orientation Based Cosserat Rods* (2016). XPBD: Macklin, Müller & Chentanez (2016).
-- Photo-scanned textures, CC0 from [Poly Haven](https://polyhaven.com): Asphalt Track (Dimitrios Savva), Grass Ground (Charlotte Baglioni), Gravel Floor (Jenelle van Heerden, Matterfield), Bark Brown 02 (Rob Tuytel). Kept as fine detail over the measured colours. Scanned models, baked into impostors: Island Tree 02, Tree Small 02, Jacaranda Tree, Fir Tree 01, Quiver Tree 02, Searsia Lucida, Shrub 02, Grass Medium 01 and the Modular Urban Apartments facade kit.
+- Photo-scanned textures, CC0 from [Poly Haven](https://polyhaven.com): Asphalt Track (Dimitrios Savva), Grass Ground (Charlotte Baglioni), Gravel Floor (Jenelle van Heerden, Matterfield), Bark Brown 02 (Rob Tuytel). Kept as fine detail over the measured colours. Photographed skies at dawn and sunset, CC0 from Poly Haven: Belfast Sunset (Dimitrios Savva, Greg Zaal, sky edits Jarod Guest) and Evening Road 01 (Sergej Majboroda, sky edits Jarod Guest). Scanned models, baked into impostors: Island Tree 02, Tree Small 02, Jacaranda Tree, Fir Tree 01, Quiver Tree 02, Searsia Lucida, Shrub 02, Grass Medium 01 and the Modular Urban Apartments facade kit.
 - Mountain relief bump: Mikkelsen, *Bump Mapping Unparametrized Surfaces on the GPU* (2010). Copse layout: a Thomas cluster point process (Thomas, 1949), as used for tree patterns in forest ecology.
 - People: [MakeHuman](https://static.makehumancommunity.org) figures, clothes and poses (CC0) via the MPFB 2 Blender add-on: system assets, shirts01, pants01, poses01 and poses03, and the MakeHuman system poses (poses by callharvey3d, DredNicolson and sohh). Pose statistics: COCO 2017 keypoints (Lin et al., *Microsoft COCO*, 2014; annotations CC BY 4.0).
 - Engine synthesis approach: Baldan, Lachambre, Delle Monache & Boussard, *Physically informed car engine sound synthesis* (2015).
