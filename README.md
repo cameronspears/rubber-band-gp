@@ -948,6 +948,15 @@ What the scores taught:
 - **Stronger haze, cloud cover, fill light and building colour were neutral.** Rendering at full resolution scored lower, at both full-frame and tile scale.
 - **The images are still too smooth.** Photos have a power-spectrum slope near −2.0 (fine detail falls off slowly). The game's ground is about −2.9 before and after this change. Closing that gap without the extra detail looking computer-made is the next problem.
 
+### Barriers and fences built like the real thing
+
+The sponsor boards were flat coloured sheets with a word on, and the debris fence was a see-through sheet painted with big wire crosses. Up close neither looked real. Now they're built the way a Grand Prix circuit builds them:
+
+- **Banners on a guardrail.** Each sponsor is a 5.3 m printed banner tied over a steel double W-beam guardrail, which runs from 25 cm to 1 m on posts every 2 m. It's open underneath, so you see the posts and grass below it. The banner has a hem top and bottom with a brass eyelet every 50 cm and a black cable tie through each one. The banners overlap at the seams, the rail's ridges show through the cloth, and the print is faded by the sun. On street circuits the banners hang on 2.5 m concrete blocks that reach the road. A whole number of banner runs fits each lap, so no logo is cut in half at the line. (This rule comes from [SideFX's F1 simulator track work](https://www.sidefx.com/community/f1-simulator-track-modelling-barrier-generation/).)
+- **Sponsors laid out like real signage.** Each has a mark, a wordmark and a line of small print, drawn at twice the old resolution (256 pixels a metre).
+- **A real debris fence.** It follows [FIA Standard 3502](https://FIA.com/sites/default/files/fia_standard_3502-2018_debris_fences.pdf) and [Geobrugg's](https://www.geobrugg.com/en/Debris-Fence-203576,7859.html) homologated fences: 50 mm chain-link diamonds of 4 mm wire, steel cables every 50 cm, steel I-beam posts every 4 m, and a top metre that leans 45 degrees in over the track on an arm from each post. Each wire is worked out exactly over the pixel it covers, so a close fence shows every wire and a far one fades to the grey haze real chain-link becomes, without crawling.
+- **Marshal posts** get a window band facing the track, an overhanging roof, and a flag light panel on a post beside them.
+
 ### Trackside that has been used
 
 Real circuits are worn. The pit building, stands, gantry, barriers, tarmac and gravel now show it:
@@ -1028,7 +1037,7 @@ Blur alone isn't enough. A study run with Disney on a commercial racing game ([S
 | Edge rate, cockpit | 37 | 55 |
 | Ground flow, chase camera (eye heights per second) | 21 | 28 |
 
-- **Debris fencing on every barrier**, as at real Grade 1 circuits, with a post every 4 m. At 300 km/h about 20 posts a second flick past.
+- **Debris fencing on every barrier**, as at real Grade 1 circuits, with an I-beam post every 4 m. At 300 km/h about 20 posts a second flick past.
 - **The camera squats at speed**, from 4 m up to 2.9 m and a metre closer. Slow corners keep the high view for reading the track.
 - **The car blurs by its own motion.** The wheels blur round their axles, so the sidewall lettering smears into a ring instead of strobing.
 - **The camera rides on a spring**, like a camera car that can't change speed as fast as an F1 car. Braking pulls the car up close, power lets it pull away, and corners swing it across the frame (under 4% of the screen). A lap rig measured the car's own smear every frame and showed a smooth spring alone barely blurs a car, just as in real tracking shots. What smears a car on film is vibration between camera and car. Shaking the camera's aim worked but moved the whole background, which cost distant detail, so the car's own chassis now chatters at 9 to 18 Hz, like a stiffly sprung F1 car at speed, and the camera holds steady (kerbs and grass still jolt it). Above 200 km/h the car visibly blurs in 37% of frames (before: 0%), and distant scenery keeps its detail.

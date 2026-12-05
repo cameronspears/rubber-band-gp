@@ -1460,7 +1460,7 @@ const ADS_GLSL = `float am = vUv.x * 32., av = vUv.y, amw = fwidth(am), adNear =
    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.03), (1. - smoothstep(.0035, .0035 + amw, abs(ep.x))) * step(ep.y, 0.) * step(0., hem) * adNear);   // cable tie over the edge
    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.72, .66, .5), (1. - smoothstep(.011, .011 + amw, er)) * adNear);   // eyelet
    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.05), (1. - smoothstep(.006, .006 + amw, er)) * adNear);   // its hole, the tie through it
-   float hm = av * .75; adH = (.004 * cos(hm / .75 * 4. * 6.2832) + .003 * sin(3.1416 * fract(am / .5)) * smoothstep(.2, .02, hem) + .0008 * sin((abs(ep.x) * 2.5 + ep.y) / .018 * 6.2832) * exp(-er / .07)) * adNear;
+   float hm = av * .75; adH = (.004 * cos(hm / .75 * 4. * 6.2832) + .003 * sin(3.1416 * fract(am / .5)) * smoothstep(.2, .02, hem)) * adNear;
    if (av < 0.) { vec2 cq = vec2(am, vWorld.y); adH = 0.; diffuseColor.rgb = vec3(.56, .55, .52) * (.8 + .3 * fbm(cq * 1.7)) * (1. + grit(cq, 9., .1)); diffuseColor.rgb *= 1. - .5 * (1. - smoothstep(.01, .02 + amw, min(fract(am / 2.5) * 2.5, 2.5 - fract(am / 2.5) * 2.5))); }   // concrete blocks, 2.5 m each
 `;
 // Relief from a height in metres (Mikkelsen's surface-gradient bump, as three's bumpmap): for ADS_GLSL's cloth.
