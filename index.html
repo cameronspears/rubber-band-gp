@@ -1493,6 +1493,19 @@ const CONCRETE_GLSL = `vec3 cN = abs(normalize(cross(dFdx(vWorld), dFdy(vWorld))
    float streak = smoothstep(.45, .85, fbm(vec2(h * 2.1, cy * .12) + 3.)) * step(cN.y, .7);
    diffuseColor.rgb *= 1. - .22 * streak * (1. - smoothstep(.3, 1.2, cfw));                                         // rain streaks
    diffuseColor.rgb *= mix(vec3(.72, .7, .66), vec3(1.), smoothstep(.1, 1.4, cy - .25 * fbm(vec2(h, 0.) / 1.7)));   // grime splashed up from the ground`;
+// A retaining wall's face: cast in place in lifts, as tall walls are. The formwork's panel joints every 2.4 m and
+// lift lines every 1.2 m are 4 cm reveals (wide enough to read from the road, 40 m off), the form-tie holes sit in a
+// 60 cm grid between them, and water has run down from the coping and out of the lift lines, as on every such wall.
+const RETAIN_GLSL = `vec3 cN = abs(normalize(cross(dFdx(vWorld), dFdy(vWorld)))); float h = cN.x > cN.z ? vWorld.z : vWorld.x, cy = vWorld.y, cfw = length(fwidth(vec2(h, cy))), up = step(cN.y, .7);
+   if (cN.y > .7) { h = vWorld.x; cy = vWorld.z; }
+   diffuseColor.rgb *= (.9 + .2 * fbm(vec2(h, cy) / 3.3)) * (.93 + .14 * fbm(vec2(h, cy) / 17. + 4.)) * (1. + grit(vec2(h, cy), 1.6, .09));
+   diffuseColor.rgb *= .97 + .06 * hashp(floor(vec2(h / 2.4, cy / 1.2)));                                            // each pour a shade of its own
+   float pj = abs(fract(h / 2.4 + .5) - .5) * 2.4, lj = abs(fract(cy / 1.2 + .5) - .5) * 1.2, far = 1. - smoothstep(.06, .3, cfw);
+   diffuseColor.rgb *= 1. - (.26 * (1. - smoothstep(.012, .025 + cfw, pj)) + .13 * (1. - smoothstep(.008, .02 + cfw, lj))) * far * up;   // panel joints, and fainter lift lines
+   vec2 tg = abs(fract(vec2(h, cy) / .6) - .5) * .6;
+   diffuseColor.rgb *= 1. - .45 * (1. - smoothstep(.016, .028 + cfw, length(tg))) * (1. - smoothstep(.02, .08, cfw)) * up;   // form-tie holes, close up
+   float streak = smoothstep(.45, .85, fbm(vec2(h * 2.1, cy * .1) + 3.)) * up;
+   diffuseColor.rgb *= 1. - .24 * streak * (1. - smoothstep(.4, 1.6, cfw));                                          // rain streaks`;
 // Mountain surface, per pixel (the vertex colours, applied first here so rock, forest and snow are true colours, carry pasture and woods): wherever the slope steepens, bare rock
 // in layered strata and scree; snow above the venue's snow line (uSnow), lying only where it isn't too steep, with a
 // ragged edge. Below ~150 m (dunes, rolling hills) nothing changes. Snowy ranges (alpine) also get, as photos of the
@@ -3124,23 +3137,42 @@ function groundEdges(T, details, gravel) {
     wallAlong(T, i => edge(i) + sg * 0.2, 0.2, i => Math.min(foot(i), top(i)) - 0.3, i => top(i) + 1, wall);
     if (!T.street) { const pit = i => T.pitLane && T.pitLane(i) && Math.sign(T.pitLane(i)[0]) === sg, on = i => onGround(i) && !wall(i) && !pit(i);
       details.add(vergeMesh(T, edge, top, sg, on)); } }
-  // Retaining walls where no bank fits (retainOf): the wall, 45 cm thick with a coping, and the ground behind it level to its
-  // top, in the ground's own grass (the graded step it replaces lies hidden under that). Over RETAIN.tier m it is built
-  // in tiers, as tall walls are: each one RETAIN.step m in front of the next, out on the level ground at the step's foot
-  // (never on the slope), as many as fit clear of every road's barrier; one count of tiers for a whole wall.
+  // Retaining walls where no bank fits (retainOf), built as walls are: a stem with one even top line (never one that
+  // wanders with the ground), a coping that oversails it, a buttress every 8 m, a steel guard rail along the top tier, and the ground behind carried level
+  // to just under the coping in the ground's own grass (the graded step it replaces lies hidden under that). Over
+  // RETAIN.tier m it is built in tiers, as tall walls are: each one RETAIN.step m in front of the next, out on the level
+  // ground at the step's foot (never on the slope), as many as fit clear of every road's barrier.
   for (const run of retainOf(T).runs) { const tiers = new Uint8Array(T.M), ease = new Float32Array(T.M), wi = i => (i % T.M + T.M) % T.M, out = i => Math.sign(run[i][0] - run[i][1]), D = RETAIN.step;
     const gAt = (i, o) => T.groundAt(T.X[i] + T.NX[i] * o, T.Z[i] + T.NZ[i] * o), fits = (i, n) => T.gap(T.X[i] + T.NX[i] * (run[i][0] + out(i) * (1 + (n - 1) * D)), T.Z[i] + T.NZ[i] * (run[i][0] + out(i) * (1 + (n - 1) * D)), hw + 12) >= hw + 12;
     for (let i = 0; i < T.M; i++) if (run[i] && !tiers[i]) { let a = i, b = i, n = 4; while (run[wi(a - 1)] && wi(a - 1) !== i) a = wi(a - 1); for (let k = a; ; k = wi(k + 1)) { b = k; if (!run[wi(k + 1)] || wi(k + 1) === a) break; }
       let h = 0; for (let k = a; ; k = wi(k + 1)) { h = Math.max(h, run[k][3] - run[k][2] - 0.5); if (k === b) break; } n = clamp(Math.ceil(h / RETAIN.tier), 1, 4);
       for (let k = a; ; k = wi(k + 1)) { while (n > 1 && !fits(k, n)) n--; if (k === b) break; }
       for (let k = a, q = 0; ; k = wi(k + 1), q++) { tiers[k] = n; ease[k] = Math.min(1, (Math.min(q, wi(b - k)) + 0.4) / 2.4); if (k === b) break; } }   // and it dies into the slope over its last 8 m, not a sheer end
+    // Its line, eased over 28 m (a wall is set out straight or on an easy curve) but never behind the step's own foot.
+    const lo = Float32Array.from({ length: T.M }, (_, i) => { if (!run[i]) return 0; let s = 0, n = 0; for (let d = -3; d <= 3; d++) { const r = run[wi(i + d)]; if (r) { s += r[0]; n++; } } return out(i) > 0 ? Math.max(s / n, run[i][0]) : Math.min(s / n, run[i][0]); });
     const top = i => { let y = run[i][3]; for (const d of [-1, 1]) if (run[wi(i + d)]) y = Math.max(y, run[wi(i + d)][3]); return y + 0.2; };   // clear of the ground between samples too
-    const foot = (i, k) => run[i][0] + out(i) * (1 + (tiers[i] - 1 - k) * D), y0 = i => gAt(i, foot(i, 0)), lvl = (i, k) => lerp(y0(i), top(i), ease[i] * k / tiers[i]), t = i => -out(i) * 0.45;   // tier k's face: where it stands, and the level at its foot
-    for (let k = 0; k < 4; k++) { const inc = i => !!run[i] && tiers[i] > k;
-      details.add(new THREE.Mesh(sweep(T, i => { const o = foot(i, k), y1 = lvl(i, k + 1), yb = k ? lvl(i, k) - 0.4 : Math.min(y0(i), gAt(i, foot(i, 0) + out(i))) - 0.5; return [[o, yb], [o, y1 + 0.2], [o + t(i), y1 + 0.2], [o + t(i), y1 - 0.4]]; }, inc), mats.concrete));
+    const foot = (i, k) => lo[i] + out(i) * (1 + (tiers[i] - 1 - k) * D), y0 = i => gAt(i, foot(i, 0)), lvl = (i, k) => lerp(y0(i), top(i), ease[i] * k / tiers[i]), t = i => -out(i) * 0.45;   // tier k's face: where it stands, and the level of the ground at its foot
+    const P = (i, o, y, al = 0) => [T.X[i] + T.NX[i] * o + T.TX[i] * al, y, T.Z[i] + T.NZ[i] * o + T.TZ[i] * al], wall = [], steel = [];
+    const quad = (pos, a, b, c, d) => pos.push(...a, ...b, ...c, ...a, ...c, ...d);
+    const prism = (pos, A, B) => { for (let q = 0; q < 4; q++) quad(pos, A[q], A[(q + 1) % 4], B[(q + 1) % 4], B[q]); quad(pos, A[0], A[1], A[2], A[3]); quad(pos, B[0], B[1], B[2], B[3]); };   // between two four-cornered ends
+    const end = (i, o0, o1, y0, y1, al = 0) => [P(i, o0, y0, al), P(i, o0, y1, al), P(i, o1, y1, al), P(i, o1, y0, al)];
+    for (let k = 0; k < 4; k++) { const inc = i => !!run[i] && tiers[i] > k, btm = i => k ? lvl(i, k) - 0.5 : Math.min(y0(i), gAt(i, foot(i, 0) + out(i))) - 0.5;
+      // Its top: one even line following the grade (a raked coping, as walls beside a climbing road have), a little proud of
+      // the ground behind: the ground's own level there, its highest within 4 m, eased over 20 m.
+      const full = (i, q) => lerp(y0(i), top(i), q / tiers[i]), up1 = Float32Array.from({ length: T.M }, (_, i) => { if (!inc(i)) return 0; let y = full(i, k + 1); for (const d of [-1, 1]) if (inc(wi(i + d))) y = Math.max(y, full(wi(i + d), k + 1)); return y; });
+      const tops = Float32Array.from({ length: T.M }, (_, i) => { if (!inc(i)) return 0; let s = 0, n = 0; for (let d = -2; d <= 2; d++) if (inc(wi(i + d))) { s += up1[wi(i + d)]; n++; } return lerp(y0(i), Math.max(s / n, full(i, k + 1)), ease[i]) + 0.3; });   // and down to the ground at its ends
+      for (let i = 0; i < T.M; i++) { if (!inc(i)) continue; const j = wi(i + 1), h = wi(i - 1), o = foot(i, k), ov = out(i) * 0.1;
+        const y = tops[i], rail = k === tiers[i] - 1 && ease[i] === 1;   // the guard rail: along the top tier, where the wall stands its full height
+        if (inc(j)) { const yj = tops[j], oj = foot(j, k);
+          prism(wall, end(i, o, o + t(i), btm(i), y), end(j, oj, oj + t(j), btm(j), yj));                                  // the stem
+          prism(wall, end(i, o + ov, o + t(i) - ov, y, y + 0.2), end(j, oj + ov, oj + t(j) - ov, yj, yj + 0.2));             // its coping
+          if (rail && ease[j] === 1) for (const ry of [0.75, 1.25]) prism(steel, end(i, o + t(i) / 2 - 0.025, o + t(i) / 2 + 0.025, y + ry - 0.025, y + ry + 0.025), end(j, oj + t(j) / 2 - 0.025, oj + t(j) / 2 + 0.025, yj + ry - 0.025, yj + ry + 0.025)); }   // two rails
+        if (rail) { const oq = o + t(i) / 2; prism(steel, end(i, oq - 0.03, oq + 0.03, y + 0.2, y + 1.28, -0.03), end(i, oq - 0.03, oq + 0.03, y + 0.2, y + 1.28, 0.03)); }   // and a post every 4 m
+        if (i % 2 === 0 && y - btm(i) > 1.5) prism(wall, end(i, o + out(i) * 0.3, o, btm(i), y - 0.15, -0.3), end(i, o + out(i) * 0.3, o, btm(i), y - 0.15, 0.3)); }   // a buttress every 8 m
       const cap = sweep(T, i => { const last = k === tiers[i] - 1, a = [foot(i, k) + t(i), lvl(i, k + 1)], b = last ? [run[i][1] - out(i), Math.min(lvl(i, k + 1), run[i][4]) - 0.05] : [foot(i, k + 1), lvl(i, k + 1)]; return a[0] < b[0] ? [a, b] : [b, a]; }, inc), cp = cap.attributes.position, nat = new Float32Array(cp.count);
       for (let q = 0; q < cp.count; q++) nat[q] = T.natAt(cp.getX(q), cp.getZ(q)); cap.setAttribute('aNat', new THREE.BufferAttribute(nat, 1));
       const cm = new THREE.Mesh(cap, groundMat); cm.receiveShadow = true; details.add(cm); }
+    if (wall.length) { const wm = new THREE.Mesh(geoFrom(wall), mats.retain); wm.castShadow = wm.receiveShadow = true; details.add(wm, new THREE.Mesh(geoFrom(steel), mats.steel)); }
     wallAlong(T, i => foot(i, 0) + t(i) / 2, 0.25, i => y0(i) - 0.5, i => lvl(i, 1), i => !!run[i]); }
 }
 // The verge: the metre of grass beside whatever is built on the road's edge, as an edge-blend strip lying on the ground
@@ -3256,6 +3288,7 @@ const mats = {
      float bank = 1. - smoothstep(VERGE_BANK - .06, VERGE_BANK, u);   // banked turf against the edge, with gaps where the cut face shows
      diffuseColor = mix(diffuseColor, vec4(mix(vec3(.075, .115, .035), vec3(.12, .095, .065), smoothstep(.45, .7, n2)) * (.8 + .4 * n), smoothstep(.3, .42, fbm(P * 2.2 + 9.))), bank);`)),
   wall: std({ color: 0xd6d3cc, side: THREE.DoubleSide }, 'concrete', CONCRETE_GLSL),
+  retain: std({ color: 0xaeaba3, side: THREE.DoubleSide }, 'retain', RETAIN_GLSL),
   joint: std({ color: 0x6a6a6c, roughness: 0.45, metalness: 0.8 }),   // a bridge's steel expansion joint
   solid: std({ color: 0xb8b4ac }, 'concrete', CONCRETE_GLSL),   // closed, outward-facing concrete (girders, piers): one-sided, so it takes shadows without striping itself
   steel: std({ color: 0x3a3e44, roughness: 0.5, metalness: 0.5 }, 'steel', STEEL_GLSL, 'roughnessFactor = clamp(roughnessFactor + (steelM - .5) * .4, .2, 1.);'),
