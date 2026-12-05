@@ -19,9 +19,9 @@ const THREE_URL = 'https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js
 const DROPS = { s: 500, m: 1000, l: 24000 };   // seeds 1..n of each size. Large bands make 4 to 7 km laps, as F1 does, so most drops are large
 
 // The game's own code, cut out of index.html: maths helpers, drop physics, track builder, racing line, braking model.
-// FEATURED is left out: it is this tool's output, so writing it must not throw away the cache.
+// FEATURED and the comment above it are left out: they are this tool's output, so writing them must not throw away the cache.
 function engineCode() {
-  const L = readFileSync(GAME, 'utf8').replace(/const FEATURED = \[\n[\s\S]*?\n\];/, '').split('<script>').pop().split('</script>')[0].split('\n');
+  const L = readFileSync(GAME, 'utf8').replace(/(\/\/ Featured tracks:.*\n)*const FEATURED = \[\n[\s\S]*?\n\];/, '').split('<script>').pop().split('</script>')[0].split('\n');
   const grab = (from, to) => { const a = L.findIndex(l => l.includes(from)), b = L.findIndex((l, i) => i > a && l.includes(to)); if (a < 0 || b < 0) throw new Error('index.html changed shape near: ' + from); return L.slice(a, b).join('\n'); };
   const pick = re => L.filter(l => re.test(l)).join('\n');
   return [pick(/^const (TAU|clamp|lerp|smooth|angDiff) /), grab('function rng(', 'const store'), grab('// ---------- World constants', 'const BAND_COLORS'),
@@ -104,9 +104,9 @@ const KINDS = [
   ['Rollercoaster', r => -Math.abs(r.climb - 100), r => `${r.climb} m from the top of the hill to the bottom, about as much as Spa`],
   ['Figure of eight', (r, Y) => r.net === 0 && r.bridges === 1 ? -Y.like(r)[1] : -Infinity, () => 'Crosses itself on one bridge, as Suzuka does'],
   ['Hairpins', r => r.hair * 10 + r.heavy, r => `${r.hair} hairpins`],
-  ['By the book', (r, Y) => Y.misses(r).length ? -Infinity : -Y.like(r)[1], () => 'Inside the range of all 20 real F1 circuits on every measure'],
+  ['Twisty', r => r.tot / r.km, r => `${Math.round(r.tot * 360 / r.km)}° of turning per km`],
 ];
-const FIT = 0.5;   // kinds pick from drops at most this far outside real F1 (off)
+const FIT = 0;   // kinds pick only from drops inside the range of all 20 real circuits on every measure (off 0)
 function choose(all, real) {
   const Y = f1Yardstick(real), fit = all.filter(r => r.ok && Y.off(r) <= FIT), picks = [];
   for (const [title, score, note] of KINDS) {
