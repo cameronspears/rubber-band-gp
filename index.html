@@ -4356,6 +4356,7 @@ function* buildScenery(T, details) {   // yields between its biggest parts: a fr
     if (sg === ps && T.pitLane && T.pitLane(i)) o = Math.max(o, Math.abs(T.pitLane(i)[1]) + 1);
     builtReach[s][i] = o; }
   const corner = Array.from({ length: T.M }, (_, i) => Math.abs(T.K[i]));
+  const clearUnder = (i, x, z, d) => T.gap(x, z, d, j => T.E[j] - T.E[i] < 4.5) >= d;   // clearOf, but a road passing overhead on a bridge is out of the way: the barrier runs on through the underpass (it stopped short of every bridge, and a car drove out under the deck)
   const bars = [-1, 1].map(sg => {
     const want = Array.from({ length: T.M }, (_, i) => { let o = T.GW[i] > 0 && T.GS[i] === sg ? hw + 1.5 + T.GW[i] + 4 : T.street ? hw + 3.5 : hw + 9; if (T.GS[i] !== sg) o = Math.min(o, Math.max(hw + 3, 0.6 / Math.max(1e-4, corner[i])));
       for (let k = -12; k <= 12; k++) if (T.L[wi(i + k)] > 0.25) o = Math.min(o, hw + 2.2 + 1.5 * Math.abs(k));   // closing in to meet a bridge's parapet, no gap between them
@@ -4364,9 +4365,9 @@ function* buildScenery(T, details) {   // yields between its biggest parts: a fr
     // Where another part of the lap runs close, the barrier moves in towards the middle between them instead of stopping:
     // a gap there was a way off the circuit (and a shortcut).
     const fit = want.map((_, i) => { let w0 = 0; for (let k = -3; k <= 3; k++) w0 = Math.max(w0, want[wi(i + k)]); for (let d = w0; d >= hw + 2.2; d -= 1) {   // from the deepest want nearby, so only something in the way pulls it in, never a neighbour's shallower trap
-      const [x, z] = at(i, 0, sg * d), [bx, bz] = at(i, 0, sg * (d + 1.5)); if (clearOf(x, z, d - 0.5) && clearOf(bx, bz, d + 1)) return d; } return hw + 2.2; });
+      const [x, z] = at(i, 0, sg * d), [bx, bz] = at(i, 0, sg * (d + 1.5)); if (clearUnder(i, x, z, d - 0.5) && clearUnder(i, bx, bz, d + 1)) return d; } return hw + 2.2; });
     const o = want.map((_, i) => { let s = 0, m = Infinity; for (let k = -6; k <= 6; k++) s += want[wi(i + k)]; for (let k = -3; k <= 3; k++) m = Math.min(m, fit[wi(i + k)]); return Math.min(Math.max(s / 13, T.GW[i] > 0 && T.GS[i] === sg ? want[i] : 0), m); });   // smoothed, but never in front of its own trap
-    const ok = o.map((d, i) => { const [x, z] = at(i, 0, sg * d), [bx, bz] = at(i, 0, sg * (d + 1.5)); return T.L[i] < 0.3 && !inTun[i] && !(sg === ps && pitWin(i)) && clearOf(x, z, d - 0.5) && clearOf(bx, bz, d + 1); });   // front and back both closer to this road than any other
+    const ok = o.map((d, i) => { const [x, z] = at(i, 0, sg * d), [bx, bz] = at(i, 0, sg * (d + 1.5)); return (T.L[i] < 0.3 || T.L[wi(i - 1)] <= 0.25 || T.L[wi(i + 1)] <= 0.25) && !inTun[i] && !(sg === ps && pitWin(i)) && clearUnder(i, x, z, d - 0.5) && clearUnder(i, bx, bz, d + 1); });   // front and back both closer to this road than any other. On a parapet's first and last sample too: the barrier ran to the sample before the parapet began, and the stretch between had neither
     return { o, ok, tyre: i => ok[i] && T.GW[i] > 0 && T.GS[i] === sg };
   });
   T.bars = bars;   // the broadcast cameras stand behind them
@@ -4421,7 +4422,7 @@ function* buildScenery(T, details) {   // yields between its biggest parts: a fr
     for (let i = 0; i < T.M; i++) if (inc(i)) { pushI(i, 0, fo(i) + sg * 0.065, 0, 0.12, fh, 0.12); const [x, z] = at(i, 0, fo(i) + sg * 0.05); L.arm.push(x, fh - 0.04, z, yawAt(i) + (sg > 0 ? 0 : Math.PI), 1, 1, 1, 0x9aa0a6); }
   };
   if (pit) debris(ps, () => ps * (hw + 5.15), pitWin, 3.6);   // the pit wall carries the debris fence too (FIA Appendix H 2.2)
-  bars.forEach((b, s) => { const sg = s ? 1 : -1, off = i => sg * b.o[i], back = i => sg * (b.o[i] + 0.15), ads = i => b.ok[i] && !b.tyre(i);
+  bars.forEach((b, s) => { const sg = s ? 1 : -1, off = i => sg * b.o[i], back = i => sg * (b.o[i] + 0.15), ads = i => b.ok[i] && !(b.tyre(i) && b.tyre(wi(i - 1)) && b.tyre(wi(i + 1)));   // a tyre wall's end samples too, so the boards join it: a trap's end left one stretch with neither, and the barrier steps out round a trap (11 m on l-12359), so it was a gap a car fitted through
     const face = trackFace(T, off, by, 1, ads, adLen, sg > 0); if (T.street) { const uv = face.attributes.uv; for (let v = 0; v < uv.count; v++) uv.setY(v, uv.getY(v) * 4 / 3 - 1 / 3); }   // the banner's 75 cm, the block below it
     g.add(new THREE.Mesh(face, M.ads), new THREE.Mesh(trackFace(T, back, by, 1, ads, adLen, sg < 0), M.back), new THREE.Mesh(strip(T, i => ads(i) ? [off(i), back(i)].sort((p, q) => p - q) : null, 1, 4), M.back));   // and its top edge
     if (!T.street) for (let i = 0; i < T.M; i++) if (ads(i) && ads(wi(i + 1))) { pushI(i, T.ds / 2, sg * (b.o[i] + 0.2), 0, 0.1, 0.92, 0.1); pushI(i, T.ds / 2, sg * (b.o[i] + 0.16), 0.38, 0.14, 0.5, 0.04); }   // rail posts and the blocks that space the rail off them
