@@ -3727,8 +3727,10 @@ const YACHT = (() => {
   // rising a third towards the bow, a raked stem (the keel line climbs to the deck over the last fifth), sections that
   // flare from a round bilge to the deck edge. A dark band of hull windows below the deck and a dark boot-top at the
   // waterline, by vertex colour (the instance colour tints the rest: white, navy, grey).
-  const loft = (Lh, B, fb, dr, win) => { const N = 28, P = [], C = [], hw = (t) => 0.5 * B * (t < 0.55 ? 0.92 + 0.08 * smooth(0, 0.3, t) : Math.sqrt(Math.max(0, (1 - t) / 0.45))),
-      yd = t => fb * (1 + 0.32 * Math.pow(smooth(0.45, 1, t), 1.5)), yk = t => lerp(-dr, yd(t), Math.pow(smooth(0.8, 1, t), 1.3));
+  const loft = (Lh, B, fb, dr, win, o = {}) => { const N = 28, P = [], C = [], sh = o.sheer ?? 0.32,
+      hw = o.dbl ? t => 0.5 * B * Math.sqrt(Math.max(0, 1 - ((2 * t - 1) / 1.02) ** 4)) : t => 0.5 * B * (t < 0.55 ? 0.92 + 0.08 * smooth(0, 0.3, t) : Math.sqrt(Math.max(0, (1 - t) / 0.45))),
+      yd = o.dbl ? t => fb * (1 + sh * Math.abs(2 * t - 1) ** 3) : t => fb * (1 + sh * Math.pow(smooth(0.45, 1, t), 1.5)),
+      yk = o.dbl ? t => lerp(-dr, yd(t), Math.pow(Math.abs(2 * t - 1), 6)) : o.plumb ? t => lerp(-dr, yd(t), smooth(0.955, 1, t)) : t => lerp(-dr, yd(t), Math.pow(smooth(0.8, 1, t), 1.3));
     const sec = t => { const w = hw(t), d = yd(t), k = yk(t), x = (t - 0.5) * Lh; return [[x, d, w], [x, d * 0.55, w * 0.99], [x, Math.max(k, 0.08 * fb), w * 0.93], [x, Math.max(k, -0.05 * fb), w * 0.92], [x, lerp(k, 0, 0.35), w * 0.62], [x, k, 0]]; };
     const col = (y0, y1, t) => { const y = (y0 + y1) / 2; return win && t > 0.12 && t < 0.62 && y > fb * 0.5 && y < fb * 0.8 ? 0.07 : y < 0.12 * fb && y > -0.12 * fb ? 0.12 : 1; };
     const tri = (a, b, c, v) => { P.push(...a, ...b, ...c); for (let i = 0; i < 3; i++) C.push(v, v, v); };
@@ -3741,8 +3743,8 @@ const YACHT = (() => {
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3)); g.computeVertexNormals(); return g; };
   // Decks stack about 3 m apart, each one's front further back from the bow and more steeply raked than the one below
   // (the wheelhouse glazed all round), the aft ends stepping back little: open aft decks under the overhangs.
-  const make = (Lh, B, fb, decks, arch) => {
-    const hull = loft(Lh, B, fb, Lh * 0.045, Lh > 30), parts = []; let y = fb;
+  const make = (Lh, B, fb, decks, arch, lo = {}, extra) => {
+    const hull = loft(Lh, B, fb, Lh * 0.045, Lh > 30 || lo.win, lo), parts = []; let y = fb;
     decks.forEach(([a, f, ht, wb, ao], k) => { const x0 = a * Lh, x1 = f * Lh, rk = ht * (1 + 0.5 * k), w = B * wb, top = k === decks.length - 1, xa = x0 + ao * Lh;
       parts.push(paint(side([[xa, y], [x1, y], [x1 - rk, y + ht], [xa + 0.2, y + ht]], w), 0xf3f2ee));
       parts.push(paint(side([[xa + 0.6, y + ht * (top ? 0.22 : 0.3)], [x1 - rk * 0.25 - 0.1, y + ht * (top ? 0.22 : 0.3)], [x1 - rk * 0.88 - 0.1, y + ht * 0.86], [xa + 0.6, y + ht * 0.86]], w + 0.08), 0x10161c));
@@ -3758,9 +3760,37 @@ const YACHT = (() => {
     if (arch) { const [ax, ah] = arch, x = ax * Lh, w = B * 0.5;   // the radar arch over the sun deck
       for (const z of [-w / 2, w / 2]) parts.push(paint(new THREE.BoxGeometry(1.4, ah, 0.5).translate(x, y + ah / 2, z), 0xeceae4));
       parts.push(paint(new THREE.BoxGeometry(2.2, 0.6, w + 0.5).translate(x, y + ah, 0), 0xeceae4), paint(new THREE.BoxGeometry(0.3, 2.2, 0.3).translate(x, y + ah + 1.4, 0), 0x9aa0a6)); }
-    return { hull, sup: join(parts) }; };
-  return { small: make(15, 3.9, 1.3, [[-0.4, 0.2, 1.05, 0.86, 0.14], [-0.14, 0.06, 0.95, 0.74, 0]]),
-    big: make(70, 11.8, 3.4, [[-0.45, 0.28, 3.1, 0.93, 0.1], [-0.4, 0.2, 3.1, 0.87, 0.09], [-0.33, 0.13, 3, 0.8, 0.08], [-0.12, 0.06, 2.7, 0.62, 0]], [-0.02, 3.4]) };
+    if (extra) extra(parts, y, (g, c) => parts.push(paint(g, c)));
+    return { hull, sup: join(parts), Lr: Lh }; };
+  const bx = (sx, sy, sz, x, y, z) => new THREE.BoxGeometry(sx, sy, sz).translate(x, y, z);
+  // Not every boat is a superyacht: Port Hercule's ~730 berths keep about 110 for yachts over 24 m (Allied Yachting;
+  // ADAC), and Riviera marinas mix in sailing yachts, open day boats, sport yachts, explorers and the painted wooden
+  // pointus of the local fishermen (Nice's Port Lympia). Each is a type at a reference length, scaled per berth.
+  return {
+    fly: make(15, 3.9, 1.3, [[-0.4, 0.2, 1.05, 0.86, 0.14], [-0.14, 0.06, 0.95, 0.74, 0]]),   // a flybridge motor yacht
+    sport: make(20, 5.2, 1.5, [[-0.36, 0.16, 1.5, 0.84, 0.16]], null, { win: true, sheer: 0.18 }, (P, y, add) => {   // a sport yacht: low, one long raked deck of tinted glass, a hardtop
+      add(bx(7.5, 0.18, 4.2, -2.6, y + 0.05, 0), 0x22272c); }),
+    big: make(70, 11.8, 3.4, [[-0.45, 0.28, 3.1, 0.93, 0.1], [-0.4, 0.2, 3.1, 0.87, 0.09], [-0.33, 0.13, 3, 0.8, 0.08], [-0.12, 0.06, 2.7, 0.62, 0]], [-0.02, 3.4]),
+    sleek: make(60, 10.4, 3.1, [[-0.43, 0.3, 3, 0.9, 0.13], [-0.33, 0.15, 2.9, 0.8, 0.11], [-0.13, 0.0, 2.4, 0.58, 0]], [-0.06, 2.4], { sheer: 0.22 }),   // a long low sport superyacht, three decks
+    expl: make(55, 11.4, 4.6, [[-0.14, 0.36, 3.2, 0.9, 0], [-0.06, 0.3, 3.1, 0.82, 0.05], [0.04, 0.27, 2.8, 0.68, 0]], null, { plumb: true, sheer: 0.16, win: true }, (P, y, add) => {   // an explorer: plumb bow, high freeboard, the house forward, a work deck aft with a crane and a tender
+      add(bx(0.6, 7, 0.6, 3, y + 3.5, 0), 0xd9d9d6); add(bx(1.6, 1.6, 1.6, 3, y + 7.4, 0), 0xf2f2ef);   // the mast and its radar dome
+      add(bx(1.2, 5, 1.2, -17, 4.6 + 2.5, 2.6), 0xcfa130); add(bx(9, 0.7, 0.7, -21, 4.6 + 4.8, 2.6), 0xcfa130);   // the crane, its jib
+      add(bx(8, 1.4, 2.8, -22, 4.6 + 0.8, -1.6), 0xf4f4f1); add(bx(9, 0.5, 11.5, -9.5, 4.6 + 0.6, 0), 0xe9e7e1); }),
+    sail: (() => { const L = 12, hull = loft(L, 3.9, 1.05, 0.7, false, { sheer: 0.14 }), P = [];   // a sailing yacht: coachroof, mast about 1.4 lengths tall, the mainsail furled under a blue cover
+      P.push(paint(side([[-3.2, 1], [1.6, 1], [1.1, 1.62], [-2.9, 1.62]], 2.4), 0xf3f2ee), paint(side([[-2.7, 1.25], [0.9, 1.25], [0.75, 1.45], [-2.7, 1.45]], 2.46), 0x15191e));
+      P.push(paint(bx(0.2, 16.5, 0.28, 1, 1 + 8.25, 0), 0xc9ccce), paint(bx(4.8, 0.14, 0.14, -1.4, 2.6, 0), 0xc9ccce), paint(bx(4.4, 0.42, 0.36, -1.35, 2.85, 0), 0x1d3a6a));
+      { const dx = 4.8, dy = 16.2; P.push(paint(new THREE.BoxGeometry(0.05, Math.hypot(dx, dy), 0.05).rotateZ(-Math.atan2(dx, dy)).translate(1 + dx / 2, 1.2 + dy / 2, 0), 0x9aa0a4)); }   // the forestay, masthead to stem
+      return { hull, sup: join(P), Lr: L }; })(),
+    day: (() => { const L = 9, hull = loft(L, 3, 0.95, 0.45, false, { sheer: 0.2 }), P = [];   // an open day boat: console, windscreen, a T-top, sun pads
+      P.push(paint(bx(1.1, 1, 1.3, 0.2, 0.95 + 0.5, 0), 0xf3f2ee), paint(bx(0.15, 0.45, 1.3, 0.8, 0.95 + 1.2, 0), 0x1a2026));
+      for (const [x, z] of [[-0.6, -0.7], [-0.6, 0.7], [0.6, -0.7], [0.6, 0.7]]) P.push(paint(bx(0.07, 1.25, 0.07, x, 0.95 + 1.6, z), 0xc9ccce));
+      P.push(paint(bx(2.6, 0.1, 1.9, 0, 0.95 + 2.25, 0), 0xf0efea), paint(bx(2, 0.25, 1.9, 2.4, 0.95 + 0.15, 0), 0xd6c8ac), paint(bx(1.6, 0.4, 2.3, -3, 0.95 + 0.2, 0), 0xd6c8ac));
+      return { hull, sup: join(P), Lr: L }; })(),
+    pointu: (() => { const L = 6.5, hull = loft(L, 2.3, 0.72, 0.35, false, { dbl: true, sheer: 0.4 }), P = [];   // the pointu: double-ended, a strong sheer, a coloured band at the gunwale (the instance colour tints it)
+      for (const z of [-1.08, 1.08]) P.push(paint(bx(3.6, 0.14, 0.08, 0, 0.72 + 0.04, z), 0xffffff));
+      for (const x of [-3.2, 3.2]) P.push(paint(bx(0.16, 0.6, 0.12, x, 0.72 + 0.32, 0), 0xffffff));
+      P.push(paint(bx(0.9, 0.5, 1, -0.4, 0.72 + 0.1, 0), 0xffffff));
+      return { hull, sup: join(P), Lr: L }; })() };
 })();
 const PROP = {
   box: new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0),
@@ -3778,7 +3808,6 @@ const PROP = {
   jet: new THREE.CylinderGeometry(0.5, 0.5, 1, 16).rotateZ(Math.PI / 2).translate(0, 0.5, 0),   // a jet fan: a steel drum along local x   // fountains, drums: radius 1, 1 tall
   dome: new THREE.SphereGeometry(1, 20, 8, 0, TAU, 0, Math.PI / 2),
   cone: new THREE.ConeGeometry(1, 1, 7, 1, true).translate(0, 0.5, 0),
-  yacht: YACHT.small.hull, ysup: YACHT.small.sup, syacht: YACHT.big.hull, ssup: YACHT.big.sup,
   // Palm crown: eleven drooping fronds, each a folded strip carrying a leaflet texture, on top of an 8 m trunk.
   palm: (() => { const pos = [], uv = [], nor = [], r = rng(7);
     for (let f = 0; f < 11; f++) {
@@ -3790,6 +3819,7 @@ const PROP = {
     }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor.map(v => v / Math.hypot(1, 0.35)), 3)); return g; })(),
 };
+for (const t in YACHT) { PROP['yh_' + t] = YACHT[t].hull; PROP['ys_' + t] = YACHT[t].sup; }
 const FIELD_COLS = [0xb8a568, 0xc2b585, 0xb8a568, 0xc9bd5a, 0x7d6a55, 0x86725c, 0x7f9a55, 0x6f8f50, 0x6f8f50, 0xa3a77a, 0xb0a07a, 0x88a060];   // wheat, barley, wheat, rapeseed, ploughed x2, young crop, pasture x2, hay, stubble, grass ley
 // Venues: every circuit is built in one of five settings, each from what the famous circuits of that kind share.
 // fields: farm colours close in (none: open ground); wood: share of those fields that are woods (cone: conifers);
@@ -4220,7 +4250,8 @@ function trackFace(T, off, y0, y1, inc, uLen, flip, offTop = off) {   // offTop:
 }
 function* buildScenery(T, details) {   // yields between its biggest parts: a frame each (landSteps)
   const M = sceneryMats(), V = venueMap(T), VN = VENUES[T.venue], hw = W / 2, r = rng(T.M * 131 + 17), r0 = r, rm = rng(T.M * 131 + 89), g = new THREE.Group(), s0 = T.solid.length;   // solids from here on stand on the ground: lifted onto it at the end
-  const L = { ibeam: [], arm: [], fan: [], fanSit: [], crew: [], paint: [], door: [], glaze: [], steel: [], hip: [], car: [], tent: [], lump: [], pine: [], broad: [], palm: [], cone: [], yacht: [], ysup: [], syacht: [], ssup: [], tower: [], town: [], block: [], lamp: [], jet: [], walk: [], iron: [], bird: [], modern: [], pool: [], basin: [], disc: [], dome: [] };
+  const L = { ibeam: [], arm: [], fan: [], fanSit: [], crew: [], paint: [], door: [], glaze: [], steel: [], hip: [], car: [], tent: [], lump: [], pine: [], broad: [], palm: [], cone: [], tower: [], town: [], block: [], lamp: [], jet: [], walk: [], iron: [], bird: [], modern: [], pool: [], basin: [], disc: [], dome: [] };
+  for (const t in YACHT) L['yh_' + t] = [], L['ys_' + t] = [];
   const wi = i => (i % T.M + T.M) % T.M, yawAt = i => -Math.atan2(T.TZ[i], T.TX[i]);
   const at = (i, along, off) => [T.X[i] + T.TX[i] * along + T.NX[i] * off, T.Z[i] + T.TZ[i] * along + T.NZ[i] * off];
   const clearOf = (x, z, d) => T.gap(x, z, d) >= d;
@@ -5114,9 +5145,16 @@ function* buildScenery(T, details) {   // yields between its biggest parts: a fr
       if (H) break; }
     const seg = (u0, u1, ss, ds, y0, y1, col) => { const [x0, z0] = SP(u0, ss), [x1, z1] = SP(u1, ss), x = (x0 + x1) / 2, z = (z0 + z1) / 2; L.paint.push(x, y0 - T.groundAt(x, z), z, yawOf(x1 - x0, z1 - z0), Math.hypot(x1 - x0, z1 - z0) + 0.3, y1 - y0, ds, col); };
     const arm = (u, s0, s1, w, y0, y1, col) => { const [x, z] = SP(u, (s0 + s1) / 2); L.paint.push(x, y0 - T.groundAt(x, z), z, out, s1 - s0, y1 - y0, w, col); };
-    const boat = (x, z, yaw, len, hullC) => {   // a yacht of length len, by the model nearest its size
-      const big = len >= 34, k = len / (big ? 70 : 15), sy = big ? k ** 0.7 : k ** 0.85, sz = big ? k ** 0.8 : k ** 0.9, y = sY - 0.05 - T.groundAt(x, z);
-      L[big ? 'syacht' : 'yacht'].push(x, y, z, yaw, k, sy, sz, hullC); L[big ? 'ssup' : 'ysup'].push(x, y, z, yaw, k, sy, sz, 0xffffff);
+    // A boat of length len: the type by size, as a Riviera marina's fleet runs (open day boats under 10 m, flybridges and
+    // sport yachts to 34 m, then superyachts: classic, sleek or explorer), its proportions a little different berth to
+    // berth so that no two neighbours match. Choices draw on their own stream so the harbour's layout stays put.
+    const PAL = { white: 0xf6f6f3, navy: 0x1b2a44, grey: 0x6e7378, black: 0x1d1f22 }, pick = w => { let q = fr() * w.reduce((a, b) => a + b[1], 0); for (const [v, p] of w) if ((q -= p) < 0) return v; return w[0][0]; };
+    const boat = (x, z, yaw, len, hullC, type) => {
+      const q = fr(); type = type || (len < 10 ? 'day' : len < 17 ? (q < 0.55 ? 'fly' : q < 0.8 ? 'day' : 'sport') : len < 34 ? (q < 0.45 ? 'fly' : 'sport') : len < 80 && q < 0.2 ? 'expl' : q < 0.45 ? 'sleek' : 'big');
+      if (type === 'expl') hullC = pick([[0x55595c, 35], [PAL.white, 30], [PAL.navy, 15], [PAL.black, 10], [0x7c3622, 10]]);
+      if (type === 'day' && len < 13) len = Math.min(len, 7 + 5 * fr());
+      const Y = YACHT[type], k = len / Y.Lr, big = Y.Lr > 30, sy = k ** (big ? 0.7 : 0.85) * (0.93 + 0.14 * fr()), sz = k ** (big ? 0.8 : 0.9) * (0.94 + 0.12 * fr()), y = sY - 0.05 - T.groundAt(x, z);
+      L['yh_' + type].push(x, y, z, yaw, k, sy, sz, hullC); L['ys_' + type].push(x, y, z, yaw, k, sy, sz, type === 'pointu' ? pick([[0xb03a2e, 3], [0x2c6aa8, 3], [0xe2c04a, 2], [0x2f7a4f, 2], [0xf4f2ec, 2]]) : 0xffffff);
       if (big) { const fx = Math.cos(yaw), fz = -Math.sin(yaw), q = fr(), fc = q < 0.55 ? 0xb3202a : q < 0.7 ? 0xc8102e : q < 0.85 ? 0x0b3d91 : 0x1f6b3a, sx = x - fx * len * 0.485, sz2 = z - fz * len * 0.485, fy = y + 3.4 * sy;   // the ensign on its staff at the stern: about half of big yachts fly Cayman's red ensign (The Islander)
         L.paint.push(sx, fy, sz2, yaw, 0.12, 3, 0.12, 0xd8d8d4, sx - fx * 0.7, fy + 1.6, sz2 - fz * 0.7, yaw, 1.4, 0.9, 0.05, fc); } };
     const hullC = () => { const q = hr(); return q < 0.72 ? 0xf6f6f3 : q < 0.88 ? 0x1b2a44 : q < 0.96 ? 0x6e7378 : 0x1d1f22; };   // white mostly, navy the usual alternative, some grey (SuperyachtNews)
@@ -5140,7 +5178,7 @@ function* buildScenery(T, details) {   // yields between its biggest parts: a fr
         const [tx, tz] = tang(up);
         for (const sd of [-1, 1]) for (let ss = 7; ss < sP - 3;) { const len = (11 + 8 * ss / sP) * (0.85 + 0.35 * hr()), beam = 4.3 * (len / 15) ** 0.9;
           ss += beam / 2; if (hr() < fill) { const [px, pz] = SP(up + sd * (1.3 + 0.9 + len / 2), ss), bx = sd * tx, bz = sd * tz;
-            if (hr() < 0.2) { const y = sY - 0.05 - T.groundAt(px, pz); L.yacht.push(px, y, pz, yawOf(bx, bz), len / 15, 0.75, len / 15 * 0.85, 0xf6f6f3); L.paint.push(px - bx * len * 0.05, y + 1, pz - bz * len * 0.05, 0, 0.18, len * 1.25 + 2, 0.18, 0xe8e8e8); }   // a sailing yacht: low hull, a mast
+            if (hr() < 0.2) boat(px, pz, yawOf(bx, bz), len, pick([[PAL.white, 80], [PAL.navy, 12], [0x1f3d2e, 4], [0x7a1f1f, 4]]), 'sail');   // one berth in five a sailing yacht
             else boat(px, pz, yawOf(bx, bz), len, hullC());
             const [gx, gz] = SP(up + sd * 1.75, ss); L.paint.push(gx, sY + 0.85 - T.groundAt(gx, gz), gz, yawOf(bx, bz), 1.4, 0.06, 0.7, 0xd5d5d2); }   // the passerelle
           ss += beam / 2 + 1.1; } }
@@ -5150,7 +5188,9 @@ function* buildScenery(T, details) {   // yields between its biggest parts: a fr
       for (let u = uA + 24, k = 0; k < sizes.length; k++) { const [len, beam] = sizes[k]; u += beam / 2; const [px, pz] = SP(u, D - 9 - len / 2); if (len < D - 9 - sP - 25 && hr() < Math.min(1, fill + 0.2)) boat(px, pz, out + Math.PI, len, hullC()); u += beam / 2 + 4; }
       for (const [ua, sd] of [[uA + 8, 1], [uB - 6, -1]]) for (let ss = 12; ss < (sd > 0 ? sP + 30 : sM - 12);) { const len = 22 + 20 * hr(), beam = (len >= 34 ? 12 * (len / 70) ** 0.8 : 4.3 * (len / 15) ** 0.9);
         ss += beam / 2; const [tx, tz] = tang(ua), [px, pz] = SP(ua + sd * len / 2, ss); if (hr() < fill) boat(px, pz, yawOf(sd * tx, sd * tz), len, hullC()); ss += beam / 2 + 2; }
-      for (let k = 0; k < 8; k++) { const [px, pz] = SP(uA + 60 + hr() * (2 * HW - 160), sP + 12 + hr() * (D - sP - 140)); boat(px, pz, hr() * TAU, 8 + hr() * 4, 0xf6f6f3); }   // tenders crossing the basin
+      for (let k = 0; k < 8; k++) { const [px, pz] = SP(uA + 60 + hr() * (2 * HW - 160), sP + 12 + hr() * (D - sP - 140)); boat(px, pz, hr() * TAU, 8 + hr() * 4, 0xf6f6f3, 'day'); }   // tenders crossing the basin
+      for (let u = uA + 14; u < uA + 58; u += 2.7) if (fr() < 0.8) { const [tx, tz] = tang(u), [px, pz] = SP(u, 2.1 + 3.4), len = 5.5 + 2 * fr();   // the fishermen's pointus, stern to the quay in the old corner
+        boat(px, pz, out, len, pick([[0xf4f2ec, 5], [0x2c6aa8, 3], [0x2f7a4f, 2], [0xb03a2e, 2], [0xe2c04a, 1], [0x3aa3a0, 1]]), 'pointu'); }
       T.stage.push(() => GROUND.uHarb.value.set(u0, HW, D, 1));
       T.harbour = { u0, HW, D, sY, SP, cam: [SP(uT - 10, D + 2), SP(uA, D * 0.6)] }; }
     // Landmarks, one per zone, each standing out by size, shape or colour (Lynch 1960; Raubal & Winter 2002): a limestone
@@ -5199,7 +5239,7 @@ function* buildScenery(T, details) {   // yields between its biggest parts: a fr
         L.paint.push(x, 44.5, z, yaw, w + 0.9, 0.9, w + 0.9, pale); L.hip.push(x, 45.4, z, yaw, w + 0.6, 6.5, w + 0.6, 0xb05f40);
         T.campanile = [x, z]; break found; }
     }
-    for (let k = 0; k < 10 * DENS; k++) { const [px, pz] = SP((hr() - 0.5) * (V.ext * 2 + 1600), 380 + hr() * 700); if (open(px, pz)) boat(px, pz, out + (hr() - 0.5) * 0.6, 45 + 70 * hr(), hullC()); }   // at anchor, bows into the onshore sea breeze
+    for (let k = 0; k < 10 * DENS; k++) { const [px, pz] = SP((hr() - 0.5) * (V.ext * 2 + 1600), 380 + hr() * 700); if (open(px, pz)) { const yw = out + (hr() - 0.5) * 0.6, len = 45 + 70 * hr(), c = hullC(); if (fr() < 0.3) boat(px, pz, yw, 13 + 12 * fr(), PAL.white, 'sail'); else boat(px, pz, yw, len, c); } }   // at anchor, bows into the onshore sea breeze
     V.cells((x, z, d) => { const px = x + (r() - .5) * 8, pz = z + (r() - .5) * 8;
       if (!wet(px, pz, 4) && wet(px + sdx * 26, pz + sdz * 26) && d > hw + 30 && r() < 0.8) put('palm', px, 0, pz, r() * TAU, 0.8, 1.2 + r() * 0.5, 0.8, hsl(0.2 + r() * 0.06, 0.42, 0.22 + r() * 0.08)); });   // a promenade of palms
   }
@@ -5334,7 +5374,7 @@ function* buildScenery(T, details) {   // yields between its biggest parts: a fr
   yield;
   for (const [geo, mat, list] of [[PROP.box, M.built, L.paint], [PROP.box, M.door, L.door], [PROP.box, M.glaze, L.glaze], [PROP.box, M.steel, L.steel], [PROP.ibeam, M.steel, L.ibeam], [PROP.arm, M.steel, L.arm], [M.fanGeo, M.fan, L.fan], [M.fanGeo, M.crew, L.crew], [M.fanSitGeo, M.fanSit, L.fanSit], [M.fanGeo, M.walk, L.walk], [ROOF_GEO, M.roof, L.hip], [PROP.car, M.paint, L.car], [PROP.tent, M.paint, L.tent], ...(IMPOSTOR.imp_shrub1 ? [] : [[PROP.lump, mats.bush, L.lump]]),
     ...(IMPOSTOR.imp_quiver ? [] : [[PROP.palm, M.frond, L.palm], [TREE_GEO.trunk, mats.trunk, L.palm.map((v, k) => k % 8 === 7 ? 0xffffff : v)]]),
-    ...impostorLists(L, (x, z) => clearOf(x, z, edge + 4) && (!builtReach || offBuilt(x, z, 4)) ? (T.solid.push(hitCircle(x, z, 0.5, 0, 6)), true) : false).map(([key, list]) => (key === NEAR.key && (nearList = list), (T.trees = T.trees || []).push(list), [M.impGeo[key], M[key], list])), [PROP.yacht, M.hull, L.yacht], [PROP.ysup, M.deck, L.ysup], [PROP.syacht, M.hull, L.syacht], [PROP.ssup, M.deck, L.ssup], [PROP.box, M.tower, L.tower], [PROP.box, M.town, L.town], [PROP.box, M.block, L.block], [PROP.box, M.modern, L.modern], [PROP.disc, M.built, L.disc], [PROP.jet, M.steel, L.jet], [PROP.dome, M.built, L.dome]]) { if (list.length && mat.userData.want) want([mat.userData.want]); props(geo, mat, onGround(list), g); yield; }
+    ...impostorLists(L, (x, z) => clearOf(x, z, edge + 4) && (!builtReach || offBuilt(x, z, 4)) ? (T.solid.push(hitCircle(x, z, 0.5, 0, 6)), true) : false).map(([key, list]) => (key === NEAR.key && (nearList = list), (T.trees = T.trees || []).push(list), [M.impGeo[key], M[key], list])), ...Object.keys(YACHT).flatMap(t => [[PROP['yh_' + t], M.hull, L['yh_' + t]], [PROP['ys_' + t], M.deck, L['ys_' + t]]]), [PROP.box, M.tower, L.tower], [PROP.box, M.town, L.town], [PROP.box, M.block, L.block], [PROP.box, M.modern, L.modern], [PROP.disc, M.built, L.disc], [PROP.jet, M.steel, L.jet], [PROP.dome, M.built, L.dome]]) { if (list.length && mat.userData.want) want([mat.userData.want]); props(geo, mat, onGround(list), g); yield; }
   for (let k = s0; k < T.solid.length; k++) { const so = T.solid[k], gy = T.groundAt(so.x, so.z); so.y0 += gy; so.y1 += gy; }
   T.signs = brakeSigns(T, signs, M, g);
   if (VN.sea) { const rf = new Set([M.hull, M.deck, M.town, M.modern, M.block, M.tower, M.built, M.roof, M.hills]); g.traverse(o => { if (o.isMesh && rf.has(o.material)) o.layers.enable(1); }); T.refl = sea.y; }   // what the harbour mirrors (REFL)
