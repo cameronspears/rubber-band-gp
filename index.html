@@ -291,9 +291,8 @@ body.touch #help { display: none; }
   </div>
   <!-- The settings themselves: hidden buttons whose handlers set each one; the rows above show and step them -->
   <div class="seg" id="fieldSeg" hidden>
-    <button data-field="solo" aria-pressed="false"><b>Solo</b><span>Ghost</span></button>
-    <button data-field="club" aria-pressed="false"><b>Club</b><span>Easy</span></button>
-    <button data-field="pro" aria-pressed="true"><b>Pro</b><span>Hard</span></button>
+    <button data-field="solo" aria-pressed="false"><b>Solo</b><span>Time trial</span></button>
+    <button data-field="club" aria-pressed="true"><b>Club</b><span>Easy</span></button>
     <button data-field="elite" aria-pressed="false"><b>Elite</b><span>Fastest</span></button>
   </div>
   <div class="seg" id="wxSeg" hidden>
@@ -313,9 +312,8 @@ body.touch #help { display: none; }
     <button data-box="clutch" aria-pressed="false"><b>Clutch</b><span>And the clutch</span></button>
   </div>
   <div class="seg" id="aidsSeg" hidden>
-    <button data-aids="full" aria-pressed="true"><b>Full</b><span>No spins</span></button>
-    <button data-aids="some" aria-pressed="false"><b>Some</b><span>Slides</span></button>
-    <button data-aids="off" aria-pressed="false"><b>Off</b><span>Like F1</span></button>
+    <button data-aids="full" aria-pressed="true"><b>Beginner</b><span>No spins</span></button>
+    <button data-aids="some" aria-pressed="false"><b>Experienced</b><span>Slides</span></button>
   </div>
   <div class="actions">
     <button class="btn" id="againBtn">Drop again</button>
@@ -5579,41 +5577,21 @@ const brakeGrip = v => (CP.m * 9.81 + 0.5 * 1.225 * BRAKE.cl * v * v) / (CP.m * 
 // for the outside of the turn (fully at `usOut` rad), it lifts the throttle and touches `usB` of the brake, so the car
 // slows into the turn it can make. On the steering bench (tools/steer-bench.mjs), with the quicker keys, time running wide
 // at the braking line's speed fell from 261 s to 3 s on a stick and from 317 s to 14 s on keys.
-const TYRE = { b0: Math.tan(Math.PI / 2 / CP.C), tau: 0.03, max: 8 };   // b0: puts peak grip at slip share 1; tau: wheel response (s); max: slip share of a fully locked or spinning wheel
 const STEER = { lim: 1.1, key: 7, kp: 2, kpB: 4, act: 30, align: 0.5, brakeHold: 4, calm: 0.06, us: 0.9, usOut: 0.05, usB: 0.1 };
-// Driving aids, one setting. Full: steering that holds your line, ABS, traction control and stability control (no spins).
+// Driving aids, one setting, two levels: Beginner (`full`) and Experienced (`some`). Full: steering that holds your line, ABS, traction control and stability control (no spins).
 // tc: share of the rear tyres' grip traction control lets the engine use; full aids hold back more, so the car never
 // pushes wide under power.
 // Some: ABS, traction control and understeer control (us); the rear can step out when you lift or brake into a corner.
-// Off: as in F1, nothing, except that a throttle key or button gets a foot (keyFoot, below).
 // The CPU drivers always drive with full aids.
-// The helping hand (`hand`): on a pad, keys or touch, Some and Off add a little underneath that a wheel rig (a taught
-// brake pedal, `rig`) doesn't get, so mistakes cost time without being hopeless. Neither holds your line: run in too
-// fast and you run wide. Both get ABS that brakes each axle to its own grip (`axle`), so you stop where you meant to.
-// Some: slides held at 7° (`cat`), Full's brake assist and a little more traction control. Off: slides held at 18°, so
-// it never spins but a slide costs more, and no traction control: on a pad too much throttle spins the rears (`spin`),
-// as with traction control off in GT7 or F1 25, so Off's skill is the exit, not the brakes. Keys get keyFoot instead.
-// On the handling bench a clumsy pad driver loses the same 2.5% as before, but slides on the brakes fell from 213 to 15
-// and slides on the throttle rose from 16 to 99. The more you turn off, the more a careful driver
-// gains (0.9% on Some, 1.4% on Off), as in GT7 and Forza, since help that keeps merit is the help players accept
-// (Goncalves et al., CHI 2024). Tried and dropped: a hidden copy of Full under both (no difference
-// you could feel), and an Off that spins (a clumsy driver spun 6 times a lap).
-const AIDS = { full: { hold: 1, abs: 1, tc: 0.875, esc: 1, us: 1, brakeTo: 0.05 }, some: { abs: 1, tc: 1, us: 1, cat: 0.2, hand: { axle: 1, cat: 0.12, brakeTo: 0.05, tc: 0.94 } }, off: { hand: { abs: 1, us: 1, cat: 0.32, axle: 1, spin: 0.45 } } };
-AIDS.pro = { ...AIDS.full, tc: 1, brakeTo: 0 };   // how rivals drive when you race with some or no aids: the throttle fed in right to the tyres' limit, as a racing driver does (full aids' traction control holds them 1.5% off it)
+// The helping hand (`hand`): on a pad, keys or touch, Some adds a little underneath that a wheel rig (a taught brake
+// pedal, `rig`) doesn't get, so mistakes cost time without being hopeless. It doesn't hold your line: run in too fast and
+// you run wide. It gets ABS that brakes each axle to its own grip (`axle`), so you stop where you meant to, slides held
+// at 7° (`cat`), Full's brake assist and a little more traction control. A careful driver gains about 1% on Some, as in
+// GT7 and Forza, since help that keeps merit is the help players accept (Goncalves et al., CHI 2024).
+// A third level, Off (no aids, as in F1), was retired: Beginner and Experienced are the two that get played.
+const AIDS = { full: { hold: 1, abs: 1, tc: 0.875, esc: 1, us: 1, brakeTo: 0.05 }, some: { abs: 1, tc: 1, us: 1, cat: 0.2, hand: { axle: 1, cat: 0.12, brakeTo: 0.05, tc: 0.94 } } };
+AIDS.pro = { ...AIDS.full, tc: 1, brakeTo: 0 };   // how rivals drive when you race on Experienced: the throttle fed in right to the tyres' limit, as a racing driver does (full aids' traction control holds them 1.5% off it)
 const AIDS_HAND = Object.fromEntries(Object.entries(AIDS).map(([k, a]) => [k, { ...a, ...a.hand }]));   // what a pad, keys or touch drives
-// A throttle key is all or nothing, and with no aids a held key spun the car out of every slow corner: on the handling
-// bench a robot holding the keys couldn't finish a lap on any of 12 tracks. So with no traction control a key gets a
-// foot: it squeezes the throttle in over `on` s, the way the learned robot does, and eases it as the rear tyres pass
-// their peak slip (fully off at `slip` + 0.6) or the car slides past `slide` rad. You still steer the slide yourself.
-// Pads and pedals are untouched: an analog foot is yours to use well.
-const KEYFOOT = { on: 0.3, off: 0.1, slip: 1, slide: 0.04 };
-function keyFoot(c, down, A, dt) {
-  if (A.tc) return c.kf = down ? 1 : 0;
-  if (!down) return c.kf = Math.max(0, (c.kf || 0) - dt / KEYFOOT.off);   // lifts over `off` s, so taps pick up where they left off and a lift doesn't snap
-  const kr = Math.abs(c.wr || 0), b = Math.abs(Math.atan2(c.vy, Math.max(Math.abs(c.vx), 0.1)));
-  c.kf = Math.min(1, (c.kf || 0) + dt / KEYFOOT.on); if (kr > KEYFOOT.slip) c.kf *= 1 - 4 * dt;
-  return c.kf * clamp(KEYFOOT.slip + 0.6 - kr, 0, 1) * clamp(1 - 8 * (b - KEYFOOT.slide), 0.2, 1);
-}
 function newCarState(T, box = 'auto') {
   const i = (T.M - 3) % T.M, lat = -4.5;
   return { x: T.X[i] + T.NX[i] * lat, z: T.Z[i] + T.NZ[i] * lat, h: Math.atan2(T.TZ[i], T.TX[i]), vx: 0, vy: 0, r: 0, steer: 0, ax: 0, idx: i, lat, y: T.E[i], pitch: 0, spin: 0, slip: 0, surf: 'tarmac', rpm: 4000, thr: 0, bp: 0,
@@ -5709,7 +5687,7 @@ function surfaceOf(T, c) {
 }
 function carStep(T, c, inp, dt) {
   const g = 9.81, rho = 1.225, L = CP.a + CP.b, sf = surfaceOf(T, c), mu = sf.mu, A = (inp.rig ? AIDS : AIDS_HAND)[inp.aids] || AIDS.full, kb = brakeGrip(c.vx);   // kb: braking grip over cornering grip
-  if (inp.thrKey !== undefined) inp.thr = Math.max(inp.thrPad || 0, keyFoot(c, inp.thrKey, A, dt));   // keys and touch: the foot, every step
+  if (inp.thrKey !== undefined) inp.thr = Math.max(inp.thrPad || 0, inp.thrKey ? 1 : 0);   // keys and touch: all or nothing
   const muF = mu * (1 - 0.9 * (sf.aq || 0)), muR = mu * CP.rear * (1 - 0.9 * (sf.aqR || 0));   // front and rear grip; aquaplaning tyres keep a tenth of theirs
   c.surf = sf.name;
   // The hill: gravity along the slope (gx, gz: rise per metre east and south under the car), and the load the road's
@@ -5738,15 +5716,9 @@ function carStep(T, c, inp, dt) {
   // spinning or locked wheel gives up most of its cornering. Wheel slip k (per axle) follows the drive or braking asked
   // for within `tau` s; asked for more than the tyre gives, it runs away until you ease off.
   const latF = (al, fz, m) => -m * fz * Math.sin(CP.C * Math.atan(CP.B * al)), roomOf = (fy, fz, m, k = 1) => Math.sqrt(Math.max(0, k * (m * fz) ** 2 - fy * fy));   // grip left for drive or braking, within share k of the circle
-  const axle = (al, fz, fxd, m, w) => {
-    if (A.spin && fxd > 0 && !c.kf) { const room = roomOf(latF(al, fz, m), fz, m); fxd = Math.min(fxd, room + A.spin * (m * fz - room)); }   // Off on a pad: the throttle can ask `spin` of the way past what the rears have left (keys, which have a foot, c.kf, can't)
-    else if (A.abs) { const fy = latF(al, fz, m), room = roomOf(fy, fz, m); c[w] = 0; return [clamp(fxd, -room * kb, room), fy]; }   // ABS and traction control keep the wheels inside the friction circle
-    const cap = m * fz, an = CP.B * al / TYRE.b0, F = k => { const r = Math.hypot(an, k), f = r > 1e-6 ? cap * Math.sin(CP.C * Math.atan(TYRE.b0 * r)) / r : cap * TYRE.b0 * CP.C; return [f * k * (k < 0 ? kb : 1), -f * an]; };
-    c[w] = clamp(c[w] + (fxd - F(c[w])[0]) / Math.max(cap, 1) * Math.min(1, dt / TYRE.tau), -TYRE.max, TYRE.max);
-    return F(c[w]);
-  };
+  const axle = (al, fz, fxd, m) => { const fy = latF(al, fz, m), room = roomOf(fy, fz, m); return [clamp(fxd, -room * kb, room), fy]; };   // every aids level has ABS and traction control: they keep the wheels inside the friction circle
   // Gearbox: what the engine asks of the rear tyres (traction control, if on, trims it below)
-  const tcCap = A.tc ? roomOf(latF(ar, Fzr, muR * A.tc), Fzr, muR * A.tc, BRAKE.abs) : muR * Fzr;
+  const tcCap = roomOf(latF(ar, Fzr, muR * A.tc), Fzr, muR * A.tc, BRAKE.abs);
   const want = Math.sign(inp.shift || 0); inp.shift -= want;   // shift presses are used one gear at a time
   c.wspin = c.lurch = 0;
   let dF = 0, dR = 0;
@@ -5783,19 +5755,16 @@ function carStep(T, c, inp, dt) {
     else { dF -= c.bp * BRAKE.max * BRAKE.bias; dR -= c.bp * BRAKE.max * (1 - BRAKE.bias); }   // a pedal: line pressure
   }
   else if (inp.brk > 0 && c.vx <= 1 && inp.thr <= 0) dR -= inp.brk * (c.vx > -6 ? 4500 : 0);   // reverse
-  c.wf = c.wf || 0; c.wr = c.wr || 0;
   const rF = kb * roomOf(latF(af, Fzf, muF), Fzf, muF, BRAKE.abs), rR = kb * roomOf(latF(ar, Fzr, muR), Fzr, muR, BRAKE.abs);   // what ABS and traction control leave each axle
-  const spun = k => smooth(0.8, 2.5, Math.abs(k));   // a wheel past peak slip, locking or spinning: you hear and feel it start
   const drive = dR;
-  if (A.tc && dR > 0) dR = Math.min(dR, tcCap);   // traction control: cornering grip first
-  if (c.box !== 'clutch' || !A.tc) c.wspin = Math.max(c.wspin, drive > 0 ? (A.tc ? (1 - dR / drive) * inp.thr : spun(c.wr)) : 0);   // wheelspin, or how hard traction control holds it back (for the pad's haptics)
-  if (A.abs && c.bp > 0.002 && c.vx > 1) {   // ABS: with full aids each axle brakes to its own grip, less what it turns with; with some, line pressure drops until neither axle would lock
+  if (dR > 0) dR = Math.min(dR, tcCap);   // traction control: cornering grip first
+  if (c.box !== 'clutch') c.wspin = Math.max(c.wspin, drive > 0 ? (1 - dR / drive) * inp.thr : 0);   // how hard traction control holds wheelspin back (for the pad's haptics)
+  if (c.bp > 0.002 && c.vx > 1) {   // ABS: with full aids each axle brakes to its own grip, less what it turns with; with some, line pressure drops until neither axle would lock
     if (A.esc || A.axle) { dF = -c.bp * rF; dR = -c.bp * rR; } else { const k = Math.min(1, rF / Math.max(-dF, 1), rR / Math.max(-dR, 1)); dF *= k; dR *= k; }
     c.abs = c.bp * (1 + (dF + dR) / (kb * (muF * Fzf + muR * Fzr)) / Math.max(c.bp, 1e-3));
   }
-  else if (A.abs && dR < 0) dR = Math.max(dR, -rR);   // and engine braking never locks the rears
-  const [Fxf, Fyf] = axle(af, Fzf, dF, muF, 'wf'), [Fxr, Fyr] = axle(ar, Fzr, dR, muR, 'wr');
-  if (!A.abs) c.abs = c.bp > 0.05 ? Math.max(spun(c.wf), spun(c.wr)) : 0;   // how much ABS holds back, or the wheels lock (for the pad's haptics)
+  else if (dR < 0) dR = Math.max(dR, -rR);   // and engine braking never locks the rears
+  const [Fxf, Fyf] = axle(af, Fzf, dF, muF), [Fxr, Fyr] = axle(ar, Fzr, dR, muR);
   const drag = 0.5 * rho * CP.CdA * (1 - (c.tow || 0)) * c.vx * Math.abs(c.vx) + sf.roll * Fz * clamp(c.vx, -1, 1);   // tow: less drag in another car's wake
   const cs = Math.cos(c.steer), sn = Math.sin(c.steer), hc = Math.cos(c.h), hs = Math.sin(c.h);
   const ax = (Fxr + Fxf * cs - Fyf * sn - drag) / CP.m + c.vy * c.r - g * (sx * hc + sz * hs) / nl;
@@ -5832,7 +5801,7 @@ function carStep(T, c, inp, dt) {
     c.vx = V[0] * ch + V[1] * sh; c.vy = -V[0] * sh + V[1] * ch; locate(T, c);
     if (hit > 1.5) { c.hit = Math.max(c.hit || 0, hit); c.wall = hit > 12 ? 'Crash!' : 'Wall!'; }   // resting contact stays quiet; the race loop tells the driver
   }
-  c.slip = Math.max(c.lurch * 0.4, Math.max(Math.max(Math.abs(af), Math.abs(ar)) - 0.1, 0.15 * Math.max(spun(c.wf), spun(c.wr))) * Math.min(1, Math.abs(c.vx) / 10));   // tyre scrub and skid marks: sliding, locking or spinning
+  c.slip = Math.max(c.lurch * 0.4, Math.max(Math.max(Math.abs(af), Math.abs(ar)) - 0.1, 0) * Math.min(1, Math.abs(c.vx) / 10));   // tyre scrub and skid marks: sliding
   c.thr = inp.thr; c.bump = sf.bump; c.ay = c.vx * c.r; c.aq = sf.aq || 0; c.wet = sf.W || 0;
 }
 // The car is four 1 m circles down its 5.6 m length. Each one that overlaps something solid at the car's height is
@@ -5995,7 +5964,7 @@ const AI = { brake: 1.12, look0: 9, lookV: 0.4, lead: 0.1, lim: W / 2 - 1.2, gap
 const PACE = [[-0.45, 0.99], [0, 0.97], [1.48, 0.92], [3.39, 0.87], [5.63, 0.82], [8.16, 0.77], [11.03, 0.72]];   // 0.97: the braking line's plan, at 97% of the grip. 0.99 is as far as a CPU driver can go: past it they run wide and lose time
 const gripFor = pct => { for (let i = 1; i < PACE.length; i++) if (pct <= PACE[i][0]) return lerp(PACE[i - 1][1], PACE[i][1], (pct - PACE[i - 1][0]) / (PACE[i][0] - PACE[i - 1][0])); return PACE[PACE.length - 1][1]; };
 // The field: pace range (% off the limit) for each level, fastest to slowest.
-const FIELDS = { club: [5.25, 7.25], pro: [1.85, 3.85], elite: [-0.45, 0.75] };   // Club and Pro span 2%, about a real F1 grid's spread: wider fields put the quickest out of sight. Elite is the best there is: from past the braking line's plan to 0.75% off it, so every place is a fight
+const FIELDS = { club: [5.25, 7.25], elite: [-0.45, 0.75] };   // Club spans 2%, about a real F1 grid's spread: wider fields put the quickest out of sight. Elite is the best there is: from past the braking line's plan to 0.75% off it, so every place is a fight
 // Talent orders them; cool is consistency (1 = never wobbles).
 const RIVALS = [
   { name: 'Marta Snell', code: 'SNE', talent: 0, cool: 0.88 },
@@ -6159,7 +6128,7 @@ function collide(R) {
 }
 // One 240 Hz step of the whole field. `inp` drives the player's car until it takes the flag.
 function raceStep(R, inp, dt) {
-  const T = R.T, M = T.M, pro = R.field !== 'solo' && inp && inp.aids && inp.aids !== 'full';   // rivals match your driving: with some or no aids on your car, they drive at the tyres' limit too
+  const T = R.T, M = T.M, pro = R.field !== 'solo' && inp && inp.aids && inp.aids !== 'full';   // rivals match your driving: on Experienced, they drive at the tyres' limit too
   for (const c of R.cars) {
     c.prev = { x: c.x, y: c.y, z: c.z, h: c.h }; const was = c.idx;
     carStep(T, c, c.drv ? (pro ? { ...aiInput(R, c, dt), aids: 'pro', rig: true } : aiInput(R, c, dt)) : inp, dt);
@@ -6598,8 +6567,8 @@ function padFeel(dt, now) {
     const afloat = smooth(0.2, 0.6, c.aq || 0);   // aquaplaning: the road goes quiet in your hands, the way a real wheel goes light
     tS = feel.load * 0.2 * (0.7 + 0.3 * vnoise(feel.dist * 0.4)) * (1 - afloat);
     const squirm = smooth(0.2, 0.6, c.esc || 0) * slow; S = Math.max(S, squirm * (0.35 + 0.25 * vnoise(now / 40))); W += squirm * 0.2;
-    spin = smooth(0.3, 0.9, c.wspin || 0) * ((input.rig ? AIDS : AIDS_HAND)[aids].tc ? 1 - smooth(10, 20, v) : 1);   // wheelspin: with traction control only off the line (it cuts on a third of a clean lap); without it, everywhere
-    abs = c.abs > 0.5 ? 1 : 0;   // ABS holding back over half the grip (hard braking while turning), or with no aids, the wheels locking
+    spin = smooth(0.3, 0.9, c.wspin || 0) * (1 - smooth(10, 20, v));   // wheelspin: traction control only lets you feel it off the line (it cuts on a third of a clean lap)
+    abs = c.abs > 0.5 ? 1 : 0;   // ABS holding back over half the grip (hard braking while turning)
     if (abs) S = Math.max(S, 0.35 * pulse(12));
     limiter = c.rpm >= RPM_LIMIT - 50 && input.thr > 0.5 ? 1 : 0;
     if (limiter) W += 0.45 * pulse(16);
@@ -7270,8 +7239,8 @@ const phaseIs = (...p) => p.includes(phase);
 let sizeKey = 'm', seed = 0, band = null, prep = null, track = null, car = null, carMesh = null, ghostMesh = null, race = null;
 let rivalMesh = null, rivalGhost = null, chaseK = -1;   // solo: the next rival's lap on this band, as a ghost
 let weather = 'dry';   // dry, showers or storm: part of the link, so a shared track comes with its weather
-let aids = AIDS[store.get('rbgp-aids')] ? store.get('rbgp-aids') : 'full';   // driving aids on your car: full, some or off
-let field = ['solo', 'club', 'pro', 'elite'].includes(store.get('rbgp-field')) ? store.get('rbgp-field') : 'pro';   // who you race: solo (time trial), club, pro or elite
+let aids = { full: 'full', some: 'some', off: 'some' }[store.get('rbgp-aids')] || 'full';   // driving aids on your car: full (Beginner) or some (Experienced); a saved Off, since retired, becomes Experienced
+let field = { solo: 'solo', club: 'club', pro: 'club', elite: 'elite' }[store.get('rbgp-field')] || 'club';   // who you race: solo (time trial), club or elite; a saved Pro, since retired, becomes Club
 let simAcc = 0, camMode = 0, overview = { x: 0, y: 0, z: 0, ext: 800, span: 0, a: 0.6 };
 let lap = null;  // per-race timing state
 const cards = { pick: '#pickCard', settings: '#settingsCard', featured: '#featCard', chase: '#chaseCard', dropping: '#dropCard', track: '#trackCard', paused: '#pauseCard', setup: '#setupCard', results: '#resultsCard', replay: '#replayCard' };
@@ -7379,12 +7348,12 @@ function finishRace() {
   car.drv = { cool: 1, off: 0, side: 0, grip: 0.7, react: 0, r: rng(1) }; newLap(track, car.drv, true);
   Object.assign(car, { box: 'auto', gear: Math.max(1, car.gear), eng: 'run' });   // the cool-down lap drives itself
   flash(pos === 1 ? 'You win!' : 'Chequered flag: P' + pos, false, 2500);
-  $('#resultsTrack').textContent = track.name + ' · ' + race.laps + ' laps · ' + { club: 'Club', pro: 'Pro', elite: 'Elite' }[race.field];
+  $('#resultsTrack').textContent = track.name + ' · ' + race.laps + ' laps · ' + FIELD_NAME[race.field];
   $('#resultsTitle').textContent = pos === 1 ? 'You won' : 'You finished P' + pos;
   const won = pos === 1 && WINS.indexOf(race.field) > WINS.indexOf((store.get(lapKey()) || {}).win), notes = [];   // only a step up counts: a first win, or a first win against a faster field
   if (won) keep({ win: race.field });
   if (lap.gain) notes.push(lap.gain === LADDER.length ? 'You drove the limit on 3 bands.' : 'You passed ' + LADDER[lap.gain - 1].name + '.');
-  if (won) notes.push('Your first ' + { club: 'Club', pro: 'Pro', elite: 'Elite' }[race.field] + ' win here.');
+  if (won) notes.push('Your first ' + FIELD_NAME[race.field] + ' win here.');
   $('#resultsAward').textContent = notes.join(' '); $('#resultsAward').hidden = !notes.length;
   TV.shot = TV.search = null; setPhase('results'); drawResults(); if (audio) audio.cheer = 1;
 }
@@ -7484,7 +7453,7 @@ function lapTick(dt, prevIdx) {
 const LADDER = [[6, 16], [5, 13], [4, 9.5], [3, 7.5], [2, 5.5], [1, 3.5], [0, 1.5], [-1, 0]].map(([t, pct]) => {
   const p = RIVALS.find(r => r.talent === t);
   return { name: p ? p.name : 'The limit', first: p ? p.name.split(' ')[0] : 'the limit', pct, col: p ? TEAM_COLS[t % TEAM_COLS.length] : 0xcf9bff };
-}), WINS = ['club', 'pro', 'elite'];
+}), WINS = ['club', 'pro', 'elite'], FIELD_NAME = { club: 'Club', pro: 'Pro', elite: 'Elite' };   // 'pro': wins saved before the Pro field was retired
 const pctTxt = p => p.toFixed(1) + '%';   // hex() is the minimap's colour helper
 function setLimit() { track.limit = planLap(track); track.rivalRec = {}; warmRival(); }   // after every wxInit: the limit knows the weather
 const gapOf = t => (t / track.limit - 1) * 100;   // % off the limit lap
@@ -7568,7 +7537,7 @@ function drawChase() {   // the ladder, top rung first, then every band you've r
   const rungs = LADDER.map((r, k) => `<li class="${k === st.rung ? 'next' : k > st.rung ? 'ahead' : ''}"><i style="background:${hex(r.col)}"></i><span><b>${r.name}</b>${k < st.rung ? 'Passed' : k === st.rung ? pips(st.done) + st.done + ' of 3 bands' : ''}</span><span class="n">${pctTxt(r.pct)}</span></li>`).reverse().join('');
   $('#chaseList').innerHTML = `<ol class="rungs" aria-label="Rivals, fastest first">${rungs}</ol><p class="sub">${paceLine(st)}.</p>`
     + (R.length ? '<div class="eyebrow list-h">Your bands</div>' + R.map(r => `<button data-code="${r.code}"><span></span><span><b>${r.name || 'Band ' + r.code}</b>`
-    + `<span class="note">${r.gap != null ? fmt(r.gapT) + ' · ' + pctTxt(r.gap) + ' off the limit' : r.best ? 'Best ' + fmt(r.best) + ' · no clean lap counted yet' : 'No lap yet'}${r.win ? ' · Won at ' + { club: 'Club', pro: 'Pro', elite: 'Elite' }[r.win] : ''}</span>`
+    + `<span class="note">${r.gap != null ? fmt(r.gapT) + ' · ' + pctTxt(r.gap) + ' off the limit' : r.best ? 'Best ' + fmt(r.best) + ' · no clean lap counted yet' : 'No lap yet'}${r.win ? ' · Won at ' + FIELD_NAME[r.win] : ''}</span>`
     + `<span class="tag">${SIZE_NAMES[r.code[0]]} · ${r.code}</span></span></button>`).join('') : '');
 }
 // ---------- Today's band ----------
