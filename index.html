@@ -444,6 +444,7 @@ const store = { get(k) { try { return JSON.parse(localStorage.getItem(k)); } cat
 const S = 22;            // metres per band unit
 const W = 16;            // track width (m)
 const ROAD_Y = 0.06;     // tarmac sits this far above the ground; the car drives on it
+const SVC = { from: 5.5, w: 3.5 };   // the service road behind the barrier: its near edge off the barrier's face, its width (m)
 const SHOULDER = 7.5;   // m of level ground past the last thing built beside the road: more than a ground square's diagonal (5 m grid), so every square an edge crosses is level and no edge hangs over a slope
 const VERGE = 0.02;      // the graded ground beside the road sits this far under the road line: the tarmac edge stands 8 cm proud, like a real verge
 const RB = 1.7;          // band width as a contact distance (units) -> min gap between track centrelines
@@ -4050,7 +4051,7 @@ function* buildScenery(T, details) {   // yields between its biggest parts: a fr
     const foot = list === 'broad' && sy >= .95 ? 9.3 * sy : FOOT[list] * Math.max(sx, sz);   // a mature broadleaf is drawn as the jacaranda scan (IMP_USE): its crown spreads 9.3 m per unit of height scale
     if (BOXY.has(list) ? !rectClear(x, z, yaw, sx, sz) : !clearOf(x, z, edge + foot)) return false;
     if (list === 'car' && (!clearOf(x, z, hw + CAR_OFF) || inPits(x, z))) return false;
-    if (builtReach && GREEN.has(list) && !offBuilt(x, z, foot)) return false;
+    if (builtReach && (GREEN.has(list) || list === 'car' || list === 'tent') && !offBuilt(x, z, foot)) return false;   // nor parked or pitched on the service road
     L[list].push(x, y, z, yaw, sx, sy, sz, col);
     const S = T.solid;   // and whatever the car could reach is solid
     if (BOXY.has(list) && sy > 0.25) S.push(hitBox(x, z, yaw, sx / 2, sz / 2, y, y + sy));
@@ -4170,7 +4171,6 @@ function* buildScenery(T, details) {   // yields between its biggest parts: a fr
     if (inTun[i]) o = Math.max(o, hw + 6);
     if (sg === ps && T.pitLane && T.pitLane(i)) o = Math.max(o, Math.abs(T.pitLane(i)[1]) + 1);
     builtReach[s][i] = o; }
-  T.reach = builtReach; yield* groundSteps(T);   // the shelf now reaches past the pit lane and the tunnel too
   const corner = Array.from({ length: T.M }, (_, i) => Math.abs(T.K[i]));
   const bars = [-1, 1].map(sg => {
     const want = Array.from({ length: T.M }, (_, i) => { let o = T.GW[i] > 0 && T.GS[i] === sg ? hw + 1.5 + T.GW[i] + 4 : T.street ? hw + 3.5 : hw + 9; if (T.GS[i] !== sg) o = Math.min(o, Math.max(hw + 3, 0.6 / Math.max(1e-4, corner[i])));
@@ -4186,6 +4186,18 @@ function* buildScenery(T, details) {   // yields between its biggest parts: a fr
     return { o, ok, tyre: i => ok[i] && T.GW[i] > 0 && T.GS[i] === sg };
   });
   T.bars = bars;   // the broadcast cameras stand behind them
+  // Service road, as Grade 1 circuits have behind their barriers (the way in for marshals, rescue and
+  // recovery vehicles): 3.5 m of asphalt, SVC.from m behind the barrier's face, past the marshal posts and floodlights,
+  // on the level shelf with everything else built. Only where the barrier runs, clear of every other part of the lap,
+  // and in runs of at least 40 m; never on a street circuit (its own pavements serve) or beside the pit garages.
+  const svc = bars.map((b, s) => { const sg = s ? 1 : -1, on = new Uint8Array(T.M);
+    for (let i = 0; i < T.M; i++) { const d = b.o[i] + SVC.from + SVC.w, [x, z] = at(i, 0, sg * (d + 0.5));
+      on[i] = !T.street && b.ok[i] && b.ok[wi(i + 1)] && !(sg === ps && T.pitLane && (pitWin(i) || T.pitLane(i))) && clearOf(x, z, d) ? 1 : 0; }
+    for (let i = 0; i < T.M; i++) if (on[i] && !on[wi(i - 1)]) { let n = 0; while (n < T.M && on[wi(i + n)]) n++; if (n * T.ds < 40) for (let k = 0; k < n; k++) on[wi(i + k)] = 0; }
+    return on; });
+  bars.forEach((b, s) => { for (let i = 0; i < T.M; i++) if (svc[s][i]) builtReach[s ? 0 : 1][i] = Math.max(builtReach[s ? 0 : 1][i], b.o[i] + SVC.from + SVC.w); });
+  T.svc = svc; T.reach = builtReach; yield* groundSteps(T);   // the shelf now reaches past the pit lane, the tunnel and the service road too
+  bars.forEach((b, s) => { const sg = s ? 1 : -1; details.add(new THREE.Mesh(strip(T, i => svc[s][i] ? [sg * (b.o[i] + SVC.from), sg * (b.o[i] + SVC.from + SVC.w)].sort((p, q) => p - q) : null, 0.04, 14), mats.tarmac)); });
   // Floodlight poles (FLOOD), for night: 16 m tall every 64 m each side, staggered so one stands every 32 m, as along
   // Losail's lap, behind the debris fence with a bank of lamps on top leaning out over the track. Wherever that leaves
   // a stretch with no lamp within 36 m (no barrier there: a bridge, the pits, another part of the lap close by), a
@@ -4347,7 +4359,7 @@ function* buildScenery(T, details) {   // yields between its biggest parts: a fr
   let nStand = 0, nBank = 0, nCrane = 0;
   for (const [, ap] of apex.slice(0, 10)) {
     const sg = T.GS[ap], b = bars[sg > 0 ? 1 : 0];
-    const o = b.o[ap] + 7, [sx, sz] = at(ap, 0, sg * (o + 4));   // behind the barrier, its debris fence and a 4 m buffer for the marshals and their vehicles (FIA: spectators on the second line of protection)
+    const o = b.o[ap] + SVC.from + SVC.w + 2, [sx, sz] = at(ap, 0, sg * (o + 4));   // behind the barrier, its debris fence, the marshals and the service road (FIA: spectators on the second line of protection)
     if (nStand < 3 && b.ok[ap] && rectClear(sx, sz, yawAt(ap), 39.6, 12.6) && free(sx, sz, 22)) grandstand(ap, sg, o, [0x2f6fd6, 0xd8423a, 0xe0a63a][nStand++]);
     const ci = wi(ap + 6), co = b.o[ci] + 4, [cx, cz] = at(ci, 0, sg * co);
     if (b.ok[ci] && free(cx, cz, 3) && rectClear(cx, cz, yawAt(ci), 2.6, 2.6)) {   // scaffold, deck, camera and operator, facing the corner
@@ -4356,19 +4368,19 @@ function* buildScenery(T, details) {   // yields between its biggest parts: a fr
       const [px, pz] = at(ci, 0.3, sg * co); person(px, 6.2, pz, face(ci, sg), 1); keep.push([cx, cz, 4]);
     }
     // A recovery crane waits behind the barrier before the six biggest stops, where cars end up: a mobile crane with
-    // its boom stowed, in the marshals' buffer behind the debris fence (recovery is by crane: FIA Appendix H 2.6).
-    if (nCrane < 6) { const ki = wi(ap - 10), ko = b.o[ki] + 4.2, [kx, kz] = at(ki, 0, sg * ko);
+    // its boom stowed, parked on the service road behind the debris fence (recovery is by crane: FIA Appendix H 2.6).
+    if (nCrane < 6) { const ki = wi(ap - 10), ko = b.o[ki] + SVC.from + SVC.w / 2, [kx, kz] = at(ki, 0, sg * ko);
       if (b.ok[ki] && free(kx, kz, 6) && rectClear(kx, kz, yawAt(ki), 10, 3)) { nCrane++;
         box(ki, 0, sg * ko, 0, 9, 1.1, 2.5, 0x2b2c2f, 'steel'); box(ki, 0.6, sg * ko, 1.1, 7.6, 1.3, 2.5, 0xf2b705); box(ki, 4, sg * ko, 1.1, 1.6, 2.1, 2.5, 0xf2b705); box(ki, 4.6, sg * ko, 2.2, 0.5, 0.9, 2.3, 0x1c2a36, 'glaze');
         box(ki, -0.6, sg * (ko + 0.4), 2.4, 7.8, 0.7, 0.7, 0xf2b705); box(ki, -3.6, sg * (ko + 0.4), 2.4, 1.4, 1.5, 1.5, 0x55595f, 'steel'); keep.push([kx, kz, 6]); } }
     if (nBank >= 6 || T.stands.some(([x, z]) => Math.hypot(x - sx, z - sz) < 10)) continue;
-    nBank++; const deep = 6 + r() * 12, inBank = i => b.ok[i] && Math.abs(lapGap(i, ap)) <= 20, sf = i => sg * (b.o[i] + 6);
-    // A spectator fence 2 m tall, 6 m behind the barrier: the buffer between it and the debris fence is the marshals'.
+    nBank++; const deep = 6 + r() * 12, inBank = i => b.ok[i] && Math.abs(lapGap(i, ap)) <= 20, sf = i => sg * (b.o[i] + SVC.from + SVC.w + 1);
+    // A spectator fence 2 m tall, just behind the service road: everything in front of it is the marshals'.
     { const geo = trackFace(T, sf, 0, 2, inBank, 0.66, sg < 0), uv = geo.attributes.uv; for (let v = 0; v < uv.count; v++) uv.setY(v, 2 * uv.getY(v)); g.add(new THREE.Mesh(geo, M.fence));
       for (let k = -20; k <= 20; k++) if (inBank(wi(ap + k))) pushI(wi(ap + k), 0, sf(wi(ap + k)) + sg * 0.06, 0, 0.08, 2, 0.08); }
     for (let k = -20; k <= 20; k++) { const i = wi(ap + k); if (!b.ok[i]) continue;
-      for (let n = 0; n < 6 * DENS; n++) { const o = b.o[i] + 7 + r() * deep, [x, z] = at(i, (r() - .5) * T.ds, sg * o); if (clearOf(x, z, o - 1)) person(x, 0, z, face(i, sg) + (r() - .5) * 0.9, 0.95 + r() * 0.1); } }
-    keep.push([...at(ap, 0, sg * (b.o[ap] + 12)), 20]);
+      for (let n = 0; n < 6 * DENS; n++) { const o = b.o[i] + SVC.from + SVC.w + 2 + r() * deep, [x, z] = at(i, (r() - .5) * T.ds, sg * o); if (clearOf(x, z, o - 1)) person(x, 0, z, face(i, sg) + (r() - .5) * 0.9, 0.95 + r() * 0.1); } }
+    keep.push([...at(ap, 0, sg * (b.o[ap] + SVC.from + SVC.w + 7)), 20]);
   }
 
   yield;
