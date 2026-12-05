@@ -3033,7 +3033,7 @@ function chevrons(T, up = 0.05) {
     const P = ([a, b]) => { const x = T.LX[i] + ux * a - uz * b, z = T.LZ[i] + uz * a + ux * b; return [x, roadY(i, x, z), z]; };
     for (const [p, q, r] of CHEV) lp.push(...P(p), ...P(q), ...P(r));
   }
-  return lp;
+  return { lp, along: CHEV.flatMap(t => t.map(([a]) => a)) };   // positions; each vertex's metres along its own arrow (the same for every chevron), so a lifted arrow can tilt
 }
 // @chev-end
 function* buildTrackMeshes(T) {   // a step (yield) before the scenery, the biggest part, so the landing spreads over frames
@@ -3105,10 +3105,14 @@ function* buildTrackMeshes(T) {   // a step (yield) before the scenery, the bigg
   groundEdges(T, details, gravel);   // after the scenery: its pit lane, tunnel and lake set the ground's last shape
   pillars.forEach(f => f());
   T.hits = solidIndex(T.solid);
-  const lg = new THREE.BufferGeometry(), lv = chevrons(T); lg.setAttribute('position', new THREE.Float32BufferAttribute(lv, 3));
-  lg.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(lv.length / 3 * 4), 4));
-  lineMesh = new THREE.Mesh(lg, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide }));
-  lineMesh.visible = false; lineMesh.userData.win = []; lineMesh.userData.per = lv.length / 3 / T.M;   // vertices per chevron
+  const lg = new THREE.BufferGeometry(), { lp: lv, along } = chevrons(T), nv = lv.length / 3; lg.setAttribute('position', new THREE.Float32BufferAttribute(lv, 3));
+  lg.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(nv * 4), 4));
+  lg.setAttribute('aLift', new THREE.Float32BufferAttribute(new Float32Array(nv * 2), 2));   // height (m) and slope of each chevron when the line climbs (updateLine)
+  lg.setAttribute('aAlong', new THREE.Float32BufferAttribute(Float32Array.from({ length: nv }, (_, k) => along[k % along.length]), 1));
+  const lm = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide });
+  lm.onBeforeCompile = sh => { sh.vertexShader = 'attribute vec2 aLift; attribute float aAlong;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed.y += aLift.x + aLift.y * aAlong;'); };
+  lineMesh = new THREE.Mesh(lg, lm); lineMesh.frustumCulled = false;   // a climbing line leaves the track's bounds
+  lineMesh.visible = false; lineMesh.userData.win = []; lineMesh.userData.per = nv / T.M; lineMesh.userData.h = new Float32Array(T.M);   // vertices per chevron; shown height per chevron
   g.add(tarmac, lineL, lineR, details, lineMesh); g.userData.details = details; g.userData.scenery = scenery;
   g.traverse(o => { if (o.isMesh && o !== lineMesh) { o.castShadow = true; o.receiveShadow = o.material !== mats.concrete && o.material !== mats.wall; } });   // double-sided walls would shade themselves in stripes
   g.add(scenery);   // sets its own shadows
@@ -7506,8 +7510,9 @@ function tvPose(dt, c0) {
 // - It learns how hard you brake. Squeeze the brake halfway and the red comes earlier; stamp on it and it holds the plan.
 // Tuned with tools/line-bench.mjs, where robot drivers that only read the colours drive 30 tracks.
 // @line-start
-const LINE = { n: 90, react: 0.6, hold: 1, ease: 7, plan: 0.85 };   // chevrons shown, reaction lead (s), how far ahead a release must be safe (s), amber band (m/s), braking the plan counts on (share of grip)
-const line = { stage: 'free', press: 1, peak: 0, cue: new Uint8Array(LINE.n), V: new Float32Array(LINE.n + 120) };   // stage: 'free' or 'brake'; press: how far you push the brake; cue: 0 gas, 1 lift, 2 brake per chevron ahead
+const LINE = { n: 90, react: 0.6, hold: 1, ease: 7, plan: 0.85, jolt: 0.3, slack: 5, climb: 10, steep: 1 };   // chevrons shown, reaction lead (s), how far ahead a release must be safe (s), amber band (m/s), braking the plan counts on (share of grip);
+// way too fast: reaction before a full stamp (s), overshoot forgiven (m/s), overshoot per unit of climb (m/s), steepest climb (rise per run)
+const line = { stage: 'free', press: 1, peak: 0, cue: new Uint8Array(LINE.n), lift: new Float32Array(LINE.n), V: new Float32Array(LINE.n + 120) };   // stage: 'free' or 'brake'; press: how far you push the brake; cue: 0 gas, 1 lift, 2 brake per chevron ahead; lift: height (m) the line climbs to there
 function lineCues(T, c) {
   const v = Math.max(0, c.vx), V = line.V, N = V.length, lead = Math.round(v * LINE.react / T.ds);
   if (line.stage === 'brake') line.peak = Math.max(line.peak, c.bp);   // how far you pushed the brake in this zone
@@ -7522,26 +7527,36 @@ function lineCues(T, c) {
     line.stage = line.stage === 'brake' ? 'free' : 'brake'; line.peak = 0;
   }
   for (let d = 0; d < LINE.n; d++) line.cue[d] = v > (line.stage === 'brake' ? low(d) : at(d)) ? 2 : v > at(d) - LINE.ease ? 1 : 0;
+  // Way too fast: stamp on the brake right now (after `jolt` s) and you'd still reach a corner ahead faster than the
+  // tyres can take it. From there the line peels off the road and climbs into the sky, steeper the bigger the overshoot.
+  let vr = v, rise = 0, h = 0; const jolt = Math.round(v * LINE.jolt / T.ds);
+  for (let d = 0; d < LINE.n; d++) {
+    const j = (c.idx + d) % T.M; line.lift[d] = h;
+    if (d >= jolt) vr = Math.sqrt(Math.max(0, vr * vr - 2 * (brakeAccel(vr, T.wg ? T.wg[j] ** 2 : 1) + 9.81 * T.GR[j]) * T.LS[j]));
+    rise = Math.max(rise, Math.min(LINE.steep, (vr - P.VC[j] - LINE.slack) / LINE.climb)); h += rise * T.LS[j];
+  }
 }
 // @line-end
 const LINE_COL = [[0.3, 1, 0.5], [1, 0.86, 0.15], [1, 0.15, 0.1]];
-function updateLine() {
+function updateLine(dt) {
   if (!lineMesh) return;
   lineMesh.visible = showLine && phaseIs('racing', 'countdown', 'paused');
   if (!lineMesh.visible) return;
-  const T = track, col = lineMesh.geometry.attributes.color, arr = col.array, n = lineMesh.userData.per, old = lineMesh.userData.win;
+  const T = track, A = lineMesh.geometry.attributes, col = A.color, arr = col.array, lift = A.aLift.array, H = lineMesh.userData.h, n = lineMesh.userData.per, old = lineMesh.userData.win;
   for (const i of old) for (let k = 0; k < n; k++) arr[(i * n + k) * 4 + 3] = 0;
   lineCues(T, car);
-  const win = [];
+  const win = [], ease = follow(dt, 6);   // the climb rises and settles over a fraction of a second instead of twitching frame to frame
+  for (let d = 1; d < LINE.n; d++) { const i = (car.idx + d) % T.M; H[i] = lerp(H[i], line.lift[d], ease); }
   for (let d = 1; d < LINE.n; d++) {
-    const i = (car.idx + d) % T.M, c = LINE_COL[line.cue[d]], alpha = 0.95 * smooth(1, 3, d) * (1 - smooth(60, 90, d));
-    for (let k = 0; k < n; k++) { const o = (i * n + k) * 4; arr[o] = c[0]; arr[o + 1] = c[1]; arr[o + 2] = c[2]; arr[o + 3] = alpha; }
+    const i = (car.idx + d) % T.M, up = H[i] > 0.3, c = LINE_COL[up ? 2 : line.cue[d]], alpha = 0.95 * smooth(1, 3, d) * (up ? 1 : 1 - smooth(60, 90, d)), s = Math.max(0, H[(i + 1) % T.M] - H[i]) / T.ds;   // a climbing line stays bright to its tip
+    for (let k = 0; k < n; k++) { const o = (i * n + k) * 4; arr[o] = c[0]; arr[o + 1] = c[1]; arr[o + 2] = c[2]; arr[o + 3] = alpha; lift[(i * n + k) * 2] = H[i]; lift[(i * n + k) * 2 + 1] = s; }
     win.push(i);
   }
+  for (const i of old) if (!win.includes(i)) { H[i] = 0; for (let k = 0; k < n; k++) lift[(i * n + k) * 2] = lift[(i * n + k) * 2 + 1] = 0; }   // behind you: back on the road for next lap
   // Send the graphics card only the chevrons that changed (the whole buffer is 1-2 MB), unless the window wraps past the start line.
   const all = old.concat(win), lo = Math.min(...all), hi = Math.max(...all), wrap = hi - lo > 2 * LINE.n;
-  col.updateRange.offset = wrap ? 0 : lo * n * 4; col.updateRange.count = wrap ? -1 : (hi - lo + 1) * n * 4;
-  lineMesh.userData.win = win; col.needsUpdate = true;
+  for (const [a, w] of [[col, 4], [A.aLift, 2]]) { a.updateRange.offset = wrap ? 0 : lo * n * w; a.updateRange.count = wrap ? -1 : (hi - lo + 1) * n * w; a.needsUpdate = true; }
+  lineMesh.userData.win = win;
 }
 // ---------- Weather you can see ----------
 // One dial, look.cover (0 fair cumulus, 1 a low grey deck), follows the rain: the cloud deck thickens and darkens,
@@ -7811,7 +7826,7 @@ function frame(now) {
   }
   padFeel(dt, now); if (phase !== 'paused') signsTick(track, dt);
   if (!phaseIs('racing', 'countdown', 'results', 'replay') && cam.fov !== 55) { cam.fov = 55; cam.updateProjectionMatrix(); }
-  if (car && track) updateLine();
+  if (car && track) updateLine(dt);
   updateAudio(phaseIs('countdown', 'racing', 'flyin', 'results', 'replay'));
   if (car) car.hit = 0;
   if (device === 'pad' && phase === 'racing' && audio && audio.ac.state === 'suspended' && !muted && !soundHinted) { soundHinted = true; flash('Click or press any key once to turn on sound', false, 3500); }
