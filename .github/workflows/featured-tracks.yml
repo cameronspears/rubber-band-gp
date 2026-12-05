@@ -1,0 +1,15 @@
+# Featured tracks belong to the drop physics. On every push, re-drop the 11 featured bands (about 10 seconds) and fail
+# if any of them now drops a different circuit. Fix: run  node tools/seed-hunt.mjs  and commit index.html (README.md,
+# "Featured tracks").
+name: Featured tracks
+on: [push, workflow_dispatch]
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node tools/seed-hunt.mjs check || { echo "::error title=Featured tracks are stale::This push changed the drop. Run  node tools/seed-hunt.mjs  (about 7 minutes) and commit index.html."; exit 1; }
