@@ -514,6 +514,13 @@ function shadersReady() {
   }
   return ready;
 }
+// Water mirrors what stands on it. The sea is the ground's own shader (GROUND), so a planar reflection is rendered for
+// it instead (as three.js's Reflector and Unity's Boat Attack do): a mirror camera under the water renders the hulls,
+// quays, houses and hills (layer 1) at half resolution, and the sea samples it through its ripples, weighted by Fresnel
+// (Schlick, F0 = 0.02). Where the mirror saw nothing, the sky reflection stays. Ocean town only, and not on LOW.
+const REFL = { cam: new THREE.PerspectiveCamera(), rt: null, y: 0, on: false,
+  u: { tRefl: { value: null }, tReflD: { value: null }, uReflMat: { value: new THREE.Matrix4() }, uRefl: { value: 0 }, uReflRev: { value: 0 } } };
+REFL.cam.layers.set(1);
 if (REVZ) {
   // Every perspective vertex lands at depth near/w: clip z = near (from the projection matrix), with a 0..1 clip range.
   THREE.ShaderChunk.logdepthbuf_vertex = 'if (isPerspectiveMatrix(projectionMatrix)) gl_Position.z = projectionMatrix[3][2] / (projectionMatrix[2][2] - 1.);';
@@ -527,7 +534,7 @@ if (REVZ) {
   gl.clearDepth = d => { clear = d; cd(on ? 1 - d : d); };
   const set = v => { if (v === on) return; on = v; ext.clipControlEXT(ext.LOWER_LEFT_EXT, v ? ext.ZERO_TO_ONE_EXT : ext.NEGATIVE_ONE_TO_ONE_EXT); df(on ? flip[func] || func : func); cd(on ? 1 - clear : clear); };
   const render = renderer.render, shadows = renderer.shadowMap.render;
-  renderer.render = (sc, c) => { const was = on; set(c === cam); render.call(renderer, sc, c); set(was); };
+  renderer.render = (sc, c) => { const was = on; set(c === cam || c === REFL.cam); render.call(renderer, sc, c); set(was); };
   renderer.shadowMap.render = (...a) => { const was = on; set(false); shadows.apply(renderer.shadowMap, a); set(was); };
 }
 // Resolution governor: the one owner of the scene's pixel ratio. When the GPU can't hold 60 fps (a big circuit, a fanless laptop getting warm) it trades pixels for
@@ -676,7 +683,7 @@ scene.add(sky);   // paint and latex reflect this sky (weatherLook bakes it into
 // a roughness), so the light bench can compare the game's lighting with a path-traced reference (tools/light-bench.mjs).
 const LIGHT = { fill: { value: new THREE.Vector3(0.62, 0.55, 0.48) }, exposure: 0.42, flat: { value: 0 } };
 const bounce = new THREE.HemisphereLight(0x000000, 0x9aa66a, 1); scene.add(bounce);   // sunlit grass and tarmac: albedo ~0.12 x 2.9 sun+sky (at the day's sun; weatherLook scales it)
-const sun = new THREE.DirectionalLight(0xffdebc, 5.6); sun.castShadow = true;   // 4500 K blackbody (the time of day sets it)
+const sun = new THREE.DirectionalLight(0xffdebc, 5.6); sun.castShadow = true; sun.layers.enable(1); bounce.layers.enable(1);   // the harbour's mirror (REFL) sees by them too   // 4500 K blackbody (the time of day sets it)
 sun.shadow.mapSize.setScalar(LOW ? 1024 : 2048);
 scene.add(sun, sun.target);
 // The shadow box follows whatever the camera is looking at, sized to it, and snaps to whole texels so edges don't crawl.
@@ -1203,7 +1210,7 @@ const groundMat = lit(new THREE.MeshStandardMaterial({ map: grassTex, color: new
    diffuseColor.rgb *= 1. + .08 * (2. * mst - 1.) * (1. - smoothstep(.12, .35, mbf)) * (1. - smoothstep(60., 110., mdT + 30. * fbm(P / 90.)));
    // Venue ground. w: metres into the sea (negative: inland of the shoreline), from a wavy coast line and the track's
    // distance map, so water never comes within 70 m of the tarmac or into the infield. Same sums as shoreAt() in JS.
-   wetM = 0.;
+   wetM = 0.; ripG = vec2(0.);
    if (uSand + uSea + uUrban > 0.) { vec2 dw = (P - uDistWin.xy) * uDistWin.zw; vec2 dm = dw.x > 0. && dw.y > 0. && dw.x < 1. && dw.y < 1. ? texture2D(tDist, dw).rg : vec2(1., 0.);
      float dT = dm.x * 320., sd = 0., urb = 0.; vec3 sand = vec3(.6, .43, .25), urbC = vec3(0.), sea = vec3(0.);   // each setting pays only for its own ground
      if (uSand + uSea > 0.) sand *= (.86 + .26 * fbm(P / 160.)) * (1. + .07 * sin(dot(P, vec2(.55, .83)) + 6. * fbm(P / 9.)) * (1. - smoothstep(.3, 1., fw)));   // dune colour, wind ripples
@@ -1212,7 +1219,11 @@ const groundMat = lit(new THREE.MeshStandardMaterial({ map: grassTex, color: new
        float w = dm.y > .5 ? -1e3 : min(dot(q, uSeaDir.xy) - uSeaDir.z - 150. * sin(u / 700. + uSeaDir.w) - 60. * sin(u / 230. + 2.3 * uSeaDir.w), dT - 70.) + (fbm(P / 17.) - .5) * 6.;
        wetM = uSea * smoothstep(-.5, .5, w);
        sd = max(sd, uSea * smoothstep(-16., -9., w) * (1. - wetM));   // a strip of beach
-       sea = mix(vec3(.03, .17, .17), vec3(.006, .03, .045), smoothstep(0., 70., w)) * (.9 + .2 * fbm(P / 60. + uTime * .05)); }   // turquoise shallows, deep water
+       sea = mix(vec3(.03, .17, .17), vec3(.004, .03, .075), smoothstep(0., 70., w)) * (.9 + .2 * fbm(P / 60. + uTime * .05));   // turquoise shallows, the Mediterranean's deep clear blue (low in nutrients: NASA Ocean Color)
+       // A calm harbour's chop: four short wind waves (deep-water speeds, sqrt(g k)), each faded out once it's smaller than
+       // a few pixels, where its slopes turn into roughness instead (Bruneton et al. 2010), so far water doesn't sparkle.
+       for (int i = 0; i < 4; i++) { float fi = float(i), lam = 7.3 * pow(.56, fi), k = 6.2832 / lam; vec2 dd = vec2(cos(.7 + 2.3 * fi), sin(.7 + 2.3 * fi));
+         ripG += dd * (.075 - .013 * fi) * cos(dot(dd, P) * k - sqrt(9.81 * k) * uTime + fi * 1.7) * (1. - smoothstep(lam / 9., lam / 3., fw)); } }
      // Street circuits: run-off tarmac to the wall (11.5 m off the centreline), 0.6 m paving slabs on the pavement to
      // the building line, then streets and squares, with a small park here and there.
      if (uUrban > 0.) { float park = smoothstep(.62, .68, fbm(P / 140. + 3.)) * step(46., dT);
@@ -1231,8 +1242,15 @@ const groundMat = lit(new THREE.MeshStandardMaterial({ map: grassTex, color: new
          urbC = mix(mix(mix(slab, asph, pe.r), flag, pe.b), grav, pe.a); park = max(pe.g, 0.); }
        urb = uUrban * (1. - park) * (1. - wetM); }
      diffuseColor.rgb = mix(mix(mix(diffuseColor.rgb, sand, sd), urbC, urb), sea, wetM);
-     sFade *= (1. - wetM) * (1. - urb); }`, false, `roughnessFactor = mix(roughnessFactor, .07, wetM);`);
-{ const b = groundMat.onBeforeCompile; groundMat.onBeforeCompile = sh => { b(sh); Object.assign(sh.uniforms, GROUND); sh.fragmentShader = 'uniform float uSand, uSea, uUrban; uniform sampler2D tDist, tPlan; uniform vec4 uPlanWin; uniform vec4 uDistWin, uSeaDir; uniform vec2 uSeaC; float wetM;\n' + sh.fragmentShader; }; }
+     sFade *= (1. - wetM) * (1. - urb); }`, false, `roughnessFactor = mix(roughnessFactor, .05 + .17 * smoothstep(.4, 5., fw), wetM);`);
+{ const b = groundMat.onBeforeCompile; groundMat.onBeforeCompile = sh => { b(sh); Object.assign(sh.uniforms, GROUND, REFL.u);
+  sh.fragmentShader = 'uniform float uSand, uSea, uUrban; uniform sampler2D tDist, tPlan; uniform vec4 uPlanWin; uniform vec4 uDistWin, uSeaDir; uniform vec2 uSeaC; float wetM; vec2 ripG;\nuniform sampler2D tRefl, tReflD; uniform mat4 uReflMat; uniform float uRefl, uReflRev;\n' + sh.fragmentShader
+    .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n if (wetM > 0.) normal = normalize(mix(normal, normalize((viewMatrix * vec4(-ripG.x, 1., -ripG.y, 0.)).xyz), wetM));')
+    .replace('#include <output_fragment>', `if (uRefl > 0. && wetM > 0.) { vec4 rc = uReflMat * vec4(vWorld, 1.); vec2 ruv = rc.xy / rc.w + ripG * .06;   // the mirror, through the ripples
+      float rd = texture2D(tReflD, ruv).r, hit = (uReflRev > .5 ? step(1e-7, rd) : 1. - step(.9999999, rd)) * step(0., ruv.x) * step(ruv.x, 1.) * step(0., ruv.y) * step(ruv.y, 1.);
+      float Fr = .02 + .98 * pow(1. - max(dot(normalize(cameraPosition - vWorld), normalize(vec3(-ripG.x, 1., -ripG.y))), 0.), 5.);
+      outgoingLight = mix(outgoingLight, texture2D(tRefl, ruv).rgb, hit * Fr * wetM * uRefl); }
+    #include <output_fragment>`); }; }
 // The land (see makeLand): a mesh over the hills, and the plain beyond them 30 cm lower, out to the horizon. The hills
 // mesh has 8 m squares over the circuit, growing 12% a row out to where the hills meet the plain. aNat holds the
 // natural hillside; position the graded one with the circuit's shelf cut in (groundOf). uGrade eases from one to
@@ -1797,8 +1815,24 @@ post.mat = new THREE.ShaderMaterial({
 });
 post.quad = new THREE.FullScreenQuad(post.mat);
 post.mat.uniforms.rivDelta = post.taaMat.uniforms.rivDelta; post.mat.uniforms.rivPos = post.taaMat.uniforms.rivPos;   // one copy of every rival's motion, read by both passes
+// The harbour's mirror (see REFL): the game camera reflected in the water's plane, a proper rotation (so faces keep
+// their winding), rendering layer 1 at half size. The sun's shadow map is reused, not redrawn for it.
+const _rbias = new THREE.Matrix4().set(.5, 0, 0, .5, 0, .5, 0, .5, 0, 0, .5, .5, 0, 0, 0, 1), _rd = new THREE.Vector3(), _ru = new THREE.Vector3();
+function reflPass() {
+  const T = track, on = !LOW && !!T && T.refl !== undefined && GROUND.uSea.value > 0;
+  REFL.u.uRefl.value = on ? GROUND.uSea.value : 0; if (!on) return;
+  const W = Math.max(1, post.rt.width >> 1), H = Math.max(1, post.rt.height >> 1), c = REFL.cam, y = T.refl;
+  if (!REFL.rt) REFL.rt = new THREE.WebGLRenderTarget(W, H, { type: THREE.HalfFloatType, depthTexture: new THREE.DepthTexture(W, H, THREE.FloatType) });
+  else if (REFL.rt.width !== W || REFL.rt.height !== H) REFL.rt.setSize(W, H);
+  cam.updateMatrixWorld(); cam.getWorldDirection(_rd); _ru.set(0, 1, 0).applyQuaternion(cam.quaternion);
+  c.position.set(cam.position.x, 2 * y - cam.position.y, cam.position.z); c.up.set(_ru.x, -_ru.y, _ru.z); c.lookAt(_rd.set(c.position.x + _rd.x, c.position.y - _rd.y, c.position.z + _rd.z)); c.updateMatrixWorld();
+  c.projectionMatrix.copy(cam.projectionMatrix); c.projectionMatrixInverse.copy(cam.projectionMatrixInverse);
+  REFL.u.uReflMat.value.copy(_rbias).multiply(c.projectionMatrix).multiply(c.matrixWorldInverse);
+  const au = renderer.shadowMap.autoUpdate; renderer.shadowMap.autoUpdate = false; renderer.setRenderTarget(REFL.rt); renderer.render(scene, c); renderer.shadowMap.autoUpdate = au;
+  REFL.u.tRefl.value = REFL.rt.texture; REFL.u.tReflD.value = REFL.rt.depthTexture; REFL.u.uReflRev.value = REVZ ? 1 : 0;
+}
 function drawFrame() {
-  bakeClouds(); updateGrass(); updateNear();
+  bakeClouds(); updateGrass(); updateNear(); reflPass();
   const W = post.rt.width, H = post.rt.height, P = cam.projectionMatrix.elements, [jx, jy] = post.jit[post.frame % 8];
   P[8] += 2 * jx / W; P[9] += 2 * jy / H;   // sub-pixel nudge for the temporal pass (undone right after)
   renderer.setRenderTarget(post.rt); renderer.render(scene, cam);
@@ -3584,6 +3618,32 @@ function updateNear() {
   NEAR.wood.count = NEAR.leaf.count = n; NEAR.wood.instanceMatrix.needsUpdate = NEAR.leaf.instanceMatrix.needsUpdate = true;
 }
 const impGeo = (key, S = IMPOSTOR[key]) => { const g = new THREE.PlaneGeometry(1, 1); g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), (S.R + Math.hypot(...S.ctr)) / S.h); return g; };
+// Yachts, as they lie in a Riviera marina: a hull drawn to length (pointed bow, flat transom, a little under the
+// water) and a white superstructure of decks stepping back, each deck's front raked and a band of dark glass along
+// it. The hull takes the instance colour (mostly white, some navy); the decks stay white with vertex colours, as a
+// navy-hulled yacht's do. small: a 15 m motor yacht, two decks; big: a 70 m superyacht, four decks and a radar mast
+// (Monaco's quays in race week: 100-odd yachts over 24 m, the biggest 100-135 m: YachtBuyer 2026, ESPN).
+const YACHT = (() => {
+  const paint = (g, hex) => { g = g.index ? g.toNonIndexed() : g; const c = new THREE.Color(hex), n = g.attributes.position.count, a = new Float32Array(n * 3); for (let i = 0; i < n; i++) a.set([c.r, c.g, c.b], i * 3); g.setAttribute('color', new THREE.BufferAttribute(a, 3)); g.deleteAttribute('uv'); g.deleteAttribute('normal'); return g; };
+  const join = parts => { const n = parts.reduce((a, g) => a + g.attributes.position.count, 0), pos = new Float32Array(n * 3), col = new Float32Array(n * 3); let k = 0;
+    for (const g of parts) { pos.set(g.attributes.position.array, k * 3); col.set(g.attributes.color.array, k * 3); k += g.attributes.position.count; }
+    const out = new THREE.BufferGeometry(); out.setAttribute('position', new THREE.BufferAttribute(pos, 3)); out.setAttribute('color', new THREE.BufferAttribute(col, 3)); out.computeVertexNormals(); return out; };
+  const side = (pts, w) => new THREE.ExtrudeGeometry(new THREE.Shape(pts.map(([x, y]) => new THREE.Vector2(x, y))), { depth: w, bevelEnabled: false }).translate(0, 0, -w / 2);
+  const make = (Lh, B, fb, decks, mast) => {
+    const h = Lh / 2, dr = Lh * 0.05, plan = [[-h, -B * 0.46], [Lh * 0.12, -B / 2], [Lh * 0.34, -B * 0.4], [h, 0], [Lh * 0.34, B * 0.4], [Lh * 0.12, B / 2], [-h, B * 0.46]];
+    const hullG = new THREE.ExtrudeGeometry(new THREE.Shape(plan.map(([x, y]) => new THREE.Vector2(x, y))), { depth: fb + dr, bevelEnabled: false }).rotateX(-Math.PI / 2).translate(0, -dr, 0);
+    const hull = paint(hullG, 0xffffff); hull.computeVertexNormals();
+    const parts = []; let y = fb;
+    for (const [a, f, ht, wb] of decks) { const x0 = a * Lh, x1 = f * Lh, rk = ht * 0.9, w = B * wb;
+      parts.push(paint(side([[x0, y], [x1, y], [x1 - rk, y + ht], [x0 + 0.2, y + ht]], w), 0xf3f2ee));
+      parts.push(paint(side([[x0 + 0.6, y + ht * 0.3], [x1 - rk * 0.3 - 0.15, y + ht * 0.3], [x1 - rk * 0.85 - 0.15, y + ht * 0.82], [x0 + 0.6, y + ht * 0.82]], w + 0.08), 0x10161c));
+      y += ht; }
+    if (mast) parts.push(paint(new THREE.BoxGeometry(mast[1], mast[2], mast[1] * 0.5).translate(mast[0] * Lh, y + mast[2] / 2, 0), 0xe8e8e6));
+    const hullOut = new THREE.BufferGeometry(); hullOut.setAttribute('position', hull.attributes.position); hullOut.computeVertexNormals();
+    return { hull: hullOut, sup: join(parts) }; };
+  return { small: make(15, 4.3, 1.3, [[-0.34, 0.22, 1.05, 0.86], [-0.16, 0.08, 0.95, 0.74]]),
+    big: make(70, 12, 3.6, [[-0.43, 0.31, 3.1, 0.92], [-0.33, 0.23, 3, 0.86], [-0.21, 0.17, 3, 0.8], [-0.06, 0.13, 2.6, 0.62]], [0.02, 3, 5]) };
+})();
 const PROP = {
   box: new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0),
   car: merge([new THREE.BoxGeometry(4.3, 0.7, 1.8).translate(0, 0.55, 0), new THREE.BoxGeometry(2.2, 0.55, 1.6).translate(-0.3, 1.17, 0)]),
@@ -3600,8 +3660,7 @@ const PROP = {
   jet: new THREE.CylinderGeometry(0.5, 0.5, 1, 16).rotateZ(Math.PI / 2).translate(0, 0.5, 0),   // a jet fan: a steel drum along local x   // fountains, drums: radius 1, 1 tall
   dome: new THREE.SphereGeometry(1, 20, 8, 0, TAU, 0, Math.PI / 2),
   cone: new THREE.ConeGeometry(1, 1, 7, 1, true).translate(0, 0.5, 0),
-  yacht: (() => { const sh = new THREE.Shape([[-7, -1.9], [4, -1.9], [7.5, 0], [4, 1.9], [-7, 1.9]].map(([x, y]) => new THREE.Vector2(x, y)));
-    return merge([new THREE.ExtrudeGeometry(sh, { depth: 1.7, bevelEnabled: false }).rotateX(-Math.PI / 2).translate(0, -0.4, 0), new THREE.BoxGeometry(6.5, 1.3, 3).translate(-1.2, 1.95, 0), new THREE.BoxGeometry(3.4, 0.9, 2.5).translate(-1.8, 3, 0)]); })(),
+  yacht: YACHT.small.hull, ysup: YACHT.small.sup, syacht: YACHT.big.hull, ssup: YACHT.big.sup,
   // Palm crown: eleven drooping fronds, each a folded strip carrying a leaflet texture, on top of an 8 m trunk.
   palm: (() => { const pos = [], uv = [], nor = [], r = rng(7);
     for (let f = 0; f < 11; f++) {
@@ -3811,6 +3870,20 @@ const FACADE_GLSL = `vec2 F = vFac.xy; float roof = vFac.z, sd = vSeed, top = vF
     col = mix(sc, vec3(.015), gl); glassAmt = gl;
     facEm = (aa > 0. && gl > 0. ? mix(vec3(.15, .13, .11) * mix(uFill, vec3(1.4, 1.15, .8), uFlood), facRoom(bp * 3., vec2(3.), dr, bid, sd, 0., aa), aa) : vec3(.15, .13, .11) * mix(uFill, vec3(1.4, 1.15, .8), uFlood)) * gl * trans;
     vec2 tn = n4.xy * 2. - 1.; facN = normalize(Tw * tn.x + vec3(0., 1., 0.) * tn.y + Nw * sqrt(max(0., 1. - dot(tn, tn)))); facAO = n4.a;
+    // Riviera shutters (persiane): a louvred leaf either side of each window, as wide as half the window, in one colour
+    // per house, mostly forest green (Portofino's houses all wear it); a quarter of them shut. The scan has none, and
+    // they are what tells a Ligurian or Nice front from a Paris one (Doersch et al. 2012: identity is in such repeated
+    // street-level details). A leaf is wall beside glass on one side only, so mullions between panes stay.
+    if (STYLE == 1 && aa > 0.) {
+      float sw = .19, gL = 1. - smoothstep(.1, .3, textureGrad(tFacA, o + clamp(bp - vec2(sw, 0.), .002, .998) * vec2(.25, .5), gdx, gdy).a);
+      float gR = 1. - smoothstep(.1, .3, textureGrad(tFacA, o + clamp(bp + vec2(sw, 0.), .002, .998) * vec2(.25, .5), gdx, gdy).a);
+      float side = step(.5, max(gL, gR)) * (1. - step(.5, min(gL, gR))) * (1. - step(.5, gl)), dir = gR > gL ? 1. : -1.;
+      float shut = step(.75, hashp(vec2(bid.x * 2. + step(.5, bp.x + dir * sw * side), bid.y + sd * 53.)));
+      float m = max(side * (1. - shut), shut * step(.5, gl));
+      vec3 shC = sd < .55 ? vec3(.12, .22, .14) : sd < .75 ? vec3(.29, .36, .29) : sd < .9 ? vec3(.27, .17, .1) : vec3(.16, .26, .32);
+      col = mix(col, shC * (.78 + .22 * step(.45, fract(F.y * 16.))) * (.9 + .2 * fbm(F * 2.3 + sd * 9.)), m);
+      glassAmt *= 1. - m; facEm *= 1. - m; facN = normalize(mix(facN, Nw, m)); facAO = mix(facAO, 1., m);
+    }
     #if NUM_DIR_LIGHTS > 0
     if (aa > 0. && gl < 1.) {
       vec3 Ls = normalize((vec4(directionalLights[0].direction, 0.) * viewMatrix).xyz), st = vec3(dot(Ls, Tw), Ls.y, dot(Ls, Nw));
@@ -3921,6 +3994,7 @@ function sceneryMats() {
   const digit = d => std({ map: canvasTex(128, 96, (g, w, h) => { g.fillStyle = '#f4f4f4'; g.fillRect(0, 0, w, h); g.strokeStyle = '#151a1f'; g.lineWidth = 8; g.strokeRect(4, 4, w - 8, h - 8); g.fillStyle = '#151a1f'; g.font = font(76); g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(d, w / 2, h / 2 + 4); }) });
   return scnMats = {
     paint: std({ color: 0xffffff, roughness: 0.8 }),
+    hull: std({ color: 0xffffff, roughness: 0.22 }, 'hull'), deck: std({ color: 0xffffff, roughness: 0.3, vertexColors: true }, 'deck'),   // gelcoat and painted steel: glossy
     built: std({ color: 0xffffff, roughness: 0.85 }, 'built', BUILT_GLSL),
     // Photo-scanned steel roller shutters on the garages (CC0, Poly Haven "Painted Metal Shutter", 2 m), tinted by
     // each team's colour. (Scanned concrete and corrugated iron were tried on the buildings and bridges: a blind judge
@@ -4028,7 +4102,7 @@ function trackFace(T, off, y0, y1, inc, uLen, flip, offTop = off) {   // offTop:
 }
 function* buildScenery(T, details) {   // yields between its biggest parts: a frame each (landSteps)
   const M = sceneryMats(), V = venueMap(T), VN = VENUES[T.venue], hw = W / 2, r = rng(T.M * 131 + 17), r0 = r, rm = rng(T.M * 131 + 89), g = new THREE.Group(), s0 = T.solid.length;   // solids from here on stand on the ground: lifted onto it at the end
-  const L = { ibeam: [], arm: [], fan: [], fanSit: [], crew: [], paint: [], door: [], glaze: [], steel: [], hip: [], car: [], tent: [], lump: [], pine: [], broad: [], palm: [], cone: [], yacht: [], tower: [], town: [], block: [], lamp: [], jet: [], walk: [], iron: [], bird: [], modern: [], pool: [], basin: [], disc: [], dome: [] };
+  const L = { ibeam: [], arm: [], fan: [], fanSit: [], crew: [], paint: [], door: [], glaze: [], steel: [], hip: [], car: [], tent: [], lump: [], pine: [], broad: [], palm: [], cone: [], yacht: [], ysup: [], syacht: [], ssup: [], tower: [], town: [], block: [], lamp: [], jet: [], walk: [], iron: [], bird: [], modern: [], pool: [], basin: [], disc: [], dome: [] };
   const wi = i => (i % T.M + T.M) % T.M, yawAt = i => -Math.atan2(T.TZ[i], T.TX[i]);
   const at = (i, along, off) => [T.X[i] + T.TX[i] * along + T.NX[i] * off, T.Z[i] + T.TZ[i] * along + T.NZ[i] * off];
   const clearOf = (x, z, d) => T.gap(x, z, d) >= d;
@@ -4348,7 +4422,7 @@ function* buildScenery(T, details) {   // yields between its biggest parts: a fr
   for (const [, ap] of apex.slice(0, 10)) {
     const sg = T.GS[ap], b = bars[sg > 0 ? 1 : 0];
     const o = b.o[ap] + 7, [sx, sz] = at(ap, 0, sg * (o + 4));   // behind the barrier, its debris fence and a 4 m buffer for the marshals and their vehicles (FIA: spectators on the second line of protection)
-    if (nStand < 3 && b.ok[ap] && rectClear(sx, sz, yawAt(ap), 39.6, 12.6) && free(sx, sz, 22)) grandstand(ap, sg, o, [0x2f6fd6, 0xd8423a, 0xe0a63a][nStand++]);
+    if (nStand < (VN.sea ? 6 : 3) && b.ok[ap] && rectClear(sx, sz, yawAt(ap), 39.6, 12.6) && free(sx, sz, 22)) grandstand(ap, sg, o, [0x2f6fd6, 0xd8423a, 0xe0a63a, 0x2f6fd6, 0xf2f2ee, 0xd8423a][nStand++]);   // a harbour town fills every corner with stands in race week (Monaco: some 20, from Sainte-Dévote to the Piscine)
     const ci = wi(ap + 6), co = b.o[ci] + 4, [cx, cz] = at(ci, 0, sg * co);
     if (b.ok[ci] && free(cx, cz, 3) && rectClear(cx, cz, yawAt(ci), 2.6, 2.6)) {   // scaffold, deck, camera and operator, facing the corner
       for (const [p, q] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) box(ci, p, sg * (co + q), 0, 0.12, 6, 0.12, 0xb4b9be, 'steel');
@@ -4883,16 +4957,111 @@ function* buildScenery(T, details) {   // yields between its biggest parts: a fr
   const fields = new THREE.Mesh(fg, M.field); fields.receiveShadow = true; g.add(fields);
 
   yield;
-  // Harbour: a marina of yachts moored stern-on along the coast, a promenade of palms, and a skyline that's tallest
-  // at the waterfront and steps down inland.
+  // Harbour, laid out as Port Hercule and the Riviera's marinas are: a stone quay along the town's front, an outer
+  // breakwater parallel to the shore with rock armour on its sea face and a parapet, a mole from the other end, the
+  // entrance between their tips (green light to starboard coming in, red to port: IALA A). Inside, pontoons run out from
+  // the quay with yachts moored Mediterranean style, stern to the pontoon and bow out (RYA), the bigger ones towards
+  // the pontoons' outer ends; mid-size yachts along the moles; the superyachts (40-110 m) stern to the breakwater's
+  // inner face, as on Monaco's T. A few more ride at anchor off the coast, as some 180 do in race week (Riviera Radio).
+  // (u, s): metres along the coast and out to sea from the shoreline, the coordinates shoreAt() is drawn in.
   if (VN.sea) {
-    let boats = 0; const yaw = -sea.a;
-    V.cells((x, z, d) => {
-      const px = x + (r() - .5) * 8, pz = z + (r() - .5) * 8, sh = shoreAt(px, pz);
-      if (wet(px, pz) && d > 85 && sh > 8 && sh < 120 && boats < 300 * DENS && r() < 0.6) { const sc = 0.75 + r() * 0.8;
-        if (put('yacht', px, -0.25, pz, yaw + (r() - .5) * 0.1, sc, sc, sc, r() < 0.8 ? 0xf4f4f2 : [0x1d3b6e, 0x2a2d31, 0x9b1b30][Math.floor(r() * 3)])) { boats++; if (r() < 0.35) L.paint.push(px - Math.cos(yaw) * 1.5 * sc, 1, pz + Math.sin(yaw) * 1.5 * sc, yaw, 0.18, 14 * sc + 4, 0.18, 0xe8e8e8); } }   // a third under sail: masts
-      else if (!wet(px, pz, 4) && wet(px + sdx * 26, pz + sdz * 26) && d > hw + 30 && r() < 0.8) put('palm', px, 0, pz, r() * TAU, 0.8, 1.2 + r() * 0.5, 0.8, hsl(0.2 + r() * 0.06, 0.42, 0.22 + r() * 0.08));
-    });
+    const hr = rng(T.M * 433 + 7), wv = u => 150 * Math.sin(u / 700 + sea.ph) + 60 * Math.sin(u / 230 + 2.3 * sea.ph);
+    const SP = (u, s) => { const a = sea.off + wv(u) + s; return [V.cx + a * sdx - u * sdz, V.cz + a * sdz + u * sdx]; };
+    const yawOf = (dx, dz) => Math.atan2(-dz, dx), sY = sea.y, out = yawOf(sdx, sdz);
+    const tang = u => { const [x0, z0] = SP(u - 2, 0), [x1, z1] = SP(u + 2, 0), l = Math.hypot(x1 - x0, z1 - z0); return [(x1 - x0) / l, (z1 - z0) / l]; };
+    const open = (x, z) => !V.inside(x, z) && V.dist(x, z) > 80;
+    // Where: the stretch of shore nearest the circuit (the town's front) whose whole basin stays clear of the road.
+    let H = null;
+    for (const k of [1, 0.8, 0.64, 0.5]) { const HW = 260 * k, D = Math.max(170, 260 * k);
+      for (let u = -V.ext - 800; u <= V.ext + 800; u += 20) { let ok = true;
+        for (let du = -HW - 20; du <= HW + 20 && ok; du += 20) for (let ss = -6; ss <= D + 20 && ok; ss += 22) if (!open(...SP(u + du, ss))) ok = false;
+        if (!ok) continue; const d = V.dist(...SP(u, 0)); if (!H || d < H.d) H = { u0: u, HW, D, d }; }
+      if (H) break; }
+    const seg = (u0, u1, ss, ds, y0, y1, col) => { const [x0, z0] = SP(u0, ss), [x1, z1] = SP(u1, ss), x = (x0 + x1) / 2, z = (z0 + z1) / 2; L.paint.push(x, y0 - T.groundAt(x, z), z, yawOf(x1 - x0, z1 - z0), Math.hypot(x1 - x0, z1 - z0) + 0.3, y1 - y0, ds, col); };
+    const arm = (u, s0, s1, w, y0, y1, col) => { const [x, z] = SP(u, (s0 + s1) / 2); L.paint.push(x, y0 - T.groundAt(x, z), z, out, s1 - s0, y1 - y0, w, col); };
+    const boat = (x, z, yaw, len, hullC) => {   // a yacht of length len, by the model nearest its size
+      const big = len >= 34, k = len / (big ? 70 : 15), sy = big ? k ** 0.7 : k ** 0.85, sz = big ? k ** 0.8 : k ** 0.9, y = sY - 0.05 - T.groundAt(x, z);
+      L[big ? 'syacht' : 'yacht'].push(x, y, z, yaw, k, sy, sz, hullC); L[big ? 'ssup' : 'ysup'].push(x, y, z, yaw, k, sy, sz, 0xffffff); };
+    const hullC = () => { const q = hr(); return q < 0.72 ? 0xf6f6f3 : q < 0.88 ? 0x1b2a44 : q < 0.96 ? 0x6e7378 : 0x1d1f22; };   // white mostly, navy the usual alternative, some grey (SuperyachtNews)
+    if (H) { const { u0, HW, D } = H, sP = 0.42 * D, uA = u0 - HW, uB = u0 + HW, uT = uB - 0.3 * HW, sM = D - 0.42 * D, fill = Math.min(1, 0.45 + 0.6 * DENS);
+      const ROCK = [0x9c968a, 0xa8a294, 0x8e897e, 0xb3ac9c];
+      for (let u = uA; u < uB; u += 10) { seg(u, Math.min(u + 10, uB), -4, 12, sY - 1.5, sY + 1.5, 0xcdc3ae); seg(u, Math.min(u + 10, uB), 1.6, 0.8, sY + 1.5, sY + 1.75, 0xe4ddcc); }   // the quay and its coping
+      arm(uA, -6, D + 8, 16, sY - 1.5, sY + 3.2, 0x9f998c); arm(uA - 6.5, -6, D + 8, 2.2, sY + 3.2, sY + 5.6, 0xd8d0bd);   // the breakwater's root and its parapet
+      for (let u = uA; u < uT; u += 12) { seg(u, Math.min(u + 12, uT), D, 16, sY - 1.5, sY + 3.2, 0x9f998c); seg(u, Math.min(u + 12, uT), D + 6.5, 2.2, sY + 3.2, sY + 5.6, 0xd8d0bd); }
+      arm(uB, -6, sM, 12, sY - 1.5, sY + 2.6, 0xa39d90); arm(uB + 5, -6, sM, 1.8, sY + 2.6, sY + 4.4, 0xd8d0bd);   // the mole
+      const rock = (x, z) => { if (V.inside(x, z)) return; const sz = 2.4 + hr() * 2; L.paint.push(x, sY - 1.5 - T.groundAt(x, z), z, hr() * TAU, sz, 1.5 + sz * (0.4 + 0.3 * hr()), sz * (0.7 + 0.4 * hr()), ROCK[Math.floor(hr() * 4)]); };
+      for (let u = uA - 8; u < uT + 6; u += 2.6) for (const o of [10, 12.5, 15]) rock(...SP(u + hr() * 2, D + o + hr() * 1.5));   // armour on the sea face
+      for (let ss = 0; ss < D + 14; ss += 2.6) for (const o of [10, 12.5]) rock(...SP(uA - o - hr() * 1.5, ss));
+      for (let ss = sM - 4; ss < sM + 8; ss += 2.4) rock(...SP(uB + (hr() - 0.5) * 12, ss));
+      for (let ss = 2; ss < sM; ss += 3) rock(...SP(uB + 8 + hr() * 3, ss));
+      const light = (u, ss, y, col) => { const [x, z] = SP(u, ss), g = T.groundAt(x, z); L.disc.push(x, y - g, z, 0, 1.6, 7.5, 1.6, col, x, y + 7.5 - g, z, 0, 1.6, 1.3, 1.6, 0xf2f2ee, x, y + 8.8 - g, z, 0, 0.9, 1.6, 0.9, 0x2a2e33); };
+      light(uT - 5, D, sY + 3.2, 0x2f8a4a); light(uB, sM - 4, sY + 2.6, 0xc0392b);
+      // Pontoons, a fairway's width apart (bows to bows, about 1.4 boat lengths), boats down both sides.
+      for (let up = uA + 78; up < uB - 72; up += 52) {   // clear of the mid-size yachts along the root and the mole
+        arm(up, 1, sP, 2.6, sY - 0.4, sY + 0.45, 0xbdb6a8);
+        const [tx, tz] = tang(up);
+        for (const sd of [-1, 1]) for (let ss = 7; ss < sP - 3;) { const len = (11 + 8 * ss / sP) * (0.85 + 0.35 * hr()), beam = 4.3 * (len / 15) ** 0.9;
+          ss += beam / 2; if (hr() < fill) { const [px, pz] = SP(up + sd * (1.3 + 0.9 + len / 2), ss), bx = sd * tx, bz = sd * tz;
+            if (hr() < 0.2) { const y = sY - 0.05 - T.groundAt(px, pz); L.yacht.push(px, y, pz, yawOf(bx, bz), len / 15, 0.75, len / 15 * 0.85, 0xf6f6f3); L.paint.push(px - bx * len * 0.05, y + 1, pz - bz * len * 0.05, 0, 0.18, len * 1.25 + 2, 0.18, 0xe8e8e8); }   // a sailing yacht: low hull, a mast
+            else boat(px, pz, yawOf(bx, bz), len, hullC());
+            const [gx, gz] = SP(up + sd * 1.75, ss); L.paint.push(gx, sY + 0.85 - T.groundAt(gx, gz), gz, yawOf(bx, bz), 1.4, 0.06, 0.7, 0xd5d5d2); }   // the passerelle
+          ss += beam / 2 + 1.1; } }
+      // Superyachts stern to the breakwater, the biggest nearest the entrance; mid-size yachts along the root and the mole.
+      const sizes = []; for (let u = uA + 24, n = 0; u < uT - 20; n++) { const len = 40 + 70 * hr() ** 1.6, beam = 12 * (len / 70) ** 0.8; if (u + beam > uT - 20) break; sizes.push([len, beam]); u += beam + 4; }
+      sizes.sort((a, b) => a[0] - b[0]);
+      for (let u = uA + 24, k = 0; k < sizes.length; k++) { const [len, beam] = sizes[k]; u += beam / 2; const [px, pz] = SP(u, D - 9 - len / 2); if (len < D - 9 - sP - 25 && hr() < Math.min(1, fill + 0.2)) boat(px, pz, out + Math.PI, len, hullC()); u += beam / 2 + 4; }
+      for (const [ua, sd] of [[uA + 8, 1], [uB - 6, -1]]) for (let ss = 12; ss < (sd > 0 ? sP + 30 : sM - 12);) { const len = 22 + 20 * hr(), beam = (len >= 34 ? 12 * (len / 70) ** 0.8 : 4.3 * (len / 15) ** 0.9);
+        ss += beam / 2; const [tx, tz] = tang(ua), [px, pz] = SP(ua + sd * len / 2, ss); if (hr() < fill) boat(px, pz, yawOf(sd * tx, sd * tz), len, hullC()); ss += beam / 2 + 2; }
+      for (let k = 0; k < 8; k++) { const [px, pz] = SP(uA + 60 + hr() * (2 * HW - 160), sP + 12 + hr() * (D - sP - 140)); boat(px, pz, hr() * TAU, 8 + hr() * 4, 0xf6f6f3); }   // tenders crossing the basin
+      T.harbour = { u0, HW, D, sY, SP, cam: [SP(uT - 10, D + 2), SP(uA, D * 0.6)] }; }
+    // Landmarks, one per zone, each standing out by size, shape or colour (Lynch 1960; Raubal & Winter 2002): a limestone
+    // headland past the breakwater's root, its cliffs some 55 m sheer from the sea, an old town on top round a palace and
+    // a domed cathedral (Monaco's Rock: 62 m, the Prince's Palace); and in the lower town a campanile with a tiled
+    // pyramid roof, the tallest old thing in town (Menton's Saint-Michel: 53 m).
+    if (H) { const { u0, HW, D } = H, R = 125, Hm = 52 + 8 * hr(), ph = hr() * TAU, ax = [-sdz, sdx];
+      for (const uR of [u0 - HW - R * 1.25 - 20, u0 + HW + R * 1.25 + 20]) {
+        const [cx, cz] = SP(uR, R * 0.45), rr = th => R * (1 + 0.12 * Math.sin(3 * th + ph) + 0.07 * Math.sin(5 * th + 2 * ph));
+        const at = (th, t) => { const q = rr(th) * t; return [cx + ax[0] * 1.3 * q * Math.cos(th) + sdx * q * Math.sin(th), cz + ax[1] * 1.3 * q * Math.cos(th) + sdz * q * Math.sin(th)]; };
+        let ok = true; for (let k = 0; k < 24 && ok; k++) for (const t of [0, 0.5, 1.05]) if (!open(...at(k / 24 * TAU, t))) ok = false;
+        if (!ok) continue;
+        const TS = [0, 0.2, 0.4, 0.55, 0.7, 0.8, 0.86, 0.92, 0.97, 1.02, 1.07, 1.14], NA = 72, pos = [], col = [], idx = [], cc = new THREE.Color();
+        for (let j = 0; j < TS.length; j++) for (let a = 0; a < NA; a++) { const th = a / NA * TAU, t = TS[j], n = Math.sin(th * 7 + ph) * Math.sin(th * 13 - j) * 0.5 + Math.sin(th * 23 + 2 * j);
+          const f = t <= 0.8 ? 0.94 + 0.06 * (1 - t * t) : [0.84, 0.62, 0.3, 0.06, -0.03, -0.12][TS.indexOf(t) - 6], [x, z] = at(th, t + (t > 0.8 && t < 1.05 ? 0.012 * n : 0));
+          const y = sY + Hm * f + (t > 0.8 && t < 1.05 ? 2.2 * n : 0.8 * n);
+          pos.push(x, y, z);
+          if (t <= 0.8) cc.setHex(0x56603a).lerp(_hc.setHex(0x7a7a52), 0.3 + 0.3 * n);   // macchia and dry grass on top
+          else cc.setHex(0xc2b79d).lerp(_hc.setHex(0x8f8676), clamp(0.5 + 0.5 * Math.sin(y / 3.1 + n), 0, 1) * 0.55).lerp(_hc.setHex(0x6d665a), smooth(sY + 4, sY - 1, y));   // pale limestone in strata, dark and wet at the foot
+          col.push(cc.r, cc.g, cc.b);
+          if (j < TS.length - 1) { const p0 = j * NA + a, p1 = j * NA + (a + 1) % NA; idx.push(p0, p0 + NA, p1, p1, p0 + NA, p1 + NA); } }
+        const rg = new THREE.BufferGeometry(); rg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); rg.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); rg.setIndex(idx); rg.computeVertexNormals();
+        const rock = new THREE.Mesh(rg, M.hills); rock.castShadow = rock.receiveShadow = true; g.add(rock);
+        const top = sY + Hm * 0.955, cy = yawOf(...ax), on = (a, b) => [cx + ax[0] * a + sdx * b, cz + ax[1] * a + sdz * b], put2 = (list, a, b, yaw, sx, h, sz, c, y0 = top) => { const [x, z] = on(a, b); L[list].push(x, y0 - T.groundAt(x, z), z, yaw, sx, h, sz, c); };
+        put2('town', 0, 10, cy, 66, 15.4, 18, 0xe9d4a7); put2('town', 30, -12, cy, 18, 15.4, 30, 0xe9d4a7);   // the palace: a long front to the sea, a wing behind
+        const hip2 = (a, b, yaw, len, rh, w, y) => { const [x, z] = on(a, b); L.hip.push(x, y - T.groundAt(x, z), z, yaw, len, rh, w, 0xbb6643); };
+        hip2(0, 10, cy, 66, 4, 18, top + 15.4); hip2(30, -12, cy + Math.PI / 2, 30, 4, 18, top + 15.4);
+        put2('paint', -36, 6, cy, 10, 27, 10, 0xe9d4a7); for (let k = 0; k < 4; k++) for (let m = -2; m <= 2; m++) { const [a, b] = [[m * 2, 5], [m * 2, -5], [5, m * 2], [-5, m * 2]][k]; put2('paint', -36 + a, 6 + b, cy, 1.2, 1.4, 1.2, 0xe9d4a7, top + 27); }   // the keep, crenellated
+        put2('paint', 18, 46, cy, 40, 17, 18, 0xede7d8); { const [x, z] = on(36, 46); L.dome.push(x, top + 17 - T.groundAt(x, z), z, 0, 8, 7, 8, 0xd8d2c2); }   // the cathedral and its dome
+        for (let th = 0; th < TAU; th += 0.33) { const [a, b] = [1.3 * R * 0.62 * Math.cos(th), R * 0.62 * Math.sin(th)]; if (Math.abs(a) < 52 && Math.abs(b) < 40) continue;
+          const w = 9 + 3 * Math.floor(hr() * 2), h2 = 9.3 + 3.1 * Math.floor(hr() * 3), c = TOWN_COLS[Math.floor(hr() * TOWN_COLS.length)];
+          put2('town', a, b, cy, w, h2, 10, c); const [x, z] = on(a, b); L.hip.push(x, top + h2 - T.groundAt(x, z), z, cy, w, 2.6, 10, [0xc8714a, 0xbb6643, 0xd27d53][Math.floor(hr() * 3)]); }
+        T.rock = [cx, cz, top]; break; }
+      // The campanile: the first clear spot in the lower town behind the quay, nearest the harbour's middle.
+      const claim = (x, z, yaw, w) => cellsOf(x, z, yaw, w, w, k => !occ.has(k)) && free(x, z, 0) && rectClear(x, z, yaw, w, w);
+      found: for (const du of [0, 60, -60, 120, -120, 180, -180, 240, -240]) for (const inl of [40, 70, 100, 130, 170]) { const [x, z] = SP(u0 + du, -inl), yaw = yawOf(...ax), w = 7.5;
+        if (V.inside(x, z) || V.dist(x, z) < 30 || !claim(x, z, yaw, w + 2)) continue;
+        cellsOf(x, z, yaw, w + 2, w + 2, k => { occ.add(k); }); T.solid.push(hitBox(x, z, yaw, w / 2, w / 2, 0, 52));
+        const ochre = 0xd9a86a, pale = 0xece3cf; L.paint.push(x, 0, z, yaw, w, 38, w, ochre);
+        for (const y of [9.5, 19, 28.5]) L.paint.push(x, y, z, yaw, w + 0.5, 0.4, w + 0.5, pale);   // string courses
+        const fx = Math.cos(yaw), fz = -Math.sin(yaw), nx = Math.sin(yaw), nz = Math.cos(yaw);
+        L.paint.push(x - nx * (w / 2 + 0.08), 30.3, z - nz * (w / 2 + 0.08), yaw, 2.4, 2.4, 0.16, 0xf2efe6);   // a clock face
+        L.paint.push(x, 38, z, yaw, w - 1.6, 6.5, w - 1.6, 0x2a2420);   // the bell chamber, dark through its arches
+        for (const [p, q] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) L.paint.push(x + (fx * p + nx * q) * (w / 2 - 0.8), 38, z + (fz * p + nz * q) * (w / 2 - 0.8), yaw, 1.6, 6.5, 1.6, ochre);
+        L.paint.push(x, 44.5, z, yaw, w + 0.9, 0.9, w + 0.9, pale); L.hip.push(x, 45.4, z, yaw, w + 0.6, 6.5, w + 0.6, 0xb05f40);
+        T.campanile = [x, z]; break found; }
+    }
+    for (let k = 0; k < 10 * DENS; k++) { const [px, pz] = SP((hr() - 0.5) * (V.ext * 2 + 1600), 380 + hr() * 700); if (open(px, pz)) boat(px, pz, out + Math.PI + (hr() - 0.5) * 0.6, 45 + 70 * hr(), hullC()); }   // at anchor, bows to the sea breeze
+    V.cells((x, z, d) => { const px = x + (r() - .5) * 8, pz = z + (r() - .5) * 8;
+      if (!wet(px, pz, 4) && wet(px + sdx * 26, pz + sdz * 26) && d > hw + 30 && r() < 0.8) put('palm', px, 0, pz, r() * TAU, 0.8, 1.2 + r() * 0.5, 0.8, hsl(0.2 + r() * 0.06, 0.42, 0.22 + r() * 0.08)); });   // a promenade of palms
   }
   yield;
   // Ocean town: the land climbs from about 300 m inland to a ridge some 260 m up, covered in painted houses with tiled
@@ -5025,9 +5194,10 @@ function* buildScenery(T, details) {   // yields between its biggest parts: a fr
   yield;
   for (const [geo, mat, list] of [[PROP.box, M.built, L.paint], [PROP.box, M.door, L.door], [PROP.box, M.glaze, L.glaze], [PROP.box, M.steel, L.steel], [PROP.ibeam, M.steel, L.ibeam], [PROP.arm, M.steel, L.arm], [M.fanGeo, M.fan, L.fan], [M.fanGeo, M.crew, L.crew], [M.fanSitGeo, M.fanSit, L.fanSit], [M.fanGeo, M.walk, L.walk], [ROOF_GEO, M.roof, L.hip], [PROP.car, M.paint, L.car], [PROP.tent, M.paint, L.tent], ...(IMPOSTOR.imp_shrub1 ? [] : [[PROP.lump, mats.bush, L.lump]]),
     ...(IMPOSTOR.imp_quiver ? [] : [[PROP.palm, M.frond, L.palm], [TREE_GEO.trunk, mats.trunk, L.palm.map((v, k) => k % 8 === 7 ? 0xffffff : v)]]),
-    ...impostorLists(L, (x, z) => clearOf(x, z, edge + 4) && (!builtReach || offBuilt(x, z, 4)) ? (T.solid.push(hitCircle(x, z, 0.5, 0, 6)), true) : false).map(([key, list]) => (key === NEAR.key && (nearList = list), (T.trees = T.trees || []).push(list), [M.impGeo[key], M[key], list])), [PROP.yacht, M.paint, L.yacht], [PROP.box, M.tower, L.tower], [PROP.box, M.town, L.town], [PROP.box, M.block, L.block], [PROP.box, M.modern, L.modern], [PROP.disc, M.built, L.disc], [PROP.jet, M.steel, L.jet], [PROP.dome, M.built, L.dome]]) { if (list.length && mat.userData.want) want([mat.userData.want]); props(geo, mat, onGround(list), g); yield; }
+    ...impostorLists(L, (x, z) => clearOf(x, z, edge + 4) && (!builtReach || offBuilt(x, z, 4)) ? (T.solid.push(hitCircle(x, z, 0.5, 0, 6)), true) : false).map(([key, list]) => (key === NEAR.key && (nearList = list), (T.trees = T.trees || []).push(list), [M.impGeo[key], M[key], list])), [PROP.yacht, M.hull, L.yacht], [PROP.ysup, M.deck, L.ysup], [PROP.syacht, M.hull, L.syacht], [PROP.ssup, M.deck, L.ssup], [PROP.box, M.tower, L.tower], [PROP.box, M.town, L.town], [PROP.box, M.block, L.block], [PROP.box, M.modern, L.modern], [PROP.disc, M.built, L.disc], [PROP.jet, M.steel, L.jet], [PROP.dome, M.built, L.dome]]) { if (list.length && mat.userData.want) want([mat.userData.want]); props(geo, mat, onGround(list), g); yield; }
   for (let k = s0; k < T.solid.length; k++) { const so = T.solid[k], gy = T.groundAt(so.x, so.z); so.y0 += gy; so.y1 += gy; }
   T.signs = brakeSigns(T, signs, M, g);
+  if (VN.sea) { const rf = new Set([M.hull, M.deck, M.town, M.modern, M.block, M.tower, M.built, M.roof, M.hills]); g.traverse(o => { if (o.isMesh && rf.has(o.material)) o.layers.enable(1); }); T.refl = sea.y; }   // what the harbour mirrors (REFL)
   return g;
 }
 // Braking boards (3, 2, 1 to the corner) stand on breakaway posts, as real ones do: a car that runs wide knocks one
@@ -7704,7 +7874,7 @@ function endReplay() {
   race.cars.forEach((c, n) => { Object.assign(c, replay.save[n]); c.prev = null; });
   replay = null; TV.shot = TV.search = null; setPhase('results'); drawResults();
 }
-const SHOT_NAMES = { lens: 'Trackside, long lens', low: 'Trackside, low', fpv: 'Drone' };
+const SHOT_NAMES = { lens: 'Trackside, long lens', low: 'Trackside, low', fpv: 'Drone', harbour: 'Across the harbour' };
 function stepReplay(dt) {
   const F = REC.f, R = replay; R.t += dt;
   while (R.i < F.length - 2 && F[R.i + 1].t <= R.t) R.i++;
@@ -8019,7 +8189,7 @@ function applyPose(p, k) {
 //   the tarmac rushes past in streaks.
 // One owner, tvPose: it picks each shot, holds it, and cuts when the shot is spent. Lenses frame the car the way a
 // camera operator zooms, holding it at about 40% of the frame's width, so the focal length follows the distance.
-const TV = { shot: null, n: 0, order: ['lens', 'fpv', 'low', 'lens', 'fpv', 'low', 'lens'], ray: new THREE.Raycaster() };
+const TV = { shot: null, n: 0, order: ['lens', 'fpv', 'harbour', 'low', 'lens', 'fpv', 'harbour', 'low', 'lens'], ray: new THREE.Raycaster() };
 const SENSOR = 0.024, CAR_LEN = 5.6;   // full-frame sensor height (m); an F1 car's length (m)
 const fovFor = f => 2 * Math.atan(SENSOR / 2 / f) * 180 / Math.PI;   // vertical fov (deg) of a lens of focal length f (m)
 // What blocks a camera's view of the road: the ground (marched against the height grid) and the circuit's own solid
@@ -8071,6 +8241,19 @@ function* tvSpot(T, c, kind) {   // a generator: one candidate stand per step, s
   return best;
 }
 const _a = new THREE.Vector3();
+// Across the harbour: the shot every Monaco broadcast keeps, from the Rock or the harbour wall with a long lens, 300-700
+// m off, so the yachts, the quay, the cars and the town on its hill stack up flat behind one another (field lenses of
+// 8-1000 mm: Canon DIGISUPER). It stands where it sees the car's next few seconds best, or not at all.
+function* tvHarbour(T, c) {
+  const H = T.harbour; if (!H) return null;
+  const v = Math.max(25, Math.abs(c.vx)), wi = i => ((i % T.M) + T.M) % T.M, stands = H.cam.map(([x, z]) => new THREE.Vector3(x, H.sY + 8, z));
+  if (T.rock) stands.push(new THREE.Vector3(T.rock[0], T.rock[2] + 22, T.rock[1]));
+  let best = null;
+  for (const pos of stands) { const j = wi(c.idx + Math.round(v * 2.5 / T.ds)), d = Math.hypot(T.X[j] - pos.x, T.Z[j] - pos.z); if (d < 150 || d > 900) { yield; continue; }
+    let seen = 0, n = 0; for (let m = -0.6; m <= 1; m += 0.2) { const i = wi(j + Math.round(m * v * 2.5 / T.ds)); n++; if (tvSees(T, pos, _a.set(T.X[i], T.E[i] + 0.6, T.Z[i]))) seen++; yield; }
+    if (!best || seen / n > best.score) best = { pos, j, score: seen / n, until: wi(j + Math.round(v * 2 / T.ds)) }; }
+  return best && best.score > 0.7 ? best : null;
+}
 // FPV drone: on a spring behind the car, so it lags as the car launches and catches up as it brakes, banks into the
 // turns as a quad does, and never touches the road.
 function fpvPose(dt, c, st, cut) {
@@ -8095,6 +8278,7 @@ function* tvNext(T, c0) {
   for (let tries = 0; tries < TV.order.length; tries++) {
     const kind = TV.order[TV.n++ % TV.order.length];
     if (kind === 'fpv') return { kind, t: 0, max: 5 + Math.random() * 2, st: {} };
+    if (kind === 'harbour') { const spot = yield* tvHarbour(T, c0); if (spot) return { kind, t: 0, max: 8, ...spot, aim: null, fov: 0 }; continue; }
     const spot = yield* tvSpot(T, c0, kind);
     if (spot && spot.score > 0.8) return { kind, t: 0, max: 9, ...spot, aim: null, fov: 0 };   // it must see the car through most of its pass
   }
@@ -8102,7 +8286,7 @@ function* tvNext(T, c0) {
 }
 function tvPose(dt, c0) {
   const c = carView(c0), T = track; let S = TV.shot, cut = false;
-  const spent = !S || S.t > S.max || (S.kind !== 'fpv' && (((c0.idx - S.until + T.M) % T.M) < T.M / 2 && S.t > 1.5 || cam.position.distanceTo(_a.set(c.x, c.y, c.z)) > 420));
+  const spent = !S || S.t > S.max || (S.kind !== 'fpv' && (((c0.idx - S.until + T.M) % T.M) < T.M / 2 && S.t > 1.5 || cam.position.distanceTo(_a.set(c.x, c.y, c.z)) > (S.kind === 'harbour' ? 1000 : 420)));
   if (spent) {
     if (!TV.search) TV.search = tvNext(T, c0);
     let r = TV.search.next(); if (!S) while (!r.done) r = TV.search.next();
@@ -8114,7 +8298,7 @@ function tvPose(dt, c0) {
   // rate 9 (it would trail 0.11 s behind on its own), so it leads by 0.16 s to sit 0.05 s ahead.
   const target = _a.set(c.x + Math.cos(c.h) * (c.vx || 0) * 0.16, (c.y || 0) + 0.55, c.z + Math.sin(c.h) * (c.vx || 0) * 0.16);
   if (cut || !S.aim) S.aim = _s.copy(target).addScaledVector(_v.set(Math.cos(c.h), 0, Math.sin(c.h)), -(c.vx || 0) * 0.11).clone(); else S.aim.lerp(target, follow(dt, 9));
-  const d = S.pos.distanceTo(S.aim), frac = S.kind === 'low' ? 0.3 : 0.4, asp = cam.aspect || 1.6;
+  const d = S.pos.distanceTo(S.aim), frac = S.kind === 'low' ? 0.3 : S.kind === 'harbour' ? 0.09 : 0.4, asp = cam.aspect || 1.6;   // across the harbour the car is small in a frame of yachts and town
   const f = clamp(SENSOR * frac * asp * d / CAR_LEN, 0.07, 0.8), fov = fovFor(f);
   S.fov = cut || !S.fov ? fov : lerp(S.fov, fov, follow(dt, 2.5));   // zooms smoothly, as a person on a zoom ring does
   const fNow = SENSOR / 2 / Math.tan(S.fov * Math.PI / 360);
