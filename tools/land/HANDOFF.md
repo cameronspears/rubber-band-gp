@@ -1,54 +1,166 @@
-# Land and road: handoff
+# Land, roads and bridges: handoff
 
-Paste the prompt below into Claude Code on your machine, in this repo, on an up-to-date `main`.
+This note is for a Claude Code session that will continue the land work. It may also be merged with a thread about track regulations and bridges, because the two overlap heavily.
+
+**Read all of it before changing `prepareBand`, `spansOf`, `groundSteps`, the run-off, kerbs or bridge geometry.**
 
 ---
 
-Continue the land-and-road work in rubber-band-gp. Goal: on every map, the ground beside, under and around the road should look natural and real, with no cliffs, no earth poking through the road, and no road floating in the air.
+## 1. The goal
 
-## Where things stand (live on main as of 85aceb2)
+On every one of the 7,500 bench maps, the land should look like a real circuit built into real ground. Close to "1:1 with reality":
 
-- **Ground grading** lives in `index.html`: `groundSteps`, `put`, `groundPass`, `spansOf` and `prepareBand`.
-  - CAP is hard within R0 (half the road width + 30 m) or the shelf. CUT and EMB are soft.
-  - `HI = min(CAP, max(CUT, EMB))`, `LO = min(EMB, HI)`.
-  - The fine grid uses a radius R1. A coarse 20 m site grid sits beyond it.
-- **Recent fixes, all shipped:**
-  - A spill-through cap under bridges that cross another road (`T.spanRoad`, `UC`).
-  - The coast hill layer sampling the lowest ground nearby (`VN.hillside` block), so it no longer pokes through the road.
-  - Grading reaches past gravel-trap shelves (the `RUN` array, used in both the fine and coarse grids).
-  - The trap room search looks 300 m out.
-  - **Trap fit:** a loop that narrows `T.GW` (gravel trap width) when a trap's bank runs into another road's cutting. The guard is `T.trapFit < 4`, and the loop re-runs `groundSteps`.
-- **Full bench, 7,500 maps, live before → now:**
+- **No ground through the road.** The driver must never clip through earth.
+- **No road floating.** Every deck stands on a pier, an abutment or its bank.
+- **No cliffs beside the road.** Graded banks are at most 1 in 2, as road builders cut and fill them.
+- **Bridges like real overpasses.** They're open underneath, with abutment walls and spill-through slopes down to the road below.
+- **Trackside follows FIA circuit rules:**
+  - run-off sized by speed;
+  - kerbs;
+  - debris fences;
+  - pit lane;
+  - service road.
 
-  | Problem | Before | Now |
-  |---|---|---|
-  | Cliffs | 13,660 | 190 |
-  | Creases | 28,692 | 820 |
-  | Maps with any problem | 1,716 | 333 |
-  | Hangs | 14 | 12 |
-  | Ledges | 3 | 4 |
-  | Pokes | 1 | 0 |
+The FIA rules and the land fight each other. Deep FIA run-off needs flat ground, and hills don't have room for it. Most of the recent work has been resolving that fight.
 
-## Tools (tools/land/)
+## 2. How the owner (Cameron) works
 
-- `node tools/terrain-bench.mjs <codes...>`: the bench. It prints `JSON` lines per map: cliff, crease, hang, ledge, poke and so on, with cliff tags `@<distance>`, `:bridge` and `:two-roads`.
-- `tools/land/par.sh <root> <list.txt> <out>`: runs the bench over a list of maps in 4 parallel chunks and prints totals. `<root>` is a folder holding a copy of the repo (index.html, lib, textures, tools). Copy the repo to `v/<name>` to compare versions side by side.
-- `node tools/land/all.mjs <root> <out.json>`: all 7,500 featured maps. About 80 minutes on 4 cores; faster with more cores, so raise the parallelism inside it.
-- `node tools/land/above.mjs <root> <code> 0`: loads the real game in Playwright and raycasts down at every road sample. It lists any drawn mesh above the road. **The bench only measures `groundAt`, so it misses drawn meshes such as the hill layer. Always check reported fixes in the rendered game too.**
-- Lists:
-  - `rbad.txt`: 45 maps that a past change broke.
-  - `okset.txt`: 106 maps that were fine (a regression guard).
-  - `rem.txt`: 42 hard leftover maps.
-  - Current totals: rbad 3 cliffs, okset 0, rem 34 cliffs and 4 ledges.
+- They aren't technical. Answer first in plain short sentences, with before → after numbers.
+- "Ship" means: commit, push to main, deploy (GitHub Pages at https://cameronspears.github.io/rubber-band-gp/), then check the live site works. Ask before shipping unless they've said "ship".
+- They report bugs by map code: open `https://cameronspears.github.io/rubber-band-gp/#<code>`, for example `#m-27875`, often with a screenshot. **Reproduce in the rendered game, not just the bench.** See section 6.
 
-## Rules learned the hard way
+## 3. Where everything lives (all in index.html)
 
-- Run the **full 7,500** before shipping any grading change. A change once passed the 148-map sets and broke about 240 maps live.
-- After shipping, confirm the live site serves the new code. Then run above.mjs (pointed at the live URL) on a couple of maps.
+Pipeline order for one map:
 
-## Next work, in order
+1. **Drop.** A latex band falls and settles. `<size>-<n>` codes are deterministic seeds.
+2. **`prepareBand`** builds the road:
+   - centre line, 4 m samples (`DS`), arrays `X Z E G L K NX NZ TX TZ`;
+   - `E` is the road height, `G` the natural ground, `L = E - G`, the lift;
+   - road heights come from the ride solver (`rideSolve`, the `RIDE` constants):
+     - crests and dips sized by speed (FIA R = V²/K);
+     - at least 7.5 m between crossing roads, through a cosine bump over ±20 samples;
+     - bridge ramps up to `GRADE` (12%);
+   - kerbs (FIA Circuit Drawing Standard kerb types);
+   - run-off / gravel traps, the `RUNOFF` constant (see section 4): `T.GW[i]` is the width at each sample and `T.GS[i]` the side (±1). A trap goes on the outside of corners only;
+   - a room check (`room(x, z, i)`) trims traps where another part of the lap needs the ground;
+   - street venues get no traps.
+3. **`spansOf(T)`** decides where the road is a bridge:
+   - the road must stand at least `SPAN_MIN` (4 m) above the ground and pass over another road;
+   - `T.span[i]`: 1 on the span, 2 on the 16 m behind each abutment;
+   - `T.spanLow`: the lower road's level;
+   - `T.abut`: the abutment walls;
+   - `T.spanRoad = [lowK, lowD]`: the nearest lower-road sample and its distance (read `T.E[lowK]` live, because heights settle later);
+   - a span stretches until the bank at each end can reach the road below at 1 in 2 (spill-through);
+   - `SPAN_REACH` is 22 m: the lower road's half-width plus room for kerbs, walls and fans.
+4. **`groundSteps(T)`**, the ground grader. It's a generator that yields so each frame stays under 40 ms. On a 5 m grid out to radius R1, plus a coarse 20 m site grid beyond it:
+   - **CAP** is a hard ceiling: never above the road line within R0 (half-width + 30 m) or the shelf. `UC` caps ground under a span over a road (deck underside 3.45 m below the road, then a 1:2 slope down to the lower road);
+   - **CUT** is a soft ceiling: a cutting's 1:2 bank;
+   - **EMB** is a soft floor: an embankment's 1:2 bank;
+   - `HI = min(CAP, max(CUT, EMB))`, `LO = min(EMB, HI)`. The ground is the natural land clamped into [LO, HI];
+   - shelf: level ground of `SHOULDER` (7.5 m) past the last thing built beside the road. `RUN[side][i]` holds that per side; it includes the trap and the run-off reach;
+   - `VERGE` puts the ground 2 cm under the road edge;
+   - rounds: if a bank finds no room (EMB well above CAP), it calls `spansOf(T, add)` to turn that stretch into a span and re-grades;
+   - **trap fit** (newest): if a trap's bank runs into another road's cutting, `T.GW` is narrowed there and grading re-runs (at most 4 times, `T.trapFit`).
+5. **`groundOf(T)` / `T.groundAt(x, z)`**: the graded grid the car stands on and the bench measures.
+6. **Drawn on top. The bench never measures this:**
+   - the hill mesh;
+   - the coast hill layer (`VN.hillside` block, 40 m faces; each corner now takes the lowest ground nearby so a face can't bridge over the road);
+   - abutment walls and wings (`abutOf`, `ABUT_D` 5 m, `ABUT_W`);
+   - piers (`pillarsOf`, `PIER`);
+   - scenery pads (lakes, car parks, pit shelf), added later in `buildScenery`;
+   - the sea;
+   - the service road (draped on the ground).
 
-1. **The remaining 190 cliffs.** Most are within 20 m of bridges (`cliff:bridge`) or where two roads meet. Worst maps: l-3125 (48), l-4632 (31), l-5660 (16), l-3721, l-3982 (8 each). Mostly alpine.
-2. **One new ledge** on l-5736, caused by trap fit. Look at it.
-3. **12 hangs** (road floating). Find them with the full run's JSON.
-4. **Parked ideas:** viaducts instead of very tall fills, and paved slopes under bridges. Gentle fills were tried and rejected.
+## 4. Regulations already encoded, and their land cost
+
+| Rule | Where | Land effect |
+|---|---|---|
+| Run-off on corner exteriors, 30–100 m by speed (FIA Appendix O 7.8; Safety Bulletin 41 on 20° exit angle) | `RUNOFF = {angle 20, slide 0.7g, min 30, max 100, reach 80}`; trap depth = v² sin(20°) / (2·slide), less 5.5 m for kerb and tyre wall, capped at 80 | **Biggest source of land trouble.** Needs a flat shelf up to 100 m wide on hillsides |
+| Run-off tapers 1:2 into straights | prepareBand, after GW | Shelf length along the road |
+| Kerbs (FIA Circuit Drawing Standard) | prepareBand `kerb` | Small |
+| Pit entry and exit (Appendix O 7.9), paved to the pit wall | ~line 4286 | Pit shelf pad, not benched |
+| Debris fence (FIA Standard 3502; 6 m on street circuits) | `debris()` | None |
+| Service road behind the barriers | `SVC`, draped on the ground | Follows the ground, so ground defects show on it |
+| Marshal posts, extinguishers (Appendix H) | scenery | None |
+| Crests and dips R = V²/K | `RIDE` | Road height, so cut and fill depth |
+| Overpass: open underneath, abutments, 1:2 spill-through | `spansOf`, `abutOf`, `UC` | Bridge lengths and banks |
+| Banks no steeper than 1 in 2 (grass stands at 1 in 1.5 at most) | grader, and the bench's cliff threshold | Width of every cut and fill |
+
+**The coupling to remember:** commit 777142f ("Trackside to the FIA's rules: speed-sized run-off...") from the regulations thread raised cliffs across the bench from 4 to **238,529**. The traps grew up to 100 m wide, and the grader didn't know their shelves were there. Fixes 97a7814 and 88c7a6a brought it down to 190.
+
+**Any change to trap width, kerb width, barrier offsets, bridge clearance or deck depth changes the land. Run the full bench after it.**
+
+## 5. History this round (all on main)
+
+| Commit | What | Result |
+|---|---|---|
+| 264dbb1 | Ground under a bridge over a road slopes 1:2 down to that road (spill-through) | Earth mound under s-79510's bridge gone |
+| 8e91084 | Coast hill layer takes the lowest ground under each 40 m face | Dark wedge of earth through the road at s-79510 gone (the bench couldn't see it; a raycast did) |
+| 77d9117 | Road heights solved from the land, "half up, half dug in" | **Shipped and broke about 240 maps**: roads hanging, earth through the road at m-27875. The 148-map sample sets missed it |
+| c659c49 | Revert of 77d9117 | m-27875 fixed |
+| 777142f (other thread) | FIA run-off, kerbs, pit lane | Cliffs 4 → 238,529 |
+| 97a7814 | Grading reaches past trap shelves (fine and coarse grids); trap room search 300 m | Cliffs → 13,660 over 1,716 maps |
+| 88c7a6a | Trap fit: traps narrow where their bank hits another road's cutting | **Cliffs 190, creases 820, maps with any problem 333, hangs 12, ledges 4, pokes 0** |
+
+**Rejected ideas, don't retry blindly:**
+- solving road heights from the land (77d9117);
+- gentler fills everywhere (more land moved, worse elsewhere);
+- an "f3d" variant of the trap shrink (worse on the hard set).
+
+## 6. Measuring
+
+All tools run from the repo root. Copy the repo to a folder per version (e.g. `v/base`, `v/try`), holding index.html, lib, textures and tools, so you can compare side by side.
+
+- **`node tools/terrain-bench.mjs <codes...>`**: per-map defect counts. The defect definitions are at the top of that file:
+  - poke: ground through the road;
+  - ledge: road edge 0.5 m+ above the land;
+  - deck: ground through a bridge;
+  - hang: deck with air under it;
+  - pillar: pier foot in the air;
+  - underlump: ground within 1.5 m under a deck;
+  - cliff: steeper than 1 in 1.5 within 150 m;
+  - crease: a fold in the ground;
+  - cliff tags `@<m>` give distance bins, plus `:bridge` and `:two-roads`.
+  
+  Add `--dump g.json` to get the grid and the defect spots for drawing.
+- **`tools/land/par.sh <root> <list.txt> <out>`**: runs a list of maps in 4 parallel chunks and prints totals.
+  - `rbad.txt`: 45 maps that a past change broke. Now 3 cliffs.
+  - `okset.txt`: 106 maps that were clean, a regression guard. Now 0.
+  - `rem.txt`: 42 hard leftovers. Now 34 cliffs, 4 ledges, 1 underlump.
+- **`node tools/land/all.mjs <root> <out.json>`**: all 7,500 maps (s 500, m 1000, l 6000). About 80 minutes on 4 cores. Raise the parallelism on a bigger machine. **Mandatory before shipping any grading change.**
+- **`node tools/land/above.mjs <root> <code> 0`**: loads the real game in Playwright and raycasts down at every road sample. It reports any drawn mesh (hill layer, pads, walls) above the road. `liveabove.mjs x <code> 0` does the same against the live site. Needs `playwright` installed; output files go to `$OUT` or `./`.
+  - **Why it matters:** the bench measures only `groundAt`. Cameron's "earth on the road" reports came from drawn meshes the bench can't see.
+  - **Unfinished:** the live check after the last ship. The run was too slow on the cloud box. Run it on l-3770, m-27875 and s-79510.
+
+Order for any change:
+1. spot maps;
+2. the three lists;
+3. the full 7,500;
+4. above.mjs on a few maps;
+5. ship;
+6. curl the live page for a string from the change, then run liveabove.mjs.
+
+## 7. What's left, with leads
+
+1. **190 cliffs on 333 maps.**
+   - Worst: l-3125 (48), l-4632 (31), l-5660 (16), l-3721 and l-3982 (8 each). Mostly alpine.
+   - In the last breakdown before trap fit, most were within 20 m of bridges (`cliff:bridge`); the rest were where two roads meet (`cliff:two-roads`).
+   - Likely cause: a span's abutment bank (EMB) meeting another road's CAP or cutting, with no room for 1:2.
+   - Options:
+     - lengthen the span until the bank fits (spansOf already does this for its own road; it may not account for a third road);
+     - a retaining wall where a bank can't fit, as real tracks do;
+     - a viaduct instead of very tall fills (parked idea).
+   - For finding causes: `who2.mjs`-style probes that log which road index set LO and HI at a cliff square. That needs a debug hook: `T.dbg = {EMB, CAP, CUT, EI, CI}` in groundSteps.
+2. **1 new ledge on l-5736**, caused by trap fit. Look at it.
+3. **12 hangs** (decks floating). Get the codes from the full run's JSON.
+4. **Parked:**
+   - paved slopes under bridges (real overpasses often pave the spill-through);
+   - viaducts.
+
+## 8. Working alongside the regulations and bridges thread
+
+- **Shared code:** `prepareBand` (run-off, kerbs, `T.GW`/`T.GS`), `spansOf`, `abutOf`, `pillarsOf`, `groundSteps`. Pick one owner per function at a time, or merge main often.
+- Trap fit now changes `T.GW` after prepareBand. Code that reads trap width (painted run-off shader, fans, stands, service road) must read it after grading, or it'll draw run-off where the land shrank it.
+- Bridge geometry constants (`SPAN_MIN`, `SPAN_REACH`, `ABUT_D`, `ABUT_W`, the 1.45 m deck depth, 3.45 m under-deck cap, 7.5 m crossing separation, `GRADE`) are all coupled to the grader and the bench's wall and ledge rules. Change one, rerun everything.
+- Featured tracks (`FEATURED` in index.html, re-hunted with `tools/seed-hunt.mjs`) depend on the land and road. Re-hunt after big land changes.

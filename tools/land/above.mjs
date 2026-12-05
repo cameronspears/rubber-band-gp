@@ -1,4 +1,4 @@
-// node shot.mjs <root> <code>: drop the band in the real game and screenshot the finished circuit (overview), plus the ground relief
+// node above.mjs <root> <code> 0: load the real game from <root>, raycast down at every road sample, list any drawn mesh above the road
 import { chromium } from 'playwright';
 import { createServer } from 'node:http'; import { readFileSync, existsSync, writeFileSync } from 'node:fs'; import { join, extname } from 'node:path';
 const [ROOT, code, si, tag = 'x'] = process.argv.slice(2), OUT = process.env.OUT || './';
