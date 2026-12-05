@@ -417,6 +417,7 @@ body.touch #help { display: none; }
 </div>
 
 <script src="lib/three.min.js"></script>
+<script src="lib/helmet.js"></script>
 <script>
 'use strict';
 const $ = s => document.querySelector(s);
@@ -4859,14 +4860,80 @@ const carGeo = (() => {
   P.push([new THREE.BoxGeometry(0.03, 0.06, 0.12).translate(-2.33, 0.31, 0), 'lamp']);
   return bake(P);
 })();
-// The driver's helmet, built round the neck so it can move: white shell, a stripe over the top in the team's colour,
-// dark visor. The head leans out in corners, nods under braking and looks where the wheel points (placeCar).
+// The driver's helmet: a real modelled F1 helmet's shape (lib/helmet.js, credited there and in the README), painted by
+// helmPaint. Hand-built shells, however carefully traced from photos, read as a ball or a pod; this one has the real
+// lid's lines: the visor and its ears on chrome pivots, the clear chin guard and crown vents, the rear spoiler.
+// The head leans out in corners, nods under braking and looks where the wheel points (placeCar).
 const HEAD = { x: 0.36, y: 0.6, lean: 0.004, nod: 0.003, look: 0.5 };   // neck pivot (m); lean, nod: rad per m/s²; look: share of steering angle
+const HELM = { c: 0.1 };   // shell centre above the neck pivot (m): the paint is laid out by direction from it
 const helmetGeo = (() => {
-  const c = 0.12, S = (r, ...a) => new THREE.SphereGeometry(r, ...a).translate(0, c, 0);
-  return bake([[S(0.14, 20, 14), 'helmet'], [S(0.143, 20, 4, Math.PI - 0.95, 1.9, 1.2, 0.42), 'visor'],
-    [S(0.1415, 3, 12, -0.22, 0.44, 0, 1.25), 'helm'], [S(0.1415, 3, 12, Math.PI - 0.22, 0.44, 0, 1.05), 'helm']]);   // the stripe, front and back of the crown
+  const M = HELMET_MESH, raw = Uint8Array.from(atob(M.data), ch => ch.charCodeAt(0)).buffer, n = M.verts;
+  const q = new Uint16Array(raw, 0, n * 3), nb = new Int8Array(raw, n * 6, n * 3), idx = new Uint16Array(raw.slice(n * 9));   // the indices may start on an odd byte: copied
+  const pos = new Float32Array(n * 3), nor = new Float32Array(n * 3);
+  for (let i = 0; i < n * 3; i++) { pos[i] = M.box[i % 3] + q[i] / 65535 * M.box[3 + i % 3]; nor[i] = nb[i] / 127; }
+  return bake(M.groups.map(([key, t0, tn]) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
+    g.setIndex(new THREE.BufferAttribute(idx.slice(t0 * 3, (t0 + tn) * 3), 1)); return [g, key]; }));
 })();
+// Helmet paint, shared by the shell and the clear visor over it (so the paint shows through the visor where it isn't
+// tinted). In the head's own frame: a, e the azimuth and elevation round the shell centre; px one pixel in radians.
+// fx returns how matte (vents, lining) and how metallic (the candy flake in the team colour) each point is.
+const HELM_GLSL = `
+  float dec(int k, vec2 uv) { vec4 r = uDec[k]; return all(greaterThanEqual(uv, vec2(0.))) && all(lessThanEqual(uv, vec2(1.))) ? texture2D(tLivery, mix(r.xy, r.zw, uv)).r : 0.; }   // a decal from the team's sheet (LIVERY): red is its ink
+  #define hb(x, hw) clamp(min(((hw) - abs(x)) / px + .5, 2. * (hw) / px), 0., 1.)
+  #define hs(x) clamp((x) / px + .5, 0., 1.)
+  #define sq(x, y, n) pow(pow(abs(x), n) + pow(abs(y), n), 1. / n)
+  vec3 helmPaint(vec3 o, vec3 team, float px, out vec3 fx) {
+    vec3 d = normalize(o - vec3(0., ${HELM.c.toFixed(3)}, 0.)); float a = atan(d.z, d.x), e = asin(clamp(d.y, -1., 1.)), aa = abs(a);
+    vec3 base = dot(team, vec3(.2126, .7152, .0722)) > .55 ? vec3(.025) : vec3(.86, .86, .84);
+    float crown = e - (.62 - .55 * smoothstep(.7, 2.8, aa) + .05 * sin(aa * 3.));       // the team colour pours over the top and down the back
+    float swoosh = e - (-.28 + .42 * smoothstep(.55, 2.4, aa));                          // a band from the chin bar sweeping back up into it
+    float m = max(hs(crown), hb(swoosh, .055) * step(.5, aa));
+    m = max(m, hs(-.38 - e) * hs(1.2 - aa));                                             // chin bar
+    vec3 col = mix(base, team, m);
+    float low = hs(-(swoosh + .075)) * hs(aa - 1.3);                                   // the lower back in a deep shade of the team colour
+    col = mix(col, team * .38, low); m = max(m, low);
+    col = mix(col, vec3(.85, .62, .1), .9 * max(hb(crown, .007), hb(abs(swoosh) - .07, .005) * step(.62, aa)));   // gold pinstripes
+    fx = vec3(0., m * .55, 0.);
+    if (e > .165 && e < .29 && aa < .95) { col = vec3(.02); fx.y = 0.; fx.z = 1.; col = mix(col, vec3(.92), dec(3, vec2(.5 - a / 1.9, (e - .165) / .125))); }   // sponsor strip across the visor top: the title sponsor
+    float side = (2.65 - aa) / 1.05;                                                     // the team sponsor along each side of the crown
+    if (side > 0. && side < 1. && e > .2 && e < .44) col = mix(col, m > .5 ? base : team, dec(1, vec2(a > 0. ? side : 1. - side, (e - .2) / .24)));
+    float ov = sq((aa - 1.15) / .3, (e + .42) / .1, 2.);                                 // the maker's oval on the chin bar
+    if (ov < 1.15) { col = mix(col, vec3(.08), hs(1.15 - ov)); col = mix(col, vec3(.93), hs(1. - ov)); float u = (aa - .87) / .56;
+      col = mix(col, vec3(.75, .08, .08), dec(2, vec2(a > 0. ? 1. - u : u, (e + .52) / .2)) * step(ov, 1.)); fx.y *= hs(ov - 1.15); }
+    if (aa > 2.75 && e > -.42 && e < -.05) col = mix(col, m > .5 ? base : team, dec(4, vec2(.5 + sign(a) * (3.1416 - aa) / .78, (e + .42) / .37)));   // race number at the back
+    float trim = hs(.007 - (o.y + .0245 + .0105 * cos(2. * a)));                          // black rubber trim round the shell's bottom edge (measured off the model)
+    fx.x = trim; fx.y *= 1. - trim; col = mix(col, vec3(.015), trim);
+    return col;
+  }`;
+function helmPaint(mat, U, visor) {
+  const b = mat.onBeforeCompile; mat.customProgramCacheKey = () => 'lit-helm-' + (visor ? 'visor' : 'shell') + (mat.iridescence > 0 ? '-irid' : '');
+  mat.onBeforeCompile = sh => { b(sh); sh.uniforms.tLivery = LIVERY.u; sh.uniforms.uDec = U.uDec;
+    sh.vertexShader = 'varying vec3 vObj;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vObj = position;');
+    sh.fragmentShader = 'varying vec3 vObj; uniform sampler2D tLivery; uniform vec4 uDec[7];\n' + HELM_GLSL + sh.fragmentShader
+      .replace('#include <map_fragment>', `#include <map_fragment>
+        vec3 hd = normalize(vObj - vec3(0., ${HELM.c.toFixed(3)}, 0.)); float hpx = max(1e-4, length(fwidth(hd))); vec3 hfx;
+        diffuseColor.rgb = helmPaint(vObj, diffuseColor.rgb, hpx, hfx);
+        ${visor ? `float tint = 1. - hfx.z;   // the whole visor is tinted, bar the sponsor strip across its top
+        #ifdef USE_IRIDESCENCE
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.32, .36, .42), tint);   // iridium: a thin metal mirror under a coloured film
+        #else
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.012, .013, .015), tint);   // smoked: dark glass, only its surface reflects
+        #endif` : ''}`)
+      .replace('#include <metalnessmap_fragment>', `#include <metalnessmap_fragment>
+        metalnessFactor = hfx.y; roughnessFactor = mix(mix(roughnessFactor, .22, hfx.y), .85, hfx.x);${visor ? `
+        #ifdef USE_IRIDESCENCE
+          metalnessFactor = mix(metalnessFactor, 1., tint);
+        #else
+          metalnessFactor *= 1. - tint;
+        #endif
+        roughnessFactor = mix(roughnessFactor, .07, tint);   // a touch of blur: the sky's clouds read as smears, not grime` : ''}`)
+      .replace('#include <lights_physical_fragment>', `#include <lights_physical_fragment>
+        material.clearcoat *= 1. - hfx.x;${visor ? `
+        #ifdef USE_IRIDESCENCE
+          material.iridescence *= tint;
+        #endif` : ''}`); };
+  return mat;
+}
 // Wheel, built like the real thing: an 18-inch rim (457 mm) with a thin metal lip and the flat aero cover F1 has run
 // since 2022, inside a 720 mm tyre whose sidewall bulges and rolls into rounded shoulders. The sidewall carries the
 // compound band and maker's print (the circuit's own tyre sponsor), which smear into rings at speed, as on camera.
@@ -5017,8 +5084,8 @@ const SIDEWALL = COMPOUND.map((_, k) => [0, 0.04, 0.15, 1].map(b => sidewallTex(
 const carMats = { dark: carStd({ color: 0x08090a, roughness: 0.9 }), ti: carStd({ color: 0x8e9297, roughness: 0.32, metalness: 1 }),   // ti: titanium and steel, the hubs and driveshafts
   tyre: carStd({ map: TREAD[0].map, roughnessMap: TREAD[0].data, bumpMap: TREAD[0].data, bumpScale: 0.15, roughness: 1, envMapIntensity: 0.6 }, true), sidewall: carStd({ map: SIDEWALL[0][0], roughness: 0.55, envMapIntensity: 0.5 }, true),
   rim: carStd({ color: 0x9a9fa5, roughness: 0.3, metalness: 0.9 }, true), cover: carStd({ color: 0x1b1d21, roughness: 0.45, metalness: 0.3 }, true),
-  helmet: carStd({ color: 0xf4f4f2, roughness: 0.3 }), visor: carStd({ color: 0x101418, roughness: 0.1, metalness: 0.5 }),
-  mirror: carStd({ color: 0xc8ccd0, roughness: 0.04, metalness: 1, envMapIntensity: 1.2 }) };   // mirror glass shows the sky
+  mirror: carStd({ color: 0xc8ccd0, roughness: 0.04, metalness: 1, envMapIntensity: 1.2 }),   // mirror glass shows the sky
+  chrome: carStd({ color: 0xe2e5e8, roughness: 0.12, metalness: 1 }), clear: carStd({ color: 0xe8eef2, roughness: 0.04, transparent: true, opacity: 0.3, depthWrite: false }) };
 // Livery, painted by the shader in the car's own frame (x forward, y up, z across), as a real team's wrap is: paint,
 // then vinyl, over a carbon tub. Every team on the grid gets its own design, title sponsor and race number (teamLivery),
 // so rivals read as rival teams, not one car in ten colours. Accent: white on dark paint, black on light; gold trims.
@@ -5189,6 +5256,8 @@ function bakeCarAO(color) {   // color: one already painted, so the bake adds no
   o.filter = `blur(${0.25 * PX}px)`; o.drawImage(src, 0, 0);   // ...over a wide soft one
   return CAR_AO.mat = new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(out), color: 0x000000, transparent: true, depthWrite: false });
 }
+const helmShell = (team, U, visor, irid) => carMat(helmPaint(lit(new THREE.MeshPhysicalMaterial({ color: team, roughness: 0.3, clearcoat: 1, clearcoatRoughness: 0.03, envMap: CAR_ENV.tex, envMapIntensity: 0.9,
+  ...irid && { iridescence: 1, iridescenceIOR: 1.8, iridescenceThicknessRange: [250, 650] } }), 'helm', null, 1), U, visor));
 function makeCar(color, ghost) {
   const g = new THREE.Group(), body = new THREE.Group(), ghostMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.32, depthWrite: false });
   if (!paintCache.has(color)) {   // race liveries are deep and saturated: the band's hue at paint depth, under a gloss clear coat
@@ -5196,7 +5265,7 @@ function makeCar(color, ghost) {
     const U = LIVERY.team(TEAM_COLS.includes(color) ? TEAM_COLS.indexOf(color) : 10);   // the team's design, sponsors and number, on its paint and its carbon
     paintCache.set(color, { paint: carMat(livery(lit(new THREE.MeshPhysicalMaterial({ color: base, roughness: 0.45, clearcoat: 1, clearcoatRoughness: 0.12, envMap: CAR_ENV.tex, envMapIntensity: 0.8 }), 'paint', null, 1), U)),
       carbon: carMat(livery(lit(new THREE.MeshStandardMaterial({ color: 0x141518, roughness: 0.58, envMap: CAR_ENV.tex, envMapIntensity: 0.8 }), 'carbon', null, 1), U, true)),   // satin: a soft sky sheen keeps it grey, not brown
-      helm: carStd({ color: hsl.l > 0.85 ? 0x15171a : base, roughness: 0.3 }) });   // the helmet stripe in team colours (black on a white car)
+      helmet: helmShell(base, U), visor: helmShell(base, U, true, (hsl.h * 5.3) % 1 > 0.5) });   // the helmet in team colours and sponsors; some drivers run an iridium visor, the rest smoked
   }
   const lamp = new THREE.MeshBasicMaterial({ color: 0x3a0806 }), mats = { ...carMats, ...paintCache.get(color), lamp };
   const mesh = (b) => { const m = new THREE.Mesh(b.geo, ghost ? ghostMat : b.keys.map(k => mats[k])); m.castShadow = !ghost; return m; };
@@ -6455,7 +6524,7 @@ if (navigator.hid) {
 const ENGINE_WORKLET = `
 // CEIL: the master's ceiling, -1 dBFS after the 0.5 master gain at full volume (ASWG-R001's true-peak limit), so a hit can
 // rise a long way over the engine instead of being squashed into the same level as everything else.
-const SCREAM = 2.2, TOPAT = 4500, BITE = 1.3, ASYM = 0.5, REV = 0.85, LIFT = 0.45, BODY = 0.5, WIND = 3.3, ROAD = 0.6, CEIL = 1.78, RAWG = 0.6, KNEE = 0.15, SQ = 0.5, sr = sampleRate, C = 343, RIVALS = 8, REF = 9, CROWD = RIVALS;   // speed of sound (m/s); a rival REF m away is as loud as you
+const ASYM = 0.5, REV = 0.85, LIFT = 0.45, BODY = 0.5, WIND = 3.3, ROAD = 0.6, CEIL = 1.78, RAWG = 0.6, KNEE = 0.15, SQ = 0.5, sr = sampleRate, C = 343, RIVALS = 8, REF = 9, CROWD = RIVALS;   // speed of sound (m/s); a rival REF m away is as loud as you
 let seed = 22222; const rnd = () => (seed = (seed * 1664525 + 1013904223) | 0) / 2147483648;   // cheap noise, -1..1
 const sat = x => x > 3 ? 1 : x < -3 ? -1 : x * (27 + x * x) / (27 + 9 * x * x);              // cheap tanh
 const tap = (b, p, m) => { const i = Math.floor(p), f = p - i; return b[i & m] * (1 - f) + b[(i + 1) & m] * f; };   // fractional delay read
@@ -6483,32 +6552,9 @@ const VOICES = {
   lfa: { cyl: 10, lo: 2500, hi: 9500, pipes: [0.0018, 0.0044, 0.0021, 0.0050], tone: [400, 3800, 2200], grit: [3000, 2000], drive: [2.2, 2.6], rasp: 0.8, howl: 2.2, valve: 6500, eng: 0.4 },   // Lexus LFA: 4.8-litre V10, 9,000 rpm, a howling intake
   flat8: { cyl: 8, lo: 2500, hi: 9000, pipes: [0.0016, 0.0040, 0.0019, 0.0046], tone: [400, 3600, 2000], grit: [3000, 2000], drive: [2.4, 2.8], rasp: 0.9, howl: 1.4, valve: 6000, eng: 0.4 },   // Ferrari flat-plane V8 (458), 9,000 rpm
 };
-// Ours: the LFA at the core, with layers locked to its pitch so they sound like one engine, not three cars. The F1 V10
-// an octave up rises out of it at the top under load (Lexus shaped the LFA's note after an F1 car at full revs), and the
-// flat-plane V8 at 1.25 times the crank speed, so it fires exactly as often, adds its own rhythm underneath: the notes line
-// up, the texture roughens. Layer: [voice, crank-speed ratio, level, where: 'top' rises with revs and load, 'low' fades as it does].
-VOICES.ours = { ...VOICES.lfa, eng: 0.28, layers: [[VOICES.f1, 2, SCREAM, 'top'], [VOICES.flat8, 1.25, BITE, 'low']] };
-const V = VOICES.ours, CYL = V.cyl, TOP = V.hi;
+const V = VOICES.lfa, CYL = V.cyl, TOP = V.hi;   // the LFA, picked by ear (a stack with the F1 V10 an octave up whined)
 const toSynth = rpm => V.lo + (rpm - 4000) * (V.hi - V.lo) / 8800;   // the car's 4,000-12,800 onto the engine's own range
 // A rival: the same firing model and pipes as yours, without the extras, then the air between it and the camera.
-class Layer {   // another engine locked to the main one: \`ratio\` times its crank speed, through its own pipes
-  constructor([v, ratio, gain, where]) {
-    Object.assign(this, { v, ratio, gain, where, ph: 0, slot: 0, a0: 0, a1: 0, b0: 0, b1: 0, w: 0.2, w0: 0.2, l: 0, r: 0, drive: 2 });
-    this.pipeL = new Pipe(v.pipes[0], v.pipes[1]); this.pipeR = new Pipe(v.pipes[2], v.pipes[3]); this.jit = Float32Array.from({ length: v.cyl }, () => 1 + rnd() * 0.12);
-  }
-  set(srpm, load, toneM) {   // once a block
-    const v = this.v, f = (v.tone[0] + v.tone[1] * load * load + v.tone[2] * Math.min(1.2, srpm * this.ratio / v.hi)) * toneM;
-    this.pipeL.tone.set(f, 0.8); this.pipeR.tone.set(f * 1.08, 0.8); this.drive = v.drive[0] + v.drive[1] * load;
-  }
-  run(dph, load, skip) {   // dph: how far the main engine's cycle moved this sample
-    this.ph += dph * this.ratio; this.ph -= Math.floor(this.ph);
-    const cyc = this.ph * this.v.cyl, slot = cyc | 0, f = cyc - slot;
-    if (slot !== this.slot) { this.slot = slot; this.a0 = this.a1; this.b0 = this.b1; this.b1 = slot & 1; this.a1 = skip(slot) ? 0.06 : (0.5 + 0.5 * load) * this.jit[slot] * (1 + rnd() * (0.05 + this.v.rasp * load * 0.5)); this.w0 = this.w; this.w = 0.09 + 0.2 * (1 - load); }
-    const u = f / this.w, u0 = (f + 1) / this.w0, cur = this.a1 * u * Math.exp(1 - u), tail = u0 < 12 ? this.a0 * u0 * Math.exp(1 - u0) : 0;
-    const pl = (this.b1 ? 0 : cur) + (this.b0 ? 0 : tail), pr = cur + tail - pl;
-    this.l = this.pipeL.run(pl + 0.2 * pr, 0, this.drive); this.r = this.pipeR.run(pr + 0.2 * pl, 0, this.drive);
-  }
-}
 class Rival {
   constructor(k) {
     Object.assign(this, { hv: 0, ph: (k * 0.37) % 1, slot: 0, a0: 0, a1: 0, b0: 0, b1: 0, w: 0.2, w0: 0.2, rpm: 1800, rpmT: 1800, load: 0, loadT: 0, cut: 0, pop: 0, v: 0,
@@ -6543,7 +6589,7 @@ class Car extends AudioWorkletProcessor {
     super();
     Object.assign(this, { ph: 0, slot: 0, a0: 0, a1: 0, b0: 0, b1: 0, w: 0.2, w0: 0.2, pop: 0, gph: 0, kph: 0, gain: 0, wasCut: 0, bark: 0, hit: 0, hph: 0, hf: 90, crack: 0, deb: 0, dk: 0, duck: 0, duckS: 0, mfL: 0, mfR: 0, rph: 0, flut: 0, cEnv: 0, view: [10.5, 1], kerb: 0, hl: 0, hr: 0, rpm: 4000, t: 0,
       wOn: 0, wGain: 0, hv: 0, msgT: 0, tun: 0, tunT: 0, ambV: -1, ambT: 0, ambG: 0, gull: 0, gullF: 0, chirp: 0, chirpF: 0, chirpD: 0, bell: 0, horn: 0, hph2: 0, aph: 0, lx: 0, ly: 0, lz: 0, lvx: 0, lvy: 0, lvz: 0, rx: 1, rz: 0, n: 0, env: [0, 0, 0, 0, 0], eL: 0, eR: 0, egL: 0, egR: 0, eU: 0, egU: 0, rlL: 0, rlR: 0 });
-    this.pipeL = new Pipe(V.pipes[0], V.pipes[1]); this.pipeR = new Pipe(V.pipes[2], V.pipes[3]); this.layers = (V.layers || []).map(d => new Layer(d));
+    this.pipeL = new Pipe(V.pipes[0], V.pipes[1]); this.pipeR = new Pipe(V.pipes[2], V.pipes[3]);
     this.er = new Float32Array(16384); this.ei = 0;              // your car, for wall echoes (up to 55 m away)
     this.deck = new Float32Array(4096);                          // flutter between road and deck
     this.fb = new Float32Array(16384); this.fL = Int32Array.from([1553, 2111, 2593, 3109], n => 4096 - Math.round(n * sr / 48000)); this.flp = new Float32Array(4); this.fi = 0;   // short room tail: four lines
@@ -6559,7 +6605,7 @@ class Car extends AudioWorkletProcessor {
         if (d > 12) { this.duck = Math.max(this.duck, Math.min(1, (d - 8) / 17)); this.deb = Math.max(this.deb, 0.4 + 0.6 * s); } return; }
       // A frame of the world: the camera (position, velocity, facing), the rivals, and what's beside and above your car.
       [this.lx, this.ly, this.lz, this.lvx, this.lvy, this.lvz] = d.L; this.rx = -d.L[7]; this.rz = d.L[6];
-      this.wOn = d.on; this.env = d.env; this.n = Math.min(RIVALS, d.n); this.msgT = this.t; this.tunT = d.tun || 0; this.ambV = d.amb[0]; this.ambT = d.amb[1]; if (d.V) this.view = d.V;
+      this.wOn = d.on; this.env = d.env; this.n = Math.min(RIVALS, d.n); this.msgT = this.t; this.tunT = d.tun || 0; this.ambV = d.amb[0]; this.ambT = d.amb[1]; if (d.V) this.view = d.V; if (d.cut) this.cut = 1;
       const cr = this.rivals[CROWD]; cr.live = !!d.crowd; if (cr.live) { [cr.x, cr.y, cr.z, cr.exT] = d.crowd; cr.vx = cr.vz = 0; }
       for (let k = 0; k < RIVALS; k++) {
         const v = this.rivals[k], c = d.cars, o = k * 10; v.live = k < this.n;
@@ -6582,7 +6628,7 @@ class Car extends AudioWorkletProcessor {
     // Head shadow: the far ear loses up to 9 dB of treble and 4 dB overall.
     const shadow = s => Math.min(air, 20000 * Math.pow(0.12, Math.max(0, s)));
     const tL = dl / C * sr, tR = dr / C * sr;
-    const jump = Math.abs(tL - v.dL) > 0.05 * sr || !v.g;                                       // a cut or respawn: snap, don't swoop
+    const jump = this.cut || Math.abs(tL - v.dL) > 2 / C * sr || !v.g;   // a camera cut or respawn (more than 2 m at once): snap and fade in, never swoop (a fast-sliding delay is the laser 'pew')
     if (jump) { v.dL = tL; v.dR = tR; v.g = 0; }
     v.gT = v.live ? g : 0;
     v.tL = Math.min(65000, tL); v.tR = Math.min(65000, tR);
@@ -6638,8 +6684,6 @@ class Car extends AudioWorkletProcessor {
     const toneM = (0.85 + 0.3 * Math.max(0, vb)) * (1 - onb) + 0.7 * onb;
     const toneF = (V.tone[0] + V.tone[1] * load * load + V.tone[2] * (srpmT / TOP)) * toneM * (1 + 0.4 * valve);   // the exhaust opens up under load
     this.pipeL.tone.set(toneF, 0.8); this.pipeR.tone.set(toneF * 1.08, 0.8);
-    const top = Math.min(1, Math.max(0, (srpmT - TOPAT) / (TOP - TOPAT))) * load;   // where the scream takes over: high and on the throttle
-    for (const y of this.layers) { y.set(srpmT, load, toneM); y.g = y.gain * (y.where === 'top' ? top : (1 - 0.7 * top) * (0.4 + 0.6 * load)); }
     const lump = Math.max(0, 1 - (srpmT - V.lo) / 3000) * (1 - 0.6 * load); // a racing cam's overlap: a busy, uneven idle
     this.grit.set(V.grit[0] + V.grit[1] * load, 0.9);
     this.box.set(fire * 2, 2.2); this.body.set(Math.min(140, srpmT / 60), 0.7);   // airbox howl at twice firing; the body sits on the crank's own order, low
@@ -6657,23 +6701,27 @@ class Car extends AudioWorkletProcessor {
     const kerbG = surf === 1 ? 0.35 * Math.min(1, v / 15) : 0, kerbF = v / 1.0;
     // Echoes off what's beside and above you: a wall d m away answers 2d / 343 s later, quieter the further it is.
     const [sl, ql, sr2, qr, up] = this.env, echo = (d, q) => d > 0 ? 0.55 * q * 6 / (6 + 2 * d) : 0;
-    const tEL = sl > 0 ? 2 * sl / C * sr : this.eL, tER = sr2 > 0 ? 2 * sr2 / C * sr : this.eR, tEU = up > 0 ? 2 * up / C * sr : this.eU;
+    let tEL = sl > 0 ? 2 * sl / C * sr : this.eL, tER = sr2 > 0 ? 2 * sr2 / C * sr : this.eR, tEU = up > 0 ? 2 * up / C * sr : this.eU;
     let gEL = echo(sl, ql), gER = echo(sr2, qr), gEU = up > 0 ? 0.5 : 0;
-    // A different wall takes over (more than 2 m nearer or further): fade the old echo out and the new one in, no swoop
-    const far = 4 / C * sr; if (Math.abs(tEL - this.eL) > far) { gEL = 0; if (this.egL < 0.005) this.eL = tEL; } if (Math.abs(tER - this.eR) > far) { gER = 0; if (this.egR < 0.005) this.eR = tER; }
-    if (Math.abs(tEU - this.eU) > far) { gEU = 0; if (this.egU < 0.005) this.eU = tEU; }
+    // A different wall or deck takes over (more than 25 cm nearer or further): fade the old echo out at its own delay,
+    // then jump while silent and fade the new one in. Sliding the delay instead mixes a sweeping copy into the dry
+    // engine, a phaser (under a deck, with its feedback, a laser zap).
+    const far = 0.5 / C * sr;
+    if (this.egL < 0.005) this.eL = tEL; else if (Math.abs(tEL - this.eL) > far) { gEL = 0; tEL = this.eL; }
+    if (this.egR < 0.005) this.eR = tER; else if (Math.abs(tER - this.eR) > far) { gER = 0; tER = this.eR; }
+    if (this.egU < 0.005) this.eU = tEU; else if (Math.abs(tEU - this.eU) > far) { gEU = 0; tEU = this.eU; }
     const boxed = Math.min(1, (sl > 0 && sl < 15 ? 0.3 : 0) + (sr2 > 0 && sr2 < 15 ? 0.3 : 0) + (up > 0 ? 0.6 : 0));
     // A tiled road tunnel rings for 5 to 10 s, longest in the bass (BASt report B80); ours, short and open at both ends,
     // about 4.9 s (measured: it was 1.8), its tail darker, and fed so its energy stays as it was: longer, not louder.
     const send = 0.03 + 0.2 * boxed + 0.28 * this.tun, aE = pole(3500), fbk = 0.72 + 0.235 * this.tun, damp = 0.35 - 0.2 * this.tun;
     for (let k = 0; k < this.n; k++) this.aim(this.rivals[k]);
     const cr = this.rivals[CROWD]; if (cr.live) { this.aim(cr); cr.dir = 1; cr.aS = 1; cr.gT *= 2.2; cr.hum.set(700 + 900 * cr.ex, 0.8); cr.roar.set(2400, 2); }   // a crowd, not an exhaust: no directivity
-    for (let k = this.n; k < RIVALS; k++) this.rivals[k].gT = 0; if (!cr.live) cr.gT = 0;
+    for (let k = this.n; k < RIVALS; k++) this.rivals[k].gT = 0; if (!cr.live) cr.gT = 0; this.cut = 0;
     let anyRival = false; for (const r of this.rivals) if (r.g > 1e-4 || r.gT > 0) anyRival = true;
     for (let n = 0; n < N; n++) {
       if (!(n & 7)) this.hv += (rnd() - this.hv) * 0.0004;
       this.rpm += (srpmT * (1 + this.hv * 0.25 * (1 - load)) - this.rpm) * 0.002; const rpm = this.rpm;
-      const dph = rpm / 120 / sr; this.ph += dph; if (this.ph >= 1) this.ph -= 1;   // one 4-stroke cycle per two revolutions
+      this.ph += rpm / 120 / sr; if (this.ph >= 1) this.ph -= 1;            // one 4-stroke cycle per two revolutions
       const cyc = this.ph * CYL, slot = cyc | 0, f = cyc - slot;
       if (slot !== this.slot) {                                           // next cylinder fires
         this.slot = slot; this.a0 = this.a1; this.b0 = this.b1; this.b1 = slot & 1;
@@ -6694,9 +6742,7 @@ class Car extends AudioWorkletProcessor {
       const drive = V.drive[0] + V.drive[1] * load;
       // Louder as it revs and as you open the throttle: sportiness follows how much the level jumps with load (SAE 2006-01-0098)
       const lev = (1 - REV + REV * (rpm / TOP) ** 2) * (1 - LIFT + LIFT * load) * (1 + 0.4 * valve * load);
-      let exL = this.pipeL.run((pl + 0.2 * pr) * wob, extra, drive), exR = this.pipeR.run((pr + 0.2 * pl) * wob, extra, drive);
-      for (const y of this.layers) { y.run(dph, load, sk => cut || (limiter && sk % 2)); exL += y.l * y.g; exR += y.r * y.g; }
-      exL *= lev * exM; exR *= lev * exM;
+      let exL = this.pipeL.run((pl + 0.2 * pr) * wob, extra, drive) * lev * exM, exR = this.pipeR.run((pr + 0.2 * pl) * wob, extra, drive) * lev * exM;
       // The chest thump: the pulses' low end (about 40-160 Hz), clipped so its harmonics carry it on small speakers too
       this.body.run(pulse); const bod = sat(this.body.bp * 8) * BODY * (0.35 + 0.65 * load) * lev * (exM + 0.3 * onb);
       const box = this.box.run(pulse) * (0.1 + 0.3 * load) * (rpm / TOP) * mechM * V.howl;
@@ -6805,7 +6851,7 @@ function soundEnv(T, c) {
   });
   return env;
 }
-const V_BACKUP = { cyl: 10, lo: 2500, hi: 9500 };   // the backup oscillator's pitch, after the LFA at the core of our engine
+const V_BACKUP = { cyl: 10, lo: 2500, hi: 9500 };   // the backup oscillator's pitch, after the LFA
 const SURF_CODE = { tarmac: 0, kerb: 1, grass: 2, gravel: 3 };
 // Rain you hear: drops drumming on the car (broadband hiss, louder with the rain) and water torn off the tyres
 // (a higher hiss that grows with speed and the depth of water under you). One looping noise buffer feeds both.
@@ -6856,7 +6902,7 @@ function updateAudio(active) {
   const e = audio.engine;
   if (e) {
     const p = e.parameters, set = (k, v, tc) => p.get(k).setTargetAtTime(v, t, tc);
-    const now = performance.now(), dt = audio.last ? Math.max(0.001, (now - audio.last.t) / 1000) : 1, cp = cam.position, A = audio.cars;
+    const now = performance.now(), dt = audio.last ? Math.max(0.001, (now - audio.last.t) / 1000) : 1, cp = phaseIs('flyin') && flyEar ? flyEar : cam.position, A = audio.cars;
     const onGrid = phaseIs('flyin', 'countdown'), lit = phaseIs('countdown') ? Math.min(5, Math.floor(phaseT)) : 0;
     // A fresh set of rhythms for every start, kept through the launch; yours too, unless you work the clutch yourself
     audio.grid = onGrid ? audio.grid || [] : phaseIs('racing') ? audio.grid : null;
@@ -6867,7 +6913,9 @@ function updateAudio(active) {
     p.get('cut').setValueAtTime(c && c.shiftT > 0 ? 1 : 0, t); p.get('on').setValueAtTime(on && c.eng !== 'off' ? 1 : 0, t); p.get('surf').setValueAtTime(c ? SURF_CODE[c.surf] || 0 : 0, t);
     if (c && c.hit) e.port.postMessage(c.hit);
     // The world, once a frame: the camera is the listener, and the worklet works out the air between it and each rival.
-    const lv = audio.last ? [cp.x - audio.last.x, cp.y - audio.last.y, cp.z - audio.last.z].map(d => clamp(d / dt, -120, 120)) : [0, 0, 0];
+    // A camera faster than 150 m/s is a cut (a new view, a restart), not a move: no Doppler, the worklet snaps instead
+    const mv = audio.last ? [cp.x - audio.last.x, cp.y - audio.last.y, cp.z - audio.last.z] : [0, 0, 0], cut = Math.hypot(...mv) / dt > 150;
+    const lv = cut ? [0, 0, 0] : mv.map(d => clamp(d / dt, -120, 120));
     audio.last = { t: now, x: cp.x, y: cp.y, z: cp.z };
     cam.getWorldDirection(camFwd); const fl = Math.hypot(camFwd.x, camFwd.z) || 1;
     let n = 0;
@@ -6884,7 +6932,7 @@ function updateAudio(active) {
     const vd = c ? Math.hypot(cp.x - c.x, cp.y - c.y, cp.z - c.z) : 10.5, vb = c ? -((cp.x - c.x) * Math.cos(c.h) + (cp.z - c.z) * Math.sin(c.h)) / Math.max(vd, 0.1) : 1;
     // As the lights come on the crowd hushes and the place falls away under the revs, so lights out lands on a held breath
     const hush = lit > 0 ? 1 : 0;
-    e.port.postMessage({ on: on ? 1 : 0, crowd: st && [st[0], st[2], st[1], hush ? 0.02 : Math.min(1, audio.cheer)], V: [vd, vb], L: [cp.x, cp.y, cp.z, ...lv, camFwd.x / fl, camFwd.z / fl], n, cars: A, env, tun,
+    e.port.postMessage({ cut, on: on ? 1 : 0, crowd: st && [st[0], st[2], st[1], hush ? 0.02 : Math.min(1, audio.cheer)], V: [vd, vb], L: [cp.x, cp.y, cp.z, ...lv, camFwd.x / fl, camFwd.z / fl], n, cars: A, env, tun,
       amb: [track ? VENUE_KEYS.indexOf(track.venue) : -1, track && !phaseIs('pick', 'settings', 'featured', 'chase', 'dropping') ? (muted ? 0 : hush ? 0.3 : 1) : 0] });
   }
   if (audio.basic) { const b = audio.basic, rpm = c ? c.rpm : 4000; b.o.frequency.setTargetAtTime((V_BACKUP.lo + (rpm - 4000) * (V_BACKUP.hi - V_BACKUP.lo) / 8800) / 120 * V_BACKUP.cyl, t, 0.03); b.f.frequency.setTargetAtTime(600 + (c ? c.thr : 0) * 2000, t, 0.05); b.g.gain.setTargetAtTime(on && c.eng !== 'off' ? 0.05 + (c ? c.thr : 0) * 0.06 : 0, t, 0.08); }
@@ -7257,7 +7305,7 @@ function drawMinimap() {
 }
 
 // ---------- Camera ----------
-const camLook = new THREE.Vector3(); let camSnap = true, flyFrom = null, camH = 0;
+const camLook = new THREE.Vector3(); let camSnap = true, flyFrom = null, flyEar = null, camH = 0;   // flyEar: where the fly-in lands, heard from the start (the sound leads the picture)
 // Chase camera on a spring, like a camera car or crane arm: it can't change speed as fast as an F1 car, so it trails
 // (braking pulls the car up close, power lets it pull away, corners swing it across the frame) and the car smears
 // with its own motion. Position and aim both trail, or the car would stay pinned to one spot on screen.
@@ -7695,7 +7743,7 @@ function frame(now) {
     case 'track': applyPose(overviewPose(dt), follow(dt)); break;
     case 'flyin': {
       const t = Math.min(1, phaseT / 2.6), k = ease(t), to = chasePose(dt, true);
-      cam.position.lerpVectors(flyFrom.pos, to.pos, k); camLook.lerpVectors(flyFrom.look, to.look, k); cam.position.y += Math.sin(k * Math.PI) * 120 * (1 - k); cam.lookAt(camLook);
+      flyEar = to.pos; cam.position.lerpVectors(flyFrom.pos, to.pos, k); camLook.lerpVectors(flyFrom.look, to.look, k); cam.position.y += Math.sin(k * Math.PI) * 120 * (1 - k); cam.lookAt(camLook);
       placeCars(dt);
       if (t >= 1) setPhase('countdown');
       break;
