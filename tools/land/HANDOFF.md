@@ -190,3 +190,12 @@ Not done: section 7 (cliffs, the l-5736 ledge, hangs). The l-5736 ledge is 0.51 
 - Cliffs: five worst maps 111 to 6; rem.txt 34 to 3; rbad.txt 3 to 2; okset.txt 0.
 - Left: steps beside a bridge's deck (within 12 m of a span: abutment ground), and a few slopes just over 1 in 1.5 that are not a clean step. Trees and fans are not kept off the walls yet.
 - The bench sees the first grade; the game's final grade can differ (l-3125 has 41 wall samples in the bench, 20 in the game). Count the game's with `retainOf(track).cover` in the browser.
+
+## 11. Update: decks, run-off, hangs (same day)
+
+- **`DECK = 2`**: a road is a parapet-walled deck only 2 m or more above the land, or on a span. It was 0.25 m everywhere (`T.L[i] > 0.25` in ten places and two tools). Lower road is on a widened fill: barriers, traps, verge. Run-off (trackside-bench): 30 m+ on 37% to 47% of corner length. This changes `T.GW`, so it changes the land: rerun the lists and the full bench after touching it.
+- **Hangs: 12 to 0** by `approachWalls(T)`, drawn in `groundEdges` and read by terrain-bench. Two grading fixes were tried first and rejected: extending spans over them (`nearSpan`) took rem.txt's cliffs from 3 to 13; letting a raised road's footprint win over the under-span clearance put ground within 1.5 m of long viaducts (underlump 1 to 7 to 10). Don't retry those blindly.
+- **Ledges: still 4** (l-2131, l-2231, l-5736, l-5980). Capping the verge's `sink` at 0.30 to 0.34 clears three of them and puts ground through the road on l-2231; at 0.37 nothing changes. Left alone: a 0.5 m ledge gets a wall, a poke does not.
+- **Cliffs:** retaining walls now also run beside decks (`retainOf` no longer skips span samples). rem.txt is at 0 to 1.
+- **`T.dbg = { EMB, CAP, CUT, EI, CI }`** is set by groundSteps: which stretch set each square's limits.
+- Full-bench totals before this section's changes: cliffs 66, creases 608, hangs 12, ledges 4, pokes 0 over 7,500 maps (it was 190 / 820 / 12 / 4 / 0).
