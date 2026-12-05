@@ -7809,7 +7809,7 @@ function tvPose(dt, c0) {
 // - It learns how hard you brake. Squeeze the brake halfway and the red comes earlier; stamp on it and it holds the plan.
 // Tuned with tools/line-bench.mjs, where robot drivers that only read the colours drive 30 tracks.
 // @line-start
-const LINE = { n: 90, react: 0.6, hold: 1, ease: 7, plan: 0.85, jolt: 0.45, fast: 60, jab: 0.15, slack: 4, climb: 10 };   // chevrons shown, reaction lead (s), how far ahead a release must be safe (s), amber band (m/s), braking the plan counts on (share of grip);
+const LINE = { n: 90, react: 0.6, hold: 1, ease: 7, plan: 0.85, jolt: 0.6, fast: 50, jab: 0.15, slack: 3, climb: 10 };   // chevrons shown, reaction lead (s), how far ahead a release must be safe (s), amber band (m/s), braking the plan counts on (share of grip);
 // way too fast: reaction before a full stamp off the brakes (s, growing in step with speed above `fast` m/s) and on them (s), overshoot forgiven (m/s), overshoot that stands an arrow fully up (m/s)
 const line = { stage: 'free', press: 1, peak: 0, cue: new Uint8Array(LINE.n), lift: new Float32Array(LINE.n), V: new Float32Array(LINE.n + 120) };   // stage: 'free' or 'brake'; press: how far you push the brake; cue: 0 gas, 1 lift, 2 brake per chevron ahead; lift: how far the arrow there points up (0 to 1)
 function lineCues(T, c) {
