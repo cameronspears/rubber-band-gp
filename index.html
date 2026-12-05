@@ -1288,12 +1288,21 @@ texLoader.load('textures/grass_card.webp', t => { t.encoding = THREE.sRGBEncodin
         vec2 c = (cell + vec2(gh(cell), gh(cell + 17.3))) * uGCell; float yaw = gh(cell + 5.1) * 6.2832, d = distance(c, uGCam.xz);
         vec2 dw = (c - uDistWin.xy) * uDistWin.zw; float dT = dw.x > 0. && dw.y > 0. && dw.x < 1. && dw.y < 1. ? texture2D(tDist, dw).r * 320. : 320.;
         vec2 dir = vec2(cos(yaw), sin(yaw)) * .55;   // mask probes at the card's ends
-        float bare = max(max(gmask(c), gmask(c + dir)), gmask(c - dir));                      // built on, or a card's end would be
-        float ok = (1. - step(.04, bare)) * (1. - step(.5, uUrban + uSea)) * (1. - uSand * step(30., dT + 8. * gh(cell + 2.)));
+        float fade = 1. - smoothstep(uGR * .65, uGR, d), land = (1. - step(.5, uUrban + uSea)) * (1. - uSand * step(30., dT + 8. * gh(cell + 2.)));
+        // The edge fringe: no mower or strimmer cuts right to a hard edge, so a lip of longer grass (15-25 cm) stands
+        // against every road, kerb, trap and wall foot and leans out over it. A card on grass with something built
+        // within 45 cm is moved up to that edge, turned along it and leant over it.
+        vec2 gr = vec2(0.); float root = gmask(c);
+        if (fade > 0. && root < .04) for (int k = 0; k < 6; k++) { float a = float(k) * 1.0472 + yaw; vec2 o = vec2(cos(a), sin(a)); gr += o * gmask(c + o * .45); }
+        float fr = step(.2, length(gr)) * land * step(.25, gh(cell + 6.6)); vec2 gn = fr > 0. ? normalize(gr) : vec2(0.);
+        if (fr > 0.) { float st = gmask(c + gn * .3) < .04 ? .26 : gmask(c + gn * .15) < .04 ? .12 : 0.; c += gn * st * gh(cell + 4.2); dir = vec2(-gn.y, gn.x) * .55; dir += gn * (gh(cell + 8.1) - .5) * .4; }
+        float bare = fr > 0. ? gmask(c) : max(max(gmask(c), gmask(c + dir)), gmask(c - dir));      // built on, or a card's end would be
+        float ok = (1. - step(.04, bare)) * land;
         float tall = smoothstep(60., 110., dT + 30. * gh(floor(c / 40.)));                       // long grass only where the mowing stops
-        float s = ok * tall * (.75 + .5 * gh(cell + 9.7)) * (1. - smoothstep(uGR * .65, uGR, d)), hgt = .38 * s;
-        if (gl_InstanceID % 2 == 1) dir = vec2(-dir.y, dir.x);   // pairs of cards cross, so a clump has body from any side
+        float s = ok * max(tall, fr) * (.75 + .5 * gh(cell + 9.7)) * fade, hgt = s * mix(.38, .2, fr * (1. - tall));
+        if (gl_InstanceID % 2 == 1 && fr == 0.) dir = vec2(-dir.y, dir.x);   // pairs of cards cross, so a clump has body from any side (a fringe keeps both along its edge)
         transformed = vec3(c.x + dir.x / .55 * position.x * hgt * 4., (position.y + .5) * hgt, c.y + dir.y / .55 * position.x * hgt * 4.);   // the strip's own 4:1 shape
+        transformed.xz += gn * (position.y + .5) * hgt * .55;   // leaning out over the edge
         transformed.y += s > 0. ? groundY(c) : -10.;   // on the ground; cards with no grass go under it
         vGUv = vec2(uv.x * .35 + gh(cell + 3.3) * .65, uv.y); vGRoot = uv.y;   // a random 42 cm stretch of the strip
         objectNormal = vec3(0., 1., 0.);`)
@@ -1317,10 +1326,11 @@ function updateGrass() {
   const mc = GRASS.maskCam, sv = trackGroup.userData.scenery.visible, parent = trackGroup.parent;
   mc.position.set(x, 300, z); mc.up.set(0, 0, -1); mc.lookAt(x, 0, z); mc.updateMatrixWorld();
   trackGroup.userData.scenery.visible = false; GRASS.maskScene.add(trackGroup);
+  const verges = trackGroup.userData.details.children.filter(o => o.userData.verge); verges.forEach(o => o.visible = false);   // grass grows through the verge
   const was = renderer.getRenderTarget(), cc = renderer.getClearColor(new THREE.Color()), ca = renderer.getClearAlpha();
   renderer.setRenderTarget(GRASS.mask); renderer.setClearColor(0x000000, 1); renderer.clear(); renderer.render(GRASS.maskScene, mc);
   renderer.setRenderTarget(was); renderer.setClearColor(cc, ca);
-  if (parent) parent.add(trackGroup); trackGroup.userData.scenery.visible = sv;
+  if (parent) parent.add(trackGroup); trackGroup.userData.scenery.visible = sv; verges.forEach(o => o.visible = true);
   // looking down with up = -z: texture u runs with +x from the window's west edge, v with -z from its south (+z) edge
   GRASS.U.uGWin.value.set(x - GRASS.span / 2, z + GRASS.span / 2, 1 / GRASS.span, 0);
 }
@@ -1346,6 +1356,18 @@ const TARMAC_GLSL = `vec2 P = vWorld.xz;
        diffuseColor.rgb *= 1. - .32 * (1. - smoothstep(.1, .2 + tFw, tyre)) * smoothstep(.05, .2, ls) * (1. - smoothstep(.45 + .4 * sk, .9, ls)) * (.5 + .5 * fbm(vec2(vRoad.x * 3., tS)));
      }
      diffuseColor.rgb *= 1. - .18 * smoothstep(7.1, 7.9, abs(vRoad.x)) * fbm(P / 1.3 + 2.);   // grime and rubber beside the kerbs
+     // The 30 cm past the white line, where no kerb is bolted on. No car runs there, so it stays dusty and pale, and
+     // marbles (balls of shed rubber) collect, most of all on the outside of a bend. Its very edge is never a ruled
+     // line: the roller can't compact the last few centimetres, so the lip crumbles, and soil and grass creep onto it
+     // (a ragged edge 4-30 cm deep).
+     float eD = 8. - abs(vRoad.x), noK = 1. - smoothstep(1.2, 1.8, vRoad.z);
+     if (eD < .45 && noK > 0.) { float n1 = fbm(vec2(tS * 1.4, vRoad.x > 0. ? 3. : 9.)), n2 = fbm(P * 3.1 + 5.), near = 1. - smoothstep(.1, .45, eD);
+       diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.12, 1.09, 1.03), near * noK * (.5 + .5 * fbm(P / 2.2)));   // dust
+       float mb = step(.82, hashp(floor(P * 22.))) * (1. - smoothstep(.02, .08, tFw)) * (.4 + .6 * smoothstep(0., .02, -vRoad.x * vRoad.y)) * smoothstep(.45, .6, fbm(P / 6. + 3.));
+       diffuseColor.rgb *= 1. - .6 * mb * near * noK;   // marbles
+       float lip = (1. - smoothstep(-.02, .03 + tFw, eD - (.04 + .22 * n1 * n1 + .08 * (n2 - .5)))) * noK;
+       vec3 soil = mix(vec3(.13, .1, .07), vec3(.07, .1, .035), smoothstep(.5, .7, n2)) * (.75 + .5 * fbm(P * 9.));   // crumbs and soil, or grass reaching in
+       diffuseColor.rgb = mix(diffuseColor.rgb, soil, lip); }
      if (uStreet > .5) {   // a street circuit keeps the public road's paint, worn through where the cars run
        float wear = (.4 + .45 * fbm(P / 3.1 + 11.)) * (1. - .75 * rubberM);
        float paint = (1. - smoothstep(.075, .075 + tFw, abs(vRoad.x))) * step(fract(tS / 9.), .34);   // dashed centre line, 3 m in every 9
@@ -2844,7 +2866,22 @@ function groundEdges(T, details, gravel) {
     const top = i => trap(i) ? gravTop(i, edge(i)) : T.E[i] + (T.kerb[i] ? 0.09 : ROAD_Y), foot = i => T.groundAt(T.X[i] + T.NX[i] * (edge(i) + sg), T.Z[i] + T.NZ[i] * (edge(i) + sg));
     const drop = Float32Array.from({ length: T.M }, (_, i) => onGround(i) ? top(i) - foot(i) : 0), wall = i => { if (!onGround(i)) return false; for (let k = -2; k <= 2; k++) if (drop[((i + k) % T.M + T.M) % T.M] > 0.5) return true; return false; };
     details.add(new THREE.Mesh(sweep(T, i => { const o = edge(i), t = sg * 0.4, y1 = top(i) + 1, y0 = Math.min(foot(i), top(i)) - 0.3; return [[o, y0], [o, y1], [o + t, y1], [o + t, y0]]; }, wall), mats.concrete));
-    wallAlong(T, i => edge(i) + sg * 0.2, 0.2, i => Math.min(foot(i), top(i)) - 0.3, i => top(i) + 1, wall); }
+    wallAlong(T, i => edge(i) + sg * 0.2, 0.2, i => Math.min(foot(i), top(i)) - 0.3, i => top(i) + 1, wall);
+    if (!T.street) { const pit = i => T.pitLane && T.pitLane(i) && Math.sign(T.pitLane(i)[0]) === sg, on = i => onGround(i) && !wall(i) && !pit(i);
+      details.add(vergeMesh(T, edge, sg, on)); } }
+}
+// The verge: the metre of grass beside whatever is built on the road's edge, as an edge-blend strip lying on the ground
+// (BeamNG lays the same along its roads). Wheels dropped off the edge, the mower scalping the lip and grit splashed off
+// the road leave patches of bare soil right at the edge, ragged and patchy; past them the grass is dusty and thinner
+// for up to a metre. Kept out of the grass cards' bare-ground mask (userData.verge), so tufts still grow through it.
+const VERGE_W = 1.2;
+function vergeMesh(T, edge, sg, inc) {
+  const pos = [], u = [], P = (k, o) => [T.X[k] + T.NX[k] * o, T.groundAt(T.X[k] + T.NX[k] * o, T.Z[k] + T.NZ[k] * o) + 0.012, T.Z[k] + T.NZ[k] * o];
+  for (let i = 0; i < T.M; i++) { const j = (i + 1) % T.M; if (!inc(i) || !inc(j)) continue;
+    const ei = edge(i), ej = edge(j), fi = ei + sg * VERGE_W, fj = ej + sg * VERGE_W, [ai, bi, ua, ub] = sg > 0 ? [ei, fi, 0, VERGE_W] : [fi, ei, VERGE_W, 0], [aj, bj] = sg > 0 ? [ej, fj] : [fj, ej];
+    pos.push(...P(i, ai), ...P(i, bi), ...P(j, aj), ...P(i, bi), ...P(j, bj), ...P(j, aj)); u.push(ua, ub, ua, ub, ub, ua); }   // strip()'s winding: faces up
+  const g = geoFrom(pos); g.setAttribute('aVerge', new THREE.Float32BufferAttribute(u, 1));
+  const m = new THREE.Mesh(g, mats.verge); m.receiveShadow = true; m.userData.verge = true; return m;
 }
 function wallStrip(T, off, top, bot, inc) {
   const pos = [];
@@ -2884,12 +2921,24 @@ function roadVarying(mat) {
 const mats = {
   // Flat strips face down, so only their underside casts: bridge decks still shade the road below, the road never shades itself.
   tarmac: roadVarying(scanned(std({ color: 0x858483, roughness: 0.78, side: THREE.DoubleSide, shadowSide: THREE.FrontSide }, 'tarmac', TARMAC_GLSL, TARMAC_ROUGH), 'asphalt_track', 2, { bump: 0.8, shine: 0.7 })),
-  line: std({ color: 0xf4f4f4, roughness: 0.6, side: THREE.DoubleSide, shadowSide: THREE.FrontSide }),
+  // Circuit paint (FIA 3503) is gritty so it grips like the asphalt: matte, the stones showing through it, scuffed grey by
+  // tyres and dusted. In daylight it is only 2-3 times as bright as the asphalt beside it, not paper white.
+  line: std({ color: 0xd2d0ca, roughness: 0.8, side: THREE.DoubleSide, shadowSide: THREE.FrontSide }, 'line', `vec2 P = vWorld.xz; float lFw = length(fwidth(P));
+    diffuseColor.rgb *= (.86 + .14 * fbm(P / 1.7)) * (1. + grit(P, 30., .14)) * mix(1., .62, smoothstep(.6, .8, fbm(P * 2.3 + 4.)) * (1. - smoothstep(.05, .3, lFw)));`),
   kerb: std({ map: kerbTex, roughness: 0.55, side: THREE.DoubleSide, shadowSide: THREE.FrontSide }, 'kerb', KERB_GLSL),
   runoff: gravelVarying(std({ color: 0xffffff, roughness: 0.75, side: THREE.DoubleSide, shadowSide: THREE.FrontSide }, 'runoff', RUNOFF_GLSL)),
   gravel: gravelVarying(scanned(std({ map: gravelTex, roughness: 1, side: THREE.DoubleSide, shadowSide: THREE.FrontSide }, 'gravel', GRAVEL_GLSL), 'gravel_floor', 2.25, { bump: 1 })),
   concrete: std({ color: 0xb8b4ac, side: THREE.DoubleSide }, 'concrete', CONCRETE_GLSL),
   soil: new THREE.MeshStandardMaterial({ color: 0x4a4136, roughness: 1, side: THREE.DoubleSide }),   // the cut edge of the ground under a road, a kerb or a trap
+  // vergeMesh's strip (vVerge: metres out from the edge). Blended over the turf; leaves the alpha the finishing pass reads alone.
+  verge: (m => { const b = m.onBeforeCompile; m.onBeforeCompile = sh => { b(sh);
+    sh.vertexShader = 'attribute float aVerge; varying float vVerge;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vVerge = aVerge;');
+    sh.fragmentShader = 'varying float vVerge;\n' + sh.fragmentShader; }; return m; })(std({ roughness: 1, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
+    blending: THREE.CustomBlending, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor }, 'verge',
+    `vec2 P = vWorld.xz; float u = vVerge, n = fbm(P * 1.6), n2 = fbm(P * 5.3 + 3.);
+     float bare = (1. - smoothstep(.04 + .3 * n, .12 + .5 * n, u)) * smoothstep(.35, .6, fbm(P / 2.4 + 7.));   // soil in patches, right at the edge
+     float dust = 1. - smoothstep(.25 + .55 * n, 1.15, u + .25 * (n2 - .5));                                 // dusty, thinner grass, out to a ragged line
+     diffuseColor = vec4(mix(vec3(.115, .12, .055) * (.85 + .3 * n2), vec3(.12, .095, .065) * (.7 + .6 * n2), bare), max(.9 * bare, .4 * dust));`)),
   wall: std({ color: 0xd6d3cc, side: THREE.DoubleSide }, 'concrete', CONCRETE_GLSL),
   steel: std({ color: 0x3a3e44, roughness: 0.5, metalness: 0.5 }, 'steel', STEEL_GLSL, 'roughnessFactor = clamp(roughnessFactor + (steelM - .5) * .4, .2, 1.);'),
   // Where a wall or barrier meets the ground, the ground darkens: sky light can't reach into the corner and grime
@@ -3041,8 +3090,8 @@ function* buildTrackMeshes(T) {   // a step (yield) before the scenery, the bigg
   const g = new THREE.Group(); const hw = W / 2;
   T.solid = [];
   const tarmac = new THREE.Mesh(strip(T, () => [-hw, hw], ROAD_Y, 14), mats.tarmac);
-  { const r = [];   // across-track position, racing line offset, on-circuit flag: same vertex order as strip()
-    for (let i = 0; i < T.M; i++) { const j = (i + 1) % T.M; r.push(-hw, T.LO[i], 1, hw, T.LO[i], 1, -hw, T.LO[j], 1, hw, T.LO[i], 1, hw, T.LO[j], 1, -hw, T.LO[j], 1); }
+  { const r = [];   // across-track position, racing line offset, on-circuit flag (2 where kerbs are bolted to the edge): same vertex order as strip()
+    for (let i = 0; i < T.M; i++) { const j = (i + 1) % T.M, a = 1 + T.kerb[i], b = 1 + T.kerb[j]; r.push(-hw, T.LO[i], a, hw, T.LO[i], a, -hw, T.LO[j], b, hw, T.LO[i], a, hw, T.LO[j], b, -hw, T.LO[j], b); }
     tarmac.geometry.setAttribute('aRoad', new THREE.Float32BufferAttribute(r, 3)); }
   const lineL = new THREE.Mesh(strip(T, () => [-hw + 0.3, -hw + 0.6], 0.08, 10), mats.line);
   const lineR = new THREE.Mesh(strip(T, () => [hw - 0.6, hw - 0.3], 0.08, 10), mats.line);
