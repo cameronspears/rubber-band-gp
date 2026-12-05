@@ -6736,8 +6736,8 @@ const ENGINE_WORKLET = `
 // CEIL: the master's ceiling, -1 dBFS after the 0.5 master gain at full volume (ASWG-R001's true-peak limit), so a hit can
 // rise a long way over the engine instead of being squashed into the same level as everything else.
 // Rivals are darker and less clipped than your car, so the pack sits under you instead of buzzing over you (as Need for Speed Unbound keeps the player's car up front).
-const RDARK = 0.3, RDRIVE = 0.5, RASPY = 2.2, CAB = 3500, WHOOSH = 100, VERB = 0.09, SLAP = 0.4;   // RASPY: your engine's harder clipping, the rasp (picked by ear; raw noise on each pulse was tried and hissed like wind on the throttle); CAB: a speaker's roll-off after it, crunch without fizz
-const ASYM = 0.5, REV = 0.85, LIFT = 0.45, BODY = 0.5, WIND = 2.3, ROAD = 0.6, CEIL = 1.78, RAWG = 0.6, KNEE = 0.12, SQ = 0.6, RAWD = 5, sr = sampleRate, C = 343, RIVALS = 8, REF = 9, CROWD = RIVALS;   // speed of sound (m/s); a rival REF m away is as loud as you
+const RDARK = 0.3, RDRIVE = 0.5, RASPY = 2.2, CAB = 3500, WHOOSH = 28, RIVG = 0.28, VERB = 0.09, SLAP = 0.4;   // RASPY: your engine's harder clipping, the rasp (picked by ear; raw noise on each pulse was tried and hissed like wind on the throttle); CAB: a speaker's roll-off after it, crunch without fizz
+const ASYM = 0.5, REV = 0.85, LIFT = 0.45, BODY = 0.5, WIND = 1.6, ROAD = 0.6, CEIL = 1.78, RAWG = 0.6, KNEE = 0.12, SQ = 0.6, RAWD = 5, sr = sampleRate, C = 343, RIVALS = 8, REF = 9, CROWD = RIVALS;   // speed of sound (m/s); a rival REF m away is as loud as you
 let seed = 22222; const rnd = () => (seed = (seed * 1664525 + 1013904223) | 0) / 2147483648;   // cheap noise, -1..1
 const sat = x => x > 3 ? 1 : x < -3 ? -1 : x * (27 + x * x) / (27 + 9 * x * x);              // cheap tanh
 // An overrun pop: unburnt fuel lighting in the hot pipe. A burst of three sharp kicks under 2 ms apart (pops come as
@@ -6825,7 +6825,7 @@ class Car extends AudioWorkletProcessor {
   constructor() {
     super();
     Object.assign(this, { ph: 0, slot: 0, a0: 0, a1: 0, b0: 0, b1: 0, w: 0.2, w0: 0.2, pop: 0, pt: 1e9, pr: 0, cz: 0, pbk: 0, gph: 0, kph: 0, gain: 0, wasCut: 0, bark: 0, hit: 0, hph: 0, hf: 90, crack: 0, deb: 0, dk: 0, duck: 0, duckS: 0, mfL: 0, mfR: 0, rph: 0, flut: 0, cEnv: 0, view: [10.5, 1], kerb: 0, hl: 0, hr: 0, rpm: 4000, t: 0,
-      wOn: 0, wGain: 0, hv: 0, msgT: 0, tun: 0, tunT: 0, ambV: -1, ambT: 0, ambG: 0, gull: 0, gullF: 0, chirp: 0, chirpF: 0, chirpD: 0, bell: 0, horn: 0, hph2: 0, aph: 0, lx: 0, ly: 0, lz: 0, lvx: 0, lvy: 0, lvz: 0, rx: 1, rz: 0, n: 0, env: [0, 0, 0, 0, 0], eL: 0, eR: 0, egL: 0, egR: 0, eU: 0, egU: 0, rlL: 0, rlR: 0, cbL: 0, cbR: 0, farT: [0.5, 0.5], farL: 0.5, farR: 0.5, np: 0, whL: 0, whR: 0, whLT: 0, whRT: 0 });
+      wOn: 0, wGain: 0, hv: 0, msgT: 0, tun: 0, tunT: 0, ambV: -1, ambT: 0, ambG: 0, gull: 0, gullF: 0, chirp: 0, chirpF: 0, chirpD: 0, bell: 0, hph2: 0, aph: 0, lx: 0, ly: 0, lz: 0, lvx: 0, lvy: 0, lvz: 0, rx: 1, rz: 0, n: 0, env: [0, 0, 0, 0, 0], eL: 0, eR: 0, egL: 0, egR: 0, eU: 0, egU: 0, rlL: 0, rlR: 0, cbL: 0, cbR: 0, farT: [0.5, 0.5], farL: 0.5, farR: 0.5, np: 0, whL: 0, whR: 0, whLT: 0, whRT: 0 });
     this.pipeL = new Pipe(V.pipes[0], V.pipes[1]); this.pipeR = new Pipe(V.pipes[2], V.pipes[3]);
     this.er = new Float32Array(16384); this.ei = 0;              // your car, for wall echoes (up to 55 m away)
     this.pd = new Float32Array(32768); this.pdi = 0; this.pdT = Int32Array.from([0.09, 0.17, 0.26, 0.38], s => Math.round(s * sr)); Object.assign(this, { sdL: 0, sdR: 0, shL: 0, shR: 0 });   // far echoes, up to 0.68 s
@@ -6888,7 +6888,7 @@ class Car extends AudioWorkletProcessor {
   roarSet(v) { v.roar.set(500 + v.v * 9, 0.6); v.roarG = 0.25 * Math.min(1, v.v / 90) ** 2; }
   // The place itself, under everything (venue: 0 parkland, 1 forest, 2 desert, 3 ocean town, 4 alpine, 5 city).
   // Sea: surf swelling on a 7 s cycle with a hiss as each wave breaks, and gulls; city: a low traffic rumble, passing
-  // swishes, a far-off horn; country: wind gusting through leaves and birdsong; alpine: cowbells across the valley.
+  // swishes (horns were tried and grated); country: wind gusting through leaves and birdsong; alpine: cowbells across the valley.
   ambience() {
     const V = this.ambV, t = this.t, dt = 1 / sr; let a = 0;
     const gust = 0.5 + 0.5 * Math.sin(t * 0.31 + Math.sin(t * 0.13) * 2);
@@ -6896,10 +6896,9 @@ class Car extends AudioWorkletProcessor {
       if (this.gull <= 0 && Math.random() < 0.25 * dt) { this.gull = 0.32; this.gullF = 1900 + Math.random() * 500; }
       if (this.gull > 0) { this.gull -= dt; const k = 1 - this.gull / 0.32; this.aph += (this.gullF * (1 - 0.35 * k) + 60 * Math.sin(t * 40)) / sr; a += Math.sin(this.aph * 6.2832) * Math.sin(Math.PI * k) * 0.035; } }
     else if (V === 5) { a += this.rumble.run(rnd()) * 0.9 + this.swish.run(rnd()) * (0.3 + 0.7 * Math.max(0, Math.sin(t * 0.45 + Math.sin(t * 0.2) * 3))) * 0.35;
-      if (this.horn <= 0 && Math.random() < 0.05 * dt) this.horn = 0.45;
-      if (this.horn > 0) { this.horn -= dt; this.hph2 += 415 / sr; const sq = (this.hph2 % 1 < 0.5 ? 1 : -1) + ((this.hph2 * 1.26) % 1 < 0.5 ? 1 : -1); a += sq * 0.006 * Math.min(1, this.horn * 20); } }
+    }
     else {
-      a += this.gust.run(rnd()) * (0.15 + 0.85 * gust * gust) * (V === 2 ? 0.9 : 0.5);   // wind (alone, and stronger, in the desert)
+      a += this.gust.run(rnd()) * (0.15 + 0.85 * gust * gust) * (V === 2 ? 0.45 : 0.25);   // wind (alone, and stronger, in the desert)
       if (V !== 2) { if (this.chirp <= 0 && Math.random() < (V === 1 ? 2.5 : 1.2) * dt) { this.chirpD = 0.05 + Math.random() * 0.09; this.chirp = this.chirpD; this.chirpF = 2800 + Math.random() * 3200; }
         if (this.chirp > 0) { this.chirp -= dt; const k = 1 - this.chirp / this.chirpD; this.aph += this.chirpF * (1 + 0.3 * Math.sin(k * 9)) / sr; a += Math.sin(this.aph * 6.2832) * Math.sin(Math.PI * k) * (0.5 + 0.5 * Math.sin(t * 90)) * 0.02; } }
       if (V === 4) { if (this.bell <= 0.001 && Math.random() < 0.4 * dt) { this.bell = 1; this.hph2 = 0; } if (this.bell > 0.001) { this.bell *= 0.99985; this.hph2 += 1 / sr; const p = this.hph2 * 6.2832; a += (Math.sin(p * 640) + 0.6 * Math.sin(p * 1720) + 0.35 * Math.sin(p * 2950)) * this.bell * 0.008; } }
@@ -7035,7 +7034,7 @@ class Car extends AudioWorkletProcessor {
         const pL = i - v.dL, iL = Math.floor(pL), fL = pL - iL, pR = i - v.dR, iR = Math.floor(pR), fR = pR - iR;
         v.mL += ((v.buf[iL & 65535] * (1 - fL) + v.buf[(iL + 1) & 65535] * fL) - v.mL) * v.aL; v.oL += (v.mL - v.oL) * v.aL;
         v.mR += ((v.buf[iR & 65535] * (1 - fR) + v.buf[(iR + 1) & 65535] * fR) - v.mR) * v.aR; v.oR += (v.mR - v.oR) * v.aR;
-        wL += v.oL * v.g * v.lL * 0.5; wR += v.oR * v.g * v.lR * 0.5;
+        const k = v.crowd ? 0.5 : RIVG; wL += v.oL * v.g * v.lL * k; wR += v.oR * v.g * v.lR * k;   // RIVG: the field sits under you (picked by ear)
       }
       // The place answers. First the far echoes: stands, trees and hills 15 to 65 m off send your engine back 90 to 380 ms
       // later, dulled by the air and thinned of bass (distance is cut highs and lows, after BOOM Library's outdoor
