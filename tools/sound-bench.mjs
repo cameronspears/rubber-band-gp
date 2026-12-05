@@ -47,6 +47,7 @@ let W = patch(W0, 'const ctr = gear + road + scrub;', '__T.sq = squeal * this.ga
 W = W.replace(/L\[n\] = (.*?);\s*R\[n\] = (.*?);/, (m) => m + ' __T.tick(this);');
 W = patch(W, 'l = CEIL * sat(ml / CEIL);', '__T.bus = ml; l = CEIL * sat(ml / CEIL);');   // the master bus, just before its ceiling
 const CEIL = +W.match(/CEIL = ([\d.]+)/)[1];
+if (process.env.VOICE) W = patch(W, 'const V = VOICES.f1', 'const V = VOICES.' + process.env.VOICE);   // VOICE=lfa node tools/sound-bench.mjs
 const __T = { sq: 0, bus: 0, tick: null }, sr = 48000;
 class AWP { constructor() { this.port = { postMessage() {} }; } }
 const build = src => { let P; new Function('sampleRate', 'AudioWorkletProcessor', 'registerProcessor', '__T', src + "\nregisterProcessor('car-audio', Car);")(sr, AWP, (n, c) => { P = c; }, __T); return P; };
