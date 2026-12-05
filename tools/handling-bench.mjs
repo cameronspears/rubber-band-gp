@@ -39,7 +39,7 @@ function watch() {
 
 // ---------- 1. Moves on a flat circle ----------
 // A huge open track (no edges), the car held in a steady corner by a careful robot, then one change for 3 s.
-const LEVELS = ['full', 'some', 'off'];
+const LEVELS = ['full', 'some'];
 const flat = { M: 1, X: [0], Z: [0], NX: [0], NZ: [1], TX: [1], TZ: [0], E: [0], GR: [0], KV: [0], kerb: [0], GW: [0], GS: [0], ds: 1e9 };
 function move(aids, v0, use, then) {
   const T = { ...flat }, c = E.newCarState(T), aLat = v => MU * (9.81 + 0.5 * 1.225 * CP.ClA * v * v / CP.m);
@@ -95,10 +95,8 @@ function drive(T, P, V, aids) {
     const e = V[(c.idx + Math.round(Math.max(c.vx, 2) * 0.1 / T.ds) + 1) % M] - c.vx, b = beta(c);
     const v = Math.max(c.vx, 3), rMax = Math.min(MU * (9.81 + 0.5 * 1.225 * CP.ClA * v * v / CP.m) * STEER.lim / v, v * Math.tan(0.38) / (CP.a + CP.b)), p = pursuit(T, c);
     let steer = p + P.feel * (2 * (1 + 4 * c.bp) * (p * rMax - c.r) / rMax - b * 3), thr = e > 0 ? clamp(e * 2, 0, 1) : 0, brk = e < -0.3 ? clamp(-e * 0.6, 0, 1) : 0;
-    if (P.feel) {   // feel: hear the tyres and feel the rear through the seat
-      const kr = Math.abs(c.wr || 0), kf = Math.abs(c.wf || 0);   // wheel slip: you hear it as the tyres start to squeal
-      sq = thr > 0 ? Math.min(thr, sq + DT * 2) : 0; if (kr > 1) sq *= 1 - 4 * DT; thr = sq * clamp(1.6 - kr, 0, 1) * clamp(1 - 8 * (Math.abs(b) - 0.04), 0.2, 1);
-      brk *= clamp(1.6 - Math.max(kf, kr), 0.2, 1);
+    if (P.feel) {   // feel the rear through the seat: squeeze the throttle in, ease it as the car slides (ABS and traction control keep the wheels from locking or spinning)
+      sq = thr > 0 ? Math.min(thr, sq + DT * 2) : 0; thr = sq * clamp(1 - 8 * (Math.abs(b) - 0.04), 0.2, 1);
     }
     if (P.keys) {
       const want = Math.abs(steer) < 0.15 ? 0 : Math.sign(steer), rate = want === 0 ? 7 : Math.sign(want) !== Math.sign(ks) ? 9 : (STEER.key || 4.5);
@@ -131,11 +129,11 @@ for (const [name, P] of Object.entries(DRIVERS)) {
 }
 
 // ---------- 3. Races ----------
-console.log('\nCPU races (8 cars, Pro field, the "player" is a CPU driver 3% off the limit)   spins  off road  unfinished');
+console.log('\nCPU races (8 cars, Club field, the "player" is a CPU driver 3% off the limit)   spins  off road  unfinished');
 let rs = 0, ro = 0, rd = 0;
 for (const [k, T] of TRACKS.slice(0, 6).entries()) {
   const player = { ...E.newCarState(T), drv: { name: 'You', talent: 3, cool: 0.9, pct: 3, grip: 0.92, react: 0.2, off: 0, side: 0, r: (n => () => (n = (n * 16807) % 2147483647) / 2147483647)(k + 7) } };
-  const R = E.makeRace(T, 'pro', player, 1000 + k), ws = R.cars.map(() => watch());
+  const R = E.makeRace(T, 'club', player, 1000 + k), ws = R.cars.map(() => watch());
   while (R.t < 400 && !R.cars.every(c => c.fin)) { E.raceStep(R, null, DT); R.cars.forEach((c, i) => ws[i].tick(c)); }
   const s = ws.reduce((a, w) => a + w.spins, 0), o = ws.reduce((a, w) => a + w.offT, 0), d = R.cars.filter(c => !c.fin).length;
   rs += s; ro += o; rd += d;

@@ -1,9 +1,9 @@
 // Pack bench: do you have to fight your way through the field all race? A blind robot (perfect steering on the racing
 // line, never looks at another car) at grip G starts last, 3 races on each of 10 tracks. Rivals drive as they do when
-// your aids are off. Prints where it finishes, its place at set times, and per tenth of the race its average place and
+// your aids are on Experienced. Prints where it finishes, its place at set times, and per tenth of the race its average place and
 // the seconds it spends fighting: within a car's length beside a rival or up to 1 s behind one.
 //   node tools/pack-bench.mjs                 Elite, robot at 97% grip on full aids
-//   G=0.99 AIDS=pro FIELD=pro SEEDS=6 node tools/pack-bench.mjs [other.html]
+//   G=0.99 AIDS=pro FIELD=club SEEDS=6 node tools/pack-bench.mjs [other.html]
 import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 const GAME = process.argv[2] || new URL('../index.html', import.meta.url);
