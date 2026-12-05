@@ -4,8 +4,7 @@
 //   node tools/sound-bench.mjs [index.html] [out.wav]
 //
 // Loudness and true peak follow ITU-R BS.1770 (what Sony's ASWG-R001 and Wwise meter games with). The rest asks
-// whether the mix tells you what you need: how hard the master is squashed, and whether tyre squeal (your grip
-// limit) is heard over the engine. Math.random is seeded so two runs of the same file give the same numbers.
+// whether the mix tells you what you need: how hard the master is squashed. Math.random is seeded so two runs of the same file give the same numbers.
 import { readFileSync, writeFileSync } from 'node:fs';
 const GAME = process.argv[2] || new URL('../index.html', import.meta.url), OUT = process.argv[3];
 const threeSrc = await (await fetch('https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js')).text();
@@ -41,15 +40,14 @@ function drive(T, secs, pace) {   // pace above 1 overdrives the corners, so the
   return frames;
 }
 
-// 2. The worklet, with two taps: the master bus before its soft clip, and your tyre squeal on its way in.
+// 2. The worklet, with a tap on the master bus before its soft clip.
 const W0 = HTML.split('const ENGINE_WORKLET = `')[1].split("registerProcessor('car-audio', Car);`")[0];
 const patch = (s, a, b) => { if (!s.includes(a)) throw new Error('worklet changed shape near: ' + a); return s.replace(a, b); };
-let W = patch(W0, 'const ctr = gear + road + scrub;', '__T.sq = squeal * this.gain; const ctr = gear + road + scrub;');
-W = W.replace(/L\[n\] = (.*?);\s*R\[n\] = (.*?);/, (m) => m + ' __T.tick(this);');
+let W = W0.replace(/L\[n\] = (.*?);\s*R\[n\] = (.*?);/, (m) => m + ' __T.tick(this);');
 W = patch(W, 'l = CEIL * sat(ml / CEIL);', '__T.bus = ml; l = CEIL * sat(ml / CEIL);');   // the master bus, just before its ceiling
 const CEIL = +W.match(/CEIL = ([\d.]+)/)[1];
 if (process.env.VOICE) W = W.replace(/const V = VOICES\.\w+/, 'const V = VOICES.' + process.env.VOICE);   // VOICE=lfa node tools/sound-bench.mjs
-const __T = { sq: 0, bus: 0, tick: null }, sr = 48000;
+const __T = { bus: 0, tick: null }, sr = 48000;
 class AWP { constructor() { this.port = { postMessage() {} }; } }
 const build = src => { let P; new Function('sampleRate', 'AudioWorkletProcessor', 'registerProcessor', '__T', src + "\nregisterProcessor('car-audio', Car);")(sr, AWP, (n, c) => { P = c; }, __T); return P; };
 const Proc = build(W);
@@ -62,10 +60,10 @@ const gridRev = gridSrc < 0 ? null : new Function(L.slice(gridSrc, L.findIndex((
 
 function render(frames, opts = {}) {
   const p = new (opts.Proc || Proc)(), N = 128, perFrame = sr * dt, n = Math.floor(frames.length * perFrame / N) * N;
-  const out = [new Float32Array(n), new Float32Array(n)], sq = new Float32Array(n), bus = new Float32Array(n), slip = new Float32Array(n / N);
+  const out = [new Float32Array(n), new Float32Array(n)], bus = new Float32Array(n), slip = new Float32Array(n / N);
   const tc = [0.02, 0.03, 0.05, 0.04];   // updateAudio's setTargetAtTime constants for rpm, load, speed, slip
-  const P = { rpm: [4000], load: [0], cut: [0], on: [1], speed: [0], slip: [0], surf: [0] }; let s = 0;
-  p.port.onmessage({ data: { on: 1, L: [0, 2, 0, 0, 0, 0, 1, 0], n: 0, cars: new Float32Array(80), env: [0, 0, 0, 0, 0], tun: 0, amb: [opts.venue ?? 0, opts.venue == null ? 0 : 1] } });
+  const P = { rpm: [4000], load: [0], cut: [0], on: [opts.on ?? 1], speed: [0], slip: [0], surf: [0] }; let s = 0;
+  p.port.onmessage({ data: { on: 1, L: [0, 2, 0, 0, 0, 0, 1, 0], n: 0, cars: new Float32Array(88), env: [0, 0, 0, 0, 0], tun: 0, amb: [opts.venue ?? 0, opts.venue == null ? 0 : 1] } });
   const t0 = performance.now();
   for (let b = 0; b < n; b += N) {
     const f = frames[Math.min(frames.length - 1, Math.floor(b / perFrame))], k = N / sr;
@@ -73,11 +71,11 @@ function render(frames, opts = {}) {
     P.cut[0] = f[4]; P.surf[0] = f[5]; slip[b / N] = f[5] <= 1 && f[2] > 8 ? f[3] : 0; if (f[6]) p.port.onmessage({ data: f[6] });
     if (opts.world && Math.floor(b / sr * 60) !== Math.floor((b - N) / sr * 60)) p.port.onmessage({ data: { on: 1, L: [0, 2, 0, 0, 0, 0, 1, 0], env: [0, 0, 0, 0, 0], tun: 0, amb: [0, 0], ...opts.world(b / sr, 1 / 60) } });
     const L = out[0].subarray(b, b + N), R = out[1].subarray(b, b + N); let j = 0;
-    __T.tick = () => { sq[b + j] = __T.sq; bus[b + j] = __T.bus; j++; };
+    __T.tick = () => { bus[b + j] = __T.bus; j++; };
     p.process([], [[L, R]], P);
   }
   const g = 0.5; for (const ch of out) for (let i = 0; i < n; i++) ch[i] *= g;   // the master gain at 100% volume
-  return { out, sq, bus, slip, secs: n / sr, cpu: (performance.now() - t0) / 1000 / (n / sr) };
+  return { out, bus, slip, secs: n / sr, cpu: (performance.now() - t0) / 1000 / (n / sr) };
 }
 
 // 3. Meters
@@ -101,24 +99,14 @@ function squash(bus) {   // how much the master's soft clip pulls the bus down (
   return { p50: gr[gr.length >> 1], p99: gr[Math.floor(gr.length * 0.99)], over1: over * 100 };
 }
 function bandpass(x, f, q) { const w = 2 * Math.PI * f / sr, al = Math.sin(w) / (2 * q), a0 = 1 + al; return biquad(x, [al / a0, 0, -al / a0, -2 * Math.cos(w) / a0, (1 - al) / a0]); }
-function squealClarity(r) {   // while the physics says the tyres slide: the squeal's level over everything else, in its own band
-  const s = bandpass(r.sq, 1370, 1.2), m = bandpass(Float32Array.from(r.bus, (v, i) => v - r.sq[i]), 1370, 1.2), W = 6144, out = [], first = [];   // 128 ms windows, 48 audio blocks each
-  for (let i = 0; i + W <= s.length; i += W) {
-    let es = 0, em = 0, sl = 0; for (let j = i; j < i + W; j++) { es += s[j] * s[j]; em += m[j] * m[j]; } for (let k = i / 128; k < (i + W) / 128; k++) sl += r.slip[k] / (W / 128);
-    if (sl < 0.03) continue; const x = 10 * Math.log10(Math.max(es, 1e-12) / Math.max(em, 1e-12)); out.push(x); if (sl < 0.08) first.push(x);   // 0.02 is where squeal starts
-  }
-  const aud = a => a.filter(x => x > -3).length / a.length * 100;
-  return { windows: out.length, nFirst: first.length, median: [...out].sort((a, b) => a - b)[out.length >> 1], audible: aud(out), first: aud(first) };
-}
 
 // 4. Scenes
 const T = E.simulate(53, E.SIZES.l), lap = drive(T, 75, 1.04), r = render(lap);
-const f = (x, d = 1) => x.toFixed(d), sq = squash(r.bus), cl = squealClarity(r);
+const f = (x, d = 1) => x.toFixed(d), sq = squash(r.bus);
 console.log(`SOUND BENCH  track l-53, ${f(r.secs, 0)} s of a pushing lap, open country, 100% volume`);
 console.log(`  Integrated loudness      ${f(lufs(r.out))} LUFS    (ASWG-R001: -24 console, -18 portable, +-2)`);
 console.log(`  True peak                ${f(truePeak(r.out))} dBTP    (limit -1)`);
 console.log(`  Master soft clip         median ${f(sq.p50, 2)} dB, 99th pct ${f(sq.p99, 1)} dB, >1 dB squash ${f(sq.over1)}% of the time`);
-console.log(`  Tyre squeal over the mix ${f(cl.median)} dB median in its band, audible (> -3 dB) in ${f(cl.audible, 0)}% of ${cl.windows} sliding moments, ${f(cl.first, 0)}% of the ${cl.nFirst} just starting to slide`);
 // Speed you can hear (Horswill & Plooy 2008: 5 dB less noise and drivers judge themselves slower). Same revs and throttle,
 // only the road speed changes: how much louder the whole car gets per doubling of speed.
 const at = kmh => { const r = render(Array(240 * 4).fill([9000, 0.6, kmh / 3.6, 0.02, 0, 0, 0])); return lufs(r.out.map(c => c.subarray(sr))); };
@@ -137,8 +125,8 @@ const mono = r => Float32Array.from(r.out[0], (v, i) => (v + r.out[1][i]) / 2);
 // The grid: seven rivals in two columns ahead of you, you at idle, the five lights coming on a second apart.
 const gs = [];
 const grid = render(Array(240 * 6).fill([4000, 0, 0, 0.02, 0, 0, 0]).map((f, i) => [4000 + Math.sin(i / 240 * 1000 / 60) * 150, ...f.slice(1)]), { world: (t, dt) => {
-  const cars = new Float32Array(80);
-  for (let k = 0; k < 7; k++) { const [rpm, load] = gridRev ? gridRev(gs[k] ||= {}, dt, Math.min(5, Math.floor(t))) : [4000, 0]; cars.set([10 + 8 * k, 0.6, k % 2 ? -3 : 3, 0, 0, 1, 0, rpm, load, 0], k * 10); }
+  const S = /o = k \* CAR/.test(W) ? +W.match(/CAR = (\d+)/)[1] : 10, cars = new Float32Array(8 * S);
+  for (let k = 0; k < 7; k++) { const [rpm, load] = gridRev ? gridRev(gs[k] ||= {}, dt, Math.min(5, Math.floor(t))) : [4000, 0]; cars.set([10 + 8 * k, 0.6, k % 2 ? -3 : 3, 0, 0, 1, 0, rpm, load, 0, k], k * S); }
   return { n: 7, cars };
 } });
 const gk = kw(grid.out), gl = []; for (let t = 0.5; t + 0.1 <= 6; t += 0.1) gl.push(level(gk, t, t + 0.1));
@@ -180,6 +168,24 @@ console.log(`  Camera                   onboard ${f(vs[0][0])} LUFS, ${f(vs[0][1
   for (let len = 2; len <= N; len <<= 1) { const a = -2 * Math.PI / len; for (let i = 0; i < N; i += len) for (let k = 0; k < len / 2; k++) { const c = Math.cos(a * k), d = Math.sin(a * k), xr = re[i + k + len / 2] * c - im[i + k + len / 2] * d, xi = re[i + k + len / 2] * d + im[i + k + len / 2] * c; re[i + k + len / 2] = re[i + k] - xr; im[i + k + len / 2] = im[i + k] - xi; re[i + k] += xr; im[i + k] += xi; } }
   let pk = 0, pf = 0, tot = 0, cen = 0, hi = 0; for (let k = 1; k < N / 2; k++) { const fq = k * sr / N, e = re[k] * re[k] + im[k] * im[k]; tot += e; cen += fq * e; if (fq > 1500) hi += e; if (fq > 60 && e > pk) { pk = e; pf = fq; } }
   console.log(`  Flat out at 12,500 rpm   strongest tone ${f(pf, 0)} Hz, centroid ${f(cen / tot, 0)} Hz, ${f(100 * hi / tot)}% above 1.5 kHz`); }
+// Rivals, one at a time, 9 m ahead and pulling away at 10,000 rpm flat out: how different any two sound. Each one's
+// spectrum in third-octave bands (100 Hz to 8 kHz) with its level evened out; two rivals are as far apart as the RMS of
+// their band differences (dB). Car k sits in its own slot and is on team k; the others are parked out of earshot.
+{ const S = /o = k \* CAR/.test(W) ? +W.match(/CAR = (\d+)/)[1] : 10, bands = [], lv = [];
+  for (let k = 0; k < 8; k++) {
+    const m = mono(render(Array(240 * 2).fill([4000, 0, 0, 0.02, 0, 0, 0]), { on: 0, world: () => { const cars = new Float32Array(8 * S);
+      for (let j = 0; j < 8; j++) cars.set([j === k ? 9 : 2000, 0.6, 0, j === k ? 1 : 0, 0, 1, 0, 10000, 1, 0, j].slice(0, S), j * S); return { n: 8, cars }; } })).subarray(sr, sr * 2);
+    lv.push(lufs([m]));
+    const N = 32768, re = new Float64Array(N), im = new Float64Array(N);
+    for (let i = 0; i < N; i++) re[i] = m[i] * (0.5 - 0.5 * Math.cos(2 * Math.PI * i / N));
+    for (let i = 1, j = 0; i < N; i++) { let b = N >> 1; for (; j & b; b >>= 1) j ^= b; j ^= b; if (i < j) { [re[i], re[j]] = [re[j], re[i]]; [im[i], im[j]] = [im[j], im[i]]; } }
+    for (let len = 2; len <= N; len <<= 1) { const a = -2 * Math.PI / len; for (let i = 0; i < N; i += len) for (let q = 0; q < len / 2; q++) { const c = Math.cos(a * q), d = Math.sin(a * q), xr = re[i + q + len / 2] * c - im[i + q + len / 2] * d, xi = re[i + q + len / 2] * d + im[i + q + len / 2] * c; re[i + q + len / 2] = re[i + q] - xr; im[i + q + len / 2] = im[i + q] - xi; re[i + q] += xr; im[i + q] += xi; } }
+    const db = []; for (let fc = 100; fc <= 8000; fc *= 2 ** (1 / 3)) { let e = 1e-20; for (let q = Math.ceil(fc / 2 ** (1 / 6) * N / sr); q < fc * 2 ** (1 / 6) * N / sr; q++) e += re[q] * re[q] + im[q] * im[q]; db.push(10 * Math.log10(e)); }
+    const mean = db.reduce((a, b) => a + b) / db.length; bands.push(db.map(x => x - mean));
+  }
+  const d = []; for (let a = 0; a < 8; a++) for (let b = a + 1; b < 8; b++) d.push(Math.sqrt(bands[a].reduce((t, x, i) => t + (x - bands[b][i]) ** 2, 0) / bands[a].length));
+  d.sort((a, b) => a - b);
+  console.log(`  Rivals told apart        two rivals differ by ${f(d[d.length >> 1])} dB (median of 28 pairs), the closest two by ${f(d[0])} dB; loudest to quietest ${f(Math.max(...lv) - Math.min(...lv))} dB (${lv.map(x => f(x)).join(' ')})`); }
 // Wind on its own at 300 km/h: low whoosh against high hiss
 const bed = mono(render(Array(240 * 3).fill([9000, 0.6, 300 / 3.6, 0.02, 0, 0, 0]), { Proc: BedProc }));
 const wl = lowpass(lowpass(bed, 700), 700), wh = highpass(highpass(bed, 2000), 2000);
