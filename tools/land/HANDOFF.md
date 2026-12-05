@@ -164,3 +164,20 @@ Order for any change:
 - Trap fit now changes `T.GW` after prepareBand. Code that reads trap width (painted run-off shader, fans, stands, service road) must read it after grading, or it'll draw run-off where the land shrank it.
 - Bridge geometry constants (`SPAN_MIN`, `SPAN_REACH`, `ABUT_D`, `ABUT_W`, the 1.45 m deck depth, 3.45 m under-deck cap, 7.5 m crossing separation, `GRADE`) are all coupled to the grader and the bench's wall and ledge rules. Change one, rerun everything.
 - Featured tracks (`FEATURED` in index.html, re-hunted with `tools/seed-hunt.mjs`) depend on the land and road. Re-hunt after big land changes.
+
+---
+
+## 9. Update, 5 December 2026: barriers, the scenery regrade, the grass
+
+Done in the barrier thread (see "No way off the circuit" in the README):
+
+- **`node tools/escape-bench.mjs`** drives a car off the road everywhere, in real Chrome, and fails on any escape. Run it after any change to barriers, parapets, the pit lane, the tunnel or the grader. All 11 featured tracks and l-75961: 0.
+- **The scenery regrade must not change the built road.** `buildScenery` grades again with `T.reach` (pit lane, tunnel, service road). Parapets, decks and gravel are built before that, from the first grade. The regrade used to add spans (l-2829: 229 samples) and dig ditches inside the barrier. Now:
+  - `T.R1` pins the grading radius to the first grade's (a wider radius alone moved spans all round the lap);
+  - after the regrade, any sample whose span, trap width or verge changed removes the service road near it (60 m, then 150, then 400) and grades again. `T.shelfFit = [rounds, samples left]`; the second number must be 0.
+  - **The bench never sees this pass.** terrain-bench measures the first grade only. escape-bench prints shelfFit.
+- **Barrier rules** (`bars` in buildScenery): boards also cover each end of a tyre wall; the barrier overlaps a parapet's and a tunnel's first sample; it is hard against the edge behind an abutment (`T.span === 2`); roads overhead don't stop it (`clearUnder`); it stands where the ground is still level (`level`); its collision wall is at least as tall as drawn (`top`).
+- **Grass:** the ground shader is at the 16-texture limit. Adding one sampler to `groundMat` blanks the grass on cards that enforce it. The harbour mirror now reads its hit mask from the mirror's alpha instead of a depth texture.
+- `above.mjs` needs Playwright. The same check runs without it through the Chrome on the machine; see how escape-bench starts Chrome.
+
+Not done: section 7 (cliffs, the l-5736 ledge, hangs). The l-5736 ledge is 0.51 m against a 0.5 m threshold, on a 46 m bend where the road's grade goes from 17% to 7% in 30 m; capping the verge's `sink` did not move it.
