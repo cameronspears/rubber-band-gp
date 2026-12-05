@@ -3751,9 +3751,14 @@ function* buildScenery(T, details) {   // yields between its biggest parts: a fr
   const offBuilt = (x, z, rad) => { const R = 40 + rad;
     return T.gap(x, z, R, j => { const dx = x - T.X[j], dz = z - T.Z[j], l = dx * T.NX[j] + dz * T.NZ[j];
       return Math.abs(dx * T.TX[j] + dz * T.TZ[j]) < T.ds && Math.abs(l) < builtReach[l > 0 ? 0 : 1][j] + rad; }) >= R; };
+  // Parked cars keep CAR_OFF m clear of the tarmac and out of the pit lane and paddock: a road car beside a race track
+  // reads as one that wandered on. inPits: on the pit side of a pit-lane sample, within the garages and team trucks.
+  const CAR_OFF = 12, inPits = (x, z) => { if (!T.pitLane) return false; let hit = false;
+    T.gap(x, z, hw + 50, j => { const pl = !hit && T.pitLane(j); if (pl) { const dx = x - T.X[j], dz = z - T.Z[j], l = dx * T.NX[j] + dz * T.NZ[j]; hit = Math.abs(dx * T.TX[j] + dz * T.TZ[j]) < 3 * T.ds && l * pl[0] > 0; } return false; }); return hit; };
   const put = (list, x, y, z, yaw, sx, sy, sz, col) => {
     const foot = list === 'broad' && sy >= .95 ? 9.3 * sy : FOOT[list] * Math.max(sx, sz);   // a mature broadleaf is drawn as the jacaranda scan (IMP_USE): its crown spreads 9.3 m per unit of height scale
     if (BOXY.has(list) ? !rectClear(x, z, yaw, sx, sz) : !clearOf(x, z, edge + foot)) return false;
+    if (list === 'car' && (!clearOf(x, z, hw + CAR_OFF) || inPits(x, z))) return false;
     if (builtReach && GREEN.has(list) && !offBuilt(x, z, foot)) return false;
     L[list].push(x, y, z, yaw, sx, sy, sz, col);
     const S = T.solid;   // and whatever the car could reach is solid
@@ -4986,7 +4991,7 @@ const pedalTo = (p, down, dt) => clamp(p + (down ? dt / BOX.press : -dt / BOX.re
 // Lifting gives up to `eb` N of engine braking at the rear.
 // Braking feels `cl` of downforce (m², as ClA) where corners feel the game's fifth: a real F1 stops on its full downforce,
 // hitting hardest at the top and easing as it slows. Measured against Brembo's figures for real stops (see tools/brake-bench.mjs).
-const BRAKE = { rise: 0.03, fall: 0.02, abs: 0.95, max: 28000, bias: 0.64, eb: 2200, knee: 0.75, at: 0.92, top: 0.99, cl: 2.0 };   // rise, fall: line pressure time constants (s); abs: ABS target (share of grip, squared); knee, at, top: the controller brake (below)
+const BRAKE = { rise: 0.03, fall: 0.02, abs: 0.95, max: 28000, bias: 0.64, eb: 2200, knee: 0.75, at: 0.92, top: 0.99, cl: 2.0, ease: 1 };   // rise, fall: line pressure time constants (s); abs: ABS target (share of grip, squared); knee, at, top: the controller brake (below)
 // A controller trigger or a key has a few millimetres of travel and no foot behind it. Pushing newtons, a soft squeeze
 // locked the wheels: with no aids the best stop sat at 65% of the trigger and a lock at 70%, and once locked they held
 // until you let off to 15%. So a trigger asks each axle for a share of the grip it has right now (load, downforce, rain):
@@ -5194,13 +5199,18 @@ function carStep(T, c, inp, dt) {
   const out = -Math.sign(inp.steer) * angDiff(c.h + Math.atan2(c.vy, c.vx), Math.atan2(T.TZ[c.idx], T.TX[c.idx]));   // heading for the outside of the turn (rad)
   const us = A.us && c.vx > 8 ? smooth(STEER.us, 1, Math.abs(inp.steer) * (inp.steerKey ? 1 : STEER.lim)) * smooth(0, STEER.usOut, out) * (out < 1 ? 1 : 0) : 0; let brk = Math.max(inp.brk, A.esc ? us * STEER.usB : 0);   // understeer control: lifts, and with stability control to catch the rear, dabs the brake
   if (us && dR > 0) dR *= 1 - us;
-  // Brake assist (full aids, your car only): F1 brakes shed 150 km/h a second, so a new driver who squeezes at the red
+  // Brake assist (full aids, and some on a pad, keys or touch; your car only): F1 brakes shed 150 km/h a second, so a new driver who squeezes at the red
   // line and holds on stops in the middle of the road. The brakes ease off by themselves as you reach the speed the
   // corner ahead allows (the racing line's), like a driver trail-braking, down to `brakeTo` of the squeeze: hold the
   // trigger to the corner and you arrive at the right speed. Below 54 km/h they're all yours again, to stop or reverse.
   // A robot that squeezes fully at the red line and holds on to the apex, 16 corners: it stopped (under 30 km/h) at 12
   // and reached the apex at a median 11% of the corner's speed; with this, at none, and 85% (the worst 70%).
-  if (A.brakeTo && inp.aids && T.VT && c.vx > 15) { const vt = T.VT[(c.idx + Math.round(c.vx * 0.3 / T.ds)) % T.M]; brk *= lerp(A.brakeTo, 1, smooth(vt - 5, vt + 1, c.vx)); }
+  // It only eases a squeeze that began too fast for the corner `ease` s ahead (c.assist: 'eases' or 'yours', set when
+  // the press starts, cleared on release). Easing every squeeze took the brakes away on the green: a full trigger for
+  // 1 s at 150 km/h shed 11 km/h.
+  if (!(inp.brk > 0)) c.assist = null;
+  else if (!c.assist) c.assist = A.brakeTo && inp.aids && T.VT && c.vx > T.VT[(c.idx + Math.round(c.vx * BRAKE.ease / T.ds)) % T.M] - 2 ? 'eases' : 'yours';
+  if (c.assist === 'eases' && c.vx > 15) { const vt = T.VT[(c.idx + Math.round(c.vx * 0.3 / T.ds)) % T.M]; brk *= lerp(A.brakeTo, 1, smooth(vt - 5, vt + 1, c.vx)); }
   c.bp += (brk - c.bp) * Math.min(1, dt / (brk > c.bp ? BRAKE.rise : BRAKE.fall));
   if (c.bp > 0.002 && c.vx > 1) {
     if (inp.brkGrip) { const s = padBrake(c.bp); dF -= s * muF * Fzf * kb; dR -= s * muR * Fzr * 0.7; }   // a trigger: a share of each axle's grip; braking's extra grip goes to the fronts only, or the light rear locks mid-corner (measured: locked at 48% of the trigger, against 91%)
@@ -5419,7 +5429,7 @@ const AI = { brake: 1.12, look0: 9, lookV: 0.4, lead: 0.1, lim: W / 2 - 1.2, gap
 const PACE = [[0, 0.97], [1.48, 0.92], [3.39, 0.87], [5.63, 0.82], [8.16, 0.77], [11.03, 0.72]];   // 0.97: the braking line's plan, at 97% of the grip
 const gripFor = pct => { for (let i = 1; i < PACE.length; i++) if (pct <= PACE[i][0]) return lerp(PACE[i - 1][1], PACE[i][1], (pct - PACE[i - 1][0]) / (PACE[i][0] - PACE[i - 1][0])); return PACE[PACE.length - 1][1]; };
 // The field: pace range (% off the limit) for each level, fastest to slowest.
-const FIELDS = { club: [4, 8.5], pro: [1.2, 4.5], elite: [0, 2] };
+const FIELDS = { club: [5.25, 7.25], pro: [1.85, 3.85], elite: [0, 2] };   // 2% from fastest to slowest, about a real F1 grid's spread: wider fields put the quickest out of sight
 // Talent orders them; cool is consistency (1 = never wobbles).
 const RIVALS = [
   { name: 'Marta Snell', code: 'SNE', talent: 0, cool: 0.88 },
@@ -5435,7 +5445,7 @@ function makeRace(T, field, player, seed) {
   const r = rng(seed), cars = [player], laps = field === 'solo' ? 0 : Math.max(2, Math.round(210 / T.VT.reduce((t, v, i) => t + T.LS[i] / v, 0)));   // about 3.5 minutes at braking-line pace
   if (field !== 'solo') {
     const [lo, hi] = FIELDS[field], cols = TEAM_COLS.filter(c => c !== T.color);
-    const quali = RIVALS.map(p => { const pct = Math.max(0, lerp(lo, hi, p.talent / (RIVALS.length - 1)) + (r() - 0.5) * 2.4); return { p, pct, q: pct + r() * 0.8 }; });   // talent plus a little form on the day
+    const quali = RIVALS.map(p => { const pct = Math.max(0, lerp(lo, hi, p.talent / (RIVALS.length - 1)) + (r() - 0.5) * 1); return { p, pct, q: pct + r() * 0.8 }; });   // talent plus a little form on the day
     quali.sort((a, b) => a.q - b.q);   // qualifying: fastest at the front, give or take; you start at the back
     quali.reverse().forEach(({ p, pct }, k) => cars.unshift({ ...newCarState(T), drv: { ...p, color: cols[p.talent % cols.length], pct, grip: gripFor(pct), react: 0.18 + r() * 0.15, off: 0, side: 0, r: rng(seed * 31 + k) } }));
   }
