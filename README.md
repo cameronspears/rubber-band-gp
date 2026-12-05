@@ -43,10 +43,12 @@ Race at **dawn**, in the **day**, at **sunset** or at **night**. Pick it on the 
 ![The same circuit at dawn, day, sunset and night](docs/time-of-day.jpg)
 
 Each one is a fixed look, tuned once, like the time presets in Forza Horizon and Gran Turismo 7:
-- **Dawn**: a low sun in clean air, so the sky goes pink and lilac, with mist lying in the valleys.
+- **Dawn**: a low sun under a real photographed sky, lilac with pink high cloud, and mist lying in the valleys.
 - **Day**: the measured afternoon light from [The light is measured](#the-light-is-measured).
-- **Sunset**: a low 2,700 K sun in dusty air. Long shadows, orange clouds, and walls that glow.
+- **Sunset**: a low 2,700 K sun under a real photographed sky of golden high cloud. Long shadows and walls that glow.
 - **Night**: floodlit like Singapore's and Losail's night races. Poles 16 m tall stand behind the fences every 32 m, and their lamps glow and flare. The light falls in pools from those lamps, worked out once per track the way games bake lights into a lightmap, so it fades past the fences and up the walls. Where no pole fits, on a bridge or past the pits, lamps hang overhead instead, so no part of the lap is dark. Underpasses and the tunnel get their own bright lamps. The world beyond goes dark, windows light up one by one, and above it all is a navy sky with stars, a moon, and the glow of the lights near the horizon.
+
+**Real skies when the sun is low.** Dawn and sunset use photographed skies (CC0 "pure sky" panoramas from Poly Haven) instead of the drawn one. The drawn sky could only tint one day's cumulus orange or pink, which looked painted: real low-sun skies are mostly blue or lilac, warm only round the sun, with different clouds. Each photo is turned so its sun sits where the game's sun is, set to the same total skylight as the drawn sky at that hour (measured), and the haze takes the photo's own horizon colour. The photo also lights the scene, since the paint, puddles and sky-light bake all read the sky. Each is a 2.6 to 3 MB lossless webp, loaded only when you pick that hour: log encoded over just its own range and dithered, as the first lossy 130 KB versions showed bands and blocks in smooth cloud. By day the drawn sky stays: a clear-sky photo lost to it (see [Judged against photos](#judged-against-photos)).
 
 The sun, the clouds' shadows, the haze, the light baked into each track, and what the paint reflects all move together. A low sun needs the camera to open up, as a real one would: about 1.5 stops at dawn and 1.7 at sunset.
 
@@ -66,7 +68,7 @@ Borrowed from the best: a timing strip at the top like F1 TV's, with your positi
 | Rewind (hold) | Backspace | Y | Rewind button |
 | Back on track | R | X | |
 | Braking line on or off | L | Left bumper | Pause menu |
-| Camera (chase, T-cam, far chase) | C | Right bumper or View | |
+| Camera (chase, T-cam, far chase, drone) | C | Right bumper or View | |
 | Sound on or off (volume in the pause menu) | M | | Pause menu |
 | Pause | Esc or P | Menu | Pause button |
 
@@ -344,6 +346,7 @@ The brakes bite in 33 ms, but from the chase camera you couldn't tell. A real F1
 | Nose back up after you let go | 283 ms | 100 ms |
 
 - **The nose drops in the same frames the brakes bite.** The body pitches 1° per g on a spring driven by this instant's braking force, not a smoothed copy, so it lands slightly past its mark as the weight hits the front tyres and bobs past level when you let go. Power squats it the other way.
+- **Capped at 1° since the suspension started working** (see [The car model](#the-car-model)): any deeper and the front wing would dip into the tarmac now that the wheels stay on the road. Measured now: deepest dive 4.1 px (1.1°), visible by 100 ms. Before the cap it was 14.0 px (3.8°), visible by 67 ms.
 - **You see the car ahead brake.** Rivals pitch the same way, so their noses dip before the gap closes.
 - **The tyres sing at the limit.** Braking into a turn harder than the tyres can take used to be silent until the car slid. Now the tyres start to squeal as ABS holds back, louder the more it does: on a robot lap that's 9% of the time, all of it braking into turns.
 
@@ -355,7 +358,7 @@ Tried and dropped: brake discs that glow when hot. The heat model worked (discs 
 
 Pick **Full**, **Some** or **Off** on the track screen, or change it from the pause menu mid-race.
 
-- **Full** (the default) can't spin. The steering holds the turn you ask for, ABS stops the wheels locking, traction control stops wheelspin, and stability control catches any slide. It also cuts power in a corner so the car never pushes wide on the throttle, and if you're at full lock and still running wide, it lifts and dabs the brake until the car makes the turn. And the brakes ease off by themselves as you reach the speed the corner ahead allows, so holding the trigger down from the red line gets you to the corner at the right speed. A play tester squeezed at the red line and held on, and stopped in the middle of the road almost every time: F1 brakes shed 150 km/h a second. A robot driving that way stopped at 12 of 16 corners; now it stops at none and reaches the apex at 85% of the ideal speed. Below 54 km/h the brakes are all yours again.
+- **Full** (the default) can't spin. The steering holds the turn you ask for, ABS stops the wheels locking, traction control stops wheelspin, and stability control catches any slide. It also cuts power in a corner so the car never pushes wide on the throttle, and if you're at full lock and still running wide, it lifts and dabs the brake until the car makes the turn. And the brakes ease off by themselves as you reach the speed the corner ahead allows, so holding the trigger down from the red line gets you to the corner at the right speed. A play tester squeezed at the red line and held on, and stopped in the middle of the road almost every time: F1 brakes shed 150 km/h a second. A robot driving that way stopped at 12 of 16 corners; now it stops at none and reaches the apex at 85% of the ideal speed. Below 54 km/h the brakes are all yours again. It only eases a press you started while too fast for the corner a second ahead: brake on the green, or anywhere you're under the corner's speed, and you get the full brakes (a full trigger for 1 s at 150 km/h used to shed 11 km/h there; now 76 km/h, the same as with no aids).
 - **Some** on a wheel and pedals keeps ABS and traction control, and lets the car slide. Brake or lift too sharply into a corner and the rear steps out. You can catch it with opposite lock, and if you don't, the car holds the slide at about 11° and eases it back instead of spinning. Understeer control lifts the throttle when you're at full lock and running wide.
 - **Off** on a wheel and pedals is how an F1 car really drives: no aids at all. On pedals, hold full brake as the car slows and the wheels lock. Get greedy with the throttle out of a slow corner and the rears spin and swing round. Squeeze the gas on, bleed the brake off, and catch the slides. On a controller, keyboard or touch screen, Off gets help underneath that stops spins (see "Harder levels with real consequences" below).
 
@@ -451,7 +454,7 @@ What makes the car honest without aids:
 - **The wheel helps you catch a slide.** When the rear steps out past 3°, the front wheels drift towards where the car is going, the way a castored wheel does in your hands. You add the rest of the opposite lock.
 - **You can hear and feel it.** The tyres squeal as a wheel starts to lock or spin. On a controller, the throttle trigger shakes with wheelspin, the brake judders as the wheels lock, and the left grip squirms when the car slides.
 
-The CPU drivers always drive with full aids. They still get no extra grip and no catch-up.
+The CPU drivers match you. When you drive with full aids, so do they. With some or no aids, they drive the way a racing driver would without them: the throttle fed in right to the tyres' limit, which full aids' traction control holds them about 1.5% short of (2% in a storm). Same car either way, no extra grip and no catch-up, and 0 spins over 60 races. Your pace and the rivals' ladder are still measured against the full-aids limit lap, so saved results keep their meaning.
 
 Measured with `node tools/handling-bench.mjs`. First, set moves: the car holds a steady corner, then one input changes for 3 s. Peak slide angle; "spun" means past 45°:
 
@@ -501,16 +504,31 @@ CPU races are unchanged (0 spins, 0 s off the road). The price: on Some or Off, 
 
 ### The engine is synthesised live
 
-There are no audio recordings. The engine is a physically informed model in the spirit of [Baldan et al.](https://core.ac.uk/download/53578982.pdf), running on the browser's audio thread. The car drives like a 2024 F1 car but sounds like a cross-plane V8, because the hybrid V6 is accurate but thin. A cross-plane V8 fires each bank of four cylinders at uneven intervals. That lumpy rhythm in each exhaust is the growl. Each bank has its own pipes, modelled as waveguides with reflections and losses, joined by a crossover pipe. On top of that there's a lopey idle, a bark on each upshift, a stuttering rev limiter, crackle on the overrun, gear whine, wind, road and kerb rumble, gravel, tyre squeal and wall thumps.
+There are no audio recordings. The engine is a physically informed model in the spirit of [Baldan et al.](https://core.ac.uk/download/53578982.pdf), running on the browser's audio thread. The car drives like a 2024 F1 car but sounds like a 3-litre V10 of the early 2000s, the scream fans still miss. The hybrid V6 is accurate but thin; before the V10 it was a cross-plane V8, whose growl made an F1 car sound like a muscle car.
 
-It was tuned by rendering a scripted lap offline and measuring it. Compared with the V6 it replaced:
+A 72° V10 fires evenly, its banks taking turns, so each bank's exhaust pulses evenly too: there's no lump, only pitch. The car's 4,000 to 12,800 rpm maps onto the V10's 4,500 to 19,000, where it fires 1,583 times a second. Engines with 8 or more cylinders carry strong harmonics at 3 and 5 times the firing note ([a musician's analysis of engine notes](https://www.carthrottle.com/news/musicians-analysis-engine-notes)), and that's the scream. Each bank has its own short primary pipe and tailpipe, modelled as waveguides with reflections and losses, joined by a crossover. On top of that there's a bark on each upshift, a stuttering rev limiter, crackle on the overrun, gear whine, wind, road and kerb rumble, gravel, tyre scrub and squeal, and hits.
 
-| Measure | V6 | V8 |
+Measured with `node tools/sound-bench.mjs`, flat out at 12,500 rpm in the chase view, against the V8 it replaced:
+
+| Measure | V8 | V10 |
 |---|---|---|
-| Growl at idle (how much the sound throbs 15 to 150 times a second) | 0.44 | 3.96 |
-| Low end under throttle (share of sound below 300 Hz) | 0.6% | 16.6% |
-| Full throttle vs lift-off | 15 dB louder | 9 dB louder |
-| 300 km/h vs idle | 11 dB louder | 12 dB louder |
+| Strongest tone | 584 Hz | 1,544 Hz (a V10's firing note at 18,750 rpm) |
+| Centre of the sound's brightness | 571 Hz | 1,195 Hz |
+| Share of the sound above 1.5 kHz, where the scream lives | 2.5% | 31.5% |
+| Share below 150 Hz (a pushing lap) | 14.6% | 3.4% |
+| Rasp throb at 9,000 rpm | 20.1% | 7.9% |
+
+The price is the chest: an even-firing V10 is smooth, so it throbs and thumps less than the V8 did. The low end that's left comes from the small differences between cylinders, which put a little sound on the crank's own rhythm. The tables below were measured on the V8 and stay as its record; the V10 holds or beats them on everything except the low end (a pushing lap: −18.2 LUFS, squeal heard as a slide starts 98% of the time, 6.9 dB louder from 150 to 300 km/h, revs 7.2 dB louder from 5,500 to 12,000 rpm).
+
+**Our own engine.** The V10 above was the first step. The engine now plays from a table of voices, and the one you hear is our own. At its core is a Lexus LFA-style V10: 4.8 litres revving to 9,500 rpm, howling around 790 Hz at the top, with a loud intake and a silencer bypass that opens high in the revs, as Yamaha tuned the LFA ([Yamaha](https://archive.yamaha.com/en/news_release/2009/20091021.html)). Two more engines are stacked on it, locked to its pitch so the three sound like one. The F1 V10 runs exactly an octave above and rises out of it from mid-revs under load, owning the top of each gear (subtler layers were too hard to hear, so they're bold): Lexus shaped the LFA's note after an F1 car at full revs. A flat-plane V8 runs 1.25 times as fast, so it fires exactly as often and its notes line up, while its different rhythm (the crank's own order) roughens the texture underneath and fades as the scream comes in. Rivals run the LFA alone. `VOICE=lfa node tools/sound-bench.mjs` measures any voice on its own.
+
+| Measure | F1 V10 | LFA V10 | Ours (stacked) |
+|---|---|---|---|
+| Strongest tone flat out at 12,500 rpm | 1,542 Hz | 772 Hz | 772 Hz |
+| Share above 1.5 kHz, flat out | 27.4% | 8.5% | 29.4% |
+| Rasp throb at 9,000 rpm | 8.3% | 18.0% | 16.7% |
+| Share below 150 Hz, a pushing lap | 3.2% | 5.5% | 4.9% |
+| Loudness of a pushing lap | −18.2 LUFS | −18.0 LUFS | −17.2 LUFS |
 
 ### Sound that tells you things
 
@@ -562,6 +580,32 @@ Measured with an offline rig that runs the game's own audio code:
 
 The worst case (you flat out, eight cars round you, walls both sides, under a deck) uses about a quarter of the audio thread's time on a laptop.
 
+### Moments that hit
+
+The loud moments used to have nowhere to go. Everything passed through one soft clip that capped the game at −8.9 dB, so a crash, a gearshift bark or a car screaming past was squashed into the same level as the engine. Now the master's ceiling is −1 dB, the true-peak limit of the loudness standard the game already follows (ASWG-R001), and the engine keeps its own clipping in its pipes. The hit itself skips both, and comes in after the raw squash, so it lands clean.
+
+A hit is three sounds: a thud whose pitch sinks, a crack of carbon, and for a crash, bits skittering away. In a crash everything else drops up to 10 dB and dulls to about 500 Hz, with a faint ring, then comes back over about a second. It's the stunned beat racing films use (*Rush*, *Ford v Ferrari*), and the idea behind DICE's HDR audio in Battlefield: for a moment the loudest, most important sound gets the room to itself.
+
+Your own car sounds different from each camera, as Gran Turismo 7 and Forza remix by view. Onboard you hear the airbox over your head and the gearbox under you, with the dull front side of the exhaust. From outside, the pipes point at you from behind and sound brighter, and the gearbox fades with distance faster than the exhaust does. Racing slicks scrub before they squeal: a rough, rubbery tearing that comes in a third of the way to a squeal, so the first hint of a slide is felt as grit.
+
+**The mix is raw**, after Battlefield's War Tapes: the whole master squashed hard and driven into lopsided clipping, like a camera on the pit wall. It started as an option beside a clean mix and won, so it's the only one.
+
+**The start.** At lights out every car used to drop from its launch revs to idle: the automatic gearbox has no clutch, so standing still its revs read 4,000, and the CPU drivers launch identically, so all seven then climbed in lockstep. Now each car holds its own launch revs (about 9,600 to 11,000) through its reaction time, dips as the clutch bites, flares with wheelspin, and hands over to its real revs when the car catches up, each at its own moment. Yours does the same unless you work the clutch yourself. No two engines are tuned quite alike (up to 1.2% apart), so a pack at the same speed beats like separate cars, not one drone. As the lights come on the crowd hushes and the place falls away under the revs, so lights out lands on a held breath. All of this is sound only; the physics never sees it.
+
+Measured with `node tools/sound-bench.mjs` (with the raw mix and the V10):
+
+| Measure | Before | Now |
+|---|---|---|
+| Loudest a sound can be | −8.9 dB | −1 dB |
+| Time the master squashes the mix by more than 1 dB | 2.9% | 0% |
+| A 25 m/s crash over the car you were hearing | 2.6 dB | 12.3 dB |
+| The car, half a second after a crash | level | 3.6 dB under, dulled |
+| Onboard vs chase view | same sound | 1.3 dB louder, the airbox howling over your head |
+| Lowest revs heard in the first second of a launch | 4,000 rpm, every car | 8,324 rpm |
+| Spread of the field's revs 1 s after lights out | none (all 4,000) | 9,875 to 10,784 rpm |
+| Loudness of a pushing lap | −18.9 LUFS | −18.2 LUFS |
+| Tyre squeal heard when it starts | 93% | 98% |
+
 ### Rivals drive the same car you do
 
 Seven CPU drivers race you over about 4 minutes: the lap count comes from how long the track takes, usually 3 or 4 laps. Pick the field on the track screen: **Club**, **Pro** or **Elite**, or **Solo** to chase your own ghost.
@@ -572,10 +616,13 @@ How they drive:
 - **Line and speed.** They follow the racing line and work out the fastest speed for every metre of it. Tyres can't brake and turn flat out at once, so braking that runs into a corner gets only the grip the turn leaves (plus a little: these tyres give more than a textbook friction circle). The fastest driver uses 97% of the grip, the same plan as the braking line, just inside full lock.
 - **Lanes.** Every car plans its lane at the point it's steering towards. A car alongside fences it in on that side, and a car pinned to the edge on a corner exit keeps a car's width. A car alongside is fenced where it actually is, not where the racing line would take it, so two cars go through a corner side by side instead of one turning in on the other. If it's coming across, they move away before it arrives.
 - **Following.** They never drive into the back of anyone. They leave just enough room to stop behind you even if you brake as hard as your car can, the safe-gap rule self-driving cars use ([Mobileye's RSS](https://arxiv.org/abs/1708.06374)), so they still sit right on your gearbox through the corners and take the slipstream. They watch where you're heading as well as where you are: a car drifting into their path counts before it gets there. On the bunched first lap they leave an extra car's length.
-- **Passing.** They wait in the slipstream and go for the inside of the next corner, or either side on a straight. They never stay out on the outside of a corner, where the longer path means they gain nothing.
-- **Yielding.** With no room beside a car that's level or ahead, they back out and tuck in behind. About to be lapped, they take the blue flag: off the line and a lift, so the leader gets by within about 15 seconds.
-- **Defending.** With a car tucked in behind and a corner coming, they make one move to cover the inside, before the braking zone, then hold it, as F1's [driving standards](https://www.formula1.com/en/latest/article/explained-everything-you-need-to-know-about-f1s-driving-standards-guidelines.6VnN5LyImVruJmzaq7kZbh.6VnN5LyImVruJmzaq7kZbh) allow. No moves under braking, none once your nose is alongside their rear wheels (that room is yours), and none against a car closing much faster.
-- **Mirrors.** A car coming up behind faster than it's slowing, that would hit them when they brake for the corner, gets out of the way: they move a car's width aside, quicker than a normal lane change.
+- **Passing.** They wait in the slipstream and go for the inside of the next corner, or either side on a straight. If you've shut the inside, they go round the outside.
+- **Hunting.** Stuck for 1.5 s close behind a car they're quicker than somewhere on that stretch, they go after it. That car stays their target, even once they've pulled out beside it, until they're past or the gap opens.
+- **Fighting.** Going for a gap or alongside a car, they dig deeper than the pace they can hold for a whole race: up to 4% more of the grip (never past the braking line's 97%), so they brake later and carry more speed. Only the attacker does this. Defenders who dig deeper too just cancel it out, and nobody gets past.
+- **The start.** Off the grid they hold their own lane on the run to the first corner and drift onto the line, instead of all diving for it at once.
+- **Yielding.** With no room beside a car that's clearly ahead, they back out and tuck in behind. Level with it, they hold their ground: the other car has to leave them room. About to be lapped, they take the blue flag: off the line and a lift, so the leader gets by within about 15 seconds.
+- **Defending.** With a car tucked in behind and a braking zone coming, they make one move to cover the inside, before they brake, then hold it until the braking is done, as F1's [driving standards](https://www.formula1.com/en/latest/article/explained-everything-you-need-to-know-about-f1s-driving-standards-guidelines.6VnN5LyImVruJmzaq7kZbh.6VnN5LyImVruJmzaq7kZbh) allow. No moves under braking, none once your nose is alongside their rear wheels (that room is yours), and none against a car closing much faster.
+- **Mirrors.** A car coming in hot, one that would hit them at 2 m/s or more when they brake for the corner, gets out of the way: they move a car's width aside, quicker than a normal lane change. A car just sitting on their gearbox doesn't.
 - **Pressure.** A driver with a faster car glued to their gearbox may brake too late into a corner, run wide and leave the inside open. Cool heads crack less often. On these twisty tracks the car in front usually holds the inside, so this is where most passes come from, as on tight street circuits.
 
 **The tow is new physics for everyone.** Right behind another car you get up to 25% less drag, fading out over 40 m. That works for you too.
@@ -621,6 +668,33 @@ The rivals used to cause most of their own crashes. A race bench (`node tools/ra
 Passes fell because many of the old ones were cars bumping each other out of the way. Cars now get past the slow car twice as fast.
 
 Borrowed: the safe following gap from [Mobileye's RSS](https://arxiv.org/abs/1708.06374); one defensive move, no moves under braking and the overlap rule from F1's driving standards; and from [Gran Turismo Sophy](https://ai.sony/blog/dont-cross-that-line-how-our-ai-agent-learned-sportsmanship), the lesson that a driver punished for every touch turns timid, so only the touches that are your fault count (rear-ending, moving across into a car beside you). Fixing these also found a game bug: on one figure-eight track, cars on two stretches side by side touched through the barrier between them at up to 107 m/s. Cars now only touch when they're within 30 m of each other along the lap.
+
+#### A closer field
+
+Play testing also said a bunch of rivals got stuck at the back while 1 or 2 drove off. To split pace from traffic, a bench (`node tools/spread-bench.mjs`, 20 Pro races on 10 tracks) runs each race, then each driver alone from the same grid slot. The winner finished 13.6 s ahead of last. 9.1 s of that was pace: a Pro field spanned 1.2% to 4.5% off the limit, plus up to ±1.2% of form on the day, so the fastest and slowest could be 5% apart, about 3 s a lap. The other 4.5 s or so was traffic, nearly all of it on lap 1, where the pack queues through the opening corners while the pole sitter has clean air.
+
+Each field now spans 2% (Club 5.25% to 7.25%, Pro 1.85% to 3.85%, Elite 0 to 2%), about a real F1 grid's spread, with the middle where it was, and form on the day is ±0.5%. Winner to last fell from 13.6 s to 10.8 s, and P2's gap from 2.8 s to 2.3 s. Side by side rose from 29 s to 35 s a race, and the finishing order follows pace less strictly (rank correlation 0.85 to 0.76): closer cars swap places more. Touches stayed the same.
+
+The lap-1 queue resisted every fix tried: dropping the first-lap extra gap, a shorter following margin, a longer tow, a grid closer to pace order, and rivals that pull away as soon as the car ahead does. Each moved winner-to-last by 1 s at most, and most traded it for more touches. A short race makes lap 1 count for a lot.
+
+#### Racers, not passengers
+
+Play testing said the safer rivals were scared to pass. The race bench agreed: faster rivals sat behind a mid-pack player for 50 s a race and passed them 0 times after the start. A fourth field tests that: the blind robot at 86% grip, about 3.8% off the limit and slower than 5 of the 7 rivals. Five things were holding them back. They planned off-line braking as if downforce didn't help, so any move meant braking early. They only ever tried the inside, which a defender always shut. A defence fired whenever a corner was within 160 m, which on these tracks is most of the lap. Pulled out to pass, they stopped counting the car as in their way, forgot the attack and tucked back in. And they braked hard for a car level with them, or dodged one that was only following closely.
+
+Shipped version against now, 60 races per field (these tracks have changed since the table above, so the numbers differ from it):
+
+| Per 60 races | Before | After |
+|---|---|---|
+| Passes, CPU only | 449 | 1,011 (2.3×) |
+| Side by side, CPU only, per race | 13 s | 29 s |
+| Touches caused by rivals, CPU only | 27 | 28 |
+| Mid-pack robot: faster rivals stuck behind it, per race | 50 s | 26 s |
+| Mid-pack robot: side by side with it, per race | 4 s | 21 s (5×) |
+| Mid-pack robot: rivals pass it after the start, per race | 0.0 | 0.6 |
+| Touches caused by rivals, the three blind-robot fields | 79 | 166 |
+| Hard touches (over 4 m/s), all four fields | 473 | 351 |
+
+The price of fighting is contact: against a robot that never gives room, rivals now cause twice as many touches, because they hold their ground instead of backing off. Hard touches still fell.
 
 ### Every device drops the same band
 
@@ -803,10 +877,13 @@ tools/corner-bench.mjs      Measures how harsh the circuits are: slow corners pe
 tools/line-bench.mjs        Measures the braking line: robot drivers that only read its colours drive 30 tracks
 tools/brake-bench.mjs       Measures braking: how fast it shows on screen, and how forgiving the trigger is
 tools/handling-bench.mjs    Measures each driving aids level: set moves, robot drivers of different skill, CPU races
-tools/race-bench.mjs        Measures race craft: whole races, who touches whom, passes, and time stuck behind a slow car
+tools/race-bench.mjs        Measures race craft: whole races, who touches whom, passes, fights, and time stuck behind a slower car
+tools/spread-bench.mjs      Measures why the field spreads out: each race against every driver alone, pace against traffic
 tools/gearbox-bench.mjs     Measures the gearboxes: launches, shift points, downshifts, and robots that shift like people
 tools/frame-bench.mjs       Measures frame time: races in real Chrome at a MacBook Air's screen size and times every pass
 tools/sound-bench.mjs       Measures the sound: a robot's lap through the game's own synth, for loudness, squeal and speed you hear
+tools/fit-grade.py          Fits the colour grade to reference photos: lightness, contrast, shadows, strongest colours, colourfulness, road colour
+tools/sky-encode.py         Turns a photographed sky (.hdr) into the game's dawn and sunset sky textures
 textures/                   Photo-scanned ground, road, gravel, bark, shutters and facades (CC0), and the tree atlases, 27 MB
 lib/three.min.js            three.js r147 with its Sky and Pass examples, served with the game (one file, no CDN), patched to compile shaders in parallel
 ```
@@ -815,9 +892,29 @@ Built with [three.js](https://threejs.org) r147 and the Web Audio API. No other 
 
 ### The car model
 
-The car is built in code from the 2024 FIA Technical Regulations, not downloaded. It has a 3.6 m wheelbase, is 2.0 m wide and 0.95 m tall, and runs 18-inch wheels on 720 mm tyres (305 mm wide at the front, 405 mm at the rear). It has a four-element front wing, halo, sidepods, floor, diffuser, a rear wing with DRS flap and beam wing, and visible suspension. The rain light flashes under heavy braking, as it does when a real car harvests energy.
+The car is built in code from the 2024 FIA Technical Regulations, not downloaded. It has a 3.6 m wheelbase, is 2.0 m wide and 0.95 m tall, and runs 18-inch wheels on 720 mm tyres (305 mm wide at the front, 405 mm at the rear). It has a four-element front wing, halo, sidepods with cooling louvres, floor, diffuser, a rear wing with DRS flap, actuator pod and beam wing, rear brake ducts with their winglets, and working suspension. The details you stare at from the chase camera are there too: mirrors with real glass that shows the sky, on stalks with a vane; the T-camera and antenna on the airbox; padded headrest wings; and a helmet striped in the team's colour. The driver's head leans out in corners, nods under braking and turns where the wheel points. The rain light and the LED strips on the rear-wing endplates flash under heavy braking, as they do when a real car harvests energy. The tyres follow rFactor 2's tyre shader: rubber is a charcoal grey (sRGB 53), not black, which in warm light had read as brown. The tread is matte where it meets the road and darker at the shoulders, with only a trace of scuffing and shed rubber: more read as gunk from the chase camera. The sidewall is satin, lettered in the compound's colour as Pirelli marks it: yellow for the medium slick, green for intermediates, blue for full wets. Intermediates and wets carry their grooves.
+
+**The suspension works.** Each corner is laid out like a 2024 car's, with the six members the rules allow ([Autosport](https://www.autosport.com/f1/news/how-does-a-formula-1-car-work-wings-diffusers-and-more-explained-4982275/4982275/)): upper and lower wishbones, a pushrod at the front and a pullrod at the rear (as Ferrari and Alpine ran them, per [Motorsport.com](https://www.motorsport.com/f1/news/f1-what-is-difference-pushrod-pullrod-suspension/10579614/)), a track rod that steers, a toe link, and the rear driveshafts. Every member is a slim carbon aerofoil, chord along the airflow, not a round stick. Inside each wheel sits a carbon brake drum, and the front ones carry an intake scoop. The rear brake-duct fences and their winglets now ride on the wheel, as on the real car. The wheels stay on the road while the body dives, squats and rolls on its springs above them. The arms are one skinned mesh: inboard ends ride the chassis and outboard ends ride the wheel, the same way [Unreal's double-wishbone rig](https://dev.epicgames.com/documentation/unreal-engine/how-to-build-a-double-wishbone-suspension-vehicle-in-unreal-engine) ties the arm tips to the wheel.
+
+Before, the whole car tipped as one piece. Under hard braking the front wheels sank 145 mm into the road and the rears floated 128 mm above it. Now all four stay on the road (0 mm in both braking and cornering). The body still dips 1 degree per g so you can see a car brake, capped at 1 degree, since past that the front wing would touch the tarmac. Real cars run 30 to 35 mm of front ride height ([F1 Chronicle](https://f1chronicle.com/formula-1-car-ride-height)) and pitch about a quarter of that. Cost per car: 1 more draw call (27 to 28) and 4% more triangles.
 
 Measured against those rule-book sizes (length, width, height, wheelbase, wheel size, both tyre widths), the old downloaded kit car was off by 55% on average: its wheels were 83% too big and it stood 70% too tall. The built car is off by 0.1%. It draws in the same time (3.5 ms a frame at 1280 × 720 on Apple M4, against 3.6 ms) and saves a 223 KB model download plus the loader script.
+
+### The liveries
+
+![Rival teams on the grid: each with its own design, title sponsor and race number on the shark fin](docs/liveries.jpg)
+
+Every team on the grid has its own livery, so rivals read as rival teams, not one car in ten colours. The designs come from what livery designers praised and criticised across every 2025 and 2026 F1 car ([The Race's designer verdicts, 2025](https://www.the-race.com/formula-1/best-worst-f1-2025-liveries-designer-verdict) and [2026](https://www.the-race.com/formula-1/ranking-2026-f1-liveries-worst-to-best/)): one base colour and one accent, lines that follow the bodywork, and a big race number on a clean field. There are four designs:
+- **Sweep:** the accent along the lower sidepods under a gold pinstripe rising to the tail, like Haas's swoops.
+- **Split:** the engine cover in the accent above a line falling to the tail, edged with a pinstripe, like Ferrari's 2026 car.
+- **Fade:** the paint breaks into a dot gradient toward the tail and ends in gloss black, like Aston Martin's.
+- **Blade:** an accent band climbing the sidepods, with a stripe down the nose.
+
+Each team also gets one of three title sponsors (Snapback, Elastica, Twang) and its own number, on the shark fin and the nose. Sponsors sit where real ones do: sidepods, engine cover, rear-wing endplates, across the rear wing for the chase camera, and a technical partner on the nose. Each is drawn once for every place it goes, at that panel's own shape, on a 2048 px sheet. The old ones were stretched up to 3.4 times and clipped.
+
+The finish follows the real cars. The paint is gloss, since 2026 cars went back to it ([The Race](https://www.the-race.com/formula-1/ranking-2026-f1-liveries-worst-to-best/)), and the vinyl decals are glossier still. Bare carbon runs below the floor line, as on every car since 2022 ([Planet F1](https://www.planetf1.com/features/why-f1-livery-black-carbon-fibre)), and the wings show 2x2 twill weave up close. There are panel joints with fasteners, rubber specks thrown up behind the front tyres, and soot round the exhaust. The wings were flat-shaded, so gloss lit every facet up as a checker. Their surfaces are smoothed now.
+
+Judged by a CLIP model (ViT-L/14) on 9 identical showroom shots, old car against new: "a real full-size F1 car" over "a toy model" 89.8% → 93.9%, so it reads as a toy 10.2% → 6.1% of the time. "A professional modern team livery with sponsors" over "a plain racing car with simple stickers" has a median of 80.6% → 93.8%, and 33% → 72% from the chase camera. "A real photograph" over "a video game screenshot" stays under 9% on every shot (median 0.3% → 0.6%). The shape and the lighting still give it away as a game. On the software renderer, a close-up takes the same time to draw, give or take noise (1349 ms against 1371 ms).
 
 ### Six settings, two of them street circuits
 
@@ -832,9 +929,11 @@ Every circuit is built in one of six settings, each made from what famous circui
 - **City (street circuit):** stone and brick blocks with shop fronts and awnings, plane trees and lamp posts along the pavement, side streets, and a downtown of glass towers.
 - **Alpine:** pasture and conifer woods in a valley ringed by ridged, snow-capped mountains.
 
+**Painted run-off on the modern circuits.** Parkland and desert circuits trade their gravel traps for painted asphalt run-off, as Paul Ricard did: it goes exactly where the traps would (on the outside of each corner, as deep as the bend asks, up to 26 m, and never onto another part of the lap), and the straights and the insides of corners keep their grass. Nearest the track is the Blue Zone, abrasive blue bands on black tarmac; the back 45% is the deeper Red Zone, which drags harder (about 0.1 g and 0.25 g, where gravel drags 0.7 g). Sources: [Wikipedia, Circuit Paul Ricard](https://en.wikipedia.org/wiki/Circuit_Paul_Ricard), [EssentiallySports on the red and blue lines](https://www.essentiallysports.com/f1-news-why-are-there-red-blue-lines-on-the-french-gp-circuit), [Autosport on asphalt over gravel at Silverstone](https://www.autosport.com/f1/news/silverstone-chooses-asphalt-run-offs-over-gravel-5011384/5011384/).
+
 Street circuits run between 1 m walls with the FIA's 6 m debris fence on top (homologated for 2025), fans along the pavement behind them, and no gravel. They're the city's own roads closed for the weekend, as at Monaco, Baku or Singapore: side streets with pavements, lane lines and traffic lights run off the circuit and stop at its barrier, and the circuit keeps the public road's worn centre line and zebra crossings. Every setting gets sponsor footbridges over the fastest straights, grandstands round the outside of the biggest braking zones, TV camera towers and a big screen showing the circuit map.
 
-**The tunnel.** Ocean town, City and Alpine circuits get a tunnel of up to 500 m on their longest flat, gentle bend, after Monaco's: cream tiled walls with a dark band, a two-rail steel barrier with sponsor banners, two rows of cool-white LED lamps where the walls meet the roof, and in the ocean town the outside of the bend opens to daylight through a row of piers. Buildings sit on top in town, rock in the mountains. Inside, a lighting mask shuts out sun and sky, so everything (the car included) is lit by the lamps alone. The camera's exposure opens up 1.6 stops over about a second in the tunnel and closes down faster at the exit, so the way out blazes white for a moment, as on a Monaco onboard. The engine sound booms: the roof answers like a deck overhead, and the reverb tail runs about 3 s instead of 1 (measured offline: 17 dB more ring half a second after lifting off).
+**The tunnel.** Ocean town, City and Alpine circuits get a tunnel of up to 500 m on their longest flat, gentle bend, after Monaco's: cream tiled walls with a dark band, a two-rail steel barrier with sponsor banners, two rows of cool-white LED lamps on cable trays where the walls meet the roof, pairs of jet fans under the roof about every 100 m, green exit signs every 25 m and an SOS station every 150 m (the spacing the EU's tunnel directive sets), and in the ocean town the outside of the bend opens to daylight through a row of piers. Each mouth has a concrete portal. Buildings sit on top in town, rock in the mountains. The box casts the sun's shadow like any building, and inside a lighting mask shuts out sun and sky, so everything is lit by the lamps alone. The two dozen lamps nearest the car light as real lamps do, so light pools under each one and bands of light sweep over the car; the rest are an even fill. The camera's exposure opens up 1.6 stops over about a second in the tunnel and closes down faster at the exit, so the way out blazes white for a moment, as on a Monaco onboard. The engine sound booms: the roof answers like a deck overhead, the reverb tail runs about 4.9 s instead of under 1 (measured offline; it was 1.8 s), longer but no louder, as tiled tunnels ring for 5 to 10 s, and the jet fans roar overhead with their 200 Hz blade tone, a pair beating slowly.
 
 **The place sounds like itself.** Under the engine each setting has its own soundscape: surf swelling every 7 s and gulls by the sea, traffic rumble and a far-off horn in the city, wind and birdsong in the country, cowbells in the mountains, desert wind. It starts as the circuit is revealed, sits 15 to 26 dB under a flat-out engine, and the tunnel shuts it out.
 
@@ -965,6 +1064,15 @@ What the scores taught:
 - **Stronger haze, cloud cover, fill light and building colour were neutral.** Rendering at full resolution scored lower, at both full-frame and tile scale.
 - **The images are still too smooth.** Photos have a power-spectrum slope near −2.0 (fine detail falls off slowly). The game's ground is about −2.9 before and after this change. Closing that gap without the extra detail looking computer-made is the next problem.
 
+### Barriers and fences built like the real thing
+
+The sponsor boards were flat coloured sheets with a word on, and the debris fence was a see-through sheet painted with big wire crosses. Up close neither looked real. Now they're built the way a Grand Prix circuit builds them:
+
+- **Banners on a guardrail.** Each sponsor is a 5.3 m printed banner tied over a steel double W-beam guardrail, which runs from 25 cm to 1 m on posts every 2 m. It's open underneath, so you see the posts and grass below it. The banner has a hem top and bottom with a brass eyelet every 50 cm and a black cable tie through each one. The banners overlap at the seams, the rail's ridges show through the cloth, and the print is faded by the sun. On street circuits the banners hang on 2.5 m concrete blocks that reach the road. A whole number of banner runs fits each lap, so no logo is cut in half at the line. (This rule comes from [SideFX's F1 simulator track work](https://www.sidefx.com/community/f1-simulator-track-modelling-barrier-generation/).)
+- **Sponsors laid out like real signage.** Each has a mark, a wordmark and a line of small print, drawn at twice the old resolution (256 pixels a metre).
+- **A real debris fence.** It follows [FIA Standard 3502](https://FIA.com/sites/default/files/fia_standard_3502-2018_debris_fences.pdf) and [Geobrugg's](https://www.geobrugg.com/en/Debris-Fence-203576,7859.html) homologated fences: 50 mm chain-link diamonds of 4 mm wire, steel cables every 50 cm, steel I-beam posts every 4 m, and a top metre that leans 45 degrees in over the track on an arm from each post. Each wire is worked out exactly over the pixel it covers, so a close fence shows every wire and a far one fades to the grey haze real chain-link becomes, without crawling.
+- **Marshal posts** get a window band facing the track, an overhanging roof, and a flag light panel on a post beside them.
+
 ### Trackside that has been used
 
 Real circuits are worn. The pit building, stands, gantry, barriers, tarmac and gravel now show it:
@@ -1045,7 +1153,7 @@ Blur alone isn't enough. A study run with Disney on a commercial racing game ([S
 | Edge rate, cockpit | 37 | 55 |
 | Ground flow, chase camera (eye heights per second) | 21 | 28 |
 
-- **Debris fencing on every barrier**, as at real Grade 1 circuits, with a post every 4 m. At 300 km/h about 20 posts a second flick past.
+- **Debris fencing on every barrier**, as at real Grade 1 circuits, with an I-beam post every 4 m. At 300 km/h about 20 posts a second flick past.
 - **The camera squats at speed**, from 4 m up to 2.9 m and a metre closer. Slow corners keep the high view for reading the track.
 - **The car blurs by its own motion.** The wheels blur round their axles, so the sidewall lettering smears into a ring instead of strobing.
 - **The camera rides on a spring**, like a camera car that can't change speed as fast as an F1 car. Braking pulls the car up close, power lets it pull away, and corners swing it across the frame (under 4% of the screen). A lap rig measured the car's own smear every frame and showed a smooth spring alone barely blurs a car, just as in real tracking shots. What smears a car on film is vibration between camera and car. Shaking the camera's aim worked but moved the whole background, which cost distant detail, so the car's own chassis now chatters at 9 to 18 Hz, like a stiffly sprung F1 car at speed, and the camera holds steady (kerbs and grass still jolt it). Above 200 km/h the car visibly blurs in 37% of frames (before: 0%), and distant scenery keeps its detail.
@@ -1107,7 +1215,7 @@ All of it runs on the graphics card from your car's position, so it costs nothin
 
 - Sky: Preetham, Shirley & Smits, *A Practical Analytic Model for Daylight* (1999), via the three.js `Sky` example (MIT). Tone curve: Khronos PBR Neutral (2024). Colour chart: X-Rite ColorChecker reference values.
 - Ribbon physics: Kugelstadt & Schömer, *Position and Orientation Based Cosserat Rods* (2016). XPBD: Macklin, Müller & Chentanez (2016).
-- Photo-scanned textures, CC0 from [Poly Haven](https://polyhaven.com): Asphalt Track (Dimitrios Savva), Grass Ground (Charlotte Baglioni), Gravel Floor (Jenelle van Heerden, Matterfield), Bark Brown 02 (Rob Tuytel). Kept as fine detail over the measured colours. Scanned models, baked into impostors: Island Tree 02, Tree Small 02, Jacaranda Tree, Fir Tree 01, Quiver Tree 02, Searsia Lucida, Shrub 02, Grass Medium 01 and the Modular Urban Apartments facade kit.
+- Photo-scanned textures, CC0 from [Poly Haven](https://polyhaven.com): Asphalt Track (Dimitrios Savva), Grass Ground (Charlotte Baglioni), Gravel Floor (Jenelle van Heerden, Matterfield), Bark Brown 02 (Rob Tuytel). Kept as fine detail over the measured colours. Photographed skies at dawn and sunset, CC0 from Poly Haven: Belfast Sunset (Dimitrios Savva, Greg Zaal, sky edits Jarod Guest) and Evening Road 01 (Sergej Majboroda, sky edits Jarod Guest). Scanned models, baked into impostors: Island Tree 02, Tree Small 02, Jacaranda Tree, Fir Tree 01, Quiver Tree 02, Searsia Lucida, Shrub 02, Grass Medium 01 and the Modular Urban Apartments facade kit.
 - Mountain relief bump: Mikkelsen, *Bump Mapping Unparametrized Surfaces on the GPU* (2010). Copse layout: a Thomas cluster point process (Thomas, 1949), as used for tree patterns in forest ecology.
 - People: [MakeHuman](https://static.makehumancommunity.org) figures, clothes and poses (CC0) via the MPFB 2 Blender add-on: system assets, shirts01, pants01, poses01 and poses03, and the MakeHuman system poses (poses by callharvey3d, DredNicolson and sohh). Pose statistics: COCO 2017 keypoints (Lin et al., *Microsoft COCO*, 2014; annotations CC BY 4.0).
 - Engine synthesis approach: Baldan, Lachambre, Delle Monache & Boussard, *Physically informed car engine sound synthesis* (2015).
