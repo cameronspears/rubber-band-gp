@@ -12,6 +12,7 @@ const threeSrc = await (await fetch('https://cdn.jsdelivr.net/npm/three@0.147.0/
 const HTML = readFileSync(GAME, 'utf8'), L = HTML.split('<script>').pop().split('</script>')[0].split('\n');
 const grab = (from, to) => { const a = L.findIndex(l => l.includes(from)), b = L.findIndex((l, i) => i > a && l.includes(to)); if (a < 0 || b < 0) throw new Error('index.html changed shape near: ' + from); return L.slice(a, b).join('\n'); };
 const pick = re => L.filter(l => re.test(l)).join('\n');
+new Function(L.join('\n'));   // the whole game must parse: the steps below read pieces of it as text, so a break elsewhere would slip past them
 let seed = 1; Math.random = () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646;
 
 // 1. A lap: the CPU drivers' full-pace plan on a real circuit, as the robot in gearbox-bench drives it.
@@ -47,6 +48,7 @@ let W = patch(W0, 'const ctr = gear + road + scrub;', '__T.sq = squeal * this.ga
 W = W.replace(/L\[n\] = (.*?);\s*R\[n\] = (.*?);/, (m) => m + ' __T.tick(this);');
 W = patch(W, 'l = CEIL * sat(ml / CEIL);', '__T.bus = ml; l = CEIL * sat(ml / CEIL);');   // the master bus, just before its ceiling
 const CEIL = +W.match(/CEIL = ([\d.]+)/)[1];
+if (process.env.VOICE) W = W.replace(/const V = VOICES\.\w+/, 'const V = VOICES.' + process.env.VOICE);   // VOICE=lfa node tools/sound-bench.mjs
 const __T = { sq: 0, bus: 0, tick: null }, sr = 48000;
 class AWP { constructor() { this.port = { postMessage() {} }; } }
 const build = src => { let P; new Function('sampleRate', 'AudioWorkletProcessor', 'registerProcessor', '__T', src + "\nregisterProcessor('car-audio', Car);")(sr, AWP, (n, c) => { P = c; }, __T); return P; };
@@ -163,8 +165,6 @@ const view = V => { const m = mono(render(Array(240 * 3).fill([9000, 0.8, 200 / 
   return [lufs([m.subarray(sr)]), 100 * energy(h, 1, 3) / energy(m, 1, 3)]; };
 const vs = [[1.6, 0.1], [10.5, 1], [16, 1]].map(view);
 console.log(`  Camera                   onboard ${f(vs[0][0])} LUFS, ${f(vs[0][1])}% above 1.5 kHz; chase ${f(vs[1][0])}, ${f(vs[1][1])}%; far chase ${f(vs[2][0])}, ${f(vs[2][1])}%`);
-const raw = render(lap.slice(0, 240 * 30), { world: () => ({ raw: 1 }) }), cl30 = render(lap.slice(0, 240 * 30)), pl = x => truePeak(x.out) - lufs(x.out);
-console.log(`  Raw mix (first 30 s)     ${f(lufs(raw.out))} LUFS vs clean ${f(lufs(cl30.out))}; peak over loudness ${f(pl(raw))} dB vs clean ${f(pl(cl30))}`);
 // The launch, as updateAudio sends it: a Pro field held at launch revs on the grid, then 3 s from lights out at 60 fps.
 // Heard revs should stay up off the line (the automatic's physics alone sits at idle), and each car hand over on its own.
 { const T = E.simulate(204, E.SIZES.m), me = E.newCarState(T, 'auto'), R = E.makeRace(T, 'pro', me, 3), g = [], inp = { steer: 0, thr: 1, brk: 0, clutch: 0, shift: 0 }, rv = R.cars.map(() => []);
@@ -172,6 +172,14 @@ console.log(`  Raw mix (first 30 s)     ${f(lufs(raw.out))} LUFS vs clean ${f(lu
   for (let i = 0; i < 180; i++) { for (let k = 0; k < 4; k++) E.raceStep(R, inp, 1 / 240); R.cars.forEach((o, n) => { if (o !== me) rv[n].push(E.launchRev(g[n], o, 1 / 60)); }); }
   const cs = rv.filter(r => r.length), low = Math.min(...cs.map(r => Math.min(...r.slice(0, 60)))), sp = cs.map(r => r[60]);
   console.log(`  Launch                   lowest revs heard in the first second ${f(low, 0)} rpm; at 1 s the field spans ${f(Math.min(...sp), 0)} to ${f(Math.max(...sp), 0)} rpm`); }
+// Pitch and brightness flat out at 12,500 rpm, chase view: the strongest tone (a screaming F1 V10 at 19,000 rpm puts its
+// firing note at 1,583 Hz), the spectral centroid, and the share of the sound above 1.5 kHz where an engine's scream lives.
+{ const m = mono(render(Array(240 * 2).fill([12500, 1, 280 / 3.6, 0.02, 0, 0, 0]))).subarray(sr, sr * 2), N = 32768, re = new Float64Array(N), im = new Float64Array(N);
+  for (let i = 0; i < N; i++) re[i] = m[i] * (0.5 - 0.5 * Math.cos(2 * Math.PI * i / N));
+  for (let i = 1, j = 0; i < N; i++) { let b = N >> 1; for (; j & b; b >>= 1) j ^= b; j ^= b; if (i < j) { [re[i], re[j]] = [re[j], re[i]]; [im[i], im[j]] = [im[j], im[i]]; } }
+  for (let len = 2; len <= N; len <<= 1) { const a = -2 * Math.PI / len; for (let i = 0; i < N; i += len) for (let k = 0; k < len / 2; k++) { const c = Math.cos(a * k), d = Math.sin(a * k), xr = re[i + k + len / 2] * c - im[i + k + len / 2] * d, xi = re[i + k + len / 2] * d + im[i + k + len / 2] * c; re[i + k + len / 2] = re[i + k] - xr; im[i + k + len / 2] = im[i + k] - xi; re[i + k] += xr; im[i + k] += xi; } }
+  let pk = 0, pf = 0, tot = 0, cen = 0, hi = 0; for (let k = 1; k < N / 2; k++) { const fq = k * sr / N, e = re[k] * re[k] + im[k] * im[k]; tot += e; cen += fq * e; if (fq > 1500) hi += e; if (fq > 60 && e > pk) { pk = e; pf = fq; } }
+  console.log(`  Flat out at 12,500 rpm   strongest tone ${f(pf, 0)} Hz, centroid ${f(cen / tot, 0)} Hz, ${f(100 * hi / tot)}% above 1.5 kHz`); }
 // Wind on its own at 300 km/h: low whoosh against high hiss
 const bed = mono(render(Array(240 * 3).fill([9000, 0.6, 300 / 3.6, 0.02, 0, 0, 0]), { Proc: BedProc }));
 const wl = lowpass(lowpass(bed, 700), 700), wh = highpass(highpass(bed, 2000), 2000);
