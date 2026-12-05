@@ -444,7 +444,7 @@ const store = { get(k) { try { return JSON.parse(localStorage.getItem(k)); } cat
 const S = 22;            // metres per band unit
 const W = 16;            // track width (m)
 const ROAD_Y = 0.06;     // tarmac sits this far above the ground; the car drives on it
-const SVC = { from: 5.5, w: 3.5 };   // the service road behind the barrier: its near edge off the barrier's face, its width (m)
+const SVC = { from: 5.5, w: 3.5, join: 160 };   // the service road behind the barrier: its near edge off the barrier's face, its width, the longest break in the barrier it carries on across (m)
 const SHOULDER = 7.5;   // m of level ground past the last thing built beside the road: more than a ground square's diagonal (5 m grid), so every square an edge crosses is level and no edge hangs over a slope
 const VERGE = 0.02;      // the graded ground beside the road sits this far under the road line: the tarmac edge stands 8 cm proud, like a real verge
 const RB = 1.7;          // band width as a contact distance (units) -> min gap between track centrelines
@@ -4273,14 +4273,20 @@ function* buildScenery(T, details) {   // yields between its biggest parts: a fr
   // recovery vehicles): 3.5 m of asphalt, SVC.from m behind the barrier's face, past the marshal posts and floodlights,
   // on the level shelf with everything else built. Only where the barrier runs, clear of every other part of the lap,
   // and in runs of at least 40 m; never on a street circuit (its own pavements serve) or beside the pit garages.
-  const svc = bars.map((b, s) => { const sg = s ? 1 : -1, on = new Uint8Array(T.M);
-    for (let i = 0; i < T.M; i++) { const d = b.o[i] + SVC.from + SVC.w, [x, z] = at(i, 0, sg * (d + 0.5));
-      on[i] = !T.street && b.ok[i] && b.ok[wi(i + 1)] && !(sg === ps && T.pitLane && (pitWin(i) || T.pitLane(i))) && clearOf(x, z, d) ? 1 : 0; }
+  // Where the barrier breaks for a bridge's ramp or a stretch close to another road, the road carries on across the gap
+  // (up to SVC.join m) if the ground there is clear, on a line eased between the barrier's offsets either side.
+  const svc = bars.map((b, s) => { const sg = s ? 1 : -1, ro = new Float32Array(T.M), on = new Uint8Array(T.M), J = Math.round(SVC.join / T.ds);
+    const pits = i => sg === ps && T.pitLane && (pitWin(i) || T.pitLane(i)), base = i => !T.street && b.ok[i] && !pits(i);
+    for (let i = 0; i < T.M; i++) ro[i] = base(i) ? b.o[i] + SVC.from : 0;
+    for (let i = 0; i < T.M; i++) if (ro[i] && !ro[wi(i + 1)]) { let n = 1; while (n <= J && !base(wi(i + n))) n++;
+      if (n <= J) for (let k = 1; k < n; k++) { const j = wi(i + k); if (pits(j) || inTun[j]) break; ro[j] = lerp(ro[i], ro[wi(i + n)], smooth(0, 1, k / n)); } }
+    for (let i = 0; i < T.M; i++) { const d = ro[i] + SVC.w, [x, z] = at(i, 0, sg * (d + 0.5)); on[i] = ro[i] && ro[wi(i + 1)] && clearOf(x, z, d) ? 1 : 0; }
     for (let i = 0; i < T.M; i++) if (on[i] && !on[wi(i - 1)]) { let n = 0; while (n < T.M && on[wi(i + n)]) n++; if (n * T.ds < 40) for (let k = 0; k < n; k++) on[wi(i + k)] = 0; }
-    return on; });
-  bars.forEach((b, s) => { for (let i = 0; i < T.M; i++) if (svc[s][i]) builtReach[s ? 0 : 1][i] = Math.max(builtReach[s ? 0 : 1][i], b.o[i] + SVC.from + SVC.w); });
+    for (let i = 0; i < T.M; i++) if (!on[i] && !on[wi(i - 1)]) ro[i] = 0;   // keep the offsets only where the road is drawn (a run's last sample ends its last stretch)
+    ro.on = on; return ro; });
+  bars.forEach((b, s) => { for (let i = 0; i < T.M; i++) if (svc[s][i]) builtReach[s ? 0 : 1][i] = Math.max(builtReach[s ? 0 : 1][i], svc[s][i] + SVC.w); });
   T.svc = svc; T.reach = builtReach; yield* groundSteps(T);   // the shelf now reaches past the pit lane, the tunnel and the service road too
-  bars.forEach((b, s) => { const sg = s ? 1 : -1; for (const h of [0, 0.5]) details.add(new THREE.Mesh(strip(T, i => svc[s][i] ? [sg * (b.o[i] + SVC.from + SVC.w * h), sg * (b.o[i] + SVC.from + SVC.w * (h + 0.5))].sort((p, q) => p - q) : null, 0.06, 14, null, (x, z) => T.groundAt(x, z)), mats.tarmac)); });   // draped on the ground in two halves, so it follows the land where the shelf gives way to a slope
+  svc.forEach((ro, s) => { const sg = s ? 1 : -1; for (const h of [0, 0.5]) details.add(new THREE.Mesh(strip(T, i => ro[i] ? [sg * (ro[i] + SVC.w * h), sg * (ro[i] + SVC.w * (h + 0.5))].sort((p, q) => p - q) : null, 0.06, 14, i => ro.on[i], (x, z) => T.groundAt(x, z)), mats.tarmac)); });   // draped on the ground in two halves, so it follows the land where the shelf gives way to a slope
   // Floodlight poles (FLOOD), for night: 16 m tall every 64 m each side, staggered so one stands every 32 m, as along
   // Losail's lap, behind the debris fence with a bank of lamps on top leaning out over the track. Wherever that leaves
   // a stretch with no lamp within 36 m (no barrier there: a bridge, the pits, another part of the lap close by), a
