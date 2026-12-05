@@ -2794,7 +2794,6 @@ function retainOf(T) {
   const runs = [], pass = [[-1, 1], [1, 1], [-1, -1], [1, -1]];   // cuts first: a wall is drawn from the road it faces
   pass.forEach(([sg, way], pn) => {
     const steep = (i, q) => way * (g(i, sg * (q + 1)) - g(i, sg * q)) > 0.4, raw = Array.from({ length: M }, (_, i) => {
-      if (T.span[i] === 1) return null;   // a bridge's deck has its abutments and its own sides
       for (let o = hw + 2; o <= hw + RETAIN.reach; o++) { if (way * (g(i, sg * (o + 5)) - g(i, sg * o)) <= RETAIN.rise) continue;
         let s = o, e = o + 5; while (s < e && !steep(i, s)) s++; while (e > s && !steep(i, e - 1)) e--; while (e < o + 12 && steep(i, e)) e++;
         const k = sq(...P(i, sg * (s + e) / 2)); if (k < 0 || own[k] && (own[k] >> 20 !== pn + 1 || lapGap((own[k] & 0xfffff) - 1, i) > 8)) return null;   // another road's wall already holds this step
