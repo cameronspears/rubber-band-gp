@@ -479,9 +479,7 @@ const SOLVER_FIX = 1.5;   // with WQ 0.25: droop within 10% of the exact elastic
 // the real F1 range (README, "Laid out like a real circuit").
 const SEG = LATEX.C / SIZES.m;
 function bandCompliance() { const lg = LG_REAL / SEG; return 1 / (4 * lg * lg * lg * G_SIM * SOLVER_FIX); }   // Darboux form: alpha = ds / (4 EI)
-// Painted run-off on the modern circuits (PAINT_VENUES: parkland, desert): tarmac out to PAINT.w past the white line,
-// painted in bands, as at Paul Ricard, Bahrain and Abu Dhabi. A surface the car feels (surfaceOf: run-off), not paint on grass.
-const PAINT = { w: 8 };
+const RUNOFF = { blue: 0.55 };   // painted run-off (RUNOFF_GLSL, surfaceOf): the Blue Zone's share of each trap's depth, the Red Zone behind it
 const BAND_COLORS = [0xd8423a, 0x2f6fd6, 0xe0a63a, 0x2fa36b, 0x9b59d0, 0xe0703a];
 
 // ---------- Renderer ----------
@@ -1166,9 +1164,7 @@ const grassTex = canvasTex(256, 256, (g, w, h) => { g.fillStyle = '#6c8548'; g.f
 // Venue ground, faded in with the venue (uSand, uSea): desert sand from 26-46 m off the tarmac, past a watered verge,
 // and the sea up to a beach. tDist holds each spot's distance to the track (0..320 m) and whether it's in the infield
 // (venueMap), over the window uDistWin; uSeaDir is the coast's facing (xy), offset (z) and wave phase (w).
-// Painted run-off (PAINT, PAINT_VENUES): wide blue, narrow red, dark tarmac between, in bands that follow the track
-// (the ground shader, from the distance map).
-const GROUND = { uSand: { value: 0 }, uSea: { value: 0 }, uUrban: { value: 0 }, uPaint: { value: 0 }, tDist: { value: new THREE.DataTexture(new Uint8Array([255, 0]), 1, 1, THREE.RGFormat) }, uDistWin: { value: new THREE.Vector4(0, 0, 1, 1) }, uSeaDir: { value: new THREE.Vector4(1, 0, 1e9, 0) }, uSeaC: { value: new THREE.Vector2() },
+const GROUND = { uSand: { value: 0 }, uSea: { value: 0 }, uUrban: { value: 0 }, tDist: { value: new THREE.DataTexture(new Uint8Array([255, 0]), 1, 1, THREE.RGFormat) }, uDistWin: { value: new THREE.Vector4(0, 0, 1, 1) }, uSeaDir: { value: new THREE.Vector4(1, 0, 1e9, 0) }, uSeaC: { value: new THREE.Vector2() },
   tHgt: { value: new THREE.DataTexture(new Float32Array(1), 1, 1, THREE.RedFormat, THREE.FloatType) }, uHgtWin: { value: new THREE.Vector4(0, 0, 1, 0) },
   tPlan: { value: new THREE.DataTexture(new Uint8Array(4), 1, 1) }, uPlanWin: { value: new THREE.Vector4(0, 0, 0, 0) } };   // the city's ground plan (buildScenery): roads, lawns, squares, gravel paths   // the ground's height (groundOf's grid: x0, z0, cell, then cells across and down)
 GROUND.tDist.value.needsUpdate = true; GROUND.tHgt.value.needsUpdate = true; GROUND.tPlan.value.needsUpdate = true;
@@ -1218,19 +1214,8 @@ const groundMat = lit(new THREE.MeshStandardMaterial({ map: grassTex, color: new
          urbC = mix(mix(mix(slab, asph, pe.r), flag, pe.b), grav, pe.a); park = max(pe.g, 0.); }
        urb = uUrban * (1. - park) * (1. - wetM); }
      diffuseColor.rgb = mix(mix(mix(diffuseColor.rgb, sand, sd), urbC, urb), sea, wetM);
-     sFade *= (1. - wetM) * (1. - urb); }
-   if (uPaint > 0.) { vec2 dw = (P - uDistWin.xy) * uDistWin.zw; float dT = dw.x > 0. && dw.y > 0. && dw.x < 1. && dw.y < 1. ? texture2D(tDist, dw).r * 320. : 320.;
-     float u = dT - 8., inR = uPaint * (1. - clamp((u - ${PAINT.w.toFixed(1)}) / max(fwidth(u), .02) + .5, 0., 1.));   // out to a clean edge
-     if (inR > 0.) {
-       // Bands across the run-off, 3.6 m repeats from 1 m past the white line: blue 1.8, tarmac .3, red 1.2, tarmac .3.
-       float q = (u - 1.) / 3.6, f = fract(q), fwq = max(fwidth(q), 1e-4), band = step(0., q);
-       float blue = clamp((min(f, .5 - f)) / fwq + .5, 0., 1.) * band, red = clamp((min(f - .583, .917 - f)) / fwq + .5, 0., 1.) * band;
-       float wear = .82 + .3 * fbm(P / 6.) + grit(P, 3., .2);   // abrasive paint: grainy, scuffed where cars run wide
-       vec3 tar = vec3(.15, .148, .145) * (.85 + .3 * fbm(P / 23.)) * (1. + grit(P, 14., .12));
-       vec3 col = mix(mix(tar, vec3(.06, .25, .55) * wear, blue), vec3(.5, .07, .07) * wear, red);
-       col *= 1. - .35 * smoothstep(.55, .8, fbm(P / 2.7 + 7.)) * (1. - smoothstep(.3, 1.2, fwidth(P.x)));   // black rubber dust and tyre marks
-       diffuseColor.rgb = mix(diffuseColor.rgb, col, inR); sFade *= 1. - inR; } }`, false, `roughnessFactor = mix(roughnessFactor, .07, wetM);`);
-{ const b = groundMat.onBeforeCompile; groundMat.onBeforeCompile = sh => { b(sh); Object.assign(sh.uniforms, GROUND); sh.fragmentShader = 'uniform float uSand, uSea, uUrban, uPaint; uniform sampler2D tDist, tPlan; uniform vec4 uPlanWin; uniform vec4 uDistWin, uSeaDir; uniform vec2 uSeaC; float wetM;\n' + sh.fragmentShader; }; }
+     sFade *= (1. - wetM) * (1. - urb); }`, false, `roughnessFactor = mix(roughnessFactor, .07, wetM);`);
+{ const b = groundMat.onBeforeCompile; groundMat.onBeforeCompile = sh => { b(sh); Object.assign(sh.uniforms, GROUND); sh.fragmentShader = 'uniform float uSand, uSea, uUrban; uniform sampler2D tDist, tPlan; uniform vec4 uPlanWin; uniform vec4 uDistWin, uSeaDir; uniform vec2 uSeaC; float wetM;\n' + sh.fragmentShader; }; }
 // The land (see makeLand): a mesh over the hills, and the plain beyond them 30 cm lower, out to the horizon. The hills
 // mesh has 8 m squares over the circuit, growing 12% a row out to where the hills meet the plain. aNat holds the
 // natural hillside; position the graded one with the circuit's shelf cut in (groundOf). uGrade eases from one to
@@ -1460,6 +1445,18 @@ const boardGLSL = uLen => `vec2 aq = vec2(vUv.x * ${uLen.toFixed(1)}, vWorld.y);
    diffuseColor.rgb *= mix(vec3(.5, .46, .4), vec3(1.), smoothstep(.0, .5, vWorld.y - .3 * fbm(vec2(aq.x * 1.7, 0.))));
    diffuseColor.rgb *= 1. - .55 * smoothstep(.62, .85, fbm(aq * vec2(.35, 3.) + 9.)) * (1. - smoothstep(.25, .75, vWorld.y)) * step(.6, fbm(vec2(aq.x / 9., 1.)));`;
 const contactTex = canvasTex(64, 4, (g, w, h) => { const gr = g.createLinearGradient(0, 0, w, 0); gr.addColorStop(0, '#fff'); gr.addColorStop(0.3, '#999'); gr.addColorStop(1, '#000'); g.fillStyle = gr; g.fillRect(0, 0, w, h); });
+// Painted run-off on the modern circuits (PAINT_VENUES: parkland, desert), after Paul Ricard, where it was laid instead
+// of gravel traps: so it goes where the traps go (outside each corner, as deep as the bend asks, never onto other road),
+// and the straights and insides keep their grass. Near the track the Blue Zone, abrasive blue bands on black tarmac;
+// past RUNOFF.blue of the depth the deeper, more abrasive Red Zone (Wikipedia, Circuit Paul Ricard). surfaceOf: run-off.
+const RUNOFF_GLSL = `vec2 P = vWorld.xz; float rq = vGrav.x / max(vGrav.z, 1.), red = step(${RUNOFF.blue.toFixed(2)}, rq);
+   float u = vGrav.x - red * ${RUNOFF.blue.toFixed(2)} * vGrav.z, q = u / mix(3., 2.4, red), f = fract(q), fq = max(fwidth(q), 1e-4);
+   float band = clamp((min(f, mix(.8, .75, red) - f)) / fq + .5, 0., 1.);   // blue 2.4 m or red 1.8 m, then .6 m of black
+   float wear = .82 + .3 * fbm(P / 6.) + grit(P, 3., .2);   // abrasive paint: grainy, scuffed where cars run wide
+   vec3 tar = vec3(.15, .148, .145) * (.85 + .3 * fbm(P / 23.)) * (1. + grit(P, 14., .12));
+   vec3 col = mix(tar, mix(vec3(.06, .25, .55), vec3(.5, .07, .07), red) * wear, band);
+   col *= 1. - .35 * smoothstep(.55, .8, fbm(P / 2.7 + 7.)) * (1. - smoothstep(.3, 1.2, length(fwidth(P))));   // black rubber dust and tyre marks
+   diffuseColor.rgb = col;`;
 function gravelVarying(mat) {
   const before = mat.onBeforeCompile;
   mat.onBeforeCompile = sh => { before(sh);
@@ -2762,6 +2759,7 @@ const mats = {
   tarmac: roadVarying(scanned(std({ color: 0x858483, roughness: 0.78, side: THREE.DoubleSide, shadowSide: THREE.FrontSide }, 'tarmac', TARMAC_GLSL, TARMAC_ROUGH), 'asphalt_track', 2, { bump: 0.8, shine: 0.7 })),
   line: std({ color: 0xf4f4f4, roughness: 0.6, side: THREE.DoubleSide, shadowSide: THREE.FrontSide }),
   kerb: std({ map: kerbTex, roughness: 0.55, side: THREE.DoubleSide, shadowSide: THREE.FrontSide }, 'kerb', KERB_GLSL),
+  runoff: gravelVarying(std({ color: 0xffffff, roughness: 0.75, side: THREE.DoubleSide, shadowSide: THREE.FrontSide }, 'runoff', RUNOFF_GLSL)),
   gravel: gravelVarying(scanned(std({ map: gravelTex, roughness: 1, side: THREE.DoubleSide, shadowSide: THREE.FrontSide }, 'gravel', GRAVEL_GLSL), 'gravel_floor', 2.25, { bump: 1 })),
   concrete: std({ color: 0xb8b4ac, side: THREE.DoubleSide }, 'concrete', CONCRETE_GLSL),
   soil: new THREE.MeshStandardMaterial({ color: 0x4a4136, roughness: 1, side: THREE.DoubleSide }),   // the cut edge of the ground under a road, a kerb or a trap
@@ -2902,9 +2900,9 @@ function* buildTrackMeshes(T) {   // a step (yield) before the scenery, the bigg
   const details = new THREE.Group();
   details.add(new THREE.Mesh(strip(T, () => [hw, hw + 1.5], 0.09, 2, i => T.kerb[i]), mats.kerb));
   details.add(new THREE.Mesh(strip(T, () => [-hw - 1.5, -hw], 0.09, 2, i => T.kerb[i]), mats.kerb));
-  // Gravel traps, in 7 bands across so each lies on the ground where a bank or a bend lifts it above the road's level.
+  // Gravel traps (painted run-off on PAINT_VENUES), in 7 bands across so each lies on the ground where a bank or a bend lifts it above the road's level.
   const gravel = [];
-  for (let q = 0; q < 7; q++) { const go = i => { if (!(T.GW[i] > 0)) return null; const a = hw + 1.5 + T.GW[i] * q / 7, b = hw + 1.5 + T.GW[i] * (q + 1) / 7; return T.GS[i] > 0 ? [a, b] : [-b, -a]; }, gm = new THREE.Mesh(strip(T, go, 0.03, 8), mats.gravel), r = [];
+  for (let q = 0; q < 7; q++) { const go = i => { if (!(T.GW[i] > 0)) return null; const a = hw + 1.5 + T.GW[i] * q / 7, b = hw + 1.5 + T.GW[i] * (q + 1) / 7; return T.GS[i] > 0 ? [a, b] : [-b, -a]; }, gm = new THREE.Mesh(strip(T, go, 0.03, 8), T.paint ? mats.runoff : mats.gravel), r = [];
     for (let i = 0; i < T.M; i++) { const j = (i + 1) % T.M, a = go(i), b = go(j); if (!a || !b) continue;   // metres out from the kerb, along the lap, trap width: same vertex order as strip()
       const v = (k, o, s) => [Math.abs(o) - hw - 1.5, s, T.GW[k]], s0 = T.s[i], s1 = s0 + T.ds; r.push(...v(i, a[0], s0), ...v(i, a[1], s0), ...v(j, b[0], s1), ...v(i, a[1], s0), ...v(j, b[1], s1), ...v(j, b[0], s1)); }
     gm.geometry.setAttribute('aGrav', new THREE.Float32BufferAttribute(r, 3)); details.add(gm); gravel.push(gm); }
@@ -4918,8 +4916,10 @@ function surfaceOf(T, c) {
   }
   const damp = wx ? wx.soak : 0;
   if (a <= hw + 1.5 && T.kerb[c.idx]) return { name: 'kerb', mu: MU * 0.95 * (wx ? wx.tyre.dry : 1) * lerp(1, 0.55, damp), roll: 0.015, bump: 0.6 };   // wet paint is slippery
-  if (T.GW[c.idx] > 0 && c.lat * T.GS[c.idx] > 0 && a < hw + 1.5 + T.GW[c.idx]) return { name: 'gravel', mu: 0.8, roll: 0.6 + 0.1 * damp, bump: 1 };   // a gravel bed drags about 0.7 g (it was 0.25 g, and cars skated across): it bites, though a fast car still reaches the tyres
-  if (T.street || (T.paint && a < hw + PAINT.w)) return { name: 'runoff', mu: MU * 0.9 * lerp(1, 0.6, damp), roll: 0.015, bump: 0.15 };   // a street's own tarmac and pavement; painted run-off
+  const g = T.GW[c.idx] > 0 && c.lat * T.GS[c.idx] > 0 ? (a - hw - 1.5) / T.GW[c.idx] : 2;   // across a run-off trap, 0 at the kerb to 1 at its back
+  if (g < 1 && T.paint) return { name: 'runoff', mu: MU * 0.9 * lerp(1, 0.6, damp), roll: g < RUNOFF.blue ? 0.1 : 0.25, bump: 0.15 };   // abrasive paint: the deeper red zone drags hardest
+  if (g < 1) return { name: 'gravel', mu: 0.8, roll: 0.6 + 0.1 * damp, bump: 1 };   // a gravel bed drags about 0.7 g (it was 0.25 g, and cars skated across): it bites, though a fast car still reaches the tyres
+  if (T.street) return { name: 'runoff', mu: MU * 0.9 * lerp(1, 0.6, damp), roll: 0.015, bump: 0.15 };   // a street's own tarmac and pavement
   return { name: 'grass', mu: 0.9 * lerp(1, 0.5, damp), roll: 0.06, bump: 0.5 };
 }
 function carStep(T, c, inp, dt) {
@@ -6324,7 +6324,7 @@ function newBand(newSeed) {
   try { history.replaceState(null, '', '#' + linkOf()); } catch (e) {}
   syncChaseBtn(); setPhase('pick');
 }
-function venueGround(T, k) { const v = T && VENUES[T.venue]; GROUND.uSand.value = v && v.sand ? k : 0; GROUND.uSea.value = v && v.sea ? k : 0; GROUND.uUrban.value = v && v.street ? k : 0; GROUND.uPaint.value = T && T.paint ? k : 0; }   // the ground belongs to the track on show
+function venueGround(T, k) { const v = T && VENUES[T.venue]; GROUND.uSand.value = v && v.sand ? k : 0; GROUND.uSea.value = v && v.sea ? k : 0; GROUND.uUrban.value = v && v.street ? k : 0; }   // the ground belongs to the track on show
 function disposeTrack() {
   venueGround(null, 0); setTunnel(null); clearSkyLight();
   if (trackGroup) { scene.remove(trackGroup); trackGroup.traverse(o => { if (o.geometry) o.geometry.dispose(); }); trackGroup = null; }
@@ -6741,7 +6741,7 @@ function tvBlockers() {
 }
 function tvSees(T, from, to) {
   const d = from.distanceTo(to); if (d < 1) return true;
-  for (let k = 1; k < 24; k++) { const f = k / 24, x = lerp(from.x, to.x, f), z = lerp(from.z, to.z, f); if (T.groundAt(x, z) > lerp(from.y, to.y, f) + 0.2) return false; }
+  for (let k = 1, n = Math.min(160, Math.max(24, Math.ceil(d / 3))); k < n; k++) { const f = k / n, x = lerp(from.x, to.x, f), z = lerp(from.z, to.z, f); if (T.groundAt(x, z) > lerp(from.y, to.y, f) + 0.2) return false; }   // every 3 m: a bank beside the road is narrow
   if (!trackGroup) return true;
   const R = TV.ray; R.set(from, _v.copy(to).sub(from).normalize()); R.far = d - 2; R.near = 1.5; R.camera = cam;   // near: the boards a low camera stands against
   for (const L of T.trees || []) for (let o = 0; o < L.length; o += 8) {   // trees are cards a ray can't afford to test: each crown as a ball instead
