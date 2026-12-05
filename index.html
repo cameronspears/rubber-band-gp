@@ -5270,7 +5270,7 @@ const AI = { brake: 1.12, look0: 9, lookV: 0.4, lead: 0.1, lim: W / 2 - 1.2, gap
 const PACE = [[0, 0.97], [1.48, 0.92], [3.39, 0.87], [5.63, 0.82], [8.16, 0.77], [11.03, 0.72]];   // 0.97: the braking line's plan, at 97% of the grip
 const gripFor = pct => { for (let i = 1; i < PACE.length; i++) if (pct <= PACE[i][0]) return lerp(PACE[i - 1][1], PACE[i][1], (pct - PACE[i - 1][0]) / (PACE[i][0] - PACE[i - 1][0])); return PACE[PACE.length - 1][1]; };
 // The field: pace range (% off the limit) for each level, fastest to slowest.
-const FIELDS = { club: [4, 8.5], pro: [1.2, 4.5], elite: [0, 2] };
+const FIELDS = { club: [5.25, 7.25], pro: [1.85, 3.85], elite: [0, 2] };   // 2% from fastest to slowest, about a real F1 grid's spread: wider fields put the quickest out of sight
 // Talent orders them; cool is consistency (1 = never wobbles).
 const RIVALS = [
   { name: 'Marta Snell', code: 'SNE', talent: 0, cool: 0.88 },
@@ -5286,7 +5286,7 @@ function makeRace(T, field, player, seed) {
   const r = rng(seed), cars = [player], laps = field === 'solo' ? 0 : Math.max(2, Math.round(210 / T.VT.reduce((t, v, i) => t + T.LS[i] / v, 0)));   // about 3.5 minutes at braking-line pace
   if (field !== 'solo') {
     const [lo, hi] = FIELDS[field], cols = TEAM_COLS.filter(c => c !== T.color);
-    const quali = RIVALS.map(p => { const pct = Math.max(0, lerp(lo, hi, p.talent / (RIVALS.length - 1)) + (r() - 0.5) * 2.4); return { p, pct, q: pct + r() * 0.8 }; });   // talent plus a little form on the day
+    const quali = RIVALS.map(p => { const pct = Math.max(0, lerp(lo, hi, p.talent / (RIVALS.length - 1)) + (r() - 0.5) * 1); return { p, pct, q: pct + r() * 0.8 }; });   // talent plus a little form on the day
     quali.sort((a, b) => a.q - b.q);   // qualifying: fastest at the front, give or take; you start at the back
     quali.reverse().forEach(({ p, pct }, k) => cars.unshift({ ...newCarState(T), drv: { ...p, color: cols[p.talent % cols.length], pct, grip: gripFor(pct), react: 0.18 + r() * 0.15, off: 0, side: 0, r: rng(seed * 31 + k) } }));
   }
