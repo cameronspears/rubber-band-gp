@@ -17,9 +17,9 @@ let seed = 1; Math.random = () => ((seed = (seed * 16807) % 2147483647) - 1) / 2
 // 1. A lap: the CPU drivers' full-pace plan on a real circuit, as the robot in gearbox-bench drives it.
 const module = { exports: {} }; new Function('module', 'exports', threeSrc)(module, module.exports);
 const code = [pick(/^const (TAU|clamp|lerp|smooth|angDiff) /), grab('function rng(', 'const store'), grab('// ---------- World constants', 'const BAND_COLORS'),
-  pick(/^const BAND_COLORS/), grab('const BAND_W = RB', '// ---------- Band rendering'), grab('const NAMES_A', '// ---------- Track meshes'),
-  grab('function nearestTrack(', '// ---------- Scenery'), grab('const MU = 1.75', '// ---------- CPU drivers'), pick(/^const AI =/)].join('\n');
-const E = new Function('THREE', code + '\nreturn { simulate, SIZES, newCarState, carStep, speedProfile, gearRpm, MU, CP, STEER, SHIFT_AT, clamp, smooth };')(module.exports);
+  pick(/^const (BAND_COLORS|TEAM_COLS)/), grab('const BAND_W = RB', '// ---------- Band rendering'), grab('const NAMES_A', '// ---------- Track meshes'),
+  grab('function nearestTrack(', '// ---------- Scenery'), grab('const MU = 1.75', '// ---------- Input'), grab('function gridRev(', 'const camFwd')].join('\n');
+const E = new Function('THREE', code + '\nreturn { simulate, SIZES, newCarState, carStep, speedProfile, gearRpm, MU, CP, STEER, SHIFT_AT, clamp, smooth, makeRace, raceStep, gridRev, launchRev };')(module.exports);
 const { clamp, smooth } = E, dt = 1 / 240;
 function steerTo(T, c) {   // pure pursuit on the racing line
   const M = T.M, v = Math.max(c.vx, 2), Ld = 9 + 0.4 * v; let j = c.idx, acc = -(c.along || 0); while (acc < Ld) { acc += T.ds; j = (j + 1) % M; }
@@ -43,11 +43,10 @@ function drive(T, secs, pace) {   // pace above 1 overdrives the corners, so the
 // 2. The worklet, with two taps: the master bus before its soft clip, and your tyre squeal on its way in.
 const W0 = HTML.split('const ENGINE_WORKLET = `')[1].split("registerProcessor('car-audio', Car);`")[0];
 const patch = (s, a, b) => { if (!s.includes(a)) throw new Error('worklet changed shape near: ' + a); return s.replace(a, b); };
-let W = patch(W0, 'const ctr = gear + road + thump;', '__T.sq = squeal * this.gain; const ctr = gear + road + thump;');
+let W = patch(W0, 'const ctr = gear + road + scrub;', '__T.sq = squeal * this.gain; const ctr = gear + road + scrub;');
 W = W.replace(/L\[n\] = (.*?);\s*R\[n\] = (.*?);/, (m) => m + ' __T.tick(this);');
-const tapBus = /(\bl = )(\w+)\(\((l \* this\.gain[^;]*?)\) \* ([\d.]+)\)/;   // l = sat((bus) * k) ...
-if (!tapBus.test(W)) throw new Error('worklet changed shape near the master bus');
-W = W.replace(tapBus, (m, a, f, bus, k) => `__T.bus = (${bus}) * ${k}; ${a}${f}((${bus}) * ${k})`);
+W = patch(W, 'l = CEIL * sat(ml / CEIL);', '__T.bus = ml; l = CEIL * sat(ml / CEIL);');   // the master bus, just before its ceiling
+const CEIL = +W.match(/CEIL = ([\d.]+)/)[1];
 const __T = { sq: 0, bus: 0, tick: null }, sr = 48000;
 class AWP { constructor() { this.port = { postMessage() {} }; } }
 const build = src => { let P; new Function('sampleRate', 'AudioWorkletProcessor', 'registerProcessor', '__T', src + "\nregisterProcessor('car-audio', Car);")(sr, AWP, (n, c) => { P = c; }, __T); return P; };
@@ -95,7 +94,7 @@ function truePeak(ch) {   // 4x oversampled peak, windowed-sinc interpolation
 }
 const sat = x => x > 3 ? 1 : x < -3 ? -1 : x * (27 + x * x) / (27 + 9 * x * x);
 function squash(bus) {   // how much the master's soft clip pulls the bus down (dB), sample by sample
-  const gr = []; for (let i = 0; i < bus.length; i += 4) { const a = Math.abs(bus[i]); if (a > 1e-3) gr.push(-20 * Math.log10(Math.abs(sat(bus[i])) / a)); }
+  const gr = []; for (let i = 0; i < bus.length; i += 4) { const a = Math.abs(bus[i]); if (a > 1e-3) gr.push(-20 * Math.log10(Math.abs(CEIL * sat(bus[i] / CEIL)) / a)); }
   gr.sort((a, b) => a - b); const over = gr.filter(g => g > 1).length / gr.length;
   return { p50: gr[gr.length >> 1], p99: gr[Math.floor(gr.length * 0.99)], over1: over * 100 };
 }
@@ -152,6 +151,27 @@ const rough = Math.sqrt(energy(mod, 4.3, 4.9) / energy(env, 4.3, 4.9));   // how
 console.log(`  Revs you hear            ${f(level(rk, 2.5, 3) - level(rk, 0.3, 0.8))} dB from 5,500 to 12,000 rpm flat out; ${f(level(rk, 4.3, 4.9) - level(rk, 3.3, 3.9))} dB from lift to flat out at 9,000`);
 console.log(`  Gnarl and oomph          rasp throb ${f(rough * 100)}% at 9,000 flat out; ${f(100 * energy(lo, 4.3, 4.9) / energy(rm, 4.3, 4.9))}% of the sound below 150 Hz`);
 
+// Hits: cruising at 200 km/h, 9,000 rpm, then a wall at 1 s. How far the hit stands out over the car you were hearing
+// (loudest 50 ms after, against the second before), and how long it stays out (until it's back within 3 dB).
+const hitAt = mps => { const k = kw(render(Array.from({ length: 240 * 3 }, (_, i) => [9000, 0.8, 200 / 3.6, 0.02, 0, 0, i === 240 ? mps : 0])).out), base = level(k, 0.4, 1);
+  let pk = -99, back = 2; for (let t = 1; t < 2.95; t += 0.01) { const x = level(k, t, t + 0.05) - base; pk = Math.max(pk, x); if (t > 1.05 && x < 3 && back === 2) back = t - 1; }
+  return [pk, back, level(k, 1.3, 1.8) - base]; };
+const [crashPk, crashT, crashDip] = hitAt(25), [tapPk] = hitAt(5);
+console.log(`  Hits                     crash at 25 m/s stands out ${f(crashPk)} dB and lasts ${f(crashT * 1000, 0)} ms, then the car sits ${f(-crashDip)} dB under; a 5 m/s tap ${f(tapPk)} dB`);
+// Where you hear your own car from: onboard (T-cam, 1.6 m), the chase view (10.5 m behind) and the far chase (16 m)
+const view = V => { const m = mono(render(Array(240 * 3).fill([9000, 0.8, 200 / 3.6, 0.02, 0, 0, 0]), { world: () => ({ V }) })), h = highpass(highpass(m, 1500), 1500);
+  return [lufs([m.subarray(sr)]), 100 * energy(h, 1, 3) / energy(m, 1, 3)]; };
+const vs = [[1.6, 0.1], [10.5, 1], [16, 1]].map(view);
+console.log(`  Camera                   onboard ${f(vs[0][0])} LUFS, ${f(vs[0][1])}% above 1.5 kHz; chase ${f(vs[1][0])}, ${f(vs[1][1])}%; far chase ${f(vs[2][0])}, ${f(vs[2][1])}%`);
+const raw = render(lap.slice(0, 240 * 30), { world: () => ({ raw: 1 }) }), cl30 = render(lap.slice(0, 240 * 30)), pl = x => truePeak(x.out) - lufs(x.out);
+console.log(`  Raw mix (first 30 s)     ${f(lufs(raw.out))} LUFS vs clean ${f(lufs(cl30.out))}; peak over loudness ${f(pl(raw))} dB vs clean ${f(pl(cl30))}`);
+// The launch, as updateAudio sends it: a Pro field held at launch revs on the grid, then 3 s from lights out at 60 fps.
+// Heard revs should stay up off the line (the automatic's physics alone sits at idle), and each car hand over on its own.
+{ const T = E.simulate(204, E.SIZES.m), me = E.newCarState(T, 'auto'), R = E.makeRace(T, 'pro', me, 3), g = [], inp = { steer: 0, thr: 1, brk: 0, clutch: 0, shift: 0 }, rv = R.cars.map(() => []);
+  for (let i = 0; i < 360; i++) R.cars.forEach((o, n) => { if (o !== me) E.gridRev(g[n] ||= {}, 1 / 60, 5); });
+  for (let i = 0; i < 180; i++) { for (let k = 0; k < 4; k++) E.raceStep(R, inp, 1 / 240); R.cars.forEach((o, n) => { if (o !== me) rv[n].push(E.launchRev(g[n], o, 1 / 60)); }); }
+  const cs = rv.filter(r => r.length), low = Math.min(...cs.map(r => Math.min(...r.slice(0, 60)))), sp = cs.map(r => r[60]);
+  console.log(`  Launch                   lowest revs heard in the first second ${f(low, 0)} rpm; at 1 s the field spans ${f(Math.min(...sp), 0)} to ${f(Math.max(...sp), 0)} rpm`); }
 // Wind on its own at 300 km/h: low whoosh against high hiss
 const bed = mono(render(Array(240 * 3).fill([9000, 0.6, 300 / 3.6, 0.02, 0, 0, 0]), { Proc: BedProc }));
 const wl = lowpass(lowpass(bed, 700), 700), wh = highpass(highpass(bed, 2000), 2000);
