@@ -653,6 +653,14 @@ Passes fell because many of the old ones were cars bumping each other out of the
 
 Borrowed: the safe following gap from [Mobileye's RSS](https://arxiv.org/abs/1708.06374); one defensive move, no moves under braking and the overlap rule from F1's driving standards; and from [Gran Turismo Sophy](https://ai.sony/blog/dont-cross-that-line-how-our-ai-agent-learned-sportsmanship), the lesson that a driver punished for every touch turns timid, so only the touches that are your fault count (rear-ending, moving across into a car beside you). Fixing these also found a game bug: on one figure-eight track, cars on two stretches side by side touched through the barrier between them at up to 107 m/s. Cars now only touch when they're within 30 m of each other along the lap.
 
+#### A closer field
+
+Play testing also said a bunch of rivals got stuck at the back while 1 or 2 drove off. To split pace from traffic, a bench (`node tools/spread-bench.mjs`, 20 Pro races on 10 tracks) runs each race, then each driver alone from the same grid slot. The winner finished 13.6 s ahead of last. 9.1 s of that was pace: a Pro field spanned 1.2% to 4.5% off the limit, plus up to ±1.2% of form on the day, so the fastest and slowest could be 5% apart, about 3 s a lap. The other 4.5 s or so was traffic, nearly all of it on lap 1, where the pack queues through the opening corners while the pole sitter has clean air.
+
+Each field now spans 2% (Club 5.25% to 7.25%, Pro 1.85% to 3.85%, Elite 0 to 2%), about a real F1 grid's spread, with the middle where it was, and form on the day is ±0.5%. Winner to last fell from 13.6 s to 10.8 s, and P2's gap from 2.8 s to 2.3 s. Side by side rose from 29 s to 35 s a race, and the finishing order follows pace less strictly (rank correlation 0.85 to 0.76): closer cars swap places more. Touches stayed the same.
+
+The lap-1 queue resisted every fix tried: dropping the first-lap extra gap, a shorter following margin, a longer tow, a grid closer to pace order, and rivals that pull away as soon as the car ahead does. Each moved winner-to-last by 1 s at most, and most traded it for more touches. A short race makes lap 1 count for a lot.
+
 #### Racers, not passengers
 
 Play testing said the safer rivals were scared to pass. The race bench agreed: faster rivals sat behind a mid-pack player for 50 s a race and passed them 0 times after the start. A fourth field tests that: the blind robot at 86% grip, about 3.8% off the limit and slower than 5 of the 7 rivals. Five things were holding them back. They planned off-line braking as if downforce didn't help, so any move meant braking early. They only ever tried the inside, which a defender always shut. A defence fired whenever a corner was within 160 m, which on these tracks is most of the lap. Pulled out to pass, they stopped counting the car as in their way, forgot the attack and tucked back in. And they braked hard for a car level with them, or dodged one that was only following closely.
@@ -831,6 +839,7 @@ tools/line-bench.mjs        Measures the braking line: robot drivers that only r
 tools/brake-bench.mjs       Measures braking: how fast it shows on screen, and how forgiving the trigger is
 tools/handling-bench.mjs    Measures each driving aids level: set moves, robot drivers of different skill, CPU races
 tools/race-bench.mjs        Measures race craft: whole races, who touches whom, passes, fights, and time stuck behind a slower car
+tools/spread-bench.mjs      Measures why the field spreads out: each race against every driver alone, pace against traffic
 tools/gearbox-bench.mjs     Measures the gearboxes: launches, shift points, downshifts, and robots that shift like people
 tools/frame-bench.mjs       Measures frame time: races in real Chrome at a MacBook Air's screen size and times every pass
 tools/sound-bench.mjs       Measures the sound: a robot's lap through the game's own synth, for loudness, squeal and speed you hear
