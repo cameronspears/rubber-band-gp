@@ -69,7 +69,7 @@ Borrowed from the best: a timing strip at the top like F1 TV's, with your positi
 | Back on track | R | X | |
 | Braking line on or off | L | Left bumper | Pause menu |
 | Camera (chase, T-cam, far chase, drone) | C | Right bumper or View | |
-| Sound on or off (volume and the Clean or Raw mix in the pause menu) | M | | Pause menu |
+| Sound on or off (volume in the pause menu) | M | | Pause menu |
 | Pause | Esc or P | Menu | Pause button |
 
 **Gearbox.** Pick it on the track screen or in the pause menu. **Automatic** shifts itself. **Manual** is a real F1 car: you shift, and the car works the clutch, blips your downshifts, refuses a downshift that would over-rev, and drops to a low gear before you stall. **Clutch** hands you all of it: hold the clutch to change gear, rev it up and let it out to launch, blip the throttle to match revs on the way down, or stall it. You start in neutral. In both manual modes the rev dial round the gear becomes an F1 wheel's shift lights: green, yellow and red as the revs climb, all blue to shift. They learn your reaction time, so the blue comes on early enough for you. Click your downshifts as early as you like: each one waits and goes in the moment the revs allow. The bumpers become paddles, so the braking line moves to the d-pad (up) and the camera to View.
@@ -503,16 +503,21 @@ CPU races are unchanged (0 spins, 0 s off the road). The price: on Some or Off, 
 
 ### The engine is synthesised live
 
-There are no audio recordings. The engine is a physically informed model in the spirit of [Baldan et al.](https://core.ac.uk/download/53578982.pdf), running on the browser's audio thread. The car drives like a 2024 F1 car but sounds like a cross-plane V8, because the hybrid V6 is accurate but thin. A cross-plane V8 fires each bank of four cylinders at uneven intervals. That lumpy rhythm in each exhaust is the growl. Each bank has its own pipes, modelled as waveguides with reflections and losses, joined by a crossover pipe. On top of that there's a lopey idle, a bark on each upshift, a stuttering rev limiter, crackle on the overrun, gear whine, wind, road and kerb rumble, gravel, tyre squeal and wall thumps.
+There are no audio recordings. The engine is a physically informed model in the spirit of [Baldan et al.](https://core.ac.uk/download/53578982.pdf), running on the browser's audio thread. The car drives like a 2024 F1 car but sounds like a 3-litre V10 of the early 2000s, the scream fans still miss. The hybrid V6 is accurate but thin; before the V10 it was a cross-plane V8, whose growl made an F1 car sound like a muscle car.
 
-It was tuned by rendering a scripted lap offline and measuring it. Compared with the V6 it replaced:
+A 72° V10 fires evenly, its banks taking turns, so each bank's exhaust pulses evenly too: there's no lump, only pitch. The car's 4,000 to 12,800 rpm maps onto the V10's 4,500 to 19,000, where it fires 1,583 times a second. Engines with 8 or more cylinders carry strong harmonics at 3 and 5 times the firing note ([a musician's analysis of engine notes](https://www.carthrottle.com/news/musicians-analysis-engine-notes)), and that's the scream. Each bank has its own short primary pipe and tailpipe, modelled as waveguides with reflections and losses, joined by a crossover. On top of that there's a bark on each upshift, a stuttering rev limiter, crackle on the overrun, gear whine, wind, road and kerb rumble, gravel, tyre scrub and squeal, and hits.
 
-| Measure | V6 | V8 |
+Measured with `node tools/sound-bench.mjs`, flat out at 12,500 rpm in the chase view, against the V8 it replaced:
+
+| Measure | V8 | V10 |
 |---|---|---|
-| Growl at idle (how much the sound throbs 15 to 150 times a second) | 0.44 | 3.96 |
-| Low end under throttle (share of sound below 300 Hz) | 0.6% | 16.6% |
-| Full throttle vs lift-off | 15 dB louder | 9 dB louder |
-| 300 km/h vs idle | 11 dB louder | 12 dB louder |
+| Strongest tone | 584 Hz | 1,544 Hz (a V10's firing note at 18,750 rpm) |
+| Centre of the sound's brightness | 571 Hz | 1,195 Hz |
+| Share of the sound above 1.5 kHz, where the scream lives | 2.5% | 31.5% |
+| Share below 150 Hz (a pushing lap) | 14.6% | 3.4% |
+| Rasp throb at 9,000 rpm | 20.1% | 7.9% |
+
+The price is the chest: an even-firing V10 is smooth, so it throbs and thumps less than the V8 did. The low end that's left comes from the small differences between cylinders, which put a little sound on the crank's own rhythm. The tables below were measured on the V8 and stay as its record; the V10 holds or beats them on everything except the low end (a pushing lap: −18.2 LUFS, squeal heard as a slide starts 98% of the time, 6.9 dB louder from 150 to 300 km/h, revs 7.2 dB louder from 5,500 to 12,000 rpm).
 
 ### Sound that tells you things
 
@@ -566,29 +571,29 @@ The worst case (you flat out, eight cars round you, walls both sides, under a de
 
 ### Moments that hit
 
-The loud moments used to have nowhere to go. Everything passed through one soft clip that capped the game at −8.9 dB, so a crash, a gearshift bark or a car screaming past was squashed into the same level as the engine. Now the master's ceiling is −1 dB, the true-peak limit of the loudness standard the game already follows (ASWG-R001), and the engine keeps its own clipping in its pipes. The hit itself skips both, so it lands clean.
+The loud moments used to have nowhere to go. Everything passed through one soft clip that capped the game at −8.9 dB, so a crash, a gearshift bark or a car screaming past was squashed into the same level as the engine. Now the master's ceiling is −1 dB, the true-peak limit of the loudness standard the game already follows (ASWG-R001), and the engine keeps its own clipping in its pipes. The hit itself skips both, and comes in after the raw squash, so it lands clean.
 
 A hit is three sounds: a thud whose pitch sinks, a crack of carbon, and for a crash, bits skittering away. In a crash everything else drops up to 10 dB and dulls to about 500 Hz, with a faint ring, then comes back over about a second. It's the stunned beat racing films use (*Rush*, *Ford v Ferrari*), and the idea behind DICE's HDR audio in Battlefield: for a moment the loudest, most important sound gets the room to itself.
 
 Your own car sounds different from each camera, as Gran Turismo 7 and Forza remix by view. Onboard you hear the airbox over your head and the gearbox under you, with the dull front side of the exhaust. From outside, the pipes point at you from behind and sound brighter, and the gearbox fades with distance faster than the exhaust does. Racing slicks scrub before they squeal: a rough, rubbery tearing that comes in a third of the way to a squeal, so the first hint of a slide is felt as grit.
 
-**Sound: Clean or Raw** (pause menu, or Settings). Raw is a different master, after Battlefield's War Tapes: the whole mix squashed hard and driven into lopsided clipping, like a camera on the pit wall. It sits 1 dB louder than Clean.
+**The mix is raw**, after Battlefield's War Tapes: the whole master squashed hard and driven into lopsided clipping, like a camera on the pit wall. It started as an option beside a clean mix and won, so it's the only one.
 
 **The start.** At lights out every car used to drop from its launch revs to idle: the automatic gearbox has no clutch, so standing still its revs read 4,000, and the CPU drivers launch identically, so all seven then climbed in lockstep. Now each car holds its own launch revs (about 9,600 to 11,000) through its reaction time, dips as the clutch bites, flares with wheelspin, and hands over to its real revs when the car catches up, each at its own moment. Yours does the same unless you work the clutch yourself. No two engines are tuned quite alike (up to 1.2% apart), so a pack at the same speed beats like separate cars, not one drone. As the lights come on the crowd hushes and the place falls away under the revs, so lights out lands on a held breath. All of this is sound only; the physics never sees it.
 
-Measured with `node tools/sound-bench.mjs`:
+Measured with `node tools/sound-bench.mjs` (with the raw mix and the V10):
 
 | Measure | Before | Now |
 |---|---|---|
 | Loudest a sound can be | −8.9 dB | −1 dB |
 | Time the master squashes the mix by more than 1 dB | 2.9% | 0% |
-| A 25 m/s crash over the car you were hearing | 2.6 dB | 11.2 dB |
-| The car, half a second after a crash | level | 3.4 dB under, dulled |
-| Onboard vs chase view | same sound | 3 dB louder, half the treble |
-| Lowest revs heard in the first second of a launch | 4,000 rpm, every car | 8,602 rpm |
-| Spread of the field's revs 1 s after lights out | none (all 4,000) | 9,376 to 11,217 rpm |
-| Loudness of a pushing lap | −18.9 LUFS | −19.4 LUFS |
-| Tyre squeal heard when it starts | 93% | 100% |
+| A 25 m/s crash over the car you were hearing | 2.6 dB | 12.3 dB |
+| The car, half a second after a crash | level | 3.6 dB under, dulled |
+| Onboard vs chase view | same sound | 1.3 dB louder, the airbox howling over your head |
+| Lowest revs heard in the first second of a launch | 4,000 rpm, every car | 8,324 rpm |
+| Spread of the field's revs 1 s after lights out | none (all 4,000) | 9,875 to 10,784 rpm |
+| Loudness of a pushing lap | −18.9 LUFS | −18.2 LUFS |
+| Tyre squeal heard when it starts | 93% | 98% |
 
 ### Rivals drive the same car you do
 
