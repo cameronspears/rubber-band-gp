@@ -6758,6 +6758,7 @@ const bang = (t, r, crk) => 2.2 * (kick(t, 0, 1) + kick(t, sr * (0.0005 + 0.0006
 const CRK = 1 - Math.exp(-6.2832 * 2500 / sr);
 // Chance per firing of a pop, from a rate per second, so the crackle runs at 10-40 bangs a second at any revs (not one
 // every few firings, which at high revs smears into static), and never on top of the last one's first 8 ms.
+const HITD = 0.55, HITE = 1.4, HITV = 0.8;   // the hit: dry, into the far echoes, into the tail
 const POPG = 0.12, popOdds = (rate, rpm, t) => t < sr * 0.008 ? 0 : rate * 120 / (Math.max(rpm, 1000) * CYL);
 const tap = (b, p, m) => { const i = Math.floor(p), f = p - i; return b[i & m] * (1 - f) + b[(i + 1) & m] * f; };   // fractional delay read
 const pole = f => 1 - Math.exp(-6.2832 * Math.min(f, sr * 0.45) / sr);                         // one-pole low-pass coefficient
@@ -7044,7 +7045,9 @@ class Car extends AudioWorkletProcessor {
       let scrub = 0; if (scr > 0) { this.flut += (rnd() - this.flut) * 0.01; scrub = this.scrub.run(rnd()) * (0.6 + 2 * Math.abs(this.flut)) * scr * 0.22; }   // flutter: the tearing's grit
       // The hit, kept out of the duck and the engine's clipping so it lands clean
       let fx = bn ? sat(bn) * POPG * exM : 0;   // your pops ride with the hits, past the squash, so each lands as a bang
-      fx += this.crash.run();
+      // The hit also goes to the place: it bounces back off the stands and trees as your engine does, so it sits out at
+      // the car instead of at your ear (less dry, more sent, as Wwise and Unreal place a sound by its direct-to-reverb ratio).
+      const hx = this.crash.run() * exM; fx += hx * HITD;
       this.duck *= 0.99997; this.duckS += (this.duck - this.duckS) * 0.01;
       if (this.duckS > 0.05) { this.rph += 3100 / sr; fx += Math.sin(this.rph * 6.2832) * 0.012 * this.duckS * this.duckS; }   // the faint ring in your ears
       const ctr = gear + road + scrub;
@@ -7079,12 +7082,12 @@ class Car extends AudioWorkletProcessor {
       // later, dulled by the air and thinned of bass (distance is cut highs and lows, after BOOM Library's outdoor
       // reverbs), alternating sides. Then they and the engine feed a tail (four-line feedback delay): about 2 s in the
       // open, dark as distant sound is, longer and louder when walls, a deck or a tunnel box you in.
-      const dry = me * this.gain + (wL + wR) * 0.5 * this.wGain, PD = this.pd, pi = this.pdi; PD[pi] = dry; this.pdi = (pi + 1) & 32767;
+      const dry = me * this.gain + (wL + wR) * 0.5 * this.wGain + hx * HITE * this.gain, PD = this.pd, pi = this.pdi; PD[pi] = dry; this.pdi = (pi + 1) & 32767;
       const PT = this.pdT, fL0 = PD[(pi - PT[0]) & 32767] * 0.5 + PD[(pi - PT[2]) & 32767] * 0.3, fR0 = PD[(pi - PT[1]) & 32767] * 0.4 + PD[(pi - PT[3]) & 32767] * 0.22;
       this.sdL += (fL0 - this.sdL) * aD; this.sdR += (fR0 - this.sdR) * aD; this.shL += (this.sdL - this.shL) * aH; this.shR += (this.sdR - this.shR) * aH;
       const slL = (this.sdL - this.shL) * SLAP * 2 * this.farL, slR = (this.sdR - this.shR) * SLAP * 2 * this.farR; l += slL; r += slR;
       const B = this.fb, Lf = this.fL, lp = this.flp, fi = this.fi, o0 = B[(fi + Lf[0]) & 4095], o1 = B[4096 + ((fi + Lf[1]) & 4095)], o2 = B[8192 + ((fi + Lf[2]) & 4095)], o3 = B[12288 + ((fi + Lf[3]) & 4095)];
-      const inR = dry * send + (slL + slR) * 0.5, hh = (o0 + o1 + o2 + o3) * 0.5;
+      const inR = dry * send + hx * HITV * this.gain * (0.4 + 0.6 * farS) + (slL + slR) * 0.5, hh = (o0 + o1 + o2 + o3) * 0.5;
       lp[0] += (o0 - hh - lp[0]) * damp; lp[1] += (o1 - hh - lp[1]) * damp; lp[2] += (o2 - hh - lp[2]) * damp; lp[3] += (o3 - hh - lp[3]) * damp;   // Householder mix, damped
       B[fi] = inR + lp[0] * fbk; B[4096 + fi] = inR + lp[1] * fbk; B[8192 + fi] = lp[2] * fbk; B[12288 + fi] = lp[3] * fbk; this.fi = (fi + 1) & 4095;   // about 2 s to fade 60 dB in the open, 5 s in a tunnel
       this.ei = (ei + 1) & 16383;
