@@ -12,6 +12,7 @@ const threeSrc = await (await fetch('https://cdn.jsdelivr.net/npm/three@0.147.0/
 const HTML = readFileSync(GAME, 'utf8'), L = HTML.split('<script>').pop().split('</script>')[0].split('\n');
 const grab = (from, to) => { const a = L.findIndex(l => l.includes(from)), b = L.findIndex((l, i) => i > a && l.includes(to)); if (a < 0 || b < 0) throw new Error('index.html changed shape near: ' + from); return L.slice(a, b).join('\n'); };
 const pick = re => L.filter(l => re.test(l)).join('\n');
+new Function(L.join('\n'));   // the whole game must parse: the steps below read pieces of it as text, so a break elsewhere would slip past them
 let seed = 1; Math.random = () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646;
 
 // 1. A lap: the CPU drivers' full-pace plan on a real circuit, as the robot in gearbox-bench drives it.
@@ -47,7 +48,7 @@ let W = patch(W0, 'const ctr = gear + road + scrub;', '__T.sq = squeal * this.ga
 W = W.replace(/L\[n\] = (.*?);\s*R\[n\] = (.*?);/, (m) => m + ' __T.tick(this);');
 W = patch(W, 'l = CEIL * sat(ml / CEIL);', '__T.bus = ml; l = CEIL * sat(ml / CEIL);');   // the master bus, just before its ceiling
 const CEIL = +W.match(/CEIL = ([\d.]+)/)[1];
-if (process.env.VOICE) W = patch(W, 'const V = VOICES.f1', 'const V = VOICES.' + process.env.VOICE);   // VOICE=lfa node tools/sound-bench.mjs
+if (process.env.VOICE) W = W.replace(/const V = VOICES\.\w+/, 'const V = VOICES.' + process.env.VOICE);   // VOICE=lfa node tools/sound-bench.mjs
 const __T = { sq: 0, bus: 0, tick: null }, sr = 48000;
 class AWP { constructor() { this.port = { postMessage() {} }; } }
 const build = src => { let P; new Function('sampleRate', 'AudioWorkletProcessor', 'registerProcessor', '__T', src + "\nregisterProcessor('car-audio', Car);")(sr, AWP, (n, c) => { P = c; }, __T); return P; };
