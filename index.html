@@ -4380,8 +4380,9 @@ function* buildScenery(T, details) {   // yields between its biggest parts: a fr
   // there, two ravines cut down the slope (Monaco's town climbs its valleys), and behind the crest the ridge dips again
   // instead of running on as a plateau. u: metres along the coast from the circuit; inland: metres from the shore.
   const bayOf = u => Math.exp(-((u / (V.ext + 700)) ** 2)), rvU = [(V.ext + 300) * (0.45 + 0.2 * Math.sin(sea.ph * 3.1)), -(V.ext + 300) * (0.5 + 0.2 * Math.cos(sea.ph * 2.3))];
+  const crestIn = u => { const b = bayOf(u); return 980 + 580 * b; };   // how far inland the crest stands: the hill's foot plus its rise, as in hillH
   const hillTop = u => (300 + 140 * (1 - bayOf(u))) * (0.8 + 0.2 * Math.sin(u / 420 + sea.ph)) * (0.88 + 0.12 * Math.sin(u / 133 + 2 * sea.ph));
-  const hillH = (x, z) => { if (!VN.hillside) return 0; const u = -(x - V.cx) * sdz + (z - V.cz) * sdx, inl = -shoreAt(x, z), b = bayOf(u), f = 130 + 330 * b, w = 850 + 250 * b;
+  const hillH = (x, z) => { if (!VN.hillside) return 0; const u = -(x - V.cx) * sdz + (z - V.cz) * sdx, inl = -shoreAt(x, z), b = bayOf(u), f = 130 + 330 * b, w = 850 + 250 * b;   // f + w = crestIn(u)
     const cut = rvU.reduce((m, c) => m * (1 - 0.45 * Math.exp(-(((u - c) / 110) ** 2)) * smooth(f - 100, f + 600, inl) * (1 - smooth(f + 700, f + 1100, inl))), 1);
     return hillTop(u) * smooth(f, f + w, inl) * (1 - 0.25 * smooth(f + w + 300, f + w + 1300, inl)) * cut * smooth(110, 300, V.dist(x, z)); };
   const occ = new Set(), cellsOf = (x, z, yaw, sx, sz, fn) => { const c = Math.cos(yaw), s = Math.sin(yaw), na = Math.ceil(sx / 2), nb = Math.ceil(sz / 2);
@@ -4930,7 +4931,7 @@ function* buildScenery(T, details) {   // yields between its biggest parts: a fr
         // stays wild: drifts of umbrella pine in the scrub.
         const hq = hillH(x, z) / hillTop(u + wd / 2), up = 1 - smooth(0.3, 0.55, hq), drift = Math.sin(u / 61 + inl / 43) + Math.sin(u / 23 - inl / 37), clear = !V.inside(x, z) && V.dist(x, z) > 60 && !wet(x, z, 10);
         // ...but it doesn't stop dead: past the town, a villa now and then among the trees, as on the hills over Monaco.
-        const villa = hq > 0.45 && hq < 0.85 && rh() < 0.035 * DENS;
+        const villa = hq > 0.45 && hq < 0.85 && ci < crestIn(u) - 150 && rh() < 0.035 * DENS;   // on the sea side of the crest only
         const ok = clear && (villa || (up > 0 && blot(u, inl) < dens(u + wd / 2, ci) * up));
         if (!ok && hq > 0.15 && drift > -0.3 && rh() < 0.3 * DENS) { const [sx2, sz2] = [x + (rh() - .5) * 8, z + (rh() - .5) * 8], sc = 3 + rh() * 2.5;   // macchia in patches: under 6 m a clump is drawn as two scanned shrubs, with no tree checks or hit box (nobody drives up there)
           if (!wet(sx2, sz2, 4) && V.dist(sx2, sz2) > 80) L.lump.push(sx2, hillH(sx2, sz2) - 0.3, sz2, rh() * TAU, sc, 0.9 + rh() * 0.5, sc, hsl(0.2 + rh() * 0.06, 0.3, 0.14 + rh() * 0.05)); }
