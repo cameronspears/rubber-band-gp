@@ -704,7 +704,7 @@ Borrowed: the safe following gap from [Mobileye's RSS](https://arxiv.org/abs/170
 
 Play testing also said a bunch of rivals got stuck at the back while 1 or 2 drove off. To split pace from traffic, a bench (`node tools/spread-bench.mjs`, 20 Pro races on 10 tracks) runs each race, then each driver alone from the same grid slot. The winner finished 13.6 s ahead of last. 9.1 s of that was pace: a Pro field spanned 1.2% to 4.5% off the limit, plus up to ±1.2% of form on the day, so the fastest and slowest could be 5% apart, about 3 s a lap. The other 4.5 s or so was traffic, nearly all of it on lap 1, where the pack queues through the opening corners while the pole sitter has clean air.
 
-Each field now spans 2% (Club 5.25% to 7.25%, Pro 1.85% to 3.85%, Elite 0 to 2%), about a real F1 grid's spread, with the middle where it was, and form on the day is ±0.5%. Winner to last fell from 13.6 s to 10.8 s, and P2's gap from 2.8 s to 2.3 s. Side by side rose from 29 s to 35 s a race, and the finishing order follows pace less strictly (rank correlation 0.85 to 0.76): closer cars swap places more. Touches stayed the same.
+Each field now spans 2% (Club 5.25% to 7.25%, Pro 1.85% to 3.85%, Elite 0 to 2%, since made faster and closer: see below), about a real F1 grid's spread, with the middle where it was, and form on the day is ±0.5%. Winner to last fell from 13.6 s to 10.8 s, and P2's gap from 2.8 s to 2.3 s. Side by side rose from 29 s to 35 s a race, and the finishing order follows pace less strictly (rank correlation 0.85 to 0.76): closer cars swap places more. Touches stayed the same.
 
 The lap-1 queue resisted every fix tried: dropping the first-lap extra gap, a shorter following margin, a longer tow, a grid closer to pace order, and rivals that pull away as soon as the car ahead does. Each moved winner-to-last by 1 s at most, and most traded it for more touches. A short race makes lap 1 count for a lot.
 
@@ -726,6 +726,22 @@ Shipped version against now, 60 races per field (these tracks have changed since
 | Hard touches (over 4 m/s), all four fields | 473 | 351 |
 
 The price of fighting is contact: against a robot that never gives room, rivals now cause twice as many touches, because they hold their ground instead of backing off. Hard touches still fell.
+
+#### Elite: the best there is
+
+Play testing said Elite should be harder, with a fight through the pack for the whole race. A new bench (`node tools/pack-bench.mjs`) starts a blind robot last in 30 Elite races, with your aids off so the rivals drive at the limit too, and records its place and how long it spends fighting (within a car's length behind or beside a rival) in each tenth of the race.
+
+At the fastest pace a CPU driver can manage, the robot won all 30 races, led by 60% distance, and spent 3 s fighting in the second half of the race. Elite was built so its quickest driver ran the braking line's plan (97% of the grip). More grip makes a CPU driver faster up to 99%; past that they run wide and lose time (solo laps, 10 tracks). So Elite now runs from 99% grip down to 0.75% off the old top, a 1.2% spread instead of 2%, and fights up to 99% too. Elite drivers also make half the mistakes.
+
+| 30 Elite races, robot at 99% grip starting last | Before | After |
+|---|---|---|
+| Robot wins | 30 | 9 |
+| Fighting, second half of the race | 3 s | 65 s (20×) |
+| Fastest lap of the race | 74.4 s | 74.0 s |
+| Touches caused by rivals, all-CPU, 90 races | 53 | 55 |
+| Spins | 0 | 0 |
+
+A driver at the braking line's pace now finishes about 2nd instead of fighting the leader all race: Elite is for drivers faster than that. One thing didn't change: a car that drives straight at the pack still gains 5 places in the first 20 s, while the rivals queue behind each other through the opening corners (see A closer field).
 
 ### Every device drops the same band
 
@@ -914,6 +930,7 @@ tools/brake-bench.mjs       Measures braking: how fast it shows on screen, and h
 tools/handling-bench.mjs    Measures each driving aids level: set moves, robot drivers of different skill, CPU races
 tools/race-bench.mjs        Measures race craft: whole races, who touches whom, passes, fights, and time stuck behind a slower car
 tools/spread-bench.mjs      Measures why the field spreads out: each race against every driver alone, pace against traffic
+tools/pack-bench.mjs        Measures the fight through the field: a fast car from the back, its place and time fighting across the race
 tools/gearbox-bench.mjs     Measures the gearboxes: launches, shift points, downshifts, and robots that shift like people
 tools/frame-bench.mjs       Measures frame time: races in real Chrome at a MacBook Air's screen size and times every pass
 tools/sound-bench.mjs       Measures the sound: a robot's lap through the game's own synth, for loudness, scrub and speed you hear
@@ -941,14 +958,14 @@ Measured against those rule-book sizes (length, width, height, wheelbase, wheel 
 ![Rival teams on the grid, each with its own design, patterns, partner logos and race number](docs/liveries.jpg)
 
 Every team on the grid has its own livery, so rivals read as rival teams, not one car in ten colours. The designs come from what livery designers praised and criticised across every 2025 and 2026 F1 car ([The Race's designer verdicts, 2025](https://www.the-race.com/formula-1/best-worst-f1-2025-liveries-designer-verdict) and [2026](https://www.the-race.com/formula-1/ranking-2026-f1-liveries-worst-to-best/)): one base colour and one accent, lines that follow the bodywork, and a big race number on a clean field. There are four designs:
-- **Sweep:** the accent along the lower sidepods under a gold pinstripe rising to the tail, like Haas's swoops.
+- **Sweep:** the accent along the lower sidepods under a pinstripe rising to the tail, like Haas's swoops.
 - **Split:** the engine cover in the accent above a line falling to the tail, edged with a pinstripe, like Ferrari's 2026 car.
 - **Fade:** the paint breaks into a dot gradient toward the tail and ends in gloss black, like Aston Martin's.
 - **Blade:** an accent band climbing the sidepods, with a stripe down the nose.
 
 Each team also gets one of five title sponsors, made up but in the trades that back real teams: Octanis (fuel), Aureliq (fintech), Zentro (telecoms), Halden (banking) and Solvane (energy) and its own number, on the shark fin and the nose. Sponsors sit where real ones do: sidepods, engine cover, rear-wing endplates, across the rear wing for the chase camera, and a technical partner on the nose. Each is drawn once for every place it goes, at that panel's own shape, on a 2048 by 2272 px sheet. The old ones were stretched up to 3.4 times and clipped.
 
-The finish follows the real cars. The paint is gloss, since 2026 cars went back to it ([The Race](https://www.the-race.com/formula-1/ranking-2026-f1-liveries-worst-to-best/)), and the vinyl decals are glossier still. Bare carbon runs below the floor line, as on every car since 2022 ([Planet F1](https://www.planetf1.com/features/why-f1-livery-black-carbon-fibre)), and the wings show 2x2 twill weave up close. There are panel joints with fasteners, rubber specks thrown up behind the front tyres, and soot round the exhaust. The wings were flat-shaded, so gloss lit every facet up as a checker. Their surfaces are smoothed now.
+The finish follows the real cars. The paint is gloss, since 2026 cars went back to it ([The Race](https://www.the-race.com/formula-1/ranking-2026-f1-liveries-worst-to-best/)), and the vinyl decals are glossier still. Bare carbon runs below the floor line and up the sidepod undercut toward the tail, as on every car since 2022 ([Planet F1](https://www.planetf1.com/features/why-f1-livery-black-carbon-fibre)), and the wings show 2x2 twill weave up close. There are panel joints with fasteners, rubber specks thrown up behind the front tyres, and soot round the exhaust. The wings were flat-shaded, so gloss lit every facet up as a checker. Their surfaces are smoothed now.
 
 Judged by a CLIP model (ViT-L/14) on 9 identical showroom shots, old car against new: "a real full-size F1 car" over "a toy model" 89.8% → 93.9%, so it reads as a toy 10.2% → 6.1% of the time. "A professional modern team livery with sponsors" over "a plain racing car with simple stickers" has a median of 80.6% → 93.8%, and 33% → 72% from the chase camera. "A real photograph" over "a video game screenshot" stays under 9% on every shot (median 0.3% → 0.6%). The shape and the lighting still give it away as a game. On the software renderer, a close-up takes the same time to draw, give or take noise (1349 ms against 1371 ms).
 
@@ -958,7 +975,7 @@ Judged by a CLIP model (ViT-L/14) on 9 identical showroom shots, old car against
 - the title sponsor's mark tiled faintly inside the accent;
 - 16 partners (Corvant, Axial, Quantis, Arventa, Ferrano Logistics, Nimbus, Kestrel, Arc Dynamics, Helix, Signa, Linkora, Tensor, Fastra, Meridian, Orbit, Nova Materials) on the fin, mirrors, engine cover, nose top, pod tops and endplates;
 - lines of fine print along the floor, the design line and the spine;
-- gloss logos tiled into the carbon of both wings, a second sponsor on the halo, and wheel covers in team colours.
+- gloss logos tiled into the carbon of both wings, and a second sponsor on the halo.
 
 Each sponsor has a simple mark that fits its trade, the way real ones do: a fuel drop in an octagon for Octanis, signal arcs for Zentro, a folded square for Halden, a striped sun for Solvane, and a wing, an arrow, a planet, a globe and more for the partners. Every logo and number sits in a keyline: a 10 px band of plain paint round its letters, as real sponsor artwork has, so no pattern runs through the text and every name reads.
 
@@ -966,12 +983,14 @@ Each sponsor has a simple mark that fits its trade, the way real ones do: a fuel
 - **Shockwave:** lines ripple back from the sidepod and break into a black star field, like Mercedes in 2026.
 - **Blocks:** staggered parallelograms raking back, like Racing Bulls.
 - **Fishscale:** overlapping scales graded from nose to tail, like Aston Martin's fin.
-- **Dazzle:** angular camo blocks in four tones, like Red Bull's test cars.
+- **Dazzle:** angular camo blocks, mostly dark tones, like Red Bull's test cars.
 - **Cuts:** sharp blocks of bare carbon and arrows that follow the pod's lines, like Audi.
 - **Chequers:** a chequered band that twists as it runs back, like Sauber's last Vegas car.
 - **Shards:** triangles breaking apart toward the tail, like Alpine.
 
-The third colour also runs in a second pinstripe and across the front wing's outer flaps. Each team gets one of four finishes: gloss, metallic with flake (Alpine's blue, Audi's titanium), satin, or holographic (Racing Bulls in Vegas).
+The third colour runs in the pinstripe, beside a pencil line, and edges the front wing's outer flaps, which are in the team colour. Each team gets one of three finishes: gloss, metallic with flake (Alpine's blue, Audi's titanium), or satin. Wheel covers are satin black.
+
+**Badass, not dorky.** Each team's car was photographed alone from 3 identical angles and scored three ways: the LAION aesthetic model (trained on human ratings of how good images look), and CLIP on matched prompt pairs for "badass vs dorky" and "pro design vs cluttered", 3 pairs each. What made cars dorky: big neon blocks on the front wings, bright solid wheel discs, a holographic finish, camo with the loud colour in a third of its blocks, and clashing third colours (cyan on maroon, yellow on green). Each fix was kept only if it scored better; two that scored worse were reverted. Patterns were then matched to the cars they suit: Racing Bulls' blocks on the white car, fishscale on the navy one, chequers on the maroon one. "Badass" averages 42.0% → 51.0%, and the worst car goes 17.5% → 41.9% (2.4x). "Pro design" averages 40.7% → 46.2%, and the aesthetic score 4.67 → 4.71 out of 10. Busyness falls 24.3% → 14.5%: cleaner was cooler. A blind judge, shown old and new side by side in random order, picked the new livery for all 10 cars.
 
 Measured on 7 identical showroom shots with the same CLIP model: "an intricate, busy livery with many sponsor logos and patterns" over "a clean, simple livery" averages 22.8% → 73.2% (3.2x). The share of the frame with sharp detail goes 6.5% → 9.9% (1.5x). A close-up takes the same time to draw, give or take noise (1371 ms against 1332 ms).
 

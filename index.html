@@ -5231,14 +5231,14 @@ const LIVERY = (() => {
   }
   draw(); document.fonts.load(F(100)).then(draw, () => {});   // again once the typeface arrives
   // Each team's third colour, the one modern liveries add to base and accent (Alpine's pink on blue, Aston's lime on green).
-  const TRI = [0xffc81e, 0xff5fa2, 0x1e9bd7, 0xc6f23a, 0x00b2a9, 0x52e252, 0xff4d2e, 0xf2c400, 0xe8202a, 0x3ad1f2, 0xffc81e];
+  const TRI = [0xffc81e, 0xff5fa2, 0x1e9bd7, 0xc6f23a, 0x00b2a9, 0x52e252, 0xff4d2e, 0xd9b45a, 0xe8202a, 0xeeeeee, 0xffc81e];   // classic pairings only: gold on green, white on maroon
   return { u: { value: tex }, team(i) {   // i: the team's place in TEAM_COLS (10 for any other colour)
     const t = i % 5, sec = (t + 2) % 5, thr = (t + 4) % 5, P = k => uv(part[(i * 5 + k * 3) % 16]);   // design, pattern, sponsors and partners step at different rates, so no two teams match
-    return { uDesign: { value: i % 4 }, uPattern: { value: (i * 3 + 1) % 4 }, uGeo: { value: (i * 3) % 7 }, uFinish: { value: [0, 1, 2, 3, 1, 2, 0, 1, 3, 2, 0][i] }, uTri: { value: new THREE.Color(TRI[i]) }, uDec: { value: [uv(brand[t].pods), uv(brand[sec].cover), uv(brand[thr].plate), uv(brand[t].flap), uv(num[Math.min(i, 10)].r),
+    return { uDesign: { value: i % 4 }, uPattern: { value: (i * 3 + 1) % 4 }, uGeo: { value: [0, 2, 6, 2, 5, 1, 4, 0, 1, 5, 3][i] }, uFinish: { value: [0, 1, 2, 1, 1, 2, 0, 2, 0, 2, 0][i] }, uTri: { value: new THREE.Color(TRI[i]) }, uDec: { value: [uv(brand[t].pods), uv(brand[sec].cover), uv(brand[thr].plate), uv(brand[t].flap), uv(num[Math.min(i, 10)].r),
       P(0), uv(brand[t].cover), uv(brand[thr].cover), P(1), P(2), P(3), P(4), P(5), uv(brand[sec].flap), P(6), uv(mono[t]), uv(fine), P(7), P(2), P(4)] } };
   } };
 })();
-const LIVERY_HEAD = `varying vec3 vObj, vObjN, vObjV; uniform sampler2D tLivery; uniform vec4 uDec[20]; uniform float uDesign, uPattern, uGeo, uFinish; uniform vec3 uTri;
+const LIVERY_HEAD = `varying vec3 vObj, vObjN, vObjV; uniform sampler2D tLivery; uniform vec4 uDec[20]; uniform float uDesign, uPattern, uGeo, uFinish; uniform vec3 uTri, uBase;
   #define band(d, hw) clamp(min(((hw) - abs(d)) / px + .5, 2. * (hw) / px), 0., 1.)
   #define edge(d) clamp((d) / px + .5, 0., 1.)
   float hash3(vec3 p) { p = fract(p * .1031); p += dot(p, p.zyx + 31.32); return fract((p.x + p.y) * p.z); }
@@ -5278,7 +5278,7 @@ const LIVERY_HEAD = `varying vec3 vObj, vObjN, vObjV; uniform sampler2D tLivery;
 `;
 const PAINT_GLSL = `
   vec3 o = vObj, on = normalize(vObjN), gx = dFdx(o), gy = dFdy(o); float px = max(1e-4, length(fwidth(o)));
-  vec3 base = diffuseColor.rgb, acc = dot(base, vec3(.2126, .7152, .0722)) > .25 ? vec3(.02) : vec3(.86, .86, .84), gold = vec3(.85, .62, .1);
+  vec3 base = diffuseColor.rgb, ink = dot(base, vec3(.2126, .7152, .0722)) > .25 ? vec3(.02) : vec3(.86, .86, .84), acc = ink, gold = vec3(.85, .62, .1);   // ink and accent: black on light paint, white on dark
   float sideW = smoothstep(.5, .8, abs(on.z)), topW = smoothstep(.55, .8, on.y);   // decals and stripes ease off where a panel turns away, as vinyl wraps round it
   // Four designs, each one base colour and one accent with lines that follow the bodywork, which is what designers
   // praise in the 2025-26 liveries (The Race's designer verdicts): Haas's swoops, Ferrari's pinstriped upper,
@@ -5340,7 +5340,7 @@ const PAINT_GLSL = `
     vec3 cs = vec3(0.); float e = px * .35;
     for (int k = 0; k < 4; k++) { vec2 p2 = pp + vec2(k == 0 ? e : k == 1 ? -e : 0., k == 2 ? e : k == 3 ? -e : 0.), a = mat2(.94, .34, -.34, .94) * p2, b = mat2(.5, -.87, .87, .5) * p2;
       float v = floor((hash3(vec3(floor(a / vec2(.34, .11)), 1.)) + hash3(vec3(floor(b / vec2(.22, .15)), 2.))) * 2.);
-      cs += v < .5 ? col : v < 1.5 ? dark : v < 2.5 ? tri : acc; }
+      cs += v < .5 ? col : v < 1.5 ? dark : v < 2.5 ? mix(base, dark, .55) : tri; }   // test camo is mostly dark tones; the third colour only an eighth
     col = mix(col, cs * .25, smoothstep(-2.6, -2., o.x) * step(o.x, 2.45) * step(.2, o.y) * (1. - m));
   } else if (uGeo < 4.5) {   // cuts: sharp blocks in bare carbon and the third colour that follow the pod's lines, a row of arrows on the cover, a chevron on the nose
     float ln = .26 + (1. - o.x) * .1185, cutC = edge(o.y - .24) * edge(o.x + 1.75) * edge(ln - o.y) * step(o.x, 1.1);
@@ -5362,14 +5362,14 @@ const PAINT_GLSL = `
   if (dd > -.13 && dd < 0.) { float t = 1. + dd / .13; vec2 hc = (fract(pp / .022) - .5) * .022; col = mix(col, acc, mix(edge(.0156 * t - length(hc)), t * t * .5, far)); }
   float mt = tiled(pp, abs(on.z) > abs(on.y) ? gx.xy : gx.xz, abs(on.z) > abs(on.y) ? gy.xy : gy.xz, vec2(.09), uDec[15]);
   col = mix(col, acc * .8 + (dot(acc, vec3(.33)) > .5 ? vec3(0.) : vec3(.12)), mt * m * .6);
-  col = mix(col, vec3(.012), fade); col = mix(col, gold, pin * .9); col = mix(col, uTri, pin2);
+  col = mix(col, vec3(.012), fade); col = mix(col, uTri, pin * .95); col = mix(col, ink, pin2);   // the stripe in the team's third colour with a pencil line beside it: three colours, no stray gold
   float az = abs(o.z), lv = band(fract(o.x / .04) * .04 - .02, .006) * topW * step(.3, az) * step(az, .46) * step(-.95, o.x) * step(o.x, -.3) * step(.36, o.y);
   col = mix(col, col * .25, lv * .7);   // cooling louvres cut into the sidepod tops
   float fl = on.z > 0. ? 0. : 1.;   // text reads tail to nose on the right side, nose to tail on the left
   // Each logo takes one set of colours, from the field at its own centre, so a design line or the fade's dots behind it
   // never flip its ink mid-word: the base colour's ink on the base, the base colour on the accent, white on the fade.
   vec3 d = vec3(0.);
-  #define PUT(sv, f) { vec3 s_ = sv; vec3 g_ = fade_ > .5 ? vec3(.012) : (f) > .5 ? acc : base, k_ = fade_ > .5 ? vec3(.86, .86, .84) : (f) > .5 ? base : acc; col = mix(col, g_, s_.b); col = mix(col, k_, s_.r); col = mix(col, gold, s_.g); d = max(d, s_); }
+  #define PUT(sv, f) { vec3 s_ = sv; vec3 g_ = fade_ > .5 ? vec3(.012) : (f) > .5 ? acc : base, k_ = fade_ > .5 ? vec3(.86, .86, .84) : (f) > .5 ? base : ink; col = mix(col, g_, s_.b); col = mix(col, k_, s_.r); col = mix(col, gold, s_.g); d = max(d, s_); }
   #define SIDE(lo, hi, k) if (sideW > 0.) PUT(sideW * decal(o.xy, gx.xy, gy.xy, lo, hi, uDec[k], fl), fieldAt(((lo) + (hi)) * .5))
   float fade_ = step(1.5, uDesign) * step(uDesign, 2.5);
   SIDE(vec2(-.45, .3), vec2(.75, .5), 0)  SIDE(vec2(-1.35, .48), vec2(-.4, .725), 1)  SIDE(vec2(1.6, .3), vec2(2., .4), 5)   // pods, engine cover, nose
@@ -5385,17 +5385,18 @@ const PAINT_GLSL = `
   if (topW > 0.) PUT(topW * decal(pt, ptg, ptgy, vec2(-.35, -.62), vec2(.35, -.44), uDec[7], 0.), 0.)
   // Fine print: microtext along the floor line, beside the design's pinstripe, and either side of the spine, never through a logo.
   float ax = fl > .5 ? -o.x : o.x, agx = fl > .5 ? -gx.x : gx.x, agy = fl > .5 ? -gy.x : gy.x, fp = 0.;
-  if (sideW > 0.) fp = sideW * max(fine(vec2(ax, o.y - .218), vec2(agx, gx.y), vec2(agy, gy.y), .02) * step(-1.5, o.x) * step(o.x, 1.5),
+  float cl = .2 + .1 * clamp((.3 - o.x) / 1.6, 0., 1.);   // the carbon line: the floor's edge, rising up the sidepod undercut toward the tail as on 2022-26 cars
+  if (sideW > 0.) fp = sideW * max(fine(vec2(ax, o.y - cl - .018), vec2(agx, gx.y), vec2(agy, gy.y), .02) * step(-1.5, o.x) * step(o.x, 1.5),
     fine(vec2(ax, fa), vec2(agx, gx.y), vec2(agy, gy.y), .016) * step(fx.x, o.x) * step(o.x, fx.y));
   if (topW > 0. && o.y > .6) fp = max(fp, topW * fine(vec2(sz * o.x, az - .07), vec2(sz * gx.x, sz * gx.z), vec2(sz * gy.x, sz * gy.z), .016) * step(-1.5, o.x) * step(o.x, 0.));
-  fp *= 1. - d.b; col = mix(col, fade > .5 ? vec3(.86, .86, .84) : m > .5 ? base : acc, fp); d.r = max(d.r, fp);
+  fp *= 1. - d.b; col = mix(col, fade > .5 ? vec3(.86, .86, .84) : m > .5 ? base : ink, fp); d.r = max(d.r, fp);
   // Panel joints, 2.4 mm: the nose's bolted crash structure, the engine cover behind the roll hoop, the sidepod panel, with Dzus fasteners every 9 cm.
   float sm = max(band(o.x - 1.55, .0012) * step(az, .3), band(o.x + .25, .0012) * step(.5, o.y) * step(az, .3));
   sm = max(sm, band(o.x + .2, .0012) * step(.45, az) * step(o.y, .58));
   sm = max(sm, band(length(vec2(o.x + .225, mod(o.y, .09) - .045)) - .006, .0012) * step(.45, az) * step(.12, o.y) * step(o.y, .54));
   sm *= 1. - d.b; col *= 1. - .6 * sm;   // joints and marbles stop at a logo's keyline
   col *= 1. - .5 * rubber(o, px) * (1. - d.b);
-  float cf = edge(.2 - o.y);   // bare carbon below the floor line, as every car since 2022 runs
+  float cf = edge(cl - o.y);   // bare carbon below it, as every car since 2022 runs
   vec2 wv = weave(o, on, normalize(vObjV), px);
   col = mix(col, vec3(.078, .082, .094) * wv.x, cf);
   float pRough = mix(.45, .45 + wv.y, cf), pCoat = mix(mix(.12, .06, max(d.r, d.g)), .5, sm), pCoatK = 1. - cf, pMetal = 0.;   // gloss paint (2026 cars went back to it), glossier vinyl, dull joints; bare carbon has no clear coat
@@ -5417,7 +5418,8 @@ const CARBON_GLSL = `
   float fl = on.z > 0. ? 0. : 1., sideW = smoothstep(.5, .8, abs(on.z)), topW = smoothstep(.5, .8, on.y), sz = sign(o.z);
   d = max(d, sideW * decal(o.xy, gx.xy, gy.xy, vec2(2.55, .14), vec2(2.95, .24), uDec[9], fl));
   if (o.y < .35) d = max(d, topW * max(decal(-o.zx, -gx.zx, -gy.zx, vec2(.32, -3.), vec2(.92, -2.85), uDec[10], 0.), decal(-o.zx, -gx.zx, -gy.zx, vec2(-.92, -3.), vec2(-.32, -2.85), uDec[10], 0.)));
-  col = mix(col, uTri, topW * step(o.y, .35) * step(2.3, o.x) * edge(abs(o.z) - .62 - (o.x - 2.6) * .4));   // the front wing's outer flaps in the third colour, tying it to the bodywork
+  float fwf = topW * step(o.y, .35) * step(2.3, o.x), fwd = abs(o.z) - .62 - (o.x - 2.6) * .4;   // the front wing's outer flaps in the team colour, edged in the third, tying it to the bodywork
+  col = mix(col, uBase, fwf * edge(fwd - .012)); col = mix(col, uTri, fwf * band(fwd, .008));
   float gm = topW * tiled(o.zx, gx.zx, gy.zx, vec2(.12), uDec[15]); col = mix(col, col * 2.4 + .006, gm * .7);   // the title sponsor's mark ghosted in gloss across the wings
   if (o.y < .1 && abs(o.z) > .7) d.r = max(d.r, sideW * fine(vec2(fl > .5 ? -o.x : o.x, o.y - .056), vec2(fl > .5 ? -gx.x : gx.x, gx.y), vec2(fl > .5 ? -gy.x : gy.x, gy.y), .02));   // microtext on the floor edge
   if (o.y > .6) d = max(d, topW * decal(vec2(sz * (o.x - .25), -abs(o.z)), vec2(sz * gx.x, -sz * gx.z), vec2(sz * gy.x, -sz * gy.z), vec2(-.25, -.335), vec2(.25, -.285), uDec[13], 0.));
@@ -5465,10 +5467,10 @@ function makeCar(color, ghost) {
   const g = new THREE.Group(), body = new THREE.Group(), ghostMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.32, depthWrite: false });
   if (!paintCache.has(color)) {   // race liveries are deep and saturated: the band's hue at paint depth, under a gloss clear coat
     const hsl = new THREE.Color(color).getHSL({}), base = hsl.s < 0.2 ? new THREE.Color(color) : new THREE.Color().setHSL(hsl.h, Math.max(hsl.s, 0.8), Math.min(hsl.l, 0.42));   // white, silver and black stay as they are
-    const U = LIVERY.team(TEAM_COLS.includes(color) ? TEAM_COLS.indexOf(color) : 10);   // the team's design, sponsors and number, on its paint and its carbon
+    const U = { ...LIVERY.team(TEAM_COLS.includes(color) ? TEAM_COLS.indexOf(color) : 10), uBase: { value: base } };   // the team's design, sponsors and number, on its paint and its carbon
     paintCache.set(color, { paint: carMat(livery(lit(new THREE.MeshPhysicalMaterial({ color: base, roughness: 0.45, clearcoat: 1, clearcoatRoughness: 0.12, envMap: CAR_ENV.tex, envMapIntensity: 0.8 }), 'paint', null, 1), U)),
       carbon: carMat(livery(lit(new THREE.MeshStandardMaterial({ color: 0x141518, roughness: 0.58, envMap: CAR_ENV.tex, envMapIntensity: 0.8 }), 'carbon', null, 1), U, true)),   // satin: a soft sky sheen keeps it grey, not brown
-      cover: carStd({ color: base, roughness: 0.35, metalness: 0.2 }, true),   // wheel covers in the team's colour, as McLaren's and Alpine's are
+      cover: carStd({ color: 0x16181b, roughness: 0.4, metalness: 0.3 }, true),   // wheel covers in satin black: bright discs read as a toy
       helmet: helmShell(base, U), visor: helmShell(base, U, true, (hsl.h * 5.3) % 1 > 0.5) });   // the helmet in team colours and sponsors; some drivers run an iridium visor, the rest smoked
   }
   const lamp = new THREE.MeshBasicMaterial({ color: 0x3a0806 }), mats = { ...carMats, ...paintCache.get(color), lamp };
@@ -5985,10 +5987,10 @@ function wxPlan(T) {
 // tools/race-bench.mjs: following, passing, defending and getting out of the way, scored by who touches whom.
 const AI = { brake: 1.12, look0: 9, lookV: 0.4, lead: 0.1, lim: W / 2 - 1.2, gap: 3.4, slide: 3, stop: 1, head: 0.02, tow: 0.25, towR: 40, trail: 0.8, press: 0.15, rt: 0.1, cover: 3, push: 0.04, held: 1.5 };   // brake share, steering look-ahead (m, s), speed look-ahead (s), widest line (m), side-by-side spacing (m), lane change (m/s), share of our own braking we count on behind a car, extra gap per m/s (s), tow: drag cut right behind a car and the distance it fades over (m), trail: share of braking we count on while turning hard (the tyres give a little more than a friction circle), press: how often pressure makes a driver overcook a corner (times 1 - cool), rt: reaction we allow ourselves behind a car (s), cover: how far inside of the middle a defending driver goes (m), push: extra share of the grip a driver uses in an attack, held: seconds stuck behind a car before we hunt it down
 // Measured: how much slower (%) a lap gets when a driver uses this share of the grip. Driver pace is set in % and turned into grip here.
-const PACE = [[0, 0.97], [1.48, 0.92], [3.39, 0.87], [5.63, 0.82], [8.16, 0.77], [11.03, 0.72]];   // 0.97: the braking line's plan, at 97% of the grip
+const PACE = [[-0.45, 0.99], [0, 0.97], [1.48, 0.92], [3.39, 0.87], [5.63, 0.82], [8.16, 0.77], [11.03, 0.72]];   // 0.97: the braking line's plan, at 97% of the grip. 0.99 is as far as a CPU driver can go: past it they run wide and lose time
 const gripFor = pct => { for (let i = 1; i < PACE.length; i++) if (pct <= PACE[i][0]) return lerp(PACE[i - 1][1], PACE[i][1], (pct - PACE[i - 1][0]) / (PACE[i][0] - PACE[i - 1][0])); return PACE[PACE.length - 1][1]; };
 // The field: pace range (% off the limit) for each level, fastest to slowest.
-const FIELDS = { club: [5.25, 7.25], pro: [1.85, 3.85], elite: [0, 2] };   // 2% from fastest to slowest, about a real F1 grid's spread: wider fields put the quickest out of sight
+const FIELDS = { club: [5.25, 7.25], pro: [1.85, 3.85], elite: [-0.45, 0.75] };   // Club and Pro span 2%, about a real F1 grid's spread: wider fields put the quickest out of sight. Elite is the best there is: from past the braking line's plan to 0.75% off it, so every place is a fight
 // Talent orders them; cool is consistency (1 = never wobbles).
 const RIVALS = [
   { name: 'Marta Snell', code: 'SNE', talent: 0, cool: 0.88 },
@@ -6004,9 +6006,10 @@ function makeRace(T, field, player, seed) {
   const r = rng(seed), cars = [player], laps = field === 'solo' ? 0 : Math.max(2, Math.round(210 / T.VT.reduce((t, v, i) => t + T.LS[i] / v, 0)));   // about 3.5 minutes at braking-line pace
   if (field !== 'solo') {
     const [lo, hi] = FIELDS[field], cols = TEAM_COLS.filter(c => c !== T.color);
-    const quali = RIVALS.map(p => { const pct = Math.max(0, lerp(lo, hi, p.talent / (RIVALS.length - 1)) + (r() - 0.5) * 1); return { p, pct, q: pct + r() * 0.8 }; });   // talent plus a little form on the day
+    const quali = RIVALS.map(p => { const pct = Math.max(PACE[0][0], lerp(lo, hi, p.talent / (RIVALS.length - 1)) + (r() - 0.5) * 1); return { p, pct, q: pct + r() * 0.8 }; });   // talent plus a little form on the day
     quali.sort((a, b) => a.q - b.q);   // qualifying: fastest at the front, give or take; you start at the back
-    quali.reverse().forEach(({ p, pct }, k) => cars.unshift({ ...newCarState(T), drv: { ...p, color: cols[p.talent % cols.length], pct, grip: gripFor(pct), react: 0.18 + r() * 0.15, off: 0, side: 0, r: rng(seed * 31 + k) } }));
+    // Elite drivers make half the mistakes: their cool is moved halfway to 1.
+    quali.reverse().forEach(({ p, pct }, k) => cars.unshift({ ...newCarState(T), drv: { ...p, cool: field === 'elite' ? 1 - (1 - p.cool) / 2 : p.cool, color: cols[p.talent % cols.length], pct, grip: gripFor(pct), react: 0.18 + r() * 0.15, off: 0, side: 0, r: rng(seed * 31 + k) } }));
   }
   cars.forEach((c, k) => {   // two staggered columns, 8 m apart, behind the line
     const i = (T.M - 3 - k * 2 + T.M) % T.M, lat = k % 2 ? 4.5 : -4.5;
@@ -6025,7 +6028,7 @@ function newLap(T, d, cool) {
   const gF = fightGrip(d); d.VF = cool ? d.V : speedProfile(T, gF, AI.brake * gF);   // the plan when fighting for a place: later brakes, more speed
 }
 // In a fight a driver digs deeper than the pace they can hold for a whole race, up to the car's limit.
-const fightGrip = d => Math.min(0.97, d.grip + AI.push);
+const fightGrip = d => Math.min(PACE[0][1], d.grip + AI.push);
 // How fast a car is crossing the road (m/s, + towards the left edge).
 const latV = (T, c) => { const ch = Math.cos(c.h), sh = Math.sin(c.h); return (c.vx * ch - c.vy * sh) * T.NX[c.idx] + (c.vx * sh + c.vy * ch) * T.NZ[c.idx]; };
 function aiInput(R, c, dt) {
