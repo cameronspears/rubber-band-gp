@@ -520,7 +520,7 @@ function shadersReady() {
 // quays, houses and hills (layer 1) at half resolution, and the sea samples it through its ripples, weighted by Fresnel
 // (Schlick, F0 = 0.02). Where the mirror saw nothing, the sky reflection stays. Ocean town only, and not on LOW.
 const REFL = { cam: new THREE.PerspectiveCamera(), rt: null, y: 0, on: false,
-  u: { tRefl: { value: null }, tReflD: { value: null }, uReflMat: { value: new THREE.Matrix4() }, uRefl: { value: 0 }, uReflRev: { value: 0 } } };
+  u: { tRefl: { value: null }, uReflMat: { value: new THREE.Matrix4() }, uRefl: { value: 0 } } };
 REFL.cam.layers.set(1); REFL.cam.userData.revz = true;   // reversed depth, as the game camera (see REVZ)
 if (REVZ) {
   // Every perspective vertex lands at depth near/w: clip z = near (from the projection matrix), with a 0..1 clip range.
@@ -1290,12 +1290,12 @@ const groundMat = lit(new THREE.MeshStandardMaterial({ map: grassTex, color: new
      diffuseColor.rgb = mix(mix(mix(diffuseColor.rgb, sand, sd), urbC, urb), sea, wetM);
      sFade *= (1. - wetM) * (1. - urb); }`, false, `roughnessFactor = mix(roughnessFactor, .05 + .17 * smoothstep(.4, 5., fw), wetM);`);
 { const b = groundMat.onBeforeCompile; groundMat.onBeforeCompile = sh => { b(sh); Object.assign(sh.uniforms, GROUND, REFL.u);
-  sh.fragmentShader = 'uniform float uSand, uSea, uUrban; uniform sampler2D tDist, tPlan; uniform vec4 uPlanWin; uniform vec4 uDistWin, uSeaDir, uHarb; uniform vec2 uSeaC; float wetM; vec2 ripG;\nuniform sampler2D tRefl, tReflD; uniform mat4 uReflMat; uniform float uRefl, uReflRev;\n' + sh.fragmentShader
+  sh.fragmentShader = 'uniform float uSand, uSea, uUrban; uniform sampler2D tDist, tPlan; uniform vec4 uPlanWin; uniform vec4 uDistWin, uSeaDir, uHarb; uniform vec2 uSeaC; float wetM; vec2 ripG;\nuniform sampler2D tRefl; uniform mat4 uReflMat; uniform float uRefl;\n' + sh.fragmentShader
     .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n if (wetM > 0.) normal = normalize(mix(normal, normalize((viewMatrix * vec4(-ripG.x, 1., -ripG.y, 0.)).xyz), wetM));')
     .replace('#include <output_fragment>', `if (uRefl > 0. && wetM > 0.) { vec4 rc = uReflMat * vec4(vWorld, 1.); vec2 ruv = rc.xy / rc.w + ripG * vec2(.025, .1);   // ripples smear a reflection along the line of sight: tall streaks under each hull   // the mirror, through the ripples
-      float rd = texture2D(tReflD, ruv).r, hit = (uReflRev > .5 ? step(1e-7, rd) : 1. - step(.9999999, rd)) * step(0., ruv.x) * step(ruv.x, 1.) * step(0., ruv.y) * step(ruv.y, 1.);
+      vec4 rf = texture2D(tRefl, ruv); float hit = step(.5, rf.a) * step(0., ruv.x) * step(ruv.x, 1.) * step(0., ruv.y) * step(ruv.y, 1.);   // alpha: cleared to 0, 1 where something was drawn. Not a depth texture: with one the ground asked for 17 textures, graphics cards allow a shader 16, and the grass went blank
       float Fr = .02 + .98 * pow(1. - max(dot(normalize(cameraPosition - vWorld), normalize(vec3(-ripG.x, 1., -ripG.y))), 0.), 5.);
-      outgoingLight = mix(outgoingLight, texture2D(tRefl, ruv).rgb, hit * Fr * wetM * uRefl); }
+      outgoingLight = mix(outgoingLight, rf.rgb, hit * Fr * wetM * uRefl); }
     #include <output_fragment>`); }; }
 // The land (see makeLand): a mesh over the hills, and the plain beyond them 30 cm lower, out to the horizon. The hills
 // mesh has 8 m squares over the circuit, growing 12% a row out to where the hills meet the plain. aNat holds the
@@ -1905,14 +1905,14 @@ function reflPass() {
   const T = track, on = !LOW && !!T && T.refl !== undefined && GROUND.uSea.value > 0;
   REFL.u.uRefl.value = on ? GROUND.uSea.value : 0; if (!on) return;
   const W = Math.max(1, post.rt.width >> 1), H = Math.max(1, post.rt.height >> 1), c = REFL.cam, y = T.refl;
-  if (!REFL.rt) REFL.rt = new THREE.WebGLRenderTarget(W, H, { type: THREE.HalfFloatType, depthTexture: new THREE.DepthTexture(W, H, THREE.FloatType) });
+  if (!REFL.rt) REFL.rt = new THREE.WebGLRenderTarget(W, H, { type: THREE.HalfFloatType });
   else if (REFL.rt.width !== W || REFL.rt.height !== H) REFL.rt.setSize(W, H);
   cam.updateMatrixWorld(); cam.getWorldDirection(_rd); _ru.set(0, 1, 0).applyQuaternion(cam.quaternion);
   c.position.set(cam.position.x, 2 * y - cam.position.y, cam.position.z); c.up.set(_ru.x, -_ru.y, _ru.z); c.lookAt(_rd.set(c.position.x + _rd.x, c.position.y - _rd.y, c.position.z + _rd.z)); c.updateMatrixWorld();
   c.projectionMatrix.copy(cam.projectionMatrix); c.projectionMatrixInverse.copy(cam.projectionMatrixInverse);
   REFL.u.uReflMat.value.copy(_rbias).multiply(c.projectionMatrix).multiply(c.matrixWorldInverse);
-  const au = renderer.shadowMap.autoUpdate; renderer.shadowMap.autoUpdate = false; renderer.setRenderTarget(REFL.rt); renderer.render(scene, c); renderer.shadowMap.autoUpdate = au;
-  REFL.u.tRefl.value = REFL.rt.texture; REFL.u.tReflD.value = REFL.rt.depthTexture; REFL.u.uReflRev.value = REVZ ? 1 : 0;
+  const au = renderer.shadowMap.autoUpdate; renderer.shadowMap.autoUpdate = false; const ca = renderer.getClearAlpha(); renderer.setClearAlpha(0); renderer.setRenderTarget(REFL.rt); renderer.render(scene, c); renderer.setClearAlpha(ca); renderer.shadowMap.autoUpdate = au;
+  REFL.u.tRefl.value = REFL.rt.texture;
 }
 function drawFrame() {
   bakeClouds(); updateGrass(); updateNear(); updateProbe(); reflPass(); TOD.u.uSunPen.value.w = post.frame % 64;
@@ -3305,9 +3305,9 @@ const hitCircle = (x, z, r, y0, y1, e = 0.15) => ({ k: 0, x, z, r, y0, y1, e, R:
 const hitCapsule = (ax, az, bx, bz, r, y0, y1, e = 0.15) => ({ k: 1, ax, az, bx, bz, x: (ax + bx) / 2, z: (az + bz) / 2, r, y0, y1, e, R: Math.hypot(bx - ax, bz - az) / 2 + r });
 const hitBox = (x, z, yaw, hx, hz, y0, y1, e = 0.15) => ({ k: 2, x, z, c: Math.cos(yaw), s: Math.sin(yaw), hx, hz, r: 0, y0, y1, e, R: Math.hypot(hx, hz) });   // yaw as in props(): local x runs along (cos, -sin)
 // A wall following the track at lateral offset off(i), between heights y0(i) and y1(i), wherever inc(i) holds.
-function wallAlong(T, off, r, y0, y1, inc, e) {
+function wallAlong(T, off, r, y0, y1, inc, e, top) {   // top(i): the least height its top reaches, whatever ground it stands on
   for (let i = 0; i < T.M; i++) { const j = (i + 1) % T.M; if (!inc(i) || !inc(j)) continue;
-    T.solid.push(hitCapsule(T.X[i] + T.NX[i] * off(i), T.Z[i] + T.NZ[i] * off(i), T.X[j] + T.NX[j] * off(j), T.Z[j] + T.NZ[j] * off(j), r, Math.min(y0(i), y0(j)), Math.max(y1(i), y1(j)), e)); }
+    const s = hitCapsule(T.X[i] + T.NX[i] * off(i), T.Z[i] + T.NZ[i] * off(i), T.X[j] + T.NX[j] * off(j), T.Z[j] + T.NZ[j] * off(j), r, Math.min(y0(i), y0(j)), Math.max(y1(i), y1(j)), e); if (top) s.top = Math.max(top(i), top(j)); T.solid.push(s); }
 }
 // One 16 m grid over all of them: hits(x, z, r, fn) calls fn once for each solid that might be within r.
 function solidIndex(list) {
@@ -4427,7 +4427,7 @@ function* buildScenery(T, details) {   // yields between its biggest parts: a fr
     g.add(new THREE.Mesh(face, M.ads), new THREE.Mesh(trackFace(T, back, by, 1, ads, adLen, sg < 0), M.back), new THREE.Mesh(strip(T, i => ads(i) ? [off(i), back(i)].sort((p, q) => p - q) : null, 1, 4), M.back));   // and its top edge
     if (!T.street) for (let i = 0; i < T.M; i++) if (ads(i) && ads(wi(i + 1))) { pushI(i, T.ds / 2, sg * (b.o[i] + 0.2), 0, 0.1, 0.92, 0.1); pushI(i, T.ds / 2, sg * (b.o[i] + 0.16), 0.38, 0.14, 0.5, 0.04); }   // rail posts and the blocks that space the rail off them
     g.add(new THREE.Mesh(trackFace(T, off, 0, 1.1, b.tyre, 4, sg > 0), M.tyres), new THREE.Mesh(strip(T, i => b.tyre(i) ? [sg * b.o[i], sg * (b.o[i] + 1.2)].sort((p, q) => p - q) : null, 1.1, 4), M.tyres));
-    wallAlong(T, i => sg * (b.o[i] + 0.075), 0.1, () => -3, () => 1, ads); wallAlong(T, i => sg * (b.o[i] + 0.6), 0.6, () => -3, () => 1.1, b.tyre, 0.05);   // boards bounce a little, tyres soak it up; reaching below the ground, so a car climbing a bank can't slip over
+    wallAlong(T, i => sg * (b.o[i] + 0.075), 0.1, () => -3, () => 1, ads, undefined, i => T.E[i] + 1); wallAlong(T, i => sg * (b.o[i] + 0.6), 0.6, () => -3, () => 1.1, b.tyre, 0.05, i => T.E[i] + 1.1);   // as tall as it is drawn (from the road's height): by a bridge's end the ground falls away under it, and a wall measured from the ground there stood 2 m under the car   // boards bounce a little, tyres soak it up; reaching below the ground, so a car climbing a bank can't slip over
     debris(sg, i => sg * (b.o[i] + 1.2), b.tyre, 4.4);   // behind the tyres
     debris(sg, i => sg * (b.o[i] + 0.3), ads, T.street ? 6 : 3.6);   // street circuits: the FIA's 6 m fence, homologated for 2025
     // Marshal posts: a white hut with a window band facing the track, an orange roof that overhangs it, and beside it the
@@ -5329,7 +5329,7 @@ function* buildScenery(T, details) {   // yields between its biggest parts: a fr
   for (const [geo, mat, list] of [[PROP.box, M.built, L.paint], [PROP.box, M.door, L.door], [PROP.box, M.glaze, L.glaze], [PROP.box, M.steel, L.steel], [PROP.ibeam, M.steel, L.ibeam], [PROP.arm, M.steel, L.arm], [M.fanGeo, M.fan, L.fan], [M.fanGeo, M.crew, L.crew], [M.fanSitGeo, M.fanSit, L.fanSit], [M.fanGeo, M.walk, L.walk], [ROOF_GEO, M.roof, L.hip], [PROP.car, M.paint, L.car], [PROP.tent, M.paint, L.tent], ...(IMPOSTOR.imp_shrub1 ? [] : [[PROP.lump, mats.bush, L.lump]]),
     ...(IMPOSTOR.imp_quiver ? [] : [[PROP.palm, M.frond, L.palm], [TREE_GEO.trunk, mats.trunk, L.palm.map((v, k) => k % 8 === 7 ? 0xffffff : v)]]),
     ...impostorLists(L, (x, z) => clearOf(x, z, edge + 4) && (!builtReach || offBuilt(x, z, 4)) ? (T.solid.push(hitCircle(x, z, 0.5, 0, 6)), true) : false).map(([key, list]) => (key === NEAR.key && (nearList = list), (T.trees = T.trees || []).push(list), [M.impGeo[key], M[key], list])), [PROP.yacht, M.hull, L.yacht], [PROP.ysup, M.deck, L.ysup], [PROP.syacht, M.hull, L.syacht], [PROP.ssup, M.deck, L.ssup], [PROP.box, M.tower, L.tower], [PROP.box, M.town, L.town], [PROP.box, M.block, L.block], [PROP.box, M.modern, L.modern], [PROP.disc, M.built, L.disc], [PROP.jet, M.steel, L.jet], [PROP.dome, M.built, L.dome]]) { if (list.length && mat.userData.want) want([mat.userData.want]); props(geo, mat, onGround(list), g); yield; }
-  for (let k = s0; k < T.solid.length; k++) { const so = T.solid[k], gy = T.groundAt(so.x, so.z); so.y0 += gy; so.y1 += gy; }
+  for (let k = s0; k < T.solid.length; k++) { const so = T.solid[k], gy = T.groundAt(so.x, so.z); so.y0 += gy; so.y1 += gy; if (so.top > so.y1) so.y1 = so.top; }
   T.signs = brakeSigns(T, signs, M, g);
   if (VN.sea) { const rf = new Set([M.hull, M.deck, M.town, M.modern, M.block, M.tower, M.built, M.roof, M.hills]); g.traverse(o => { if (o.isMesh && rf.has(o.material)) o.layers.enable(1); }); T.refl = sea.y; }   // what the harbour mirrors (REFL)
   return g;
