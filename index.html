@@ -6214,10 +6214,12 @@ const STEER = { lim: 1.1, key: 7, kp: 2, kpB: 4, act: 30, align: 0.5, brakeHold:
 // Some, either way: on the brakes the catch tightens to `catB` (4.6°), so a hard stop mid-corner doesn't swing the rear
 // out (6.4° before, 4.9° now, pad; 2.3° felt overcorrected). Past the tyres' limit the throttle spins the rears (`spin`
 // of their grip; not on a gas key, which can't feed it in), so the rear steps out under power: flooring it mid-corner,
-// 0.9° became 3.3° on a pad and 4.1° on pedals. At spin 0.8 pedals fall off a cliff (17.8°, nearly round).
+// 0.9° became 3.8° on a pad and 4.3° on pedals. Past 0.65 pedals fall off a cliff (17°, past the catch). Spun rears
+// squeal, mark the road, buzz the pad and flare the revs, so you hear and see the wheelspin, not just the slide.
+// Letting a spinning tyre keep some of its cornering grip was tried briefly; it did not soften the cliff.
 // Holding the rear brakes back while turning was tried too: longer stops, robots ran wide (82 s off).
 // A third level, Off (no aids, as in F1), was retired: Beginner and Experienced are the two that get played.
-const AIDS = { full: { hold: 0.8, abs: 1, tc: 0.9, esc: 0.07, us: 1, brakeTo: 0.1 }, cpu: { hold: 1, abs: 1, tc: 0.875, esc: 0.05, us: 1 }, some: { abs: 1, tc: 1, spin: 0.6, us: 1, cat: 0.2, catB: 0.08, hand: { axle: 1, cat: 0.12, brakeTo: 0.05, tc: 0.94, spin: 0.45 } } };
+const AIDS = { full: { hold: 0.8, abs: 1, tc: 0.9, esc: 0.07, us: 1, brakeTo: 0.1 }, cpu: { hold: 1, abs: 1, tc: 0.875, esc: 0.05, us: 1 }, some: { abs: 1, tc: 1, spin: 0.65, us: 1, cat: 0.2, catB: 0.08, hand: { axle: 1, cat: 0.12, brakeTo: 0.05, tc: 0.94, spin: 0.55 } } };
 AIDS.pro = { ...AIDS.cpu, tc: 1 };   // how rivals drive when you race on Experienced: the throttle fed in right to the tyres' limit, as a racing driver does (full aids' traction control holds them 1.5% off it)
 const AIDS_HAND = Object.fromEntries(Object.entries(AIDS).map(([k, a]) => [k, { ...a, ...a.hand }]));   // what a pad, keys or touch drives
 function newCarState(T, box = 'auto') {
@@ -6349,7 +6351,8 @@ function carStep(T, c, inp, dt) {
   const axle = (al, fz, fxd, m) => { const fy = latF(al, fz, m), room = roomOf(fy, fz, m); return [clamp(fxd, -room * kb, room), fy]; };   // every aids level has ABS and traction control: they keep the wheels inside the friction circle
   // Wheelspin (Experienced, `spin`): drive asked past what the rears have left spins them, and a spinning tyre trades
   // its cornering for drive round the friction circle, so the rear steps out on the throttle and you feed it in.
-  const rearAxle = (al, fz, fxd, m) => { const fy = latF(al, fz, m), room = roomOf(fy, fz, m); if (fxd <= room) return axle(al, fz, fxd, m); const fx = Math.min(fxd, m * fz); return [fx, Math.sign(fy) * Math.sqrt(Math.max(0, (m * fz) ** 2 - fx * fx))]; };
+  let over = 0;   // how far past their grip the rears are spun (share of it): it squeals, marks the road, flares the revs and buzzes the pad
+  const rearAxle = (al, fz, fxd, m) => { const fy = latF(al, fz, m), room = roomOf(fy, fz, m); if (fxd <= room) return axle(al, fz, fxd, m); over = Math.min(1, (fxd - room) / (m * fz)); const fx = Math.min(fxd, m * fz); return [fx, Math.sign(fy) * Math.sqrt(Math.max(0, (m * fz) ** 2 - fx * fx))]; };
   // Gearbox: what the engine asks of the rear tyres (traction control, if on, trims it below)
   const spin = inp.thrKey === undefined && A.spin || 0;   // wheelspin is for a foot or a trigger that can feed it in; a gas key is all or nothing
   const tcCap = roomOf(latF(ar, Fzr, muR * A.tc), Fzr, muR * A.tc, BRAKE.abs) + spin * muR * Fzr;   // Experienced lets `spin` of the rears' grip past it
@@ -6436,7 +6439,8 @@ function carStep(T, c, inp, dt) {
     c.vx = V[0] * ch + V[1] * sh; c.vy = -V[0] * sh + V[1] * ch; locate(T, c);
     if (hit > 1.5) { c.hit = Math.max(c.hit || 0, hit); c.wall = hit > 12 ? 'Crash!' : 'Wall!'; }   // resting contact stays quiet; the race loop tells the driver
   }
-  c.slip = Math.max(c.lurch * 0.4, Math.max(Math.max(Math.abs(af), Math.abs(ar)) - 0.1, 0) * Math.min(1, Math.abs(c.vx) / 10));   // tyre scrub and skid marks: sliding
+  c.spun = over; c.flare = (c.flare || 0) + (smooth(0, 0.2, over) * 1500 - (c.flare || 0)) * Math.min(1, dt * (over ? 10 : 5));   // flare: the revs climbing as the rears let go (sound only), up to 1,500 rpm
+  c.slip = Math.max(c.lurch * 0.4, smooth(0, 0.2, over) * 0.45, Math.max(Math.max(Math.abs(af), Math.abs(ar)) - 0.1, 0) * Math.min(1, Math.abs(c.vx) / 10));   // tyre scrub and skid marks: sliding, or spinning the rears
   c.thr = inp.thr; c.bump = sf.bump; c.ay = c.vx * c.r; c.aq = sf.aq || 0; c.wet = sf.W || 0;
 }
 // The car is four 1 m circles down its 5.6 m length. Each one that overlaps something solid at the car's height is
@@ -7202,7 +7206,7 @@ function padFeel(dt, now) {
     const afloat = smooth(0.2, 0.6, c.aq || 0);   // aquaplaning: the road goes quiet in your hands, the way a real wheel goes light
     tS = feel.load * 0.2 * (0.7 + 0.3 * vnoise(feel.dist * 0.4)) * (1 - afloat);
     const squirm = smooth(0.2, 0.6, c.esc || 0) * slow; S = Math.max(S, squirm * (0.35 + 0.25 * vnoise(now / 40))); W += squirm * 0.2;
-    spin = smooth(0.3, 0.9, c.wspin || 0) * (1 - smooth(10, 20, v));   // wheelspin: traction control only lets you feel it off the line (it cuts on a third of a clean lap)
+    spin = Math.max(smooth(0.3, 0.9, c.wspin || 0) * (1 - smooth(10, 20, v)), smooth(0.02, 0.2, c.spun || 0));   // wheelspin: traction control only lets you feel it off the line (it cuts on a third of a clean lap)
     abs = c.abs > 0.5 ? 1 : 0;   // ABS holding back over half the grip (hard braking while turning)
     if (abs) S = Math.max(S, 0.35 * pulse(12));
     limiter = c.rpm >= RPM_LIMIT - 50 && input.thr > 0.5 ? 1 : 0;
@@ -7848,7 +7852,7 @@ function updateAudio(active) {
     if (onGrid) audio.me = { rpm: c ? c.rpm : 4000, hold: Math.max(9600, c ? c.rpm : 0), idle: !c || c.rpm < 6000 };
     else if (!audio.grid) audio.me = null;
     const myRpm = c && audio.me && !onGrid && c.box !== 'clutch' ? launchRev(audio.me, c, dt) : c ? c.rpm : 4000;
-    set('rpm', Math.max(2600, myRpm), 0.02); set('load', c ? Math.max(c.thr, c.blipT > 0 ? 0.9 : 0) : 0, c && c.blipT > 0 ? 0.008 : 0.03); set('speed', c ? Math.abs(c.vx) : 0, 0.05); set('slip', c ? Math.max(c.slip, 0.02 + 0.15 * smooth(0.15, 0.6, c.abs || 0)) : 0, 0.04);   // the tyres sing as ABS starts holding back: braking into a turn is asking more than they have. Revs floor at 2,600, where the synth is voiced
+    set('rpm', clamp(myRpm + (c && c.flare || 0), 2600, RPM_LIMIT + 200), 0.02); set('load', c ? Math.max(c.thr, c.blipT > 0 ? 0.9 : 0) : 0, c && c.blipT > 0 ? 0.008 : 0.03); set('speed', c ? Math.abs(c.vx) : 0, 0.05); set('slip', c ? Math.max(c.slip, 0.02 + 0.15 * smooth(0.15, 0.6, c.abs || 0)) : 0, 0.04);   // the tyres sing as ABS starts holding back: braking into a turn is asking more than they have. Revs floor at 2,600, where the synth is voiced
     p.get('cut').setValueAtTime(c && c.shiftT > 0 ? 1 : 0, t); p.get('on').setValueAtTime(on && c.eng !== 'off' ? 1 : 0, t); p.get('surf').setValueAtTime(c ? SURF_CODE[c.surf] || 0 : 0, t);
     if (c && c.hit) e.port.postMessage(c.hit);
     // The world, once a frame: the camera is the listener, and the worklet works out the air between it and each rival.
