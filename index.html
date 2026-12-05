@@ -1322,7 +1322,7 @@ const TERR = { N: LOW ? 512 : 1024, bake() {
       void main() { float px = uSize / uN, h0 = h(vUv), H = h0 - 2., tB = 0., t = 2. * px, st = px;
         for (int i = 0; i < 160; i++) { vec2 uv = vUv + uDir * t / uSize; if (uv.x < 0. || uv.y < 0. || uv.x > 1. || uv.y > 1.) break;
           float c = h(uv) - t * uTan; if (c > H) { H = c; tB = t; } t += st; st *= 1.035; }
-        gl_FragColor = vec4(H, tB / 1000., 0., 1.); }` }));
+        gl_FragColor = vec4(H, tB / 1000., h0, 1.); }` }));   // b: the ground's own height, for checking
   renderer.setRenderTarget(TERR.rt); q.render(renderer);
   renderer.setRenderTarget(was); renderer.setClearColor(cc, ca);
   q.material.dispose(); q.dispose(); hMat.dispose(); hRT.dispose();
@@ -5214,7 +5214,7 @@ bakeCarEnv();
 // the car, the barrier beside it, trees, stands, the bridge overhead. The sky bake above can only show sky over a grey
 // disc, and the car was the biggest giveaway left (README, "Judged against photos"). So while you race, a 360° photo
 // is taken from the player's car, as Forza Motorsport's and Gran Turismo's cars reflect their surroundings: two of its
-// six sides a frame (the whole of it 20 times a second at 60 fps), all from the same spot, then blurred for each
+// six sides a frame (the whole of it 20 times a second at 60 fps; 10 once the GPU is struggling), all from the same spot, then blurred for each
 // roughness (PMREM, as the sky bake is) in place, and every car's paint reflects it. The cars are hidden while it's
 // taken: a car reflecting itself from its own centre shows blobs, and rivals reflect this photo too. So are the grass cards. The sun's shadow
 // map is the one the frame already has, so the probe's six views cost no shadow passes.
@@ -5247,7 +5247,8 @@ function updateProbe() {
   cars.forEach(m => { m.visible = false; });
   const was = renderer.getRenderTarget(), auto = renderer.shadowMap.autoUpdate; renderer.shadowMap.autoUpdate = false;
   const C = PROBE.cam; C.position.copy(PROBE.at); C.updateMatrixWorld(true);
-  for (let i = 0; i < 2; i++, PROBE.face++) { renderer.setRenderTarget(PROBE.rt); renderer.render(scene, C.children[PROBE.face]); renderer.setRenderTarget(PROBE.cube, PROBE.face); PROBE.copy.render(renderer); }
+  const n = gov.pr < gov.max * 0.95 ? 1 : 2;   // each side draws about the whole circuit (its merged meshes span it): when the resolution governor has had to shed pixels, half as many a frame
+  for (let i = 0; i < n && PROBE.face < 6; i++, PROBE.face++) { renderer.setRenderTarget(PROBE.rt); renderer.render(scene, C.children[PROBE.face]); renderer.setRenderTarget(PROBE.cube, PROBE.face); PROBE.copy.render(renderer); }
   renderer.shadowMap.autoUpdate = auto;
   cars.forEach(m => { m.visible = true; });
   renderer.setRenderTarget(was);   // before the blur: three.js can't restore a cube target as the current one

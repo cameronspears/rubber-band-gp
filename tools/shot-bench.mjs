@@ -18,7 +18,8 @@ p.on('console', m => { if (m.type() === 'error') console.log('  console:', m.tex
 const t0 = Date.now(), log = s => console.log(`${((Date.now() - t0) / 1000).toFixed(0).padStart(5)} s  ${s}`);
 for (const spec of seeds) {
   const [seed, tod = TOD] = spec.split('@'), dir = `${OUT}/${seed}-${tod}`; mkdirSync(dir, { recursive: true });
-  await p.goto("about:blank"); await p.goto(`${URL0}#${seed}`);   // via a blank page: a new #seed alone does not reload await p.waitForFunction(`typeof phase !== 'undefined' && phase === 'pick'`, null, { timeout: 900000 });
+  await p.goto("about:blank"); await p.goto(`${URL0}#${seed}`);   // via a blank page: a new #seed alone does not reload
+  await p.waitForFunction(`typeof phase !== 'undefined' && phase === 'pick'`, null, { timeout: 900000 });
   await p.evaluate(`setTimeOfDay('${tod}')`); await p.waitForFunction(`!TOD.t.pano || TOD.t.pano.tex && TOD.t.pano.tex.image`, null, { timeout: 120000 });
   await p.evaluate(`document.getElementById('dropBtn').click()`); log(`${seed}: dropping (${tod})`);
   await p.waitForFunction(`phase === 'track'`, null, { timeout: 3600000, polling: 2000 }); await p.evaluate(`skyTick(Infinity)`); log('track built');

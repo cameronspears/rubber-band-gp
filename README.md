@@ -1130,15 +1130,16 @@ Four gaps between the game's light and real light, each closed by doing the phys
 
 ![The grid under the bridge, before and after: pillars in the deck's shade are now as dark as the grass round them](docs/pillar-shade.jpg)
 
-What it measured, on the 6 grid shots of track `m-204` (`tools/shot-bench.mjs`, scored by `tools/photo-score.py`):
+What it measured, on 6 shots round the car on the grid (`tools/shot-bench.mjs`, scored by `tools/photo-score.py`):
 
 | Check | Before | Now |
 |---|---|---|
-| Picked as a photo, CLIP ViT-L/14 | 7.3% | 7.1% (better on 1 of 6, within noise) |
-| Draw calls a frame, chase camera | 786 | 1,046 |
-| Triangles a frame, chase camera | 2.04 M | 3.68 M |
+| Land in a hill's shadow at dawn, Rollercoaster (`l-3006`) | 0% | 12% |
+| Picked as a photo, CLIP ViT-L/14, `m-204` by day | 7.3% | 7.1% (better on 1 of 6) |
+| Picked as a photo, CLIP ViT-L/14, `l-3006` at dawn | 9.6% | 9.3% (better on 2 of 6) |
+| Triangles a frame, chase camera, `m-204` / `l-3006` | 2.04 M / 2.28 M | 3.59 M / 4.74 M |
 
-The photo score doesn't see it, as it didn't see grading tweaks either: it reacts to what is in a frame more than to how it is lit. The reflections cost the extra draws, a third more draw calls and 80% more triangles, measured on software rendering with no GPU, so the frame time on a real GPU is not measured yet.
+The photo score doesn't see any of it, as it didn't see grading tweaks either: a change of a few tenths of a point either way is noise to it, and it reacts to what is in a frame more than to how it's lit. The reflections cost the extra triangles: each of the probe's six sides draws about the whole circuit, because its scenery is merged into a few meshes that span it. The grass cards are left out of it. When the resolution governor has had to shed pixels, the probe draws one side a frame instead of two. All of this was measured with software rendering and no GPU, so the frame time on a real GPU is not measured yet: run `node tools/frame-bench.mjs` on a Mac to see it.
 
 ### Seen in visible light
 
