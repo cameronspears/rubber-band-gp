@@ -334,6 +334,7 @@ body.touch #help { display: none; }
   </div>
   <div class="opts" role="group" aria-label="Settings">
     <div class="opt" data-opt="vol" data-label="Volume"></div>
+    <div class="opt" data-opt="mix" data-label="Sound"></div>
     <div class="opt" data-opt="line" data-label="Braking line"></div>
     <div class="opt" data-opt="box" data-label="Gearbox"></div>
     <div class="opt" data-opt="aids" data-label="Driving aids"></div>
@@ -350,6 +351,7 @@ body.touch #help { display: none; }
   <h2 id="settingsTitle">Settings</h2>
   <div class="opts" role="group" aria-labelledby="settingsTitle">
     <div class="opt" data-opt="vol" data-label="Volume"></div>
+    <div class="opt" data-opt="mix" data-label="Sound"></div>
     <div class="opt" data-opt="line" data-label="Braking line"></div>
     <div class="opt pad-only" data-opt="rumble" data-label="Rumble" hidden></div>
     <div class="opt ps-only" data-opt="trig" data-label="PS5 triggers" hidden></div>
@@ -5699,6 +5701,7 @@ const OPTS = {
   vol: { n: () => 11, get: () => muted ? 0 : Math.round(volume / 10), set: i => i ? setSound(i * 10, false) : setSound(volume, true), text: i => [i ? i * 10 + '%' : 'Off', ''] },
   line: { n: () => 2, get: () => +showLine, set: i => { if (i !== +showLine) toggleLine(); }, text: i => i ? ['On', 'Where to brake'] : ['Off', 'Learn it yourself'], wrap: true },
   trig: { n: () => 2, get: () => +!!ds.dev, set: i => { if (i !== +!!ds.dev) toggleTriggers(); }, text: i => i ? ['On', 'Brake firms up'] : ['Off', 'Plain triggers'], wrap: true },
+  mix: { n: () => 2, get: () => +(mix === 'raw'), set: i => { mix = i ? 'raw' : 'clean'; store.set('rbgp-mix', mix); }, text: i => i ? ['Raw', 'Squashed and driven'] : ['Clean', 'Full range'], wrap: true },
   rumble: { n: () => 3, get: () => RUMBLES.indexOf(rumble), set: i => { while (RUMBLES[i] !== rumble) cycleRumble(); }, text: i => [['Full', 'Soft', 'Off'][i], ''], wrap: true },
 };
 function stepOpt(el, d, wrapAlways) {   // A always wraps round; left and right stop at the ends of a long scale like volume
@@ -5999,7 +6002,9 @@ if (navigator.hid) {
 // says, and the exhaust is loudest behind a car. Your own engine echoes off the walls, barriers and stands actually
 // beside you, flutters under bridge decks, and rings in a short room tail when you're boxed in.
 const ENGINE_WORKLET = `
-const ASYM = 0.5, RASP = 0.6, REV = 0.85, LIFT = 0.45, BODY = 0.5, CARVE = 0.75, WIND = 3.3, ROAD = 0.6, sr = sampleRate, C = 343, RIVALS = 8, REF = 9, CROWD = RIVALS;   // speed of sound (m/s); a rival REF m away is as loud as you
+// CEIL: the master's ceiling, -1 dBFS after the 0.5 master gain at full volume (ASWG-R001's true-peak limit), so a hit can
+// rise a long way over the engine instead of being squashed into the same level as everything else.
+const ASYM = 0.5, RASP = 0.6, REV = 0.85, LIFT = 0.45, BODY = 0.5, CARVE = 0.75, WIND = 3.3, ROAD = 0.6, CEIL = 1.78, RAWG = 0.9, sr = sampleRate, C = 343, RIVALS = 8, REF = 9, CROWD = RIVALS;   // speed of sound (m/s); a rival REF m away is as loud as you
 let seed = 22222; const rnd = () => (seed = (seed * 1664525 + 1013904223) | 0) / 2147483648;   // cheap noise, -1..1
 const sat = x => x > 3 ? 1 : x < -3 ? -1 : x * (27 + x * x) / (27 + 9 * x * x);              // cheap tanh
 const tap = (b, p, m) => { const i = Math.floor(p), f = p - i; return b[i & m] * (1 - f) + b[(i + 1) & m] * f; };   // fractional delay read
@@ -6026,6 +6031,7 @@ class Rival {
       x: 0, y: 0, z: 0, vx: 0, vz: 0, fx: 1, fz: 0, live: 0, g: 0, gT: 0, dL: 0, dR: 0, gL: 0, gR: 0, src: 0, aL: 1, aR: 1, mL: 0, mR: 0, oL: 0, oR: 0, aS: 1, i: 0 });
     this.pipeL = new Pipe(0.0021 + k * 0.00006, 0.0052 + k * 0.00011); this.pipeR = new Pipe(0.0025 + k * 0.00005, 0.0059 + k * 0.00009);
     this.jit = Float32Array.from({ length: 8 }, () => 1 + rnd() * 0.18); this.roar = new SVF();
+    this.tune = 1 + [-1, 0.6, -0.3, 1, -0.7, 0.2, 0.8, -0.5, 0][k] * 0.012;   // no two engines quite alike: a pack at the same speed beats like separate cars, not one drone
     this.buf = new Float32Array(65536);   // 1.36 s of travel at 48 kHz: 468 m
   }
   engine() {
@@ -6051,7 +6057,7 @@ class Car extends AudioWorkletProcessor {
   }
   constructor() {
     super();
-    Object.assign(this, { ph: 0, slot: 0, a0: 0, a1: 0, b0: 0, b1: 0, w: 0.2, w0: 0.2, pop: 0, gph: 0, kph: 0, gain: 0, wasCut: 0, bark: 0, hit: 0, hph: 0, kerb: 0, hl: 0, hr: 0, rpm: 4000, t: 0,
+    Object.assign(this, { ph: 0, slot: 0, a0: 0, a1: 0, b0: 0, b1: 0, w: 0.2, w0: 0.2, pop: 0, gph: 0, kph: 0, gain: 0, wasCut: 0, bark: 0, hit: 0, hph: 0, hf: 90, crack: 0, deb: 0, dk: 0, duck: 0, duckS: 0, mfL: 0, mfR: 0, rph: 0, flut: 0, cEnv: 0, raw: 0, rawS: 0, view: [10.5, 1], kerb: 0, hl: 0, hr: 0, rpm: 4000, t: 0,
       wOn: 0, wGain: 0, cv: 0, hv: 0, msgT: 0, tun: 0, tunT: 0, ambV: -1, ambT: 0, ambG: 0, gull: 0, gullF: 0, chirp: 0, chirpF: 0, chirpD: 0, bell: 0, horn: 0, hph2: 0, aph: 0, lx: 0, ly: 0, lz: 0, lvx: 0, lvy: 0, lvz: 0, rx: 1, rz: 0, n: 0, env: [0, 0, 0, 0, 0], eL: 0, eR: 0, egL: 0, egR: 0, eU: 0, egU: 0, rlL: 0, rlR: 0 });
     this.pipeL = new Pipe(0.0021, 0.0052); this.pipeR = new Pipe(0.0025, 0.0059);
     this.er = new Float32Array(16384); this.ei = 0;              // your car, for wall echoes (up to 55 m away)
@@ -6060,19 +6066,22 @@ class Car extends AudioWorkletProcessor {
     this.jit = Float32Array.from({ length: 8 }, () => 1 + rnd() * 0.18);   // cylinder-to-cylinder spread
     this.rivals = Array.from({ length: RIVALS + 1 }, (_, k) => new Rival(k));   // the last voice is the crowd
     Object.assign(this.rivals[CROWD], { crowd: true, ex: 0, exT: 0.15, mur: 0, dir: 1, aS: 1, roarG: 0 }); this.rivals[CROWD].hum = new SVF();
-    for (const k of ['grit', 'box', 'windL', 'windR', 'cvL', 'cvR', 'cwL', 'cwR', 'body', 'road', 'gravel', 'q1', 'q2', 'q3', 'popf', 'surf', 'hiss', 'rumble', 'swish', 'gust']) this[k] = new SVF();
+    for (const k of ['grit', 'box', 'windL', 'windR', 'cvL', 'cvR', 'cwL', 'cwR', 'body', 'road', 'gravel', 'q1', 'q2', 'q3', 'popf', 'surf', 'hiss', 'rumble', 'swish', 'gust', 'crk', 'debf', 'scrub']) this[k] = new SVF();
     this.port.onmessage = e => {
       const d = e.data;
-      if (typeof d === 'number') { this.hit = Math.max(this.hit, Math.min(1, d / 25)); return; }
+      // A hit (impact speed, m/s): a thud whose pitch sinks, a bright crack of carbon, and for a crash, bits skittering away
+      // while everything else drops and dulls for a moment, as if the driver's ears rang (the film trick in Rush and Ford v Ferrari).
+      if (typeof d === 'number') { const s = Math.min(1, d / 25); this.hit = Math.max(this.hit, s); this.hf = 70 + 40 * s; this.crack = Math.max(this.crack, s);
+        if (d > 12) { this.duck = Math.max(this.duck, Math.min(1, (d - 8) / 17)); this.deb = Math.max(this.deb, 0.4 + 0.6 * s); } return; }
       // A frame of the world: the camera (position, velocity, facing), the rivals, and what's beside and above your car.
       [this.lx, this.ly, this.lz, this.lvx, this.lvy, this.lvz] = d.L; this.rx = -d.L[7]; this.rz = d.L[6];
-      this.wOn = d.on; this.env = d.env; this.n = Math.min(RIVALS, d.n); this.msgT = this.t; this.tunT = d.tun || 0; this.ambV = d.amb[0]; this.ambT = d.amb[1];
+      this.wOn = d.on; this.env = d.env; this.n = Math.min(RIVALS, d.n); this.msgT = this.t; this.tunT = d.tun || 0; this.ambV = d.amb[0]; this.ambT = d.amb[1]; if (d.V) this.view = d.V; this.raw = d.raw ? 1 : 0;
       const cr = this.rivals[CROWD]; cr.live = !!d.crowd; if (cr.live) { [cr.x, cr.y, cr.z, cr.exT] = d.crowd; cr.vx = cr.vz = 0; }
       for (let k = 0; k < RIVALS; k++) {
         const v = this.rivals[k], c = d.cars, o = k * 10; v.live = k < this.n;
         if (!v.live) continue;
         v.x = c[o]; v.y = c[o + 1]; v.z = c[o + 2]; v.vx = c[o + 3]; v.vz = c[o + 4]; v.fx = c[o + 5]; v.fz = c[o + 6];
-        v.rpmT = toSynth(c[o + 7]); v.loadT = c[o + 8]; v.cut = c[o + 9] > 0.5; v.v = Math.hypot(v.vx, v.vz);
+        v.rpmT = toSynth(c[o + 7]) * v.tune; v.loadT = c[o + 8]; v.cut = c[o + 9] > 0.5; v.v = Math.hypot(v.vx, v.vz);
       }
     };
   }
@@ -6136,23 +6145,33 @@ class Car extends AudioWorkletProcessor {
     this.wasCut = cut;
     // Per-block filter targets
     const srpmT = toSynth(rpmT), fire = srpmT / 15;
-    const toneF = 300 + 2800 * load * load + 1100 * (srpmT / 8800);        // the exhaust opens up under load
+    // Where you hear your own car from (as Gran Turismo and Forza remix by camera): onboard, the airbox over your head and
+    // the gearbox under you, with the exhaust's dull front side; outside, the pipes point at you from behind, bright, and the
+    // mechanical sounds fade faster with distance than the exhaust does.
+    const [vd, vb] = this.view, onb = Math.min(1, Math.max(0, (4 - vd) / 2));
+    const exM = Math.sqrt(9 / Math.max(9, vd)) * (1 - 0.15 * onb), mechM = 1.8 * onb + (1 - onb) * Math.min(1, 7 / Math.max(1, vd));
+    const toneM = (0.85 + 0.3 * Math.max(0, vb)) * (1 - onb) + 0.7 * onb;
+    const toneF = (300 + 2800 * load * load + 1100 * (srpmT / 8800)) * toneM;   // the exhaust opens up under load
     this.pipeL.tone.set(toneF, 0.8); this.pipeR.tone.set(toneF * 1.08, 0.8);
     const lump = Math.max(0, 1 - (srpmT - 1800) / 2500) * (1 - 0.6 * load); // cam overlap: lopey at low revs
     this.grit.set(2600 + 1200 * load, 0.9);
     this.box.set(fire * 2, 2.2); this.body.set(80, 0.6);                                           // airbox howl at twice firing
     this.windL.set(80 + 10 * v, 0.7); this.windR.set(88 + 9.6 * v, 0.7);   // a low rush of air (rolling off above about 900 Hz at 300 km/h), not a hiss
     this.road.set(surf === 2 ? 260 : surf === 3 ? 400 : 110 + 1.4 * v, surf >= 2 ? 0.9 : 0.7);
-    this.gravel.set(2200, 0.8); this.popf.set(1100, 0.8); this.surf.set(380, 0.5); this.hiss.set(3200, 0.7); this.rumble.set(110, 0.6); this.swish.set(700, 0.5); this.gust.set(520, 0.5);
+    this.gravel.set(2200, 0.8); this.crk.set(2400, 0.6); this.debf.set(3800, 1.5); this.scrub.set(650, 0.9); this.popf.set(1100, 0.8); this.surf.set(380, 0.5); this.hiss.set(3200, 0.7); this.rumble.set(110, 0.6); this.swish.set(700, 0.5); this.gust.set(520, 0.5);
     const wob = Math.sin(this.t * 31) * 0.03 + Math.sin(this.t * 13.7) * 0.02;
     this.q1.set(1080 * (1 + wob), 24); this.q2.set(1370 * (1 - wob), 24); this.q3.set(1690 * (1 + wob * 0.6), 20);
-    const sq = Math.sqrt((surf <= 1 ? 1 : 0) * Math.min(1, Math.max(0, slip - 0.02) * 5) * Math.min(1, v / 8));   // square root: the first hint of a slide is already heard
+    const sq = Math.sqrt((surf <= 1 ? 1 : 0) * Math.min(1, Math.max(0, slip - 0.02) * 5) * Math.min(1, v / 8));
+    // Slicks scrub before they squeal: a rough rubbery tearing that is already full a third of the way to the squeal
+    const scr = surf <= 1 ? Math.sqrt(Math.min(1, Math.max(0, slip - 0.02) * 12)) * Math.min(1, v / 15) : 0;
+    // A crash: everything but the crash itself drops up to 10 dB and dulls to about 500 Hz, then comes back over about a second
+    const muf = this.duckS > 1e-3 ? pole(500 * Math.pow(36, 1 - this.duckS)) : 1;   // square root: the first hint of a slide is already heard
     // While the tyres slide, the engine steps aside in their band (about 1 to 1.9 kHz), as a mixer ducks under dialogue
     this.cvL.set(1350, 0.9); this.cvR.set(1350, 0.9); this.cwL.set(1350, 0.9); this.cwR.set(1350, 0.9); const cvT = CARVE * Math.min(1, 2 * sq);   // full depth by a quarter of the way into a slide
     // Speed you hear: wind grows as v^3 (aerodynamic noise power goes as v^6) and tyre roar as v^1.5 (30 dB per decade, the
     // tyre/road noise rule), so each doubling of speed adds 18 and 9 dB. Grass and gravel are loud at any speed.
-    const windG = WIND * sp * sp * sp, roadG = surf >= 2 ? (surf === 2 ? 1.2 : 1.4) * Math.min(1, v / 25) * (0.4 + sp) : ROAD * sp ** 1.5;
-    const gearG = 0.012 * (1 - 0.7 * load) * Math.min(1, v / 15), gearF = v * 31;
+    const windG = WIND * sp * sp * sp * (1 + 0.25 * onb), roadG = surf >= 2 ? (surf === 2 ? 1.2 : 1.4) * Math.min(1, v / 25) * (0.4 + sp) : ROAD * sp ** 1.5;
+    const gearG = 0.012 * (1 - 0.7 * load) * Math.min(1, v / 15) * mechM, gearF = v * 31;
     const kerbG = surf === 1 ? 0.35 * Math.min(1, v / 15) : 0, kerbF = v / 1.0;
     // Echoes off what's beside and above you: a wall d m away answers 2d / 343 s later, quieter the further it is.
     const [sl, ql, sr2, qr, up] = this.env, echo = (d, q) => d > 0 ? 0.55 * q * 6 / (6 + 2 * d) : 0;
@@ -6191,11 +6210,11 @@ class Car extends AudioWorkletProcessor {
       const drive = 1.6 + 2 * load;
       // Louder as it revs and as you open the throttle: sportiness follows how much the level jumps with load (SAE 2006-01-0098)
       const lev = (1 - REV + REV * (rpm / 8800) ** 2) * (1 - LIFT + LIFT * load);
-      let exL = this.pipeL.run((pl + 0.2 * pr) * wob, extra, drive) * lev, exR = this.pipeR.run((pr + 0.2 * pl) * wob, extra, drive) * lev;
+      let exL = this.pipeL.run((pl + 0.2 * pr) * wob, extra, drive) * lev * exM, exR = this.pipeR.run((pr + 0.2 * pl) * wob, extra, drive) * lev * exM;
       // The chest thump: the pulses' low end (about 40-160 Hz), clipped so its harmonics carry it on small speakers too
-      this.body.run(pl - pr); const bod = sat(this.body.bp * 8) * BODY * (0.35 + 0.65 * load) * lev;
+      this.body.run(pl - pr); const bod = sat(this.body.bp * 8) * BODY * (0.35 + 0.65 * load) * lev * (exM + 0.3 * onb);
       this.cv += (cvT - this.cv) * 0.002; if (this.cv > 1e-3) { this.cvL.run(exL); this.cvR.run(exR); exL -= this.cv * this.cvL.bp / 0.9; exR -= this.cv * this.cvR.bp / 0.9; }
-      const box = this.box.run(pulse) * (0.1 + 0.3 * load) * (rpm / 8800);
+      const box = this.box.run(pulse) * (0.1 + 0.3 * load) * (rpm / 8800) * mechM;
       this.gph += gearF / sr; if (this.gph >= 1) this.gph -= 1;
       const gear = Math.sin(this.gph * 6.2832) * gearG;
       this.kph += kerbF / sr; if (this.kph >= 1) this.kph -= 1;
@@ -6203,8 +6222,15 @@ class Car extends AudioWorkletProcessor {
       let road = (roadG > 0 ? this.road.run(rnd()) * roadG : 0) + this.kerb;
       if (surf === 3 && Math.random() < 0.004 * sp + 0.0005) road += this.gravel.run(rnd() * 2) * 0.5;
       const squeal = sq > 0 ? (this.q1.run(nz) + this.q2.run(rnd()) * 0.8 + this.q3.run(rnd()) * 0.5) * sq * 0.3 : 0;
-      let thump = 0; if (this.hit > 0.001) { this.hph += 55 / sr; thump = (Math.sin(this.hph * 6.2832) + rnd() * 0.4) * this.hit * 0.6; this.hit *= 0.9995; }
-      const ctr = gear + road + thump;
+      let scrub = 0; if (scr > 0) { this.flut += (rnd() - this.flut) * 0.01; scrub = this.scrub.run(rnd()) * (0.6 + 2 * Math.abs(this.flut)) * scr * 0.22; }   // flutter: the tearing's grit
+      // The hit, kept out of the duck and the engine's clipping so it lands clean
+      let fx = 0;
+      if (this.hit > 0.001) { this.hf += (38 - this.hf) * 0.0006; this.hph += this.hf / sr; fx += (Math.sin(this.hph * 6.2832) + rnd() * 0.3) * this.hit * 0.9; this.hit *= 0.99975; }
+      if (this.crack > 0.001) { fx += this.crk.run(rnd()) * this.crack * 2.2; this.crack *= 0.9985; }
+      if (this.deb > 0.002) { if (Math.random() < 30 * this.deb / sr) this.dk = 0.5 + Math.random() * 0.5; fx += this.debf.run(rnd()) * this.dk * this.deb * 0.8; this.dk *= 0.99; this.deb *= 0.99996; }
+      this.duck *= 0.99997; this.duckS += (this.duck - this.duckS) * 0.01;
+      if (this.duckS > 0.05) { this.rph += 3100 / sr; fx += Math.sin(this.rph * 6.2832) * 0.012 * this.duckS * this.duckS; }   // the faint ring in your ears
+      const ctr = gear + road + scrub;
       let wl = windG > 0 ? this.windL.run(rnd()) * windG : 0, wr = windG > 0 ? this.windR.run(rnd()) * windG : 0;   // rushing air: everything below the corner, falling away above it
       if (this.cv > 1e-3 && windG > 0) { this.cwL.run(wl); this.cwR.run(wr); wl -= this.cv * this.cwL.bp / 0.9; wr -= this.cv * this.cwR.bp / 0.9; }   // the wind steps aside for the squeal too
       let l = ctr + exL * 0.5 + exR * 0.24 + box * 0.9 + bod + wl + squeal * 0.8, r = ctr + exR * 0.5 + exL * 0.24 + box * 0.7 + bod + wr + squeal;
@@ -6235,7 +6261,17 @@ class Car extends AudioWorkletProcessor {
       l += this.rlL + this.rlR * 0.3 + deck; r += this.rlR + this.rlL * 0.3 + deck;
       this.gain += (on - this.gain) * 0.0005; this.wGain += (this.wOn - this.wGain) * 0.0005; this.t += 1 / sr; this.tun += (this.tunT - this.tun) * 0.0002; this.ambG += (this.ambT - this.ambG) * 0.00005;
       const L0 = this.ambG > 1e-4 ? this.ambience() * this.ambG * (1 - 0.8 * this.tun) : 0;   // the tunnel shuts the outside out
-      l = sat((l * this.gain + wL * this.wGain + (o0 + o2) * 0.6 + L0) * 0.9) * 0.72; r = sat((r * this.gain + wR * this.wGain + (o1 + o3) * 0.6 + L0) * 0.9) * 0.72;
+      let ml = (l * this.gain + wL * this.wGain + (o0 + o2) * 0.6 + L0) * 0.648, mr = (r * this.gain + wR * this.wGain + (o1 + o3) * 0.6 + L0) * 0.648;
+      if (muf < 1) { this.mfL += (ml - this.mfL) * muf; this.mfR += (mr - this.mfR) * muf; const g = 1 - 0.68 * this.duckS; ml = this.mfL * g; mr = this.mfR * g; } else { this.mfL = ml; this.mfR = mr; }
+      ml += fx * this.gain; mr += fx * this.gain;
+      // Raw (after DICE's War Tapes): the whole mix squashed hard and driven into lopsided clipping, like a camera on the pit wall
+      this.rawS += (this.raw - this.rawS) * 0.0005;
+      if (this.rawS > 1e-3) {
+        const pk = Math.max(Math.abs(ml), Math.abs(mr)); this.cEnv += (pk - this.cEnv) * (pk > this.cEnv ? 0.02 : 0.00015);   // about 1 ms on, 140 ms off
+        const g = this.cEnv > 0.1 ? Math.pow(0.1 / this.cEnv, 0.8) : 1, k = this.rawS;   // 5:1 over the knee
+        ml += ((sat(ml * g * 4 + 0.2) - sat(0.2)) * RAWG - ml) * k; mr += ((sat(mr * g * 4 + 0.2) - sat(0.2)) * RAWG - mr) * k;
+      }
+      l = CEIL * sat(ml / CEIL); r = CEIL * sat(mr / CEIL);
       this.hl += (l - this.hl) * 0.002; this.hr += (r - this.hr) * 0.002; L[n] = l - this.hl; R[n] = r - this.hr;   // final DC block
     }
     return true;
@@ -6243,6 +6279,7 @@ class Car extends AudioWorkletProcessor {
 }
 registerProcessor('car-audio', Car);`;
 let audio = null, muted = false, volume = clamp(store.get('rbgp-volume') ?? 100, 0, 100);   // volume: 0 to 100, kept between visits
+let mix = store.get('rbgp-mix') === 'raw' ? 'raw' : 'clean';   // the master: clean, or raw (squashed and driven, after Battlefield's War Tapes)
 // Volume follows the ear, not the meter: the gain is its square, so 50% sounds about half as loud (-12 dB). 100% is the
 // level the game always had.
 const soundGain = () => muted ? 0 : 0.5 * (volume / 100) ** 2;
@@ -6311,6 +6348,20 @@ function gridRev(g, dt, lit) {
   g.rpm += (target - g.rpm) * (1 - Math.exp(-dt / (target > g.rpm ? 0.06 : 0.3)));   // revs leap up and fall away
   return [g.rpm, up ? (hold ? 0.85 + 0.1 * Math.sin(g.ph * 4.7) : 1) : 0];
 }
+// The launch, heard. A real F1 clutch slips off the line with the revs held near launch revs, dipping as it bites and
+// flaring with wheelspin, until the car is quick enough for the clutch to lock. The automatic's physics has no clutch, so
+// its revs would fall to idle at lights out and every car would climb in lockstep. Each car keeps its own launch revs
+// (g.hold, from the grid) until its real revs catch up. Sound only, like gridRev.
+function launchRev(g, c, dt) {
+  if (g.done) return c.rpm;
+  g.ph ??= Math.random() * 9; g.go ||= c.thr > 0.1;   // a driver still reacting holds the revs on the clutch (an idle one doesn't)
+  if (!g.go) { g.rpm += ((g.idle ? c.rpm : g.hold) - g.rpm) * (1 - Math.exp(-dt / 0.05)); return Math.max(c.rpm, g.rpm); }
+  g.t = (g.t || 0) + dt;
+  const bite = 1 - 0.13 * Math.exp(-(((g.t - 0.25) / 0.18) ** 2)), target = c.thr < 0.1 ? c.rpm : (g.hold + 300 * Math.sin(g.t * 9 + g.ph)) * bite;   // a lift mid-launch lets the revs go
+  g.rpm += (target - g.rpm) * (1 - Math.exp(-dt / 0.05));
+  if ((g.t > 0.4 && c.vx > 3 && c.rpm >= g.rpm) || c.gear > 1 || g.t > 5) g.done = true;   // rolling, and the clutch has caught up
+  return Math.max(c.rpm, g.rpm);
+}
 const camFwd = new THREE.Vector3();
 function updateAudio(active) {
   if (!audio) return; const t = audio.ac.currentTime, c = car;
@@ -6319,27 +6370,36 @@ function updateAudio(active) {
   const e = audio.engine;
   if (e) {
     const p = e.parameters, set = (k, v, tc) => p.get(k).setTargetAtTime(v, t, tc);
-    set('rpm', c ? Math.max(2600, c.rpm) : 4000, 0.02); set('load', c ? Math.max(c.thr, c.blipT > 0 ? 0.9 : 0) : 0, c && c.blipT > 0 ? 0.008 : 0.03); set('speed', c ? Math.abs(c.vx) : 0, 0.05); set('slip', c ? Math.max(c.slip, 0.02 + 0.15 * smooth(0.15, 0.6, c.abs || 0)) : 0, 0.04);   // the tyres sing as ABS starts holding back: braking into a turn is asking more than they have. Revs floor at 2,600, where the synth is voiced
+    const now = performance.now(), dt = audio.last ? Math.max(0.001, (now - audio.last.t) / 1000) : 1, cp = cam.position, A = audio.cars;
+    const onGrid = phaseIs('flyin', 'countdown'), lit = phaseIs('countdown') ? Math.min(5, Math.floor(phaseT)) : 0;
+    // A fresh set of rhythms for every start, kept through the launch; yours too, unless you work the clutch yourself
+    audio.grid = onGrid ? audio.grid || [] : phaseIs('racing') ? audio.grid : null;
+    if (onGrid) audio.me = { rpm: c ? c.rpm : 4000, hold: Math.max(9600, c ? c.rpm : 0), idle: !c || c.rpm < 6000 };
+    else if (!audio.grid) audio.me = null;
+    const myRpm = c && audio.me && !onGrid && c.box !== 'clutch' ? launchRev(audio.me, c, dt) : c ? c.rpm : 4000;
+    set('rpm', Math.max(2600, myRpm), 0.02); set('load', c ? Math.max(c.thr, c.blipT > 0 ? 0.9 : 0) : 0, c && c.blipT > 0 ? 0.008 : 0.03); set('speed', c ? Math.abs(c.vx) : 0, 0.05); set('slip', c ? Math.max(c.slip, 0.02 + 0.15 * smooth(0.15, 0.6, c.abs || 0)) : 0, 0.04);   // the tyres sing as ABS starts holding back: braking into a turn is asking more than they have. Revs floor at 2,600, where the synth is voiced
     p.get('cut').setValueAtTime(c && c.shiftT > 0 ? 1 : 0, t); p.get('on').setValueAtTime(on && c.eng !== 'off' ? 1 : 0, t); p.get('surf').setValueAtTime(c ? SURF_CODE[c.surf] || 0 : 0, t);
     if (c && c.hit) e.port.postMessage(c.hit);
     // The world, once a frame: the camera is the listener, and the worklet works out the air between it and each rival.
-    const now = performance.now(), dt = audio.last ? Math.max(0.001, (now - audio.last.t) / 1000) : 1, cp = cam.position, A = audio.cars;
     const lv = audio.last ? [cp.x - audio.last.x, cp.y - audio.last.y, cp.z - audio.last.z].map(d => clamp(d / dt, -120, 120)) : [0, 0, 0];
     audio.last = { t: now, x: cp.x, y: cp.y, z: cp.z };
     cam.getWorldDirection(camFwd); const fl = Math.hypot(camFwd.x, camFwd.z) || 1;
-    let n = 0; const onGrid = phaseIs('flyin', 'countdown'), lit = phaseIs('countdown') ? Math.min(5, Math.floor(phaseT)) : 0;
-    audio.grid = onGrid ? audio.grid || [] : null;   // a fresh set of rhythms for every start
+    let n = 0;
     if (race && c) for (const o of race.cars) {
       if (o === car || n >= 8) continue; const v = o.prev ? [(o.x - o.prev.x) * 240, (o.z - o.prev.z) * 240] : [Math.cos(o.h) * o.vx, Math.sin(o.h) * o.vx];
-      const [rpm, load] = onGrid ? gridRev(audio.grid[n] ||= {}, dt, lit) : [o.rpm, o.shiftT > 0 ? 0 : Math.max(o.thr, o.blipT > 0 ? 0.9 : 0)];
+      const [rpm, load] = onGrid ? gridRev(audio.grid[n] ||= {}, dt, lit) : [audio.grid && audio.grid[n] ? launchRev(audio.grid[n], o, dt) : o.rpm, o.shiftT > 0 ? 0 : Math.max(o.thr, o.blipT > 0 ? 0.9 : 0)];
       A.set([o.x, o.y + 0.6, o.z, v[0], v[1], Math.cos(o.h), Math.sin(o.h), rpm, load, o.shiftT > 0 ? 1 : 0], n++ * 10);
     }
     audio.cheer = Math.max(0.15, audio.cheer * Math.exp(-dt / 3));   // lights out and the flag set it to 1
     const st = track && track.stands && track.stands.length ? track.stands.reduce((a, s) => [a[0] + s[0] / track.stands.length, a[1] + s[1] / track.stands.length, a[2] + s[2] / track.stands.length], [0, 0, 0]) : null;
     const env = on && track ? soundEnv(track, c) : [0, 0, 0, 0, 0], tun = c && on ? tunnelAt(c.x, c.z) : 0;
     if (tun > 0.5) env[4] = 7.2 - c.y;   // the tunnel roof answers like a deck overhead
-    e.port.postMessage({ on: on ? 1 : 0, crowd: st && [st[0], st[2], st[1], Math.min(1, audio.cheer)], L: [cp.x, cp.y, cp.z, ...lv, camFwd.x / fl, camFwd.z / fl], n, cars: A, env, tun,
-      amb: [track ? VENUE_KEYS.indexOf(track.venue) : -1, track && !phaseIs('pick', 'settings', 'featured', 'chase', 'dropping') ? (muted ? 0 : 1) : 0] });
+    // Where the camera hears your car from: how far, and how far behind it (+1 straight behind, where the pipes point)
+    const vd = c ? Math.hypot(cp.x - c.x, cp.y - c.y, cp.z - c.z) : 10.5, vb = c ? -((cp.x - c.x) * Math.cos(c.h) + (cp.z - c.z) * Math.sin(c.h)) / Math.max(vd, 0.1) : 1;
+    // As the lights come on the crowd hushes and the place falls away under the revs, so lights out lands on a held breath
+    const hush = lit > 0 ? 1 : 0;
+    e.port.postMessage({ on: on ? 1 : 0, crowd: st && [st[0], st[2], st[1], hush ? 0.02 : Math.min(1, audio.cheer)], V: [vd, vb], raw: mix === 'raw', L: [cp.x, cp.y, cp.z, ...lv, camFwd.x / fl, camFwd.z / fl], n, cars: A, env, tun,
+      amb: [track ? VENUE_KEYS.indexOf(track.venue) : -1, track && !phaseIs('pick', 'settings', 'featured', 'chase', 'dropping') ? (muted ? 0 : hush ? 0.3 : 1) : 0] });
   }
   if (audio.basic) { const b = audio.basic, rpm = c ? c.rpm : 4000; b.o.frequency.setTargetAtTime((1800 + (rpm - 4000) * 0.82) / 15, t, 0.03); b.f.frequency.setTargetAtTime(600 + (c ? c.thr : 0) * 2000, t, 0.05); b.g.gain.setTargetAtTime(on && c.eng !== 'off' ? 0.05 + (c ? c.thr : 0) * 0.06 : 0, t, 0.08); }
 }

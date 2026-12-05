@@ -69,7 +69,7 @@ Borrowed from the best: a timing strip at the top like F1 TV's, with your positi
 | Back on track | R | X | |
 | Braking line on or off | L | Left bumper | Pause menu |
 | Camera (chase, T-cam, far chase, drone) | C | Right bumper or View | |
-| Sound on or off (volume in the pause menu) | M | | Pause menu |
+| Sound on or off (volume and the Clean or Raw mix in the pause menu) | M | | Pause menu |
 | Pause | Esc or P | Menu | Pause button |
 
 **Gearbox.** Pick it on the track screen or in the pause menu. **Automatic** shifts itself. **Manual** is a real F1 car: you shift, and the car works the clutch, blips your downshifts, refuses a downshift that would over-rev, and drops to a low gear before you stall. **Clutch** hands you all of it: hold the clutch to change gear, rev it up and let it out to launch, blip the throttle to match revs on the way down, or stall it. You start in neutral. In both manual modes the rev dial round the gear becomes an F1 wheel's shift lights: green, yellow and red as the revs climb, all blue to shift. They learn your reaction time, so the blue comes on early enough for you. Click your downshifts as early as you like: each one waits and goes in the moment the revs allow. The bumpers become paddles, so the braking line moves to the d-pad (up) and the camera to View.
@@ -563,6 +563,32 @@ Measured with an offline rig that runs the game's own audio code:
 | Your engine in open country, before vs after | | within 0.1 dB in every band |
 
 The worst case (you flat out, eight cars round you, walls both sides, under a deck) uses about a quarter of the audio thread's time on a laptop.
+
+### Moments that hit
+
+The loud moments used to have nowhere to go. Everything passed through one soft clip that capped the game at −8.9 dB, so a crash, a gearshift bark or a car screaming past was squashed into the same level as the engine. Now the master's ceiling is −1 dB, the true-peak limit of the loudness standard the game already follows (ASWG-R001), and the engine keeps its own clipping in its pipes. The hit itself skips both, so it lands clean.
+
+A hit is three sounds: a thud whose pitch sinks, a crack of carbon, and for a crash, bits skittering away. In a crash everything else drops up to 10 dB and dulls to about 500 Hz, with a faint ring, then comes back over about a second. It's the stunned beat racing films use (*Rush*, *Ford v Ferrari*), and the idea behind DICE's HDR audio in Battlefield: for a moment the loudest, most important sound gets the room to itself.
+
+Your own car sounds different from each camera, as Gran Turismo 7 and Forza remix by view. Onboard you hear the airbox over your head and the gearbox under you, with the dull front side of the exhaust. From outside, the pipes point at you from behind and sound brighter, and the gearbox fades with distance faster than the exhaust does. Racing slicks scrub before they squeal: a rough, rubbery tearing that comes in a third of the way to a squeal, so the first hint of a slide is felt as grit.
+
+**Sound: Clean or Raw** (pause menu, or Settings). Raw is a different master, after Battlefield's War Tapes: the whole mix squashed hard and driven into lopsided clipping, like a camera on the pit wall. It sits 1 dB louder than Clean.
+
+**The start.** At lights out every car used to drop from its launch revs to idle: the automatic gearbox has no clutch, so standing still its revs read 4,000, and the CPU drivers launch identically, so all seven then climbed in lockstep. Now each car holds its own launch revs (about 9,600 to 11,000) through its reaction time, dips as the clutch bites, flares with wheelspin, and hands over to its real revs when the car catches up, each at its own moment. Yours does the same unless you work the clutch yourself. No two engines are tuned quite alike (up to 1.2% apart), so a pack at the same speed beats like separate cars, not one drone. As the lights come on the crowd hushes and the place falls away under the revs, so lights out lands on a held breath. All of this is sound only; the physics never sees it.
+
+Measured with `node tools/sound-bench.mjs`:
+
+| Measure | Before | Now |
+|---|---|---|
+| Loudest a sound can be | −8.9 dB | −1 dB |
+| Time the master squashes the mix by more than 1 dB | 2.9% | 0% |
+| A 25 m/s crash over the car you were hearing | 2.6 dB | 11.2 dB |
+| The car, half a second after a crash | level | 3.4 dB under, dulled |
+| Onboard vs chase view | same sound | 3 dB louder, half the treble |
+| Lowest revs heard in the first second of a launch | 4,000 rpm, every car | 8,602 rpm |
+| Spread of the field's revs 1 s after lights out | none (all 4,000) | 9,376 to 11,217 rpm |
+| Loudness of a pushing lap | −18.9 LUFS | −19.4 LUFS |
+| Tyre squeal heard when it starts | 93% | 100% |
 
 ### Rivals drive the same car you do
 
