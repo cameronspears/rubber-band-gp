@@ -4931,7 +4931,7 @@ function* buildScenery(T, details) {   // yields between its biggest parts: a fr
         // stays wild: drifts of umbrella pine in the scrub.
         const hq = hillH(x, z) / hillTop(u + wd / 2), up = 1 - smooth(0.3, 0.55, hq), drift = Math.sin(u / 61 + inl / 43) + Math.sin(u / 23 - inl / 37), clear = !V.inside(x, z) && V.dist(x, z) > 60 && !wet(x, z, 10);
         // ...but it doesn't stop dead: past the town, a villa now and then among the trees, as on the hills over Monaco.
-        const villa = hq > 0.45 && hq < 0.85 && ci < crestIn(u) - 150 && rh() < 0.035 * DENS;   // on the sea side of the crest only
+        const villa = hq > 0.45 && hq < 0.85 && ci < crestIn(u) - 150 && drift > 0.4 && rh() < 0.03 * DENS;   // among the pines, on the sea side of the crest only
         const ok = clear && (villa || (up > 0 && blot(u, inl) < dens(u + wd / 2, ci) * up));
         if (!ok && hq > 0.15 && drift > -0.3 && rh() < 0.3 * DENS) { const [sx2, sz2] = [x + (rh() - .5) * 8, z + (rh() - .5) * 8], sc = 3 + rh() * 2.5;   // macchia in patches: under 6 m a clump is drawn as two scanned shrubs, with no tree checks or hit box (nobody drives up there)
           if (!wet(sx2, sz2, 4) && V.dist(sx2, sz2) > 80) L.lump.push(sx2, hillH(sx2, sz2) - 0.3, sz2, rh() * TAU, sc, 0.9 + rh() * 0.5, sc, hsl(0.2 + rh() * 0.06, 0.3, 0.14 + rh() * 0.05)); }
