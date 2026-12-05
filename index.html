@@ -334,7 +334,6 @@ body.touch #help { display: none; }
   </div>
   <div class="opts" role="group" aria-label="Settings">
     <div class="opt" data-opt="vol" data-label="Volume"></div>
-    <div class="opt" data-opt="mix" data-label="Sound"></div>
     <div class="opt" data-opt="line" data-label="Braking line"></div>
     <div class="opt" data-opt="box" data-label="Gearbox"></div>
     <div class="opt" data-opt="aids" data-label="Driving aids"></div>
@@ -350,8 +349,10 @@ body.touch #help { display: none; }
 <section class="card panel" id="settingsCard" aria-labelledby="settingsTitle" hidden>
   <h2 id="settingsTitle">Settings</h2>
   <div class="opts" role="group" aria-labelledby="settingsTitle">
+    <div class="opt" data-opt="field" data-label="Rivals"></div>
+    <div class="opt" data-opt="aids" data-label="Driving aids"></div>
+    <div class="opt" data-opt="box" data-label="Gearbox"></div>
     <div class="opt" data-opt="vol" data-label="Volume"></div>
-    <div class="opt" data-opt="mix" data-label="Sound"></div>
     <div class="opt" data-opt="line" data-label="Braking line"></div>
     <div class="opt pad-only" data-opt="rumble" data-label="Rumble" hidden></div>
     <div class="opt ps-only" data-opt="trig" data-label="PS5 triggers" hidden></div>
@@ -416,6 +417,7 @@ body.touch #help { display: none; }
 </div>
 
 <script src="lib/three.min.js"></script>
+<script src="lib/helmet.js"></script>
 <script>
 'use strict';
 const $ = s => document.querySelector(s);
@@ -2258,22 +2260,65 @@ function alignTrack(X, Z, ds, P = ALIGN) {
 // shelves). Smoothing the road along the lap alone let one part ride 27 m above the hill beside another, with no room
 // for any slope between: the land stepped. Each clash moves both roads halfway; the grade limit and the long vertical
 // curves are put back between rounds. Crossings are left to the bridges (the lift), which this never touches.
-const SITE = { slope: 2.2, shelf: 10, reach: 160, gap: 30, rounds: 12 };   // run per rise (a little under 1 in 2, for margin); m beside each road kept level; m apart to check; samples along the lap that are the same stretch
-function siteGrade(X, Z, G, GL, w, gauss) {
+const RIDE = { vmax: 95, mu: 2.6, ca: 7e-4, cd: 1e-3, pow: 935, acc: 12, brake: 30, crest: 0.4, dip: 0.8, rMin: 150, clear: 8, slope: 2.1, shelf: 9 };   // road profile: car speeds (m/s; mu, downforce per m/s^2, drag, power per kg, braking m/s^2); lift and push allowed over crests and dips (share of g); tightest vertical radius (m); bridge clearance (m); the bank (run per rise) and level verge (m) it leaves between roads, a shade under what the ground grader builds (1 in 2 from 8.75 m out): any more and the land between gets a cliff, any less and a crest beside another road stays sharp
+const SITE = { slope: 2.2, shelf: 10, reach: 240, gap: 30, rounds: 12, kv: 1 / 300, settle: 80 };   // run per rise (a little under 1 in 2, for margin); m beside each road kept level; m apart to check; samples along the lap that are the same stretch, unless side by side (a hairpin's legs); sharpest change of grade (1/m: a 300 m vertical curve); final sweeps
+// The last rounds hold every limit at once, by alternating projections (the convex vertical-alignment model of
+// arXiv 2508.15953, solved simply): the gaps, the grade, and how sharply the grade may change, so pulling two roads
+// apart never leaves a hump the car would feel and the ground's 5 m squares can't follow (they sank the verge, and it got a wall).
+function siteGrade(X, Z, G, GL, ds, w, gauss) {
   const M = X.length, cell = SITE.reach, grid = new Map(), key = (a, b) => a * 65536 + b, pairs = [];
   for (let i = 0; i < M; i++) { const k = key(Math.floor(X[i] / cell), Math.floor(Z[i] / cell)); if (!grid.has(k)) grid.set(k, []); grid.get(k).push(i); }
   for (let i = 0; i < M; i++) { const a0 = Math.floor(X[i] / cell), b0 = Math.floor(Z[i] / cell);
     for (let a = a0 - 1; a <= a0 + 1; a++) for (let b = b0 - 1; b <= b0 + 1; b++) for (const j of grid.get(key(a, b)) || []) {
-      if (j <= i || Math.min(j - i, M - j + i) < SITE.gap) continue;
-      const d = Math.hypot(X[i] - X[j], Z[i] - Z[j]); if (d < SITE.reach) pairs.push(i, j, Math.max(0, d - W - 2 * SITE.shelf) / SITE.slope); } }
+      const lg = Math.min(j - i, M - j + i); if (j <= i || lg < 6) continue;
+      const d = Math.hypot(X[i] - X[j], Z[i] - Z[j]);
+      if (lg < SITE.gap) { const a = w(i - 1), b = w(i + 1), tx = X[b] - X[a], tz = Z[b] - Z[a], tl = Math.hypot(tx, tz) || 1; if (Math.abs(tx * (Z[j] - Z[i]) - tz * (X[j] - X[i])) / (tl * (d || 1)) < 0.8) continue; }   // nearer along the lap only when it's beside this stretch: the far leg of a hairpin, not the road just ahead
+      if (d < SITE.reach) pairs.push(i, j, Math.max(0, d - W - 2 * SITE.shelf) / SITE.slope, d); } }
   if (!pairs.length) return G;
   G = G.slice();
+  let act = [];
+  const near = () => { act = []; for (let p = 0; p < pairs.length; p += 4) if (Math.abs(G[pairs[p]] - G[pairs[p + 1]]) > pairs[p + 2] - 1.5) act.push(p); };   // only the pairs near their limit: a few in a hundred
+  const room = () => { for (const p of act) { const i = pairs[p], j = pairs[p + 1], d = G[i] - G[j], ex = Math.abs(d) - pairs[p + 2]; if (ex > 0) { const m = (d > 0 ? ex : -ex) * 0.5; G[i] -= m; G[j] += m; } } };
   for (let r = 0; r < SITE.rounds; r++) {
-    for (let it = 0; it < 20; it++) for (let p = 0; p < pairs.length; p += 3) { const i = pairs[p], j = pairs[p + 1], d = G[i] - G[j], ex = Math.abs(d) - pairs[p + 2]; if (ex > 0) { const m = (d > 0 ? ex : -ex) * 0.5; G[i] -= m; G[j] += m; } }
+    for (let it = 0; it < 20; it++) { if (it % 5 === 0) near(); room(); }
     if (r === SITE.rounds - 1) break;
     G = gauss(G, 6); gradeClamp(G, GL, w);
   }
-  return G;
+  const kv = SITE.kv * ds * ds;
+  for (let it = 0; it < SITE.settle; it++) {
+    for (let i = 0; i < M; i++) { const a = w(i - 1), b = w(i + 1), d2 = G[a] - 2 * G[i] + G[b], ex = d2 > kv ? d2 - kv : d2 < -kv ? d2 + kv : 0; if (ex) { const e = ex / 6; G[a] -= e; G[i] += 2 * e; G[b] -= e; } }
+    gradeClamp(G, GL, w);
+    if (it % 5 === 0) near(); room();
+  }
+  G.pairs = pairs; return G;
+}
+function rideSolve(R, KC, KD, GL, room, clear, gap) {   // the road profile within all its limits: coarse first (long ramps settle in a few steps), then each finer level fixes only what's left
+  const M = R.length, cons = [];   // pairs [i, j, lo, hi]: the height of i over j kept within lo..hi
+  for (let p = 0; p < room.length; p += 3) cons.push(room[p], room[p + 1], -room[p + 2], room[p + 2]);
+  const grp = [], gap2 = (i, j) => Math.min(Math.abs(i - j), M - Math.abs(i - j)), near = (g, a, b, t) => gap2(g.x, a) < t && gap2(g.y, b) < t;   // each crossing, as one: the road higher there on the whole goes over, never both ways round
+  for (const [a, b] of clear) { let g = grp.find(g => near(g, a, b, 30) || near(g, b, a, 30)); if (!g) grp.push(g = { x: a, y: b, d: 0, m: [] }); const [p, q] = near(g, a, b, 30) ? [a, b] : [b, a]; g.d += R[p] - R[q]; g.m.push(p, q); }   // matched either way round: the lap's start and end are next to each other
+  for (let merged = true; merged;) { merged = false; for (let i = 0; i < grp.length && !merged; i++) for (let j = i + 1; j < grp.length && !merged; j++) { const p = grp[i], q = grp[j], same = near(p, q.x, q.y, 60), flip = near(p, q.y, q.x, 60);   // crossings within ~250 m of each other, both ways, are one braid: too close to swap over and under
+    if (same || flip) { p.d += same ? q.d : -q.d; for (let k = 0; k < q.m.length; k += 2) p.m.push(...(same ? [q.m[k], q.m[k + 1]] : [q.m[k + 1], q.m[k]])); grp.splice(j, 1); merged = true; } } }
+  for (const g of grp) for (let k = 0; k < g.m.length; k += 2) if (g.d >= 0) cons.push(g.m[k], g.m[k + 1], gap, Infinity); else cons.push(g.m[k + 1], g.m[k], gap, Infinity);
+  for (const h of [16, 8, 4, 2, 1]) {
+    const n = Math.max(8, Math.round(M / h)), hc = M / n, wn = j => (j % n + n) % n, at = j => Math.round(j * hc) % M, node = i => wn(Math.round(i / hc));
+    const R0 = Array.from({ length: n }, (_, j) => { const t = j * hc, a = Math.floor(t), f = t - a; return R[a % M] * (1 - f) + R[(a + 1) % M] * f; }), C = R0.slice();
+    const kc = [], kd = [], gl = []; for (let j = 0; j < n; j++) { let c = Infinity, d = Infinity, g = Infinity; for (let i = at(j - 0.5 + n); ; i = (i + 1) % M) { c = Math.min(c, KC[i]); d = Math.min(d, KD[i]); g = Math.min(g, GL[i]); if (i === at(j + 0.5)) break; } kc.push(c * hc * hc); kd.push(d * hc * hc); gl.push(g * hc); }
+    // each pair as a limit on how far its two coarse points may move apart, from where the fine road has them now
+    const pr = []; { const ix = new Map(); for (let p = 0; p < cons.length; p += 4) { let a = node(cons[p]), b = node(cons[p + 1]); const fd = R[cons[p]] - R[cons[p + 1]], lg = Math.abs(a - b); if (!lg) continue;
+      let L = cons[p + 2] - fd, U = cons[p + 3] - fd; if (a > b) { [a, b] = [b, a]; [L, U] = [-U, -L]; } if (L <= -1e3 && U >= 1e3) continue;
+      const k = a * n + b, q = ix.get(k); if (q === undefined) { ix.set(k, pr.length); pr.push(a, b, L, U); } else { pr[q + 2] = Math.max(pr[q + 2], L); pr[q + 3] = Math.min(pr[q + 3], U); } } }
+    let act = []; const its = h === 1 ? 400 : 100;
+    for (let it = 0, worst = 0; it < its; it++) {
+      if (it % 20 === 19) { if (worst < 0.05) break; worst = 0; }   // settled: every crest and dip within 5% of its limit
+      if (it % 10 === 0) { act = []; for (let p = 0; p < pr.length; p += 4) { const d = (C[pr[p]] - R0[pr[p]]) - (C[pr[p + 1]] - R0[pr[p + 1]]); if (d < pr[p + 2] + 1 || d > pr[p + 3] - 1) act.push(p); } }   // only the pairs near their limit
+      for (const p of act) { const i = pr[p], j = pr[p + 1], d = (C[i] - R0[i]) - (C[j] - R0[j]), ex = d < pr[p + 2] ? d - pr[p + 2] : d > pr[p + 3] ? d - pr[p + 3] : 0;
+        if (ex) { C[i] -= ex * 0.5; C[j] += ex * 0.5; } }   // split evenly: a bridge half up, half dug in under it (any lean would ratchet the lap up where limits clash)
+      for (let j = 0; j < n; j++) { const a = j ? j - 1 : n - 1, b = j < n - 1 ? j + 1 : 0, d2 = C[a] - 2 * C[j] + C[b], ex = d2 > kd[j] ? d2 - kd[j] : d2 < -kc[j] ? d2 + kc[j] : 0; if (ex) { worst = Math.max(worst, Math.abs(ex) / kc[j]); const e = ex / 6; C[a] -= e; C[j] += 2 * e; C[b] -= e; } }
+      for (let j = 0; j < n; j++) { const b = j < n - 1 ? j + 1 : 0, d = C[b] - C[j], ex = d > gl[j] ? d - gl[j] : d < -gl[j] ? d + gl[j] : 0; if (ex) { C[j] += ex / 2; C[b] -= ex / 2; } }   // grade: both ends meet halfway (a one-sided clamp drags the rest of the lap along)
+    }
+    for (let i = 0; i < M; i++) { const t = i / hc, a = Math.floor(t), f = t - a; R[i] += (C[wn(a)] - R0[wn(a)]) * (1 - f) + (C[wn(a + 1)] - R0[wn(a + 1)]) * f; }
+  }
 }
 function gradeClamp(G, GL, w) {   // no stretch steeper than its limit, both ways round the lap
   const M = G.length; for (let i = 1; i < 2 * M; i++) { const c = GL[w(i)]; G[w(i)] = clamp(G[w(i)], G[w(i - 1)] - c, G[w(i - 1)] + c); } for (let i = 2 * M; i > 0; i--) { const c = GL[w(i - 1)]; G[w(i - 1)] = clamp(G[w(i - 1)], G[w(i)] - c, G[w(i)] + c); }
@@ -2310,11 +2355,11 @@ function buildTrack(B, line = true) {   // line: false skips the racing line, fo
   // the road also climbs onto a bridge: L is that lift above the ground, E = G + L the road itself.
   let G = gauss(X.map((x, i) => ground(x, Z[i])), 16);
   // Flatter through tight bends, as road engineers ease the grade round a switchback: a bend on a hill twists the road
-  // faster than the ground's 5 m squares can follow, so the verge sinks (groundSteps); this keeps that sink under 0.3 m.
-  const GL = Ks.map(k => ds * Math.min(LAND.grade, Math.max(0.02, (0.3 / Math.max(Math.abs(k), 1e-6) - 2) / 130)));
+  // faster than the ground's 5 m squares can follow, so the verge sinks (groundSteps); this keeps that sink under 0.28 m.
+  const GL = Ks.map(k => ds * Math.min(LAND.grade, Math.max(0.02, (0.28 / Math.max(Math.abs(k), 1e-6) - 2) / 130)));
   for (let pass = 0; pass < 3; pass++) gradeClamp(G, GL, w);
   G = gauss(G, 12);
-  G = siteGrade(X, Z, G, GL, w, gauss);
+  G = siteGrade(X, Z, G, GL, ds, w, gauss);
   const Hs = gauss(H, 10);
   let E = new Array(M).fill(0);   // the lift: none, except where the band lies across itself
   // Find crossings in plan view and guarantee clearance
@@ -2351,7 +2396,20 @@ function buildTrack(B, line = true) {   // line: false skips the racing line, fo
   // a level deck 80 m either side of the crossing, ramps up to it, then the corners eased over ~40 m (crests ~400 m radius).
   for (let rep = 0; rep < 3; rep++) { for (const [u, l] of pairs) for (let k = -20; k <= 20; k++) lift(w(u + k), l, 8); ramp(); E = gauss(E, 20); }
   for (const [u, l] of pairs) { const d = Math.min(26, G[l] + E[l] + 7.5 - G[u]) - E[u]; if (d > 0) for (let k = -20; k <= 20; k++) E[w(u + k)] += d * (1 + Math.cos(Math.PI * k / 20)) / 2; }   // any clearance still short of 7.5 m: a smooth hump, never a spike
-  for (let pass = 0; pass < 2; pass++) { for (let i = 1; i < 2 * M; i++) E[w(i)] = Math.max(E[w(i)], E[w(i - 1)] + G[w(i - 1)] - G[w(i)] - GL[w(i)]); for (let i = 2 * M; i > 0; i--) E[w(i - 1)] = Math.max(E[w(i - 1)], E[w(i)] + G[w(i)] - G[w(i - 1)] - GL[w(i - 1)]); }   // easing a ramp onto a falling hill must not make the road steeper than its limit (GL)
+  // The road's profile, settled once as a whole the way circuit designers size it: every crest and dip a vertical curve
+  // whose radius grows with the speed it's taken at (FIA: R = V^2/K), so the push or lift you feel stays gentle; no climb
+  // steeper than its limit (GL); every bridge at least 8 m over the road it crosses; and roads side by side still the
+  // height apart their bank can span (siteGrade's room). Earlier lifts and humps are only where it starts.
+  { const R = G.map((g, i) => g + E[i]), V = Ks.map(k => Math.min(RIDE.vmax, Math.sqrt(RIDE.mu * 9.81 / Math.max(Math.abs(k) - RIDE.mu * RIDE.ca, 1e-6))));
+    for (let p = 0; p < 2; p++) { for (let i = 0; i < 2 * M; i++) { const a = w(i), b = w(i + 1), v = Math.max(V[a], 5); V[b] = Math.min(V[b], Math.sqrt(V[a] * V[a] + 2 * Math.min(RIDE.acc, RIDE.pow / v - RIDE.cd * v * v) * ds)); }   // as fast as the car gets there
+      for (let i = 2 * M; i > 0; i--) { const a = w(i), b = w(i - 1); V[b] = Math.min(V[b], Math.sqrt(V[a] * V[a] + 2 * RIDE.brake * ds)); } }   // and slows for the next corner
+    const KC = V.map(v => ds * ds * Math.min(1 / RIDE.rMin, RIDE.crest * 9.81 / (v * v))), KD = V.map(v => ds * ds * Math.min(1 / RIDE.rMin, RIDE.dip * 9.81 / (v * v)));
+    const clear = pairs.filter(([u, l]) => over[u]), nb = new Uint8Array(M); for (const [u, l] of clear) for (let k = -30; k <= 30; k++) nb[w(u + k)] = nb[w(l + k)] = 1;
+    const room = []; for (let p = 0, q = G.pairs || []; p < q.length; p += 4) if (!(nb[q[p]] && nb[q[p + 1]])) room.push(q[p], q[p + 1], Math.max(0, q[p + 3] - W - 2 * RIDE.shelf) / RIDE.slope);   // by a crossing, roads too close for a bank stand over each other on a span
+    const GLr = GL.map((g, i) => nb[i] ? Math.max(g, ds * Math.min(LAND.grade, (0.36 / Math.max(Math.abs(Ks[i]), 1e-6) - 2) / 130)) : g), R1 = R.slice();   // by a crossing more grade, to find the clearance: still eased on hairpins (a third more than elsewhere), whose verges sink with grade times bend, so no ledge stands there
+    rideSolve(R1, KC, KD, GLr, room, clear, RIDE.clear);
+    if (R1.every((r, i) => Math.abs(R1[w(i + 1)] - r) < GLr[i] * 1.25)) R.splice(0, M, ...R1);   // where the limits can't all be met (a few tight braids of three roads) the road keeps its plain ramps: never a step
+    for (let i = 0; i < M; i++) { G[i] = Math.min(G[i], R[i]); E[i] = R[i] - G[i]; } }   // a road let down into the land takes the land down with it
   let bridges = 0, gapRun = 99; for (let i = 0; i < M; i++) { if (over[i]) { if (gapRun > 25) bridges++; gapRun = 0; } else gapRun++; }
   // Start line: the calmest, flattest stretch
   let bestI = 0, bestScore = Infinity;
@@ -2379,10 +2437,10 @@ function buildTrack(B, line = true) {   // line: false skips the racing line, fo
   if (street) GW.fill(0);   // street circuits run between walls: no gravel traps
   const T = { M, ds, len, X, Z, E, G, L: Lr, GR, KV, land, gMid: G.reduce((a, b) => a + b, 0) / M, from, K: Kr, NX, NZ, TX: Tx, TZ: Tz, kerb, GW, GS, over: ov, s, name, venue, street, paint: PAINT_VENUES.includes(venue), turns: Math.max(turns, 3), longest: longest * ds, bridges, color: B.color };
   indexTrack(T); T.pads = []; T.groundAt = (x, z) => (groundOf(T), T.groundAt(x, z)); T.addPad = p => { T.pads.push(p); T.groundAt = (x, z) => (groundOf(T), T.groundAt(x, z)); };   // the ground grid is built when first asked for
-  // Gravel stops where another part of the lap needs the ground: 3 m short of one at a similar height, instead of spilling
+  // Gravel stops where another part of the lap needs the ground: 3 m short of one at the same height, instead of spilling
   // across its tarmac, and short of room for a grass bank to one higher or lower.
   // A trap facing this one across the gap takes its own room first (one already fitted, or as asked), so two shelves never meet with no room for the bank.
-  const cap = Float32Array.from(GW), room = (x, z, i) => { let hit = false; T.gap(x, z, W / 2 + 22 + 2 * 30 + 40, j => { if (!hit && idxGap(i, j) > 4) { const dh = Math.abs(E[j] - E[i]), faces = GS[j] === Math.sign((x - X[j]) * NX[j] + (z - Z[j]) * NZ[j]) ? cap[j] + 7 : 0; hit = Math.hypot(X[j] - x, Z[j] - z) < (dh < 1 ? W / 2 + 3 : W / 2 + 22 + 2 * dh + faces); } return false; }); return !hit; };   // at a similar height, 3 m short of another part of the lap; otherwise room for this trap's wall and shelf (13 m), that road's own shelf (9 m, and its trap and wall if one faces this way) and a 1 in 2 bank between them
+  const cap = Float32Array.from(GW), room = (x, z, i) => { let hit = false; T.gap(x, z, W / 2 + 22 + 2 * 30 + 40, j => { if (!hit && idxGap(i, j) > 4) { const dh = Math.abs(E[j] - E[i]), faces = GS[j] === Math.sign((x - X[j]) * NX[j] + (z - Z[j]) * NZ[j]) ? cap[j] + 7 : 0; hit = Math.hypot(X[j] - x, Z[j] - z) < (dh < 0.3 ? W / 2 + 3 : W / 2 + 22 + 2 * dh + faces); } return false; }); return !hit; };   // at the same height (within 0.3 m: two level shelves meet without a step), 3 m short of another part of the lap; otherwise room for this trap's wall and shelf (13 m), that road's own shelf (9 m, and its trap and wall if one faces this way) and a 1 in 2 bank between them
   for (let i = 0; i < M; i++) { const g = GW[i]; for (let d = 0; d < g; d += 1) { const o = GS[i] * (W / 2 + 1.5 + d); if (!room(X[i] + NX[i] * o, Z[i] + NZ[i] * o, i)) { cap[i] = Math.max(0, d - 1); break; } } }
   for (let i = 0; i < M; i++) { let m = Infinity; for (let k = -6; k <= 6; k++) m = Math.min(m, cap[w(i + k)] + (Math.abs(k) > 4 ? 0 : Math.abs(k) * 2), GS[w(i + k)] === GS[i] ? cap[w(i + k)] : Infinity); GW[i] = m < 4 || GS[w(i + 1)] !== GS[i] ? 0 : m; }   // never wider than the room 6 samples either side (the ground's shelf behind the tyre wall takes the widest trap that near: groundSteps); eased in and out, no slivers, and never bridged across the road where it changes sides
   if (line) racingLine(T);
@@ -2435,6 +2493,20 @@ function spansOf(T, add) {   // add: [[i, level below], ...] raised road whose b
 // a bank another road's cutting has taken away): [x, z, foot, top]. The foot is just under the lowest ground beneath the
 // pillar's 1.6 m square, so on a slope it is buried on the uphill side and never stands in the air. Shared by the meshes
 // and tools/terrain-bench.mjs, so what is checked is what is built.
+// An abutment's wall and wings (the mesh, and tools/terrain-bench.mjs, which treats ground behind them as walled): at
+// the span's end, from the ground up; the wings are the bank's own cross-section, level with the road over its shoulder,
+// then falling 1 in 2, so no earth stands over them; each stops short of any road beside it. top(a): wing height a m out.
+const ABUT_W = W / 2 + 2.2;   // m: half the deck, parapets included
+function abutOf(T, i, st) {
+  // The wall stands where the clearance under the span begins (groundSteps: the span's own stretches), at the span's end
+  // sample; its foot is the lowest ground in front of it, on the span side, so it always reaches down to the land.
+  const x = T.X[i] + T.TX[i] * st * 0.6, z = T.Z[i] + T.TZ[i] * st * 0.6; let gy = Infinity;
+  for (let k = 1; k <= 5; k++) for (const o of [-W / 2, 0, W / 2]) gy = Math.min(gy, T.groundAt(x - T.TX[i] * st * k + T.NX[i] * o, z - T.TZ[i] * st * k + T.NZ[i] * o));
+  gy -= 0.3; const h = T.E[i] - 1.45 - gy; if (h < 0.5) return null;
+  const hw = W / 2, dh = ABUT_W, flat = Math.max(0, hw + 1.5 + SHOULDER - dh), hi = T.E[i] - 0.1 - gy, top = a => Math.max(0, hi - Math.max(0, a - flat) / 2), lapGap = k => Math.min(Math.abs(i - k), T.M - Math.abs(i - k));
+  const wing = sg => { let a = 0; while (a < flat + 2 * hi && T.gap(x + T.NX[i] * sg * (dh + a + 1), z + T.NZ[i] * sg * (dh + a + 1), hw + 1, k => lapGap(k) > 12) >= hw + 1) a += 1; return a; };
+  return { x, z, gy, h, dh, aL: wing(-1), aR: wing(1), flat, top };
+}
 function pillarsOf(T) {
   const hw = W / 2, out = [], lapGap = (i, j) => Math.min(Math.abs(i - j), T.M - Math.abs(i - j));
   for (let i = 0; i < T.M; i += 6) if (T.L[i] > 0.25) for (const sgn of [-1, 1]) {
@@ -2455,11 +2527,11 @@ function pillarFoot(T, x, z) { let g = Infinity; for (const [a, b] of [[0, 0], [
 // change (a circuit cut 60 m into an alpine slope sits in a valley eased over hundreds of metres, not a pit), and 5 m
 // squares within hw + 110 m of the road carry the banks. Pads ([x, z, r, level, blend]) level a patch for a lake or a
 // car park; adding one rebuilds.
-const SITE_PAD = 600, SITE_C = 20, SITE_REACH = 400;
+const SITE_PAD = 600, SITE_C = 20, SITE_REACH = 400, SITE_BLEND = 25;
 function groundOf(T) { for (const _ of groundSteps(T)); }
 function* groundSteps(T) {   // groundOf in slices of 64 road samples, so the landing can spread it over frames
   const hw = W / 2, R0 = hw + 30, R1 = hw + 110, c = 5, land = T.land, pads = T.pads || [];
-  const sea = T.sea, nat = (x, z) => land ? land.h(x, z) * (sea ? 1 - smooth(-250, 0, sea(x, z)) : 1) : 0;   // hills sink to sea level along the shore
+  const sink = T.seaSink, nat = (x, z) => land ? (sink ? lerp(land.h(x, z), T.seaY, sink(x, z)) : land.h(x, z)) : 0;   // hills sink to sea level along the shore, clear of the road's banks
   let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
   for (let i = 0; i < T.M; i++) { x0 = Math.min(x0, T.X[i]); x1 = Math.max(x1, T.X[i]); z0 = Math.min(z0, T.Z[i]); z1 = Math.max(z1, T.Z[i]); }
   for (const p of pads) { x0 = Math.min(x0, p[0] - p[2] - p[4]); x1 = Math.max(x1, p[0] + p[2] + p[4]); z0 = Math.min(z0, p[1] - p[2] - p[4]); z1 = Math.max(z1, p[1] + p[2] + p[4]); }
@@ -2468,12 +2540,12 @@ function* groundSteps(T) {   // groundOf in slices of 64 road samples, so the la
   // shelf, so a car that runs out of gravel meets the wall at its own height: the widest trap within 6 samples, each side.
   const trap = Float32Array.from({ length: T.M }, (_, i) => { let w = 0; for (let k = -6; k <= 6; k++) { const j = ((i + k) % T.M + T.M) % T.M; if (T.GS[j] === T.GS[i]) w = Math.max(w, T.GW[j]); } return w; });
   const key = [x0, z0, nx, nz].join(); if (T.gAcc && T.gAcc.key === key) { yield* groundPass(T, T.gAcc, nat, pads); return; }   // the sea or a pad changed: only the last pass depends on them
-  const n = nx * nz, D = new Float32Array(n).fill(R1 * R1), CAP = new Float64Array(n).fill(Infinity), EMB = new Float64Array(n).fill(-Infinity), CUT = new Float64Array(n).fill(Infinity), EI = new Int32Array(n);   // CUT: a cutting's slope past CAP's reach, up until it meets the hill; EI: the road whose bank set EMB
+  const n = nx * nz, D = new Float32Array(n).fill(R1 * R1), CAP = new Float64Array(n).fill(Infinity), EMB = new Float64Array(n).fill(-Infinity), CUT = new Float64Array(n).fill(Infinity), EI = new Int32Array(n), CI = new Int32Array(n);   // CUT: a cutting's slope past CAP's reach, up until it meets the hill; EI: the road whose bank set EMB
   const deckW = hw + 10;   // the deck is hw + 2.2 across: level 8 m past it, one square of the drawn ground, so its slope stays out from under
   let SPN;
   const put = (i, only) => { const ci = Math.round((T.X[i] - x0) / c), cj = Math.round((T.Z[i] - z0) / c), j = (i + 1) % T.M;   // one stretch of road's limits on the squares near it (only: just these)
     const ux = T.X[j] - T.X[i], uz = T.Z[j] - T.Z[i], ul = Math.hypot(ux, uz) || 1, tx = ux / ul, tz = uz / ul;   // this sample's stretch of road, to the next
-    const sink = VERGE + (130 * Math.abs(T.GR[i]) + 2) * Math.abs(T.K[i]) + 16 * Math.abs(T.GR[j] - T.GR[i]) / ul;   // a bend on a hill twists, and a dip curves, faster than the ground's 8 m squares can follow: sink the verge just enough there (measured)
+    const sink = VERGE + (130 * Math.abs(T.GR[i]) + 2) * Math.abs(T.K[i]) + 16 * Math.max(0, T.GR[j] - T.GR[i]) / ul;   // a bend on a hill twists, and a dip curves, faster than the ground's 8 m squares can follow: sink the verge just enough there (measured). A crest needs none: the squares' chords pass under it
     for (let b = Math.max(0, cj - r); b <= Math.min(nz - 1, cj + r); b++) for (let a = Math.max(0, ci - r); a <= Math.min(nx - 1, ci + r); a++) {
       const dx = x0 + a * c - T.X[i], dz = z0 + b * c - T.Z[i], d2 = dx * dx + dz * dz; if (d2 >= R1 * R1) continue;
       const k = b * nx + a; if (only && !only[k]) continue; if (d2 < D[k]) D[k] = d2;
@@ -2483,16 +2555,16 @@ function* groundSteps(T) {   // groundOf in slices of 64 road samples, so the la
       const side = dx * T.NX[i] + dz * T.NZ[i] > 0 ? 1 : -1, built = Math.max(1.5 + (trap[i] > 0 && side === T.GS[i] ? trap[i] + 5.5 : 0), T.reach ? T.reach[side > 0 ? 0 : 1][i] - hw : 0);
       const run = built + SHOULDER;   // everything built beside the road (kerbs, a trap and its tyre wall, the pit lane) stands on the level shelf, one square of the grid past its edge
       const ovc = Math.max(0, ov - lat * Math.max(Math.abs(T.K[i]), Math.abs(T.K[j])) * ul);   // on a bend's outside the stretches fan apart: a spot between two is past both their ends but beside the road all the same
-      { const cp = road + (ovc + Math.max(0, lat - hw - Math.max(10, run))) * 0.5; if (d2 < R0 * R0 || lat < hw + run + 6) { CAP[k] = Math.min(CAP[k], cp); } else CUT[k] = Math.min(CUT[k], cp); }   // a wide trap's shelf reaches past R0
-      if (SPN[i]) { if (ov < 0.5 && lat < deckW) CAP[k] = Math.min(CAP[k], road - 1.45 - 2); }   // a span stands on pillars over the land as it is, 2 m clear of the deck's underside; the road below cuts its own way through
-      else { const em = road - Math.max(0, Math.hypot(ov, lat) - hw - run) * 0.5; if (em > EMB[k]) { EMB[k] = em; EI[k] = i; } } } };   // elsewhere the road stands on earth graded up to it, 1 in 2 down to the land
+      { const cp = road + (ovc + Math.max(0, lat - hw - Math.max(10, run))) * 0.5; if (d2 < R0 * R0 || lat < hw + run + 6) { if (cp < CAP[k]) { CAP[k] = cp; CI[k] = i; } } else CUT[k] = Math.min(CUT[k], cp); }   // a wide trap's shelf reaches past R0
+      if (SPN[i] && SPN[j]) { if (ov < 0.5 && lat < deckW) { if (road - 3.45 < CAP[k]) { CAP[k] = road - 3.45; CI[k] = i; } } else CUT[k] = Math.min(CUT[k], road - 1.45 - 2 + Math.max(0, Math.hypot(ov, lat) - deckW) * 0.5); }   // past the deck's edge that clearance climbs back to the hill at 1 in 2, as a cutting does, instead of stepping   // the last stretch onto an abutment stands on its bank, as the first one off it does   // a span stands on pillars over the land as it is, 2 m clear of the deck's underside; the road below cuts its own way through
+      else { const em = road - Math.max(0, Math.hypot(ov, lat) - hw - run) * 0.5; if (em > EMB[k]) { EMB[k] = em; EI[k] = i; } } } };   // elsewhere the road stands on earth graded up to it, 1 in 2 down to the land   // elsewhere the road stands on earth graded up to it, 1 in 2 down to the land
   spansOf(T); SPN = T.span.map(v => v === 1);
   for (let i = 0; i < T.M; i++) { if ((i & 63) === 63) yield; put(i, null); }
   // Bridge or bank, decided by whether the bank fits (as Galin et al. 2010 decide per sample): raised road whose bank
   // another road's cutting takes away stands on a span instead, over the land as it is. Then the ground again, but only
   // near what changed: every square within R1 of a stretch that became a span or lost its bank, from every stretch that reaches it.
   for (let round = 0; round < 12; round++) {
-    yield; const add = new Map(); for (let k = 0; k < n; k++) if (EMB[k] > CAP[k] + 0.3) for (let q = -3; q <= 3; q++) { const i = (EI[k] + q + T.M) % T.M; if (T.L[i] > SPAN_MIN && T.span[i] !== 1) add.set(i, Math.min(add.get(i) ?? Infinity, CAP[k])); }   // and 12 m either way: a span grown one stretch at a time would take a round per stretch
+    yield; const add = new Map(); for (let k = 0; k < n; k++) if (EMB[k] > CAP[k] + 0.3 && Math.min(Math.abs(EI[k] - CI[k]), T.M - Math.abs(EI[k] - CI[k])) > 6) for (let q = -3; q <= 3; q++) { const i = (EI[k] + q + T.M) % T.M; if ((T.L[i] > SPAN_MIN || T.L[i] > SPAN_MIN / 2 && T.E[i] - CAP[k] > SPAN_MIN) && T.span[i] !== 1) add.set(i, Math.min(add.get(i) ?? Infinity, CAP[k])); }   // and 12 m either way: a span grown one stretch at a time would take a round per stretch. A bank meeting its own span's clearance (within 6 samples along the lap) is an abutment's wall, not a clash
     if (!add.size) break;
     const was = SPN; spansOf(T, [...add]); SPN = T.span.map(v => v === 1);
     const changed = []; for (let i = 0; i < T.M; i++) if (SPN[i] !== was[i]) changed.push(i);
@@ -2515,6 +2587,7 @@ function* membrane(O, lo, hi, nx, nz, sweeps) {   // yields every ~60,000 square
 }
 function* groundPass(T, { D, LO, HI, x0, z0, c, nx, nz }, nat, pads) {
   const hw = W / 2, R1 = hw + 110, sea = T.sea, n = nx * nz, H = new Float32Array(n), N0 = new Float64Array(n);
+  const shore = (h, x, z) => lerp(h, T.seaY, smooth(-Math.max(40, 2.4 * (h - T.seaY)), 0, sea(x, z)));   // down to the water over 40 m, or over more where the land stands high: never steeper than about 1 in 2 on average
   for (let b = 0; b < nz; b++) for (let a = 0; a < nx; a++) N0[b * nx + a] = nat(x0 + a * c, z0 + b * c);
   // The big change, on 20 m squares out to SITE_PAD past the fine grid: held at each road's own height (its ground, or a
   // raised road's bank top; spans stand over the land as it is), easing to nothing at the far edge.
@@ -2538,18 +2611,20 @@ function* groundPass(T, { D, LO, HI, x0, z0, c, nx, nz }, nat, pads) {
   // The banks, on the fine grid: started from the big change, held to it past R1, resting on the road's limits within.
   const O = new Float64Array(n), lo = new Float64Array(n), hi = new Float64Array(n);
   for (let b = 0; b < nz; b++) for (let a = 0; a < nx; a++) { const k = b * nx + a, o = coarse(x0 + a * c, z0 + b * c);
-    if (D[k] < R1 * R1 && a && b && a < nx - 1 && b < nz - 1) { lo[k] = Math.min(LO[k] - N0[k], HI[k] - N0[k] - 1e-9); hi[k] = HI[k] - N0[k]; O[k] = Math.min(Math.max(o, lo[k]), hi[k]); if (lo[k] >= hi[k]) lo[k] = hi[k] = O[k]; }
+    if (D[k] < R1 * R1 && a && b && a < nx - 1 && b < nz - 1) { lo[k] = Math.min(LO[k] - N0[k], HI[k] - N0[k] - 1e-9); hi[k] = HI[k] - N0[k];
+      const t = clamp((Math.sqrt(D[k]) - R1 + SITE_BLEND) / SITE_BLEND, 0, 1); if (t > 0) { if (lo[k] > -Infinity) lo[k] += (Math.min(lo[k], o) - lo[k]) * t; if (hi[k] < Infinity) hi[k] += (Math.max(hi[k], o) - hi[k]) * t; }   // the last SITE_BLEND m before R1 ease to the big change, which works the slopes out on its own 20 m squares, so the two never meet in a step
+      O[k] = Math.min(Math.max(o, lo[k]), hi[k]); if (lo[k] >= hi[k]) lo[k] = hi[k] = O[k]; }
     else { lo[k] = hi[k] = O[k] = o; } }
   yield* membrane(O, lo, hi, nx, nz, LAND.sweeps);
   for (let b = 0; b < nz; b++) for (let a = 0; a < nx; a++) {
     const k = b * nx + a, x = x0 + a * c, z = z0 + b * c, d = Math.sqrt(D[k]);
     let h = N0[k] + O[k];
-    if (sea) h *= 1 - smooth(-40, 0, sea(x, z));   // and the shore itself is at the water
+    if (sea) h = shore(h, x, z);   // and the shore itself is at the water
     for (const [px, pz, pr, lv, bl] of pads) { const pd = Math.hypot(x - px, z - pz); if (pd < pr + bl) h = lerp(h, lv, (1 - smooth(pr, pr + bl, pd)) * smooth(hw + 4, hw + 30, d)); }
-    H[k] = Math.min(Math.max(h, LO[k]), HI[k]);   // never up through a road, under a bridge included. After the pads, so a lake's bank never digs under a gravel trap
+    H[k] = D[k] < R1 * R1 ? Math.min(Math.max(h, N0[k] + lo[k]), N0[k] + hi[k]) : Math.min(Math.max(h, LO[k]), HI[k]);   // the limits as the membrane had them (eased toward R1)   // never up through a road, under a bridge included. After the pads, so a lake's bank never digs under a gravel trap
   }
   T.gg = { H, x0, z0, c, nx, nz }; T.natAt = nat;
-  const far = sea ? (x, z) => (nat(x, z) + coarse(x, z)) * (1 - smooth(-40, 0, sea(x, z))) : (x, z) => nat(x, z) + coarse(x, z);
+  const far = sea ? (x, z) => shore(nat(x, z) + coarse(x, z), x, z) : (x, z) => nat(x, z) + coarse(x, z);
   T.groundAt = (x, z) => {
     const u = (x - x0) / c, v = (z - z0) / c, a = Math.floor(u), b = Math.floor(v);
     if (a < 0 || b < 0 || a >= nx - 1 || b >= nz - 1) return far(x, z);
@@ -2955,7 +3030,7 @@ function chevrons(T, up = 0.05) {
     const P = ([a, b]) => { const x = T.LX[i] + ux * a - uz * b, z = T.LZ[i] + uz * a + ux * b; return [x, roadY(i, x, z), z]; };
     for (const [p, q, r] of CHEV) lp.push(...P(p), ...P(q), ...P(r));
   }
-  return lp;
+  return { lp, along: CHEV.flatMap(t => t.map(([a]) => a)) };   // positions; each vertex's metres along its own arrow (the same for every chevron), so an arrow can tip its nose up
 }
 // @chev-end
 function* buildTrackMeshes(T) {   // a step (yield) before the scenery, the biggest part, so the landing spreads over frames
@@ -3002,19 +3077,17 @@ function* buildTrackMeshes(T) {   // a step (yield) before the scenery, the bigg
     const seat = gy => { m.visible = top - gy > 0.3; m.scale.y = Math.max(0.3, top - gy); m.position.set(x, (top + gy) / 2, z); T.solid[k] = hitBox(x, z, 0, 0.8, 0.8, gy, top); }, k = T.solid.length - 1;
     seat(gy); return () => seat(pillarFoot(T, x, z));   // re-seated once the scenery's pit lane, tunnel and lakes have set the ground's last shape
   });
-  // Abutments (spansOf): where a span ends, a cast concrete wall from the ground up to the deck holds back the bank,
-  // its wings falling 1 in 2 with the bank's sides, cut short of any road beside it. Solid: the bank behind is out of reach.
-  const dh = o1 + 0.6, lapGap = (i, k) => Math.min(Math.abs(i - k), T.M - Math.abs(i - k));
+  // Abutments (spansOf, abutOf): where a span ends, a cast concrete wall from the ground up to the deck holds back the bank,
+  // its wings shaped like the bank's sides, cut short of any road beside it. Solid: the bank behind is out of reach.
+  const dh = ABUT_W;
   spansOf(T);   // the ground (groundOf, which works out the spans) is built lazily: it may not have been asked for yet
   for (const [i, st] of T.abut) {
-    const x = T.X[i] + T.TX[i] * st * (T.ds / 2 + 0.6), z = T.Z[i] + T.TZ[i] * st * (T.ds / 2 + 0.6), gy = T.groundAt(x, z) - 0.3, h = T.E[i] - 1.45 - gy; if (h < 0.5) continue;
-    const wing = sg => { let a = 0; while (a < 2 * h && T.gap(x + T.NX[i] * sg * (dh + a + 1), z + T.NZ[i] * sg * (dh + a + 1), hw + 1, k => lapGap(i, k) > 12) >= hw + 1) a += 1; return a; };
-    const aL = wing(-1), aR = wing(1), sh = new THREE.Shape();
-    sh.moveTo(-dh - aL, 0); sh.lineTo(dh + aR, 0); if (aR < 2 * h) sh.lineTo(dh + aR, h - aR / 2); sh.lineTo(dh, h); sh.lineTo(-dh, h); if (aL < 2 * h) sh.lineTo(-dh - aL, h - aL / 2); sh.closePath();
+    const A = abutOf(T, i, st); if (!A) continue; const { x, z, gy, h, aL, aR, flat, top } = A, sh = new THREE.Shape();
+    sh.moveTo(-dh - aL, 0); sh.lineTo(dh + aR, 0); sh.lineTo(dh + aR, top(aR)); if (aR > flat) sh.lineTo(dh + flat, top(0)); sh.lineTo(dh, top(0)); sh.lineTo(dh, h); sh.lineTo(-dh, h); sh.lineTo(-dh, top(0)); if (aL > flat) sh.lineTo(-dh - flat, top(0)); sh.lineTo(-dh - aL, top(aL)); sh.closePath();
     const geo = new THREE.ExtrudeGeometry(sh, { depth: ABUT_D, bevelEnabled: false }).translate(0, 0, st > 0 ? 0.5 - ABUT_D : -0.5), yaw = Math.atan2(-T.NZ[i], T.NX[i]);   // local +z runs back along the span: the block reaches ABUT_D - 0.5 m into the bank
     const m = new THREE.Mesh(geo, mats.concrete); m.position.set(x, gy, z); m.rotation.y = yaw; details.add(m);
     T.solid.push(hitBox(x + T.TX[i] * st * (ABUT_D / 2 - 0.5), z + T.TZ[i] * st * (ABUT_D / 2 - 0.5), yaw, dh, ABUT_D / 2, gy - 1, gy + h));
-    for (const [sg, a] of [[-1, aL], [1, aR]]) if (a > 0) T.solid.push(hitBox(x + T.NX[i] * sg * (dh + a / 2), z + T.NZ[i] * sg * (dh + a / 2), yaw, a / 2, 0.5, gy - 1, gy + h - a / 4));
+    for (const [sg, a] of [[-1, aL], [1, aR]]) if (a > 0) T.solid.push(hitBox(x + T.NX[i] * sg * (dh + a / 2), z + T.NZ[i] * sg * (dh + a / 2), yaw, a / 2, 0.5, gy - 1, gy + top(a / 2)));
   }
   // Start gantry with five lights
   gantryLights = [];
@@ -3029,10 +3102,14 @@ function* buildTrackMeshes(T) {   // a step (yield) before the scenery, the bigg
   groundEdges(T, details, gravel);   // after the scenery: its pit lane, tunnel and lake set the ground's last shape
   pillars.forEach(f => f());
   T.hits = solidIndex(T.solid);
-  const lg = new THREE.BufferGeometry(), lv = chevrons(T); lg.setAttribute('position', new THREE.Float32BufferAttribute(lv, 3));
-  lg.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(lv.length / 3 * 4), 4));
-  lineMesh = new THREE.Mesh(lg, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide }));
-  lineMesh.visible = false; lineMesh.userData.win = []; lineMesh.userData.per = lv.length / 3 / T.M;   // vertices per chevron
+  const lg = new THREE.BufferGeometry(), { lp: lv, along } = chevrons(T), nv = lv.length / 3; lg.setAttribute('position', new THREE.Float32BufferAttribute(lv, 3));
+  lg.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(nv * 4), 4));
+  lg.setAttribute('aTilt', new THREE.Float32BufferAttribute(new Float32Array(nv), 1));   // how far each arrow points up, 0 flat to 1 (updateLine)
+  lg.setAttribute('aAlong', new THREE.Float32BufferAttribute(Float32Array.from({ length: nv }, (_, k) => along[k % along.length]), 1));
+  const lm = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide });
+  lm.onBeforeCompile = sh => { sh.vertexShader = 'attribute float aTilt, aAlong;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed.y += aTilt * (aAlong + 0.5);'); };
+  lineMesh = new THREE.Mesh(lg, lm);
+  lineMesh.visible = false; lineMesh.userData.win = []; lineMesh.userData.per = nv / T.M; lineMesh.userData.h = new Float32Array(T.M);   // vertices per chevron; shown tilt per chevron
   g.add(tarmac, lineL, lineR, details, lineMesh); g.userData.details = details; g.userData.scenery = scenery;
   g.traverse(o => { if (o.isMesh && o !== lineMesh) { o.castShadow = true; o.receiveShadow = o.material !== mats.concrete && o.material !== mats.wall; } });   // double-sided walls would shade themselves in stripes
   g.add(scenery);   // sets its own shadows
@@ -3734,7 +3811,10 @@ function venueMap(T) {
   const cell = (x, z) => { const a = Math.floor((x - x0) / c), b = Math.floor((z - z0) / c); return a < 0 || b < 0 || a >= nx || b >= nz ? -1 : b * nx + a; };
   const tex = () => { const d = new Uint8Array(nx * nz * 2); for (let k = 0; k < D.length; k++) { d[2 * k] = Math.round(D[k] / R * 255); d[2 * k + 1] = IN[k] * 255; }
     const t = new THREE.DataTexture(d, nx, nz, THREE.RGFormat); t.unpackAlignment = 1; t.magFilter = t.minFilter = THREE.LinearFilter; t.needsUpdate = true; return t; };
-  return { R, cx, cz, ext, tex, win: [x0, z0, 1 / (nx * c), 1 / (nz * c)], dist: (x, z) => { const k = cell(x, z); return k < 0 ? R : D[k]; }, inside: (x, z) => { const k = cell(x, z); return k >= 0 && IN[k] === 1; },
+  const at = (a, b) => a < 0 || b < 0 || a >= nx || b >= nz ? R : D[b * nx + a];
+  const distS = (x, z) => { const u = (x - x0) / c - .5, v = (z - z0) / c - .5, a = Math.floor(u), b = Math.floor(v), fu = u - a, fv = v - b;   // blended between cell centres, as the shader's linear filter reads it: the shore's slope follows it without steps
+    return (at(a, b) * (1 - fu) + at(a + 1, b) * fu) * (1 - fv) + (at(a, b + 1) * (1 - fu) + at(a + 1, b + 1) * fu) * fv; };
+  return { R, cx, cz, ext, tex, distS, win: [x0, z0, 1 / (nx * c), 1 / (nz * c)], dist: (x, z) => { const k = cell(x, z); return k < 0 ? R : D[k]; }, inside: (x, z) => { const k = cell(x, z); return k >= 0 && IN[k] === 1; },
     cells: fn => { for (let b = 0; b < nz; b++) for (let a = 0; a < nx; a++) fn(x0 + (a + .5) * c, z0 + (b + .5) * c, D[b * nx + a], IN[b * nx + a]); } };
 }
 // Vertical face along the track at lateral offset off(i) (signed), y0..y1 above the road, u running along the lap.
@@ -3790,11 +3870,25 @@ function* buildScenery(T, details) {   // yields between its biggest parts: a fr
   T.stands = [];     // grandstand centres, for the crowd's voice
   // Harbour venues: the sea fills one side of the world, up to a wavy coast that wanders as close as 70 m to the
   // tarmac (the ground shader draws it from the same numbers: GROUND.uSeaDir). wet() is that test with a margin.
-  const sea = { a: r() * TAU, off: V.ext * (0.05 + r() * 0.25), ph: r() * TAU }, sdx = Math.cos(sea.a), sdz = Math.sin(sea.a);
-  const shoreAt = (x, z) => { const qx = x - V.cx, qz = z - V.cz, u = -qx * sdz + qz * sdx; return qx * sdx + qz * sdz - sea.off - 150 * Math.sin(u / 700 + sea.ph) - 60 * Math.sin(u / 230 + 2.3 * sea.ph); };
+  // The coast goes on the lap's low side, as a harbour town's front is its lowest street: of 24 headings, the one whose
+  // water (a few metres under the lowest road within 300 m of the shore) every road can reach at 1 in 2 or gentler, or
+  // nearest to it. A random heading could put the shore 70 m from the top of a 90 m climb.
+  const sea = { a: r() * TAU, off: V.ext * (0.05 + r() * 0.25), ph: r() * TAU };
+  const shoreOf = (a, x, z) => { const cx = Math.cos(a), cz = Math.sin(a), qx = x - V.cx, qz = z - V.cz, u = -qx * cz + qz * cx; return qx * cx + qz * cz - sea.off - 150 * Math.sin(u / 700 + sea.ph) - 60 * Math.sin(u / 230 + 2.3 * sea.ph); };
+  const seaFit = a => { let y = Infinity, all = Infinity; for (let i = 0; i < T.M; i += 4) { all = Math.min(all, T.E[i]); if (shoreOf(a, T.X[i], T.Z[i]) > -300) y = Math.min(y, T.E[i]); } y = (y < Infinity ? y : all) - 3;
+    let cost = 0; for (let i = 0; i < T.M; i += 4) cost += Math.max(0, T.E[i] - y - 0.5 * (Math.max(70, -shoreOf(a, T.X[i], T.Z[i])) - hw - 20)) ** 2; return [cost, y]; };
+  if (VN.sea) { let best = Infinity; for (let k = 0; k < 24; k++) { const a = sea.a + k / 24 * TAU, [c, y] = seaFit(a); if (c < best - 1e-6) { best = c; sea.a0 = a; sea.y = y; } } sea.a = sea.a0; }
+  const sdx = Math.cos(sea.a), sdz = Math.sin(sea.a), shoreAt = (x, z) => shoreOf(sea.a, x, z);
   const wet = (x, z, m = 0) => !!VN.sea && !V.inside(x, z) && shoreAt(x, z) > -m && V.dist(x, z) > 70 - m;
   { const dist = V.tex(); T.stage.push(() => { GROUND.tDist.value.dispose(); GROUND.tDist.value = dist; GROUND.uDistWin.value.set(...V.win); GROUND.uSeaDir.value.set(sdx, sdz, sea.off, sea.ph); GROUND.uSeaC.value.set(V.cx, V.cz); }); }
-  if (VN.sea) { T.sea = (x, z) => V.inside(x, z) ? -1e3 : Math.min(shoreAt(x, z), V.dist(x, z) - 70); yield* groundSteps(T); }   // the land comes down to the water: no hills out at sea
+  if (VN.sea) {   // the land comes down to the water: no hills out at sea
+    // The water lies at sea.y, not at a fixed zero that a hillside lap could stand 90 m above. The hills sink to it only
+    // past the road's banks (R1 = hw + 110), so the ground the road was graded on stays put: sinking it under a bridge
+    // used to leave the banks standing as a mesa.
+    T.seaY = sea.y;
+    T.sea = (x, z) => V.inside(x, z) ? -1e3 : Math.min(shoreAt(x, z), V.distS(x, z) - 70);
+    T.seaSink = (x, z) => V.inside(x, z) ? 0 : smooth(-250, 0, Math.min(shoreAt(x, z), V.distS(x, z) - 70)) * smooth(hw + 70, hw + 170, V.distS(x, z));
+    yield* groundSteps(T); }
   const free = (x, z, rad) => !wet(x, z, rad + 20) && keep.every(k => (x - k[0]) ** 2 + (z - k[1]) ** 2 > (k[2] + rad) ** 2);
   const shirt = (r = r0) => r() < 0.3 ? T.color : r() < 0.45 ? SHIRTS[Math.floor(r() * SHIRTS.length)] : hsl(r(), 0.2 + r() * 0.4, 0.25 + r() * 0.35);   // a third of the fans wear the band's colour; the rest mostly muted, as crowds are
   // A fan stands (or sits, feet FAN.seat below the seat), h times a 1.75 m height give or take 6%, facing yaw.
@@ -4723,14 +4817,19 @@ function bake(parts) {
   const by = new Map();
   for (const [g0, key, mirror] of parts) for (const m of mirror ? [1, -1] : [1]) {
     const g = g0.index ? g0.toNonIndexed() : g0.clone(); if (m < 0) mirrorZ(g);
+    if (m < 0 && g.attributes.bone) { const b = g.attributes.bone.array; for (let i = 0; i < b.length; i++) if (b[i] % 2) b[i]++; }   // a mirrored corner hangs off the other side's wheel
     if (!by.has(key)) by.set(key, []); by.get(key).push(g);
   }
-  const pos = [], nor = [], uv = [], out = new THREE.BufferGeometry(), keys = [];
+  const pos = [], nor = [], uv = [], bone = [], out = new THREE.BufferGeometry(), keys = [];
   for (const [key, list] of by) {
     const start = pos.length / 3;
-    for (const g of list) { const p = g.attributes.position.array, t = g.attributes.uv; pos.push(...p); nor.push(...g.attributes.normal.array);
-      for (let i = 0; i < p.length / 3; i++) uv.push(t ? t.getX(i) : 0, t ? t.getY(i) : 0); }
+    for (const g of list) { const p = g.attributes.position.array, t = g.attributes.uv, bn = g.attributes.bone; pos.push(...p); nor.push(...g.attributes.normal.array);
+      for (let i = 0; i < p.length / 3; i++) { uv.push(t ? t.getX(i) : 0, t ? t.getY(i) : 0); bone.push(bn ? bn.getX(i) : 0); } }
     out.addGroup(start, pos.length / 3 - start, keys.length); keys.push(key);
+  }
+  if (bone.some(b => b)) {   // skinned: each vertex rides one bone, the chassis (0) or a wheel's upright (1 to 4)
+    out.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(bone.flatMap(b => [b, 0, 0, 0]), 4));
+    out.setAttribute('skinWeight', new THREE.Float32BufferAttribute(bone.flatMap(() => [1, 0, 0, 0]), 4));
   }
   out.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); out.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
   out.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); out.computeBoundingSphere();
@@ -4763,10 +4862,7 @@ const carGeo = (() => {
   const drs = loft([[-2.12, 0.012, 0.8, 0.83, 2, 0], [-2.2, 0.026, 0.78, 0.88, 2.4, 0], [-2.42, 0.026, 0.79, 0.9, 2.4, 0], [-2.5, 0.012, 0.86, 0.9, 2, 0]], 12, 2);   // DRS actuator pod, joining mainplane to flap on the centreline
   P.push([drs.skin, 'carbon'], [drs.back, 'carbon']);
   P.push([new THREE.BoxGeometry(0.012, 0.28, 0.026).rotateZ(0.17).translate(-2.522, 0.68, 0.51), 'lamp', true]);   // endplate LED strips along the trailing edge, facing back, lit with the rain light
-  // Rear brake ducts: tall carbon fences inboard of the rear tyres, topped with the little winglets every car stacks there.
-  P.push([plate([[-1.42, 0.16], [-1.42, 0.48], [-1.55, 0.6], [-1.98, 0.64], [-2.02, 0.16]], 0.012).translate(0, 0, D.trackR - D.tyreR / 2 - 0.02), 'carbon', true]);
-  for (const [y, x] of [[0.6, -1.8], [0.68, -1.86]]) P.push([wing(0.16, 0.008, 0.12, 0.3).translate(x, y, D.trackR - D.tyreR / 2 - 0.08), 'carbon', true]);
-  // Shark fin, halo, mirrors, cockpit opening and suspension.
+  // Shark fin, halo, mirrors and cockpit opening. (The suspension and rear brake ducts are their own mesh: suspGeo.)
   P.push([plate([[-0.35, 0.9], [-1.95, 0.42], [-2.05, 0.42], [-2.05, 0.88], [-0.4, 0.95]], 0.012), 'paint']);   // shark fin, deep enough at the back to carry the race number, as the 2025-26 cars do
   const halo = new THREE.CatmullRomCurve3([[-0.12, 0.42, 0.3], [-0.06, 0.62, 0.31], [0.2, 0.8, 0.3], [0.55, 0.87, 0.2], [0.76, 0.88, 0], [0.55, 0.87, -0.2], [0.2, 0.8, -0.3], [-0.06, 0.62, -0.31], [-0.12, 0.42, -0.3]].map(p => new THREE.Vector3(...p)));
   P.push([new THREE.TubeGeometry(halo, 40, 0.03, 8), 'carbon'], [rod([0.76, 0.88, 0], [0.98, 0.63, 0], 0.03), 'carbon']);
@@ -4783,24 +4879,109 @@ const carGeo = (() => {
   // Headrest: padded wings either side of the helmet and a cushion behind it, as the rules require round the cockpit.
   for (const z of [0.17, -0.17]) P.push([loft([[0.62, 0.015, 0.6, 0.64, 2, 0], [0.5, 0.045, 0.6, 0.7, 3, 0], [0.12, 0.05, 0.6, 0.72, 3, 0], [0.05, 0.04, 0.6, 0.7, 3, 0]], 16, 2).skin.translate(0, 0, z), 'dark']);
   P.push([new THREE.BoxGeometry(0.08, 0.13, 0.3).translate(0.08, 0.66, 0), 'dark']);
-  for (const [ax, t, inX, len, w] of [[D.front, D.trackF, 0.16, 0.2, D.tyreF], [D.rear, D.trackR, 0.22, 0.2, D.tyreR]]) {
-    const hub = t - w / 2;   // arms end at the tyre's inner face; the upright hides inside the wheel
-    P.push([rod([ax - len, 0.2, inX], [ax, 0.22, hub]), 'carbon', true], [rod([ax + len, 0.2, inX], [ax, 0.22, hub]), 'carbon', true]);
-    P.push([rod([ax - len, 0.44, inX], [ax, 0.5, hub]), 'carbon', true], [rod([ax + len, 0.44, inX], [ax, 0.5, hub]), 'carbon', true]);
-    P.push([rod([ax, 0.25, hub - 0.06], [ax - 0.05, 0.55, inX], 0.012), 'carbon', true]);
-  }
-  P.push([rod([D.rear, D.r, 0.22], [D.rear, D.r, D.trackR - D.tyreR / 2], 0.02), 'carbon', true]);
   P.push([new THREE.BoxGeometry(0.03, 0.06, 0.12).translate(-2.33, 0.31, 0), 'lamp']);
   return bake(P);
 })();
-// The driver's helmet, built round the neck so it can move: white shell, a stripe over the top in the team's colour,
-// dark visor. The head leans out in corners, nods under braking and looks where the wheel points (placeCar).
+// The driver's helmet: a real modelled F1 helmet's shape (lib/helmet.js, credited there and in the README), painted by
+// helmPaint. Hand-built shells, however carefully traced from photos, read as a ball or a pod; this one has the real
+// lid's lines: the visor and its ears on chrome pivots, the clear chin guard and crown vents, the rear spoiler.
+// The head leans out in corners, nods under braking and looks where the wheel points (placeCar).
 const HEAD = { x: 0.36, y: 0.6, lean: 0.004, nod: 0.003, look: 0.5 };   // neck pivot (m); lean, nod: rad per m/s²; look: share of steering angle
+const HELM = { c: 0.1 };   // shell centre above the neck pivot (m): the paint is laid out by direction from it
 const helmetGeo = (() => {
-  const c = 0.12, S = (r, ...a) => new THREE.SphereGeometry(r, ...a).translate(0, c, 0);
-  return bake([[S(0.14, 20, 14), 'helmet'], [S(0.143, 20, 4, Math.PI - 0.95, 1.9, 1.2, 0.42), 'visor'],
-    [S(0.1415, 3, 12, -0.22, 0.44, 0, 1.25), 'helm'], [S(0.1415, 3, 12, Math.PI - 0.22, 0.44, 0, 1.05), 'helm']]);   // the stripe, front and back of the crown
+  const M = HELMET_MESH, raw = Uint8Array.from(atob(M.data), ch => ch.charCodeAt(0)).buffer, n = M.verts;
+  const q = new Uint16Array(raw, 0, n * 3), nb = new Int8Array(raw, n * 6, n * 3), idx = new Uint16Array(raw.slice(n * 9));   // the indices may start on an odd byte: copied
+  const pos = new Float32Array(n * 3), nor = new Float32Array(n * 3);
+  for (let i = 0; i < n * 3; i++) { pos[i] = M.box[i % 3] + q[i] / 65535 * M.box[3 + i % 3]; nor[i] = nb[i] / 127; }
+  return bake(M.groups.map(([key, t0, tn]) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
+    g.setIndex(new THREE.BufferAttribute(idx.slice(t0 * 3, (t0 + tn) * 3), 1)); return [g, key]; }));
 })();
+// Helmet paint, shared by the shell and the clear visor over it (so the paint shows through the visor where it isn't
+// tinted). In the head's own frame: a, e the azimuth and elevation round the shell centre; px one pixel in radians.
+// fx returns how matte (the trim), how metallic (the candy flake in the team colour) and whether on the visor strip each point is.
+// Helmet artwork, laid out as real race lids are (photos of Piastri's 2024 and Grosjean's 2012 helmets): the driver
+// sells every patch of it, so it is covered. The title sponsor across the visor strip, on the crown top for the onboard
+// camera and on the chin; partners on the brow, both cheeks and the back; the maker's oval; a small race number on
+// each cheek and a big one at the back; a flag; the FIA homologation hologram. Under it all the design: the team
+// colour over the crown fading out in halftone dots, a swoosh with gold pinstripes, and hatching over the dark lower back.
+const HELM_GLSL = `
+  vec2 dec(int k, vec2 uv) { vec4 r = uDec[k]; return all(greaterThanEqual(uv, vec2(0.))) && all(lessThanEqual(uv, vec2(1.))) ? texture2D(tLivery, mix(r.xy, r.zw, uv)).rg : vec2(0.); }   // a decal from the team's sheet (LIVERY): red its ink, green its gold
+  #define hb(x, hw) clamp(min(((hw) - abs(x)) / px + .5, 2. * (hw) / px), 0., 1.)
+  #define hs(x) clamp((x) / px + .5, 0., 1.)
+  #define sq(x, y, n) pow(pow(abs(x), n) + pow(abs(y), n), 1. / n)
+  #define GOLD vec3(.85, .62, .1)
+  #define LUM(c) dot(c, vec3(.2126, .7152, .0722))
+  vec3 put(vec3 col, int k, vec2 uv, vec3 ink) { vec2 c = dec(k, uv); return mix(mix(col, ink, c.x), GOLD, c.y * .9); }
+  vec3 helmPaint(vec3 o, vec3 team, float px, out vec3 fx) {
+    vec3 d = normalize(o - vec3(0., ${HELM.c.toFixed(3)}, 0.)); float a = atan(d.z, d.x), e = asin(clamp(d.y, -1., 1.)), aa = abs(a);
+    #define SU(back, front) (a > 0. ? (back - aa) / (back - front) : 1. - (back - aa) / (back - front))   // across a patch on either cheek, reading back to front on the right, front to back on the left: never mirrored
+    vec3 base = LUM(team) > .55 ? vec3(.025) : vec3(.86, .86, .84), deep = team * .38;
+    float crown = e - (.62 - .55 * smoothstep(.7, 2.8, aa) + .05 * sin(aa * 3.));       // the team colour pours over the top and down the back
+    float swoosh = e - (-.28 + .42 * smoothstep(.55, 2.4, aa));                          // a band from the chin bar sweeping back up into it
+    float m = max(hs(crown), hb(swoosh, .055) * step(.5, aa));
+    m = max(m, hs(-.38 - e) * hs(1.2 - aa));                                             // chin bar
+    // Halftone: dots of the team colour, shrinking as they fall away below the crown.
+    vec2 cell = vec2(a * cos(e), e) / .042, cf = fract(cell) - .5; float fall = clamp(-crown / .2, 0., 1.);
+    float dots = (1. - fall) * step(.001, -crown) * smoothstep(.75, 1.05, aa) * (1. - smoothstep(2.5, 2.8, aa));
+    m = max(m, clamp((dots * .5 - length(cf)) * .042 / px + .5, 0., 1.) * step(.02, dots));
+    vec3 col = mix(base, team, m);
+    float low = hs(-(swoosh + .075)) * hs(aa - 1.3);                                     // the lower back in a deep shade of the team colour,
+    col = mix(col, deep, low); m = max(m, low);
+    col = mix(col, team * .7, low * hb(fract((aa * .8 + e) / .045) - .5, .12) * smoothstep(1.5, 1.9, aa));   // hatched with fine diagonal lines
+    col = mix(col, GOLD, .9 * max(hb(crown, .007), hb(abs(swoosh) - .07, .005) * step(.62, aa)));   // gold pinstripes
+    vec3 ink = LUM(col) > .45 ? (LUM(team) < .45 ? team : vec3(.03)) : vec3(.93);       // decals print in whatever reads on the paint under them
+    fx = vec3(0., m * .55, 0.);
+    if (e > .165 && e < .29 && aa < .95) { col = vec3(.02); fx = vec3(0., 0., 1.); col = put(col, 3, vec2(.5 - a / 1.9, (e - .165) / .125), vec3(.92)); }   // visor strip: the title sponsor
+    else if (e > .31 && e < .39 && aa < .34) { float p = hs(.012 - (sq(a / .34, (e - .35) / .04, 6.) - 1.) * .04); col = mix(col, vec3(.02), p); col = put(col, 5, vec2(.5 - a / .62, (e - .315) / .07), vec3(.92)); fx.y *= 1. - p; }   // brow: a technical partner on a black patch
+    if (d.y > .8) col = put(col, 0, vec2((o.z + .065) / .13, (o.x + .012) / .024), ink);  // crown top, read by the onboard camera
+    if (e > .2 && e < .44) col = put(col, 1, vec2(SU(2.65, 1.6), (e - .2) / .24), ink);  // cheeks: the second sponsor high...
+    if (e > .48 && e < .57) col = put(col, 5, vec2(SU(2.45, 1.85), (e - .48) / .09), ink);   // ...a partner above it...
+    if (e > -.46 && e < -.24) col = put(col, 6, vec2(SU(2.5, 1.55), (e + .46) / .22), ink);  // ...the title sponsor low...
+    if (e > -.62 && e < -.42) col = put(col, 4, vec2(SU(.82, .52), (e + .62) / .2), ink);    // ...and the race number on the chin bar
+    { float u = SU(1.95, 1.71), v = (e - .04) / .1; if (u > -.08 && u < 1.08 && v > -.12 && v < 1.12) {   // a flag sticker behind the pivot, thin dark border
+      col = mix(vec3(.03), u < .333 ? team : u < .667 ? vec3(.93) : GOLD, step(0., u) * step(u, 1.) * step(0., v) * step(v, 1.)); fx.y = 0.; } }
+    if (e > -.66 && e < -.5 && aa < .42) col = put(col, 0, vec2(.5 - a / .84, (e + .66) / .16), ink);   // chin: the title sponsor again
+    float ov = sq((aa - 1.15) / .3, (e + .42) / .1, 2.);                                 // the maker's oval on the cheek
+    if (ov < 1.15) { col = mix(col, vec3(.08), hs(1.15 - ov)); col = mix(col, vec3(.93), hs(1. - ov)); float u = (aa - .87) / .56;
+      col = mix(col, vec3(.75, .08, .08), dec(2, vec2(a > 0. ? 1. - u : u, (e + .52) / .2)).x * step(ov, 1.)); fx.y *= hs(ov - 1.15); }
+    float bu = .5 + sign(a) * (3.1416 - aa) / .78;                                       // across the back
+    if (aa > 2.75 && e > -.42 && e < -.05) col = put(col, 4, vec2(bu, (e + .42) / .37), ink);   // the race number at the back...
+    if (aa > 2.6 && e > -.62 && e < -.46) col = put(col, 3, vec2(.5 + sign(a) * (3.1416 - aa) / 1.08, (e + .62) / .16), ink);   // ...a sponsor under it...
+    { float hu = (3.1416 - aa) * sign(a) / .07, hv = (e + .7) / .045; if (abs(hu) < 1. && abs(hv) < 1.) {   // ...and the FIA hologram, a silver tag that shifts colour
+      col = mix(vec3(.75, .77, .8), .55 + .35 * cos(6.2832 * (vec3(0., .33, .67) + hu * .6 + hv * .4)), .35); fx.y = .9; } }
+    float trim = hs(.007 - (o.y + .0245 + .0105 * cos(2. * a)));                          // black rubber trim round the shell's bottom edge (measured off the model)
+    fx.x = trim; fx.y *= 1. - trim; col = mix(col, vec3(.015), trim);
+    return col;
+  }`;
+function helmPaint(mat, U, visor) {
+  const b = mat.onBeforeCompile; mat.customProgramCacheKey = () => 'lit-helm-' + (visor ? 'visor' : 'shell') + (mat.iridescence > 0 ? '-irid' : '');
+  mat.onBeforeCompile = sh => { b(sh); sh.uniforms.tLivery = LIVERY.u; sh.uniforms.uDec = U.uDec;
+    sh.vertexShader = 'varying vec3 vObj;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vObj = position;');
+    sh.fragmentShader = 'varying vec3 vObj; uniform sampler2D tLivery; uniform vec4 uDec[20];\n' + HELM_GLSL + sh.fragmentShader
+      .replace('#include <map_fragment>', `#include <map_fragment>
+        vec3 hd = normalize(vObj - vec3(0., ${HELM.c.toFixed(3)}, 0.)); float hpx = max(1e-4, length(fwidth(hd))); vec3 hfx;
+        diffuseColor.rgb = helmPaint(vObj, diffuseColor.rgb, hpx, hfx);
+        ${visor ? `float tint = 1. - hfx.z;   // the whole visor is tinted, bar the sponsor strip across its top
+        #ifdef USE_IRIDESCENCE
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.32, .36, .42), tint);   // iridium: a thin metal mirror under a coloured film
+        #else
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.012, .013, .015), tint);   // smoked: dark glass, only its surface reflects
+        #endif` : ''}`)
+      .replace('#include <metalnessmap_fragment>', `#include <metalnessmap_fragment>
+        metalnessFactor = hfx.y; roughnessFactor = mix(mix(roughnessFactor, .22, hfx.y), .85, hfx.x);${visor ? `
+        #ifdef USE_IRIDESCENCE
+          metalnessFactor = mix(metalnessFactor, 1., tint);
+        #else
+          metalnessFactor *= 1. - tint;
+        #endif
+        roughnessFactor = mix(roughnessFactor, .07, tint);   // a touch of blur: the sky's clouds read as smears, not grime` : ''}`)
+      .replace('#include <lights_physical_fragment>', `#include <lights_physical_fragment>
+        material.clearcoat *= 1. - hfx.x;${visor ? `
+        #ifdef USE_IRIDESCENCE
+          material.iridescence *= tint;
+        #endif` : ''}`); };
+  return mat;
+}
 // Wheel, built like the real thing: an 18-inch rim (457 mm) with a thin metal lip and the flat aero cover F1 has run
 // since 2022, inside a 720 mm tyre whose sidewall bulges and rolls into rounded shoulders. The sidewall carries the
 // compound band and maker's print (the circuit's own tyre sponsor), which smear into rings at speed, as on camera.
@@ -4873,12 +5054,65 @@ function makeWheelGeo(w) {
   const parts = [[crownG, 'tyre'], [sv(sideOut, false), 'sidewall'], [sv(sideIn, true), 'sidewall'], [lip, 'rim', true], [cover, 'cover', true], [nut, 'rim', true]];
   const b = bake(parts); wheelGeo.set(w, b); return b;
 }
-// Wheel-wake deflectors: the small carbon arcs over the front tyres (2022 rules). They steer with the wheel but don't spin.
-const deflectorGeo = (() => {
-  const sector = (r0, r1, a0, a1) => { const sh = new THREE.Shape(); sh.absarc(0, 0, r1, a0, a1, false); sh.absarc(0, 0, r0, a1, a0, true); return sh; };
-  const arc = new THREE.ExtrudeGeometry(sector(0.392, 0.404, 1.05, 1.7), { depth: 0.12, bevelEnabled: false, curveSegments: 16 }).translate(0, 0, -0.06);
-  const fin = new THREE.ExtrudeGeometry(sector(0.25, 0.393, 1.12, 1.62), { depth: 0.01, bevelEnabled: false, curveSegments: 12 }).translate(0, 0, -0.065);   // the brake-duct fence it hangs from
-  return bake([[arc, 'carbon'], [fin, 'carbon']]).geo;
+// Suspension, laid out like a 2024 car's: per corner an upper and a lower wishbone, a pushrod (front) or pullrod (rear)
+// to the springs inside the chassis, and a track rod (front, it steers) or toe link (rear), six members as the rules
+// allow, plus the rear driveshaft. Every member is a symmetric aerofoil, about 4:1, chord along the airflow, as the real
+// carbon ones are. One skinned mesh: each member's inboard end rides the chassis and its outboard end the wheel's upright,
+// so the wheels stay on the road while the body dives and rolls, and the arms swing between them (as Unreal's
+// double-wishbone rig ties the arm tips to the wheel). Bones: 0 chassis, 1 front-left upright, 3 rear-left; the
+// mirrored right side takes 2 and 4.
+const tagBone = (g, b) => { g.setAttribute('bone', new THREE.Float32BufferAttribute(new Array(g.attributes.position.count).fill(b), 1)); return g; };
+function strut(a, b, chord, thick, ba, bb, round = false, n = 16) {
+  const A = new THREE.Vector3(...a), B = new THREE.Vector3(...b), d = B.clone().sub(A).normalize();
+  const c = new THREE.Vector3(1, 0, 0).addScaledVector(d, -d.x); if (c.lengthSq() < 1e-4) c.set(0, 1, 0).addScaledVector(d, -d.y); c.normalize();   // chord: the airflow, square to the member
+  const t = new THREE.Vector3().crossVectors(d, c), pos = [], bone = [], idx = [], tt = thick / chord;
+  for (const [E, be] of [[A, ba], [B, bb]]) for (let i = 0; i < n; i++) {
+    const th = i / n * TAU, sg = Math.sin(th) < 0 ? -1 : 1, s = (1 - Math.cos(th)) / 2;   // s: 0 leading edge, 1 trailing edge
+    const x = round ? Math.cos(th) * chord / 2 : chord * (0.42 - s), y = round ? Math.sin(th) * thick / 2 : sg * 5 * tt * chord * (0.2969 * Math.sqrt(s) - 0.126 * s - 0.3516 * s * s + 0.2843 * s ** 3 - 0.1036 * s ** 4);   // NACA 00xx
+    pos.push(...E.clone().addScaledVector(c, x).addScaledVector(t, y).toArray()); bone.push(be);
+  }
+  for (let i = 0; i < n; i++) { const j = (i + 1) % n; idx.push(i, j, n + j, i, n + j, n + i); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('bone', new THREE.Float32BufferAttribute(bone, 1)); g.setIndex(idx);
+  g.computeVertexNormals(); return g;
+}
+// What rides on each upright and steers with a front wheel but doesn't spin, built in the wheel's own frame (z out of
+// the car) and skinned whole to its upright's bone, so it costs no draw call of its own. Brake drums: the carbon "cake tin" round each brake on the inner face, holding the
+// disc's cooling air. Front: the duct's intake scoop under it and the 2022-rules wheel-wake deflector, a small carbon
+// arc over the tyre. Rear: the tall brake-duct fence and its stacked winglets, which ride the upright on a real car.
+function cornerGeo(front) {
+  const h = (front ? CARDIM.tyreF : CARDIM.tyreR) / 2, P = [];
+  P.push([new THREE.CylinderGeometry(0.2, 0.2, 0.07, 32).rotateX(Math.PI / 2).translate(0, 0, -(h + 0.005)), 'carbon']);
+  P.push([new THREE.CylinderGeometry(0.05, 0.05, 0.01, 16).rotateX(Math.PI / 2).translate(0, 0, -(h + 0.045)), 'ti']);   // the upright's hub boss
+  if (front) {
+    const sector = (r0, r1, a0, a1) => { const sh = new THREE.Shape(); sh.absarc(0, 0, r1, a0, a1, false); sh.absarc(0, 0, r0, a1, a0, true); return sh; };
+    P.push([new THREE.ExtrudeGeometry(sector(0.392, 0.404, 1.05, 1.7), { depth: 0.12, bevelEnabled: false, curveSegments: 16 }).translate(0, 0, -0.13), 'carbon']);
+    P.push([new THREE.ExtrudeGeometry(sector(0.25, 0.393, 1.12, 1.62), { depth: 0.01, bevelEnabled: false, curveSegments: 12 }).translate(0, 0, -0.135), 'carbon']);   // the fence the deflector hangs from
+    const scoop = loft([[0.24, 0.02, -0.17, -0.1, 2.6, 0], [0.2, 0.035, -0.18, -0.08, 3, 0], [0.08, 0.035, -0.16, -0.06, 3, 0], [0.0, 0.025, -0.12, -0.06, 2.4, 0]], 16, 2);
+    for (const g of [scoop.skin, scoop.front, scoop.back]) g.translate(0, 0, -(h + 0.05));
+    P.push([scoop.skin, 'carbon'], [scoop.front, 'dark'], [scoop.back, 'carbon']);   // brake-duct intake, mouth facing forward
+  } else {
+    const at = (g, z) => g.translate(-CARDIM.rear, -CARDIM.r, z);
+    P.push([at(plate([[-1.42, 0.16], [-1.42, 0.48], [-1.55, 0.6], [-1.98, 0.64], [-2.02, 0.16]], 0.012), -(h + 0.02)), 'carbon']);
+    for (const [y, x] of [[0.6, -1.8], [0.68, -1.86]]) P.push([at(wing(0.16, 0.008, 0.12, 0.3).translate(x, y, 0), -(h + 0.08)), 'carbon']);
+  }
+  return P;
+}
+const suspGeo = (() => {
+  const S = [], arm = (a, b, ch, th, bb, round) => S.push([strut(a, b, ch, th, 0, bb, round), round ? 'ti' : 'carbon', true]);
+  // Front (bone 1): outboard ends sit inside the wheel, behind the brake drum.
+  arm([2.16, 0.42, 0.12], [1.89, 0.545, 0.69], 0.075, 0.019, 1); arm([1.56, 0.5, 0.18], [1.89, 0.545, 0.69], 0.075, 0.019, 1);   // upper wishbone
+  arm([2.26, 0.22, 0.12], [1.92, 0.185, 0.69], 0.08, 0.02, 1); arm([1.46, 0.2, 0.18], [1.92, 0.185, 0.69], 0.08, 0.02, 1);   // lower wishbone
+  S.push([strut([1.79, 0.49, 0.15], [1.89, 0.21, 0.67], 0.045, 0.026, 0, 1), 'carbon', true]);   // pushrod, lower wishbone up to the rocker
+  arm([2.03, 0.4, 0.13], [2.0, 0.42, 0.69], 0.05, 0.015, 1);   // track rod, ahead of the axle
+  // Rear (bone 3).
+  arm([-1.45, 0.48, 0.13], [-1.72, 0.535, 0.6], 0.075, 0.019, 3); arm([-1.95, 0.4, 0.08], [-1.72, 0.535, 0.6], 0.075, 0.019, 3);   // upper wishbone
+  arm([-1.4, 0.22, 0.2], [-1.68, 0.185, 0.6], 0.08, 0.02, 3); arm([-1.96, 0.24, 0.08], [-1.68, 0.185, 0.6], 0.08, 0.02, 3);   // lower wishbone
+  S.push([strut([-1.58, 0.16, 0.13], [-1.7, 0.52, 0.59], 0.045, 0.024, 0, 3), 'carbon', true]);   // pullrod, upper wishbone down to the gearbox
+  arm([-1.97, 0.31, 0.08], [-1.88, 0.31, 0.6], 0.05, 0.015, 3);   // toe link
+  arm([CARDIM.rear, CARDIM.r, 0.12], [CARDIM.rear, CARDIM.r, 0.6], 0.044, 0.044, 3, true);   // driveshaft, steel
+  S.push([tagBone(new THREE.CylinderGeometry(0.04, 0.034, 0.09, 14).rotateX(Math.PI / 2).translate(CARDIM.rear, CARDIM.r, 0.17), 0), 'dark', true]);   // inboard CV boot
+  for (const front of [1, 0]) for (const [g, key] of cornerGeo(front)) S.push([tagBone(g.translate(front ? CARDIM.front : CARDIM.rear, CARDIM.r, front ? CARDIM.trackF : CARDIM.trackR), front ? 1 : 3), key, true]);
+  return bake(S);
 })();
 // The car reflects the sky above a dark ground, not sky all round: glossy paint shows a horizon line, and its
 // undersides stop glowing with reflected haze. Baked again whenever the sky changes (weatherLook), for every car material.
@@ -4895,11 +5129,11 @@ bakeCarEnv();
 const carMat = m => { CAR_ENV.mats.add(m); m.shadowSide = THREE.DoubleSide; return m; };
 const carStd = (o, wheel) => carMat(lit(new THREE.MeshStandardMaterial({ roughness: 0.85, envMap: CAR_ENV.tex, ...o }), wheel ? 'wheel' : 'car', null, wheel ? 2 : 1));
 const SIDEWALL = COMPOUND.map((_, k) => [0, 0.04, 0.15, 1].map(b => sidewallTex(k, b))), TREAD = COMPOUND.map((_, k) => treadTex(k));   // per compound: sharp, then smeared by more of a turn as the wheel spins faster
-const carMats = { dark: carStd({ color: 0x08090a, roughness: 0.9 }),
+const carMats = { dark: carStd({ color: 0x08090a, roughness: 0.9 }), ti: carStd({ color: 0x8e9297, roughness: 0.32, metalness: 1 }),   // ti: titanium and steel, the hubs and driveshafts
   tyre: carStd({ map: TREAD[0].map, roughnessMap: TREAD[0].data, bumpMap: TREAD[0].data, bumpScale: 0.15, roughness: 1, envMapIntensity: 0.6 }, true), sidewall: carStd({ map: SIDEWALL[0][0], roughness: 0.55, envMapIntensity: 0.5 }, true),
   rim: carStd({ color: 0x9a9fa5, roughness: 0.3, metalness: 0.9 }, true),
-  helmet: carStd({ color: 0xf4f4f2, roughness: 0.3 }), visor: carStd({ color: 0x101418, roughness: 0.1, metalness: 0.5 }),
-  mirror: carStd({ color: 0xc8ccd0, roughness: 0.04, metalness: 1, envMapIntensity: 1.2 }) };   // mirror glass shows the sky
+  mirror: carStd({ color: 0xc8ccd0, roughness: 0.04, metalness: 1, envMapIntensity: 1.2 }),   // mirror glass shows the sky
+  chrome: carStd({ color: 0xe2e5e8, roughness: 0.12, metalness: 1 }), clear: carStd({ color: 0xe8eef2, roughness: 0.04, transparent: true, opacity: 0.3, depthWrite: false }) };
 // Livery, painted by the shader in the car's own frame (x forward, y up, z across), as a real team's wrap is: paint,
 // then vinyl, over a carbon tub. Every team on the grid gets its own design, title sponsor and race number (teamLivery),
 // so rivals read as rival teams, not one car in ten colours. Accent: white on dark paint, black on light; gold trims.
@@ -5186,6 +5420,8 @@ function bakeCarAO(color) {   // color: one already painted, so the bake adds no
   o.filter = `blur(${0.25 * PX}px)`; o.drawImage(src, 0, 0);   // ...over a wide soft one
   return CAR_AO.mat = new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(out), color: 0x000000, transparent: true, depthWrite: false });
 }
+const helmShell = (team, U, visor, irid) => carMat(helmPaint(lit(new THREE.MeshPhysicalMaterial({ color: team, roughness: 0.3, clearcoat: 1, clearcoatRoughness: 0.03, envMap: CAR_ENV.tex, envMapIntensity: 0.9,
+  ...irid && { iridescence: 1, iridescenceIOR: 1.8, iridescenceThicknessRange: [250, 650] } }), 'helm', null, 1), U, visor));
 function makeCar(color, ghost) {
   const g = new THREE.Group(), body = new THREE.Group(), ghostMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.32, depthWrite: false });
   if (!paintCache.has(color)) {   // race liveries are deep and saturated: the band's hue at paint depth, under a gloss clear coat
@@ -5194,23 +5430,31 @@ function makeCar(color, ghost) {
     paintCache.set(color, { paint: carMat(livery(lit(new THREE.MeshPhysicalMaterial({ color: base, roughness: 0.45, clearcoat: 1, clearcoatRoughness: 0.12, envMap: CAR_ENV.tex, envMapIntensity: 0.8 }), 'paint', null, 1), U)),
       carbon: carMat(livery(lit(new THREE.MeshStandardMaterial({ color: 0x141518, roughness: 0.58, envMap: CAR_ENV.tex, envMapIntensity: 0.8 }), 'carbon', null, 1), U, true)),   // satin: a soft sky sheen keeps it grey, not brown
       cover: carStd({ color: base, roughness: 0.35, metalness: 0.2 }, true),   // wheel covers in the team's colour, as McLaren's and Alpine's are
-      helm: carStd({ color: hsl.l > 0.85 ? 0x15171a : base, roughness: 0.3 }) });   // the helmet stripe in team colours (black on a white car)
+      helmet: helmShell(base, U), visor: helmShell(base, U, true, (hsl.h * 5.3) % 1 > 0.5) });   // the helmet in team colours and sponsors; some drivers run an iridium visor, the rest smoked
   }
   const lamp = new THREE.MeshBasicMaterial({ color: 0x3a0806 }), mats = { ...carMats, ...paintCache.get(color), lamp };
   const mesh = (b) => { const m = new THREE.Mesh(b.geo, ghost ? ghostMat : b.keys.map(k => mats[k])); m.castShadow = !ghost; return m; };
   body.add(mesh(carGeo));
   const head = mesh(helmetGeo); head.position.set(HEAD.x, HEAD.y, 0); head.rotation.order = 'YXZ'; body.add(head);
-  const wheels = [];
+  // frame: follows the road (its slope); body: rides on the springs above it (dive, roll, chatter); the wheels stay
+  // in the frame, on the road, and the suspension's skinned arms join the two.
+  const frame = new THREE.Group(), wheels = [], bones = [new THREE.Bone()]; body.add(bones[0]);
   for (const [x, z, front] of [[CARDIM.front, CARDIM.trackF, 1], [CARDIM.front, -CARDIM.trackF, 1], [CARDIM.rear, CARDIM.trackR, 0], [CARDIM.rear, -CARDIM.trackR, 0]]) {
-    const pivot = new THREE.Group(), wm = mesh(makeWheelGeo(front ? CARDIM.tyreF : CARDIM.tyreR)); pivot.position.set(x, CARDIM.r, z); pivot.add(wm); body.add(pivot); wheels.push({ pivot, wm, front });
-    if (front) { const d = new THREE.Mesh(deflectorGeo, ghost ? ghostMat : mats.carbon); d.castShadow = !ghost; d.position.z = -Math.sign(z) * 0.07; if (z < 0) d.scale.z = -1; pivot.add(d); }   // over the inner half of the tyre, fin inboard
+    const pivot = new THREE.Group(), wm = mesh(makeWheelGeo(front ? CARDIM.tyreF : CARDIM.tyreR)); pivot.position.set(x, CARDIM.r, z); pivot.add(wm); frame.add(pivot); wheels.push({ pivot, wm, front });
+    const bone = new THREE.Bone(); pivot.add(bone); bones.push(bone);
   }
-  g.add(body);
+  const susp = new THREE.SkinnedMesh(suspGeo.geo, ghost ? ghostMat : suspGeo.keys.map(k => mats[k])); susp.castShadow = !ghost; body.add(susp);
+  frame.add(body); g.add(frame); g.updateMatrixWorld(true); susp.bind(new THREE.Skeleton(bones));
   if (!ghost) { const sh = new THREE.Mesh(new THREE.PlaneGeometry(CAR_AO.LX, CAR_AO.LZ), CAR_AO.mat || bakeCarAO(color)); sh.rotation.set(-Math.PI / 2, 0, 0, 'ZYX'); sh.position.set(CAR_AO.CX, 0.05, 0); g.add(sh); g.userData.ao = sh; }
   body.rotation.order = 'YZX';
-  g.userData = { body, wheels, lamp, head, ao: g.userData.ao }; return g;
+  g.userData = { frame, body, wheels, lamp, head, ao: g.userData.ao }; return g;
 }
-const MU = 1.75;  // tarmac grip
+// Tarmac grip of the front tyres. The rears have `CP.rear` times as much (wider tyres, more load), so the car runs out of
+// front first and pushes wide when you ask too much, which keeps a controller driver out of spins. Both axles raised 8%
+// from 1.75 (the rear keeps its 20% margin) after a play tester found the car understeery on a pad, then the rear too
+// loose once only the fronts had gained: on the handling bench (36 laps a robot) a careful pad driver on Some spends
+// 0 s off the road (was 24 s), a clumsy one on Off 38 s (was 57 s), and every handling move stays under 7.1 deg.
+const MU = 1.75 * 1.08;
 // Car: 2024 F1 figures where they exist (798 kg minimum mass, ~1000 hp ICE + ERS), drag sized for ~345 km/h.
 // Downforce is deliberately about a fifth of a real F1's: measured on band tracks, real downforce makes them flat out.
 const CP = { m: 798, Iz: 1150, a: 1.8, b: 1.6, h: 0.3, P: 746000, CdA: 1.30, ClA: 0.9, B: 12.3, C: 1.6, rear: 1.2 };   // tyre curve: peak grip at 7° of slip, 83% left at 20°, so a slide fades in and can be caught
@@ -5256,7 +5500,7 @@ const pedalTo = (p, down, dt) => clamp(p + (down ? dt / BOX.press : -dt / BOX.re
 // Lifting gives up to `eb` N of engine braking at the rear.
 // Braking feels `cl` of downforce (m², as ClA) where corners feel the game's fifth: a real F1 stops on its full downforce,
 // hitting hardest at the top and easing as it slows. Measured against Brembo's figures for real stops (see tools/brake-bench.mjs).
-const BRAKE = { rise: 0.03, fall: 0.02, abs: 0.95, max: 28000, bias: 0.64, eb: 2200, knee: 0.75, at: 0.92, top: 0.99, cl: 2.0, ease: 1 };   // rise, fall: line pressure time constants (s); abs: ABS target (share of grip, squared); knee, at, top: the controller brake (below)
+const BRAKE = { rise: 0.03, fall: 0.02, abs: 0.95, max: 28000, bias: 0.64, eb: 2200, knee: 0.75, at: 0.92, top: 0.99, cl: 2.0, ease: 1, mu: 1.75 };   // mu: the grip braking plans count on, the car's grip before it rose 8%: braking at the new grip gained the rivals 0.1% and put one corner too fast on the line bench, so planned stops keep this margin   // rise, fall: line pressure time constants (s); abs: ABS target (share of grip, squared); knee, at, top: the controller brake (below)
 // A controller trigger or a key has a few millimetres of travel and no foot behind it. Pushing newtons, a soft squeeze
 // locked the wheels: with no aids the best stop sat at 65% of the trigger and a lock at 70%, and once locked they held
 // until you let off to 15%. So a trigger asks each axle for a share of the grip it has right now (load, downforce, rain):
@@ -5266,7 +5510,7 @@ const BRAKE = { rise: 0.03, fall: 0.02, abs: 0.95, max: 28000, bias: 0.64, eb: 2
 const padBrake = p => p < BRAKE.knee ? p * BRAKE.at / BRAKE.knee : BRAKE.at + (BRAKE.top - BRAKE.at) * smooth(BRAKE.knee, 1, p);
 // How hard the car can brake at speed v on tarmac using `grip` of its tyres, `share` of it left over from turning: tyres plus drag.
 // The CPU drivers and the braking line plan with this, so they brake where the car really can.
-const brakeAccel = (v, grip, share = 1, gN = 9.81) => (share * Math.sqrt(BRAKE.abs) * MU * grip * (CP.m * gN + 0.5 * 1.225 * BRAKE.cl * v * v) + 0.5 * 1.225 * CP.CdA * v * v) / CP.m;
+const brakeAccel = (v, grip, share = 1, gN = 9.81) => (share * Math.sqrt(BRAKE.abs) * BRAKE.mu * grip * (CP.m * gN + 0.5 * 1.225 * BRAKE.cl * v * v) + 0.5 * 1.225 * CP.CdA * v * v) / CP.m;
 // How much more grip the tyres give braking than turning at speed v: the extra downforce braking feels (BRAKE.cl).
 const brakeGrip = v => (CP.m * 9.81 + 0.5 * 1.225 * BRAKE.cl * v * v) / (CP.m * 9.81 + 0.5 * 1.225 * CP.ClA * v * v);
 // Steering asks for a turn rate (full lock = `lim` of the grip) and the rack finds the angle, at `act` per second.
@@ -5278,15 +5522,19 @@ const brakeGrip = v => (CP.m * 9.81 + 0.5 * 1.225 * BRAKE.cl * v * v) / (CP.m * 
 // Keys turn the wheel `key` per second (full lock in 0.14 s). With full aids the wheel also holds the car to the turn you
 // asked for (`kp`, more on the brakes). Without, the front wheels trail `align` of the way towards where the car is
 // really going once it slides past a normal `calm` rad, as a castored wheel does when the rear steps out: the
-// countersteer starts itself, and you finish it. On a pad, keys or touch (the helping hand) it trails `alignB` times
-// harder at full brake, as Forza's Normal steering catches a pad driver: a thumb can't countersteer as fast as the rear
-// steps out on the brakes.
+// countersteer starts itself, and you finish it. On a pad, keys or touch (the helping hand) the brakes get a share of
+// Full's hold (`brakeHold` x pressure): a thumb has no steering to feel the rear go light, and per-axle ABS runs the
+// rears at their limit, so on the brakes the car kept turning after a nudge (stick 10% for 0.15 s at 250 km/h, full
+// trigger: 3.6 deg off line, against 0.3 on Full; now 0.4). It replaced trailing the wheels 7x harder into the slide on
+// the brakes, which fought a late thumb: on the steering bench a clumsy pad driver's yaw jerk on the brakes was 7.7
+// rad/s2 (some) and 9.5 (off), now 1.4 and 1.5, with the same stopping distance. Holding the rear brakes back instead
+// (as road cars' brake distribution does) took 2.7 deg at 80% and cost 8% more stopping time.
 // Understeer control (full aids), as a road car's stability control does it: asking past `us` of the grip while the car still heads
 // for the outside of the turn (fully at `usOut` rad), it lifts the throttle and touches `usB` of the brake, so the car
 // slows into the turn it can make. On the steering bench (tools/steer-bench.mjs), with the quicker keys, time running wide
 // at the braking line's speed fell from 261 s to 3 s on a stick and from 317 s to 14 s on keys.
 const TYRE = { b0: Math.tan(Math.PI / 2 / CP.C), tau: 0.03, max: 8 };   // b0: puts peak grip at slip share 1; tau: wheel response (s); max: slip share of a fully locked or spinning wheel
-const STEER = { lim: 1.1, key: 7, kp: 2, kpB: 4, act: 30, align: 0.5, alignB: 6, calm: 0.06, us: 0.9, usOut: 0.05, usB: 0.1 };
+const STEER = { lim: 1.1, key: 7, kp: 2, kpB: 4, act: 30, align: 0.5, brakeHold: 4, calm: 0.06, us: 0.9, usOut: 0.05, usB: 0.1 };
 // Driving aids, one setting. Full: steering that holds your line, ABS, traction control and stability control (no spins).
 // tc: share of the rear tyres' grip traction control lets the engine use; full aids hold back more, so the car never
 // pushes wide under power.
@@ -5419,7 +5667,7 @@ function carStep(T, c, inp, dt) {
   if (c.vx > 3) {   // steer-by-wire: the wheel asks for a turn rate (full lock = the grip limit) and the rack finds the angle
     const rWant = inp.steer * Math.min(aLat * (inp.steerKey ? 1 : STEER.lim) / c.vx, c.vx * Math.tan(0.38) / L);   // keys reach the grip, not past it
     const use = Math.min(0.99, Math.abs(rWant) * c.vx / aLat), slipAt = u => Math.tan(Math.asin(u) / CP.C) / CP.B;   // the slip angle a tyre needs to give fraction u of its grip
-    target = clamp(Math.atan(L * rWant / c.vx) + Math.sign(rWant) * (slipAt(use) - slipAt(use / CP.rear)) + (A.hold ? STEER.kp * (1 + STEER.kpB * c.bp) * L / c.vx * (rWant - c.r) : STEER.align * (A.axle ? 1 + STEER.alignB * c.bp : 1) * Math.sign(c.vy) * Math.max(0, Math.abs(Math.atan2(c.vy, c.vx)) - STEER.calm)), -0.38, 0.38);
+    target = clamp(Math.atan(L * rWant / c.vx) + Math.sign(rWant) * (slipAt(use) - slipAt(use / CP.rear)) + (A.hold ? STEER.kp * (1 + STEER.kpB * c.bp) * L / c.vx * (rWant - c.r) : STEER.align * Math.sign(c.vy) * Math.max(0, Math.abs(Math.atan2(c.vy, c.vx)) - STEER.calm) + (A.axle ? STEER.brakeHold * c.bp * L / c.vx * (rWant - c.r) : 0)), -0.38, 0.38);
   } else target = inp.steer * 0.38;
   c.steer += (target - c.steer) * Math.min(1, dt * STEER.act);
   const down = 0.5 * rho * CP.ClA * c.vx * c.vx;
@@ -5531,7 +5779,7 @@ function carStep(T, c, inp, dt) {
     c.vx = V[0] * ch + V[1] * sh; c.vy = -V[0] * sh + V[1] * ch; locate(T, c);
     if (hit > 1.5) { c.hit = Math.max(c.hit || 0, hit); c.wall = hit > 12 ? 'Crash!' : 'Wall!'; }   // resting contact stays quiet; the race loop tells the driver
   }
-  c.slip = Math.max(c.lurch * 0.4, Math.max(Math.max(Math.abs(af), Math.abs(ar)) - 0.1, 0.15 * Math.max(spun(c.wf), spun(c.wr))) * Math.min(1, Math.abs(c.vx) / 10));   // squeal and skid marks: sliding, locking or spinning
+  c.slip = Math.max(c.lurch * 0.4, Math.max(Math.max(Math.abs(af), Math.abs(ar)) - 0.1, 0.15 * Math.max(spun(c.wf), spun(c.wr))) * Math.min(1, Math.abs(c.vx) / 10));   // tyre scrub and skid marks: sliding, locking or spinning
   c.thr = inp.thr; c.bump = sf.bump; c.ay = c.vx * c.r; c.aq = sf.aq || 0; c.wet = sf.W || 0;
 }
 // The car is four 1 m circles down its 5.6 m length. Each one that overlaps something solid at the car's height is
@@ -5927,7 +6175,7 @@ addEventListener('keydown', e => {
 });
 addEventListener('keyup', e => { keys[e.code] = false; });
 addEventListener('blur', () => { for (const k in keys) keys[k] = false; if (phase === 'racing') setPhase('paused'); });
-const CAM_NAMES = ['Chase camera', 'T-cam', 'Far chase', 'Drone'];
+const CAM_NAMES = ['Chase camera', 'T-cam', 'Far chase'];
 function cycleCam() { camMode = (camMode + 1) % CAM_NAMES.length; flash(CAM_NAMES[camMode], false, 900); }
 function togglePause() { if (phase === 'racing') setPhase('paused'); else if (phase === 'paused') setPhase('racing'); }
 function readInput(dt) {
@@ -5965,11 +6213,16 @@ for (const [id, k] of [['tLeft', 'l'], ['tRight', 'r'], ['tGas', 'g'], ['tBrake'
 // dead zone and curve). Now how far the stick is pushed sets the turn, at full strength up to `full` rad above
 // sideways, fading to none at `none` (straight up or down steers nothing, so the stick still moves through menus).
 // Straight sideways reads exactly as an axis would.
-const PAD = { dead: 0.05, curve: 1.1, full: 0.96, none: 1.48, wheelDead: 0.02, nav: 0.6, navFirst: 400, navRepeat: 120 };
+// Calm at speed: the curve steepens from `curve` below `calmFrom` m/s to `calmCurve` above `calmTo` (the steering
+// linearity setting in racing games, made automatic): a twitch of the thumb on a fast straight barely moves the car,
+// while full lock still asks for all the grip, so fast corners lose nothing. A play tester found the stick too
+// responsive flat out: at 280 km/h a 10% nudge asked for 4% of the tyres' grip, now 0.3%; a 25% nudge 20%, now 5%; at 100 km/h nothing changes.
+const PAD = { dead: 0.05, curve: 1.1, calmCurve: 2, calmFrom: 33, calmTo: 70, full: 0.96, none: 1.48, wheelDead: 0.02, nav: 0.6, navFirst: 400, navRepeat: 120 };
 function stickSteer(x, y) {
   const m = Math.min(1, Math.hypot(x, y)), up = Math.atan2(Math.abs(y), Math.abs(x));   // push, and angle above sideways
   if (m <= PAD.dead) return 0;
-  return Math.sign(x) * ((m - PAD.dead) / (1 - PAD.dead)) ** PAD.curve * clamp((PAD.none - up) / (PAD.none - PAD.full), 0, 1);
+  const curve = lerp(PAD.curve, PAD.calmCurve, smooth(PAD.calmFrom, PAD.calmTo, car ? car.vx : 0));
+  return Math.sign(x) * ((m - PAD.dead) / (1 - PAD.dead)) ** curve * clamp((PAD.none - up) / (PAD.none - PAD.full), 0, 1);
 }
 const PAD_NAME = { xbox: 'Xbox controller', ps: 'PlayStation controller', nintendo: 'Switch controller', pad: 'Controller', wheel: 'Wheel or controller' };
 const GLYPH = {
@@ -6133,7 +6386,6 @@ const OPTS = {
   vol: { n: () => 11, get: () => muted ? 0 : Math.round(volume / 10), set: i => i ? setSound(i * 10, false) : setSound(volume, true), text: i => [i ? i * 10 + '%' : 'Off', ''] },
   line: { n: () => 2, get: () => +showLine, set: i => { if (i !== +showLine) toggleLine(); }, text: i => i ? ['On', 'Where to brake'] : ['Off', 'Learn it yourself'], wrap: true },
   trig: { n: () => 2, get: () => +!!ds.dev, set: i => { if (i !== +!!ds.dev) toggleTriggers(); }, text: i => i ? ['On', 'Brake firms up'] : ['Off', 'Plain triggers'], wrap: true },
-  mix: { n: () => 2, get: () => +(mix === 'raw'), set: i => { mix = i ? 'raw' : 'clean'; store.set('rbgp-mix', mix); }, text: i => i ? ['Raw', 'Squashed and driven'] : ['Clean', 'Full range'], wrap: true },
   rumble: { n: () => 3, get: () => RUMBLES.indexOf(rumble), set: i => { while (RUMBLES[i] !== rumble) cycleRumble(); }, text: i => [['Full', 'Soft', 'Off'][i], ''], wrap: true },
 };
 function stepOpt(el, d, wrapAlways) {   // A always wraps round; left and right stop at the ends of a long scale like volume
@@ -6422,12 +6674,13 @@ if (navigator.hid) {
 // ---------- Audio ----------
 // The whole soundscape is one stereo synth on the audio thread, tuned against offline renders of scripted scenes
 // (README, "The engine is synthesised live"). Your car is the close, dry voice; everything else reaches you through air.
-// Engine after Baldan et al. (2015), voiced as a cross-plane V8 for its growl (the hybrid V6 is accurate but thin).
-// Firing order 1-8-4-3-6-5-7-2 means each bank fires at uneven intervals (L R R L R L L R), so each bank's exhaust
-// pulses in a lumpy rhythm: that 15-70 Hz unevenness is the growl. Each bank has its own primary-pipe and tailpipe
-// waveguides (slightly unequal lengths) and an X-pipe crossover. The sound revs over 1,800-8,800 rpm, mapped from the
-// car's 4,000-12,500. Around it: lumpy cam idle, airbox howl, straight-cut gear whine, shift bark, rev limiter, overrun
-// crackle, wind, road and kerb rumble, gravel, tonal tyre squeal and wall thumps.
+// Engine after Baldan et al. (2015), voiced as a 3-litre F1 V10 of the early 2000s, the scream fans still miss (the
+// hybrid V6 is accurate but thin, the cross-plane V8 that came before growled like a muscle car on an F1 car).
+// 72-degree V10, even firing, banks alternating (L R L R ...): every bank pulses evenly every 144 degrees, so there is
+// no lump, only pitch, and at 19,000 rpm the firing note is 1,583 Hz. Each bank has its own short primary-pipe and
+// tailpipe waveguides (slightly unequal lengths) and a crossover. The sound revs over 4,500-19,000 rpm, mapped from the
+// car's 4,000-12,800. Around it: airbox howl, straight-cut gear whine, shift bark, rev limiter, overrun crackle, wind,
+// road and kerb rumble, gravel, tyre scrub and wall thumps. (No tonal squeal: a play tester asked for it gone; the low scrub still tells you the tyres are sliding.)
 // Rivals run the same engine model. Each one is written into its own delay line and heard at the camera's two ears
 // after distance / 343 m/s, so Doppler, arrival lag and a few hundred microseconds between the ears all fall out of
 // the geometry instead of being faked. Level falls 6 dB per doubling of distance, air soaks up treble as ISO 9613-1
@@ -6436,9 +6689,18 @@ if (navigator.hid) {
 const ENGINE_WORKLET = `
 // CEIL: the master's ceiling, -1 dBFS after the 0.5 master gain at full volume (ASWG-R001's true-peak limit), so a hit can
 // rise a long way over the engine instead of being squashed into the same level as everything else.
-const ASYM = 0.5, RASP = 0.6, REV = 0.85, LIFT = 0.45, BODY = 0.5, CARVE = 0.75, WIND = 3.3, ROAD = 0.6, CEIL = 1.78, RAWG = 0.9, sr = sampleRate, C = 343, RIVALS = 8, REF = 9, CROWD = RIVALS;   // speed of sound (m/s); a rival REF m away is as loud as you
+// Rivals are darker and less clipped than your car, so the pack sits under you instead of buzzing over you (as Need for Speed Unbound keeps the player's car up front).
+const RDARK = 0.3, RDRIVE = 0.5, RASPY = 2.2, CAB = 3500, WHOOSH = 100;   // RASPY: your engine's grit and clipping (picked by ear); CAB: a speaker's roll-off after it, crunch without fizz
+const ASYM = 0.5, REV = 0.85, LIFT = 0.45, BODY = 0.5, WIND = 3.3, ROAD = 0.6, CEIL = 1.78, RAWG = 0.6, KNEE = 0.12, SQ = 0.6, RAWD = 5, sr = sampleRate, C = 343, RIVALS = 8, REF = 9, CROWD = RIVALS;   // speed of sound (m/s); a rival REF m away is as loud as you
 let seed = 22222; const rnd = () => (seed = (seed * 1664525 + 1013904223) | 0) / 2147483648;   // cheap noise, -1..1
 const sat = x => x > 3 ? 1 : x < -3 ? -1 : x * (27 + x * x) / (27 + 9 * x * x);              // cheap tanh
+// An overrun pop: unburnt fuel lighting in the hot pipe. A sharp pressure kick (half a millisecond) and the silencer's
+// boom (170 Hz, dying in about 12 ms): a bang, not a burst of hiss. Added after the engine's clipping and the master's squash
+// (POPG), which would flatten a bang to the engine's own level: on a lift the clipping already runs at its ceiling. t: samples since.
+const bang = t => { const u = t / (sr * 0.0005); return u * Math.exp(1 - u) * 2.5 + Math.sin(t * 6.2832 * 170 / sr) * Math.exp(-t / (sr * 0.012)) * 0.7; };
+// Chance per firing of a pop, from a rate per second, so the crackle runs at 10-40 bangs a second at any revs (not one
+// every few firings, which at high revs smears into static), and never on top of the last one's first 8 ms.
+const POPG = 0.6, popOdds = (rate, rpm, t) => t < sr * 0.008 ? 0 : rate * 120 / (Math.max(rpm, 1000) * CYL);
 const tap = (b, p, m) => { const i = Math.floor(p), f = p - i; return b[i & m] * (1 - f) + b[(i + 1) & m] * f; };   // fractional delay read
 const pole = f => 1 - Math.exp(-6.2832 * Math.min(f, sr * 0.45) / sr);                         // one-pole low-pass coefficient
 class SVF {   // zero-delay state-variable filter; set() once per block, run() per sample
@@ -6447,40 +6709,63 @@ class SVF {   // zero-delay state-variable filter; set() once per block, run() p
   run(x) { const v1 = this.a * (this.s1 + this.g * (x - this.s2)), v2 = this.s2 + this.g * v1; this.s1 = 2 * v1 - this.s1; this.s2 = 2 * v2 - this.s2; this.bp = v1; return v2; }
 }
 class Pipe {   // one bank's exhaust: primary pipe and tailpipe waveguides with wall losses, tone filter, saturation
-  constructor(primary, tail) { this.d1 = new Float32Array(1024); this.d2 = new Float32Array(1024); this.i = 0; this.lp = 0; this.dc = 0; this.L1 = Math.round(sr * primary); this.L2 = Math.round(sr * tail); this.tone = new SVF(); }
+  constructor(primary, tail) { this.d1 = new Float32Array(1024); this.d2 = new Float32Array(1024); this.i = 0; this.lp = 0; this.dc = 0; this.len(primary, tail); this.tone = new SVF(); }
+  len(primary, tail) { this.L1 = Math.round(sr * primary); this.L2 = Math.round(sr * tail); }
   run(x, extra, drive) {
     const i = this.i, y1 = x - 0.45 * this.d1[(i - this.L1) & 1023]; this.d1[i] = y1;
-    const y2 = y1 + 0.3 * this.d2[(i - this.L2) & 1023]; this.lp += (y2 - this.lp) * 0.45; this.d2[i] = this.lp * 0.8; this.i = (i + 1) & 1023;
+    const y2 = y1 + 0.3 * this.d2[(i - this.L2) & 1023]; this.lp += (y2 - this.lp) * 0.6; this.d2[i] = this.lp * 0.8; this.i = (i + 1) & 1023;
     const y = this.tone.run(y2) + extra; this.dc += (y - this.dc) * 0.0025; return sat((y - this.dc) * drive + ASYM) - sat(ASYM);   // lopsided clipping: even harmonics, the rasp
   }
 }
-const BANK = [0, 1, 1, 0, 1, 0, 0, 1];   // which bank fires in each of the 8 slots of a cross-plane cycle
-const toSynth = rpm => 1800 + (rpm - 4000) * 0.82;
+// Engine voices. Each fires evenly with its banks taking turns (an even-firing V10, a flat-plane V8: equal-length headers
+// do the same for a V8's exhaust), so each bank's pulses are evenly spaced and it howls instead of burbling. lo, hi: the
+// synth's rpm at the car's 4,000 and 12,800. pipes: primary and tail lengths (s) per bank. tone: exhaust brightness at
+// rest, with load, with revs (Hz). drive: clipping at rest and with load (the rasp). howl: the intake. valve: rpm where
+// the silencer's bypass opens and the engine gets louder and brighter (the LFA's at high revs). eng: level in the mix.
+const VOICES = {
+  f1: { cyl: 10, lo: 4500, hi: 19000, pipes: [0.0012, 0.0031, 0.0014, 0.0035], tone: [500, 4200, 2600], grit: [3800, 2200], drive: [1.6, 2], rasp: 0.6, howl: 1, valve: 0, eng: 0.4 },   // a 3-litre F1 V10 of the early 2000s
+  lfa: { cyl: 10, lo: 2500, hi: 9500, pipes: [0.0018, 0.0044, 0.0021, 0.0050], tone: [400, 3800, 2200], grit: [3000, 2000], drive: [2.2, 2.6], rasp: 0.8, howl: 2.2, valve: 6500, eng: 0.4 },   // Lexus LFA: 4.8-litre V10, 9,000 rpm, a howling intake
+  flat8: { cyl: 8, lo: 2500, hi: 9000, pipes: [0.0016, 0.0040, 0.0019, 0.0046], tone: [400, 3600, 2000], grit: [3000, 2000], drive: [2.4, 2.8], rasp: 0.9, howl: 1.4, valve: 6000, eng: 0.4 },   // Ferrari flat-plane V8 (458), 9,000 rpm
+};
+// Every rival runs your LFA at your pitch, kept by team colour race after race, with one small trait so a pack isn't copies:
+// stock, rasp (gritty, clipped), blap (pops and crackle off the throttle) or oomph (chest thump), each a step lower in pitch,
+// never higher, so none gets buzzier than yours. Pitch, rasp, blap, oomph; indexed like TEAM_COLS, the last any other colour.
+const STOCK = [1, 1, 1, 1], RASP = [0.97, 3, 1, 1], BLAP = [0.94, 1, 6, 1], OOMPH = [0.9, 1, 1, 5];
+const TEAMS = [STOCK, RASP, BLAP, OOMPH, STOCK, RASP, BLAP, OOMPH, STOCK, RASP, STOCK];
+const V = VOICES.lfa, CYL = V.cyl, TOP = V.hi;   // your engine: the LFA, picked by ear (a stack with the F1 V10 an octave up whined)
+const CAR = 11;   // numbers per rival in a world frame: position, velocity, facing, rpm, load, cut, team
+const toSynth = rpm => V.lo + (rpm - 4000) * (V.hi - V.lo) / 8800;   // the car's 4,000-12,800 onto the engine's own range
 // A rival: the same firing model and pipes as yours, without the extras, then the air between it and the camera.
 class Rival {
   constructor(k) {
-    Object.assign(this, { hv: 0, ph: (k * 0.37) % 1, slot: 0, a0: 0, a1: 0, b0: 0, b1: 0, w: 0.2, w0: 0.2, rpm: 1800, rpmT: 1800, load: 0, loadT: 0, cut: 0, pop: 0, v: 0,
+    Object.assign(this, { hv: 0, ph: (k * 0.37) % 1, slot: 0, a0: 0, a1: 0, b0: 0, b1: 0, w: 0.2, w0: 0.2, rpm: 1800, rpmT: 1800, load: 0, loadT: 0, cut: 0, pop: 0, pt: 1e9, pbk: 0, v: 0,
       x: 0, y: 0, z: 0, vx: 0, vz: 0, fx: 1, fz: 0, live: 0, g: 0, gT: 0, dL: 0, dR: 0, gL: 0, gR: 0, src: 0, aL: 1, aR: 1, mL: 0, mR: 0, oL: 0, oR: 0, aS: 1, i: 0 });
-    this.pipeL = new Pipe(0.0021 + k * 0.00006, 0.0052 + k * 0.00011); this.pipeR = new Pipe(0.0025 + k * 0.00005, 0.0059 + k * 0.00009);
-    this.jit = Float32Array.from({ length: 8 }, () => 1 + rnd() * 0.18); this.roar = new SVF();
+    this.k = k; this.pipeL = new Pipe(0.002, 0.005); this.pipeR = new Pipe(0.002, 0.005); this.voice(10);
+    this.jit = Float32Array.from({ length: 12 }, () => 1 + rnd() * 0.12); this.roar = new SVF(); this.body = new SVF();
     this.tune = 1 + [-1, 0.6, -0.3, 1, -0.7, 0.2, 0.8, -0.5, 0][k] * 0.012;   // no two engines quite alike: a pack at the same speed beats like separate cars, not one drone
     this.buf = new Float32Array(65536);   // 1.36 s of travel at 48 kHz: 468 m
+  }
+  voice(team) {   // this car's team trait (pitch, rasp, blap, oomph), and pipes a touch its own
+    const [pitch, rasp, blap, oomph] = TEAMS[team] || TEAMS[10], [a, b, c, d] = V.pipes, k = this.k;
+    Object.assign(this, { team, pitch, rasp, blap, oomph }); this.pipeL.len(a + k * 0.00004, b + k * 0.00007); this.pipeR.len(c + k * 0.00003, d + k * 0.00006);
   }
   engine() {
     if (!(this.ph * 64 & 7)) this.hv += (rnd() - this.hv) * 0.0004;   // the idle hunts a little, so no two engines drone alike
     this.rpm += (this.rpmT * (1 + this.hv * 0.25 * (1 - this.load)) - this.rpm) * 0.002; this.load += (this.loadT - this.load) * 0.002;
     this.ph += this.rpm / 120 / sr; if (this.ph >= 1) this.ph -= 1;
-    const cyc = this.ph * 8, slot = cyc | 0, f = cyc - slot, load = this.load;
+    const cyc = this.ph * CYL, slot = cyc | 0, f = cyc - slot, load = this.load;
     if (slot !== this.slot) {
-      this.slot = slot; this.a0 = this.a1; this.b0 = this.b1; this.b1 = BANK[slot];
+      this.slot = slot; this.a0 = this.a1; this.b0 = this.b1; this.b1 = slot & 1;
       this.a1 = this.cut ? 0.06 : (0.5 + 0.5 * load) * this.jit[slot] * (1 + rnd() * 0.05);
       this.w0 = this.w; this.w = 0.09 + 0.2 * (1 - load);
-      if (Math.random() < (this.cut ? 0.4 : load < 0.05 && this.rpm > 5000 ? 0.07 : 0)) this.pop = 0.5 + Math.random() * 0.6;
+      if (Math.random() < popOdds(this.cut ? 30 : load < 0.05 && this.rpm > 5000 ? 12 * this.blap : 0, this.rpm, this.pt)) { this.pop = (0.5 + Math.random() * 0.6) * Math.min(2, Math.sqrt(this.blap)); this.pt = 0; this.pbk = this.b1; }
     }
     const u = f / this.w, u0 = (f + 1) / this.w0, cur = this.a1 * u * Math.exp(1 - u), tail = u0 < 12 ? this.a0 * u0 * Math.exp(1 - u0) : 0;
-    const pl = (this.b1 ? 0 : cur) + (this.b0 ? 0 : tail), pr = cur + tail - pl, drive = 1.6 + 2 * load;
-    let pop = 0; if (this.pop > 0.002) { pop = rnd() * this.pop * 0.5; this.pop *= 0.9975; }
-    return this.pipeL.run(pl + 0.2 * pr, pop, drive) + this.pipeR.run(pr + 0.2 * pl, pop, drive);
+    const pl = (this.b1 ? 0 : cur) + (this.b0 ? 0 : tail), pr = cur + tail - pl, drive = (V.drive[0] + V.drive[1] * load) * this.rasp * RDRIVE;
+    const pop = (this.rasp - 1) * 0.15 * rnd() * (cur + tail);   // rasp: combustion grit riding each pulse
+    let bn = 0; if (this.pop > 0) { bn = this.pop * bang(this.pt); if (this.pt > sr * 0.05) this.pop = 0; } this.pt++;
+    this.body.run(cur + tail);   // the chest thump your own car has: without it a rival is all buzz
+    return this.pipeL.run(pl + 0.2 * pr, pop, drive) + this.pipeR.run(pr + 0.2 * pl, pop, drive) + sat(bn) * POPG + sat(this.body.bp * 8) * BODY * (0.35 + 0.65 * load) * this.oomph;
   }
 }
 class Car extends AudioWorkletProcessor {
@@ -6489,16 +6774,16 @@ class Car extends AudioWorkletProcessor {
   }
   constructor() {
     super();
-    Object.assign(this, { ph: 0, slot: 0, a0: 0, a1: 0, b0: 0, b1: 0, w: 0.2, w0: 0.2, pop: 0, gph: 0, kph: 0, gain: 0, wasCut: 0, bark: 0, hit: 0, hph: 0, hf: 90, crack: 0, deb: 0, dk: 0, duck: 0, duckS: 0, mfL: 0, mfR: 0, rph: 0, flut: 0, cEnv: 0, raw: 0, rawS: 0, view: [10.5, 1], kerb: 0, hl: 0, hr: 0, rpm: 4000, t: 0,
-      wOn: 0, wGain: 0, cv: 0, hv: 0, msgT: 0, tun: 0, tunT: 0, ambV: -1, ambT: 0, ambG: 0, gull: 0, gullF: 0, chirp: 0, chirpF: 0, chirpD: 0, bell: 0, horn: 0, hph2: 0, aph: 0, lx: 0, ly: 0, lz: 0, lvx: 0, lvy: 0, lvz: 0, rx: 1, rz: 0, n: 0, env: [0, 0, 0, 0, 0], eL: 0, eR: 0, egL: 0, egR: 0, eU: 0, egU: 0, rlL: 0, rlR: 0 });
-    this.pipeL = new Pipe(0.0021, 0.0052); this.pipeR = new Pipe(0.0025, 0.0059);
+    Object.assign(this, { ph: 0, slot: 0, a0: 0, a1: 0, b0: 0, b1: 0, w: 0.2, w0: 0.2, pop: 0, pt: 1e9, pbk: 0, gph: 0, kph: 0, gain: 0, wasCut: 0, bark: 0, hit: 0, hph: 0, hf: 90, crack: 0, deb: 0, dk: 0, duck: 0, duckS: 0, mfL: 0, mfR: 0, rph: 0, flut: 0, cEnv: 0, view: [10.5, 1], kerb: 0, hl: 0, hr: 0, rpm: 4000, t: 0,
+      wOn: 0, wGain: 0, hv: 0, msgT: 0, tun: 0, tunT: 0, ambV: -1, ambT: 0, ambG: 0, gull: 0, gullF: 0, chirp: 0, chirpF: 0, chirpD: 0, bell: 0, horn: 0, hph2: 0, aph: 0, lx: 0, ly: 0, lz: 0, lvx: 0, lvy: 0, lvz: 0, rx: 1, rz: 0, n: 0, env: [0, 0, 0, 0, 0], eL: 0, eR: 0, egL: 0, egR: 0, eU: 0, egU: 0, rlL: 0, rlR: 0, cbL: 0, cbR: 0, np: 0, whL: 0, whR: 0, whLT: 0, whRT: 0 });
+    this.pipeL = new Pipe(V.pipes[0], V.pipes[1]); this.pipeR = new Pipe(V.pipes[2], V.pipes[3]);
     this.er = new Float32Array(16384); this.ei = 0;              // your car, for wall echoes (up to 55 m away)
     this.deck = new Float32Array(4096);                          // flutter between road and deck
     this.fb = new Float32Array(16384); this.fL = Int32Array.from([1553, 2111, 2593, 3109], n => 4096 - Math.round(n * sr / 48000)); this.flp = new Float32Array(4); this.fi = 0;   // short room tail: four lines
-    this.jit = Float32Array.from({ length: 8 }, () => 1 + rnd() * 0.18);   // cylinder-to-cylinder spread
+    this.jit = Float32Array.from({ length: CYL }, () => 1 + rnd() * 0.12);   // cylinder-to-cylinder spread
     this.rivals = Array.from({ length: RIVALS + 1 }, (_, k) => new Rival(k));   // the last voice is the crowd
     Object.assign(this.rivals[CROWD], { crowd: true, ex: 0, exT: 0.15, mur: 0, dir: 1, aS: 1, roarG: 0 }); this.rivals[CROWD].hum = new SVF();
-    for (const k of ['grit', 'box', 'windL', 'windR', 'cvL', 'cvR', 'cwL', 'cwR', 'body', 'road', 'gravel', 'q1', 'q2', 'q3', 'popf', 'surf', 'hiss', 'rumble', 'swish', 'gust', 'crk', 'debf', 'scrub', 'fan']) this[k] = new SVF(); this.fph = [0, 0];
+    for (const k of ['grit', 'box', 'windL', 'windR', 'body', 'road', 'gravel', 'surf', 'hiss', 'rumble', 'swish', 'gust', 'wsL', 'wsR', 'crk', 'debf', 'scrub', 'fan']) this[k] = new SVF(); this.fph = [0, 0];
     this.port.onmessage = e => {
       const d = e.data;
       // A hit (impact speed, m/s): a thud whose pitch sinks, a bright crack of carbon, and for a crash, bits skittering away
@@ -6507,13 +6792,14 @@ class Car extends AudioWorkletProcessor {
         if (d > 12) { this.duck = Math.max(this.duck, Math.min(1, (d - 8) / 17)); this.deb = Math.max(this.deb, 0.4 + 0.6 * s); } return; }
       // A frame of the world: the camera (position, velocity, facing), the rivals, and what's beside and above your car.
       [this.lx, this.ly, this.lz, this.lvx, this.lvy, this.lvz] = d.L; this.rx = -d.L[7]; this.rz = d.L[6];
-      this.wOn = d.on; this.env = d.env; this.n = Math.min(RIVALS, d.n); this.msgT = this.t; this.tunT = d.tun || 0; this.ambV = d.amb[0]; this.ambT = d.amb[1]; if (d.V) this.view = d.V; this.raw = d.raw ? 1 : 0;
+      this.wOn = d.on; this.env = d.env; this.n = Math.min(RIVALS, d.n); this.msgT = this.t; this.tunT = d.tun || 0; this.ambV = d.amb[0]; this.ambT = d.amb[1]; if (d.V) this.view = d.V; if (d.cut) this.cut = 1; this.px = d.px; this.np = d.px ? d.np : 0;
       const cr = this.rivals[CROWD]; cr.live = !!d.crowd; if (cr.live) { [cr.x, cr.y, cr.z, cr.exT] = d.crowd; cr.vx = cr.vz = 0; }
       for (let k = 0; k < RIVALS; k++) {
-        const v = this.rivals[k], c = d.cars, o = k * 10; v.live = k < this.n;
+        const v = this.rivals[k], c = d.cars, o = k * CAR; v.live = k < this.n;
         if (!v.live) continue;
         v.x = c[o]; v.y = c[o + 1]; v.z = c[o + 2]; v.vx = c[o + 3]; v.vz = c[o + 4]; v.fx = c[o + 5]; v.fz = c[o + 6];
-        v.rpmT = toSynth(c[o + 7]) * v.tune; v.loadT = c[o + 8]; v.cut = c[o + 9] > 0.5; v.v = Math.hypot(v.vx, v.vz);
+        if ((c[o + 10] | 0) !== v.team) v.voice(c[o + 10] | 0);
+        v.rpmT = toSynth(c[o + 7]) * v.pitch * v.tune; v.loadT = c[o + 8]; v.cut = c[o + 9] > 0.5; v.v = Math.hypot(v.vx, v.vz);
       }
     };
   }
@@ -6530,7 +6816,7 @@ class Car extends AudioWorkletProcessor {
     // Head shadow: the far ear loses up to 9 dB of treble and 4 dB overall.
     const shadow = s => Math.min(air, 20000 * Math.pow(0.12, Math.max(0, s)));
     const tL = dl / C * sr, tR = dr / C * sr;
-    const jump = Math.abs(tL - v.dL) > 0.05 * sr || !v.g;                                       // a cut or respawn: snap, don't swoop
+    const jump = this.cut || Math.abs(tL - v.dL) > 2 / C * sr || !v.g;   // a camera cut or respawn (more than 2 m at once): snap and fade in, never swoop (a fast-sliding delay is the laser 'pew')
     if (jump) { v.dL = tL; v.dR = tR; v.g = 0; }
     v.gT = v.live ? g : 0;
     v.tL = Math.min(65000, tL); v.tR = Math.min(65000, tR);
@@ -6540,6 +6826,7 @@ class Car extends AudioWorkletProcessor {
     const back = -(v.fx * -dx + v.fz * -dz) / d;                                               // +1 when you're behind it
     v.dir = 0.7 + 0.3 * back; v.aS = pole(2500 + 5000 * (0.5 + 0.5 * back));
     this.roarSet(v);
+    if (!v.crowd) { const tf = (V.tone[0] + V.tone[1] * v.load * v.load + V.tone[2] * Math.min(1.2, v.rpm / TOP)) * RDARK; v.body.set(Math.min(140, v.rpm / 60), 0.7); v.pipeL.tone.set(tf, 0.8); v.pipeR.tone.set(tf * 1.08, 0.8); }   // its exhaust opens up under load, as yours does
   }
   // Thousands of voices: a murmur that wanders a few times a second, brightening into a roar as they get excited.
   crowd(v) {
@@ -6576,30 +6863,26 @@ class Car extends AudioWorkletProcessor {
     if (this.wasCut && !cut) this.bark = 1;                                // torque returns after a shift: one hard bark
     this.wasCut = cut;
     // Per-block filter targets
-    const srpmT = toSynth(rpmT), fire = srpmT / 15;
+    const srpmT = toSynth(rpmT), fire = srpmT / 120 * CYL;   // firing note: half the cylinders per revolution
+    const valve = V.valve ? Math.min(1, Math.max(0, (srpmT - V.valve) / 600)) : 0;   // the silencer's bypass opening
     // Where you hear your own car from (as Gran Turismo and Forza remix by camera): onboard, the airbox over your head and
     // the gearbox under you, with the exhaust's dull front side; outside, the pipes point at you from behind, bright, and the
     // mechanical sounds fade faster with distance than the exhaust does.
     const [vd, vb] = this.view, onb = Math.min(1, Math.max(0, (4 - vd) / 2));
     const exM = Math.sqrt(9 / Math.max(9, vd)) * (1 - 0.15 * onb), mechM = 1.8 * onb + (1 - onb) * Math.min(1, 7 / Math.max(1, vd));
     const toneM = (0.85 + 0.3 * Math.max(0, vb)) * (1 - onb) + 0.7 * onb;
-    const toneF = (300 + 2800 * load * load + 1100 * (srpmT / 8800)) * toneM;   // the exhaust opens up under load
+    const toneF = (V.tone[0] + V.tone[1] * load * load + V.tone[2] * (srpmT / TOP)) * toneM * (1 + 0.4 * valve);   // the exhaust opens up under load
     this.pipeL.tone.set(toneF, 0.8); this.pipeR.tone.set(toneF * 1.08, 0.8);
-    const lump = Math.max(0, 1 - (srpmT - 1800) / 2500) * (1 - 0.6 * load); // cam overlap: lopey at low revs
-    this.grit.set(2600 + 1200 * load, 0.9);
-    this.box.set(fire * 2, 2.2); this.body.set(80, 0.6);                                           // airbox howl at twice firing
+    const lump = Math.max(0, 1 - (srpmT - V.lo) / 3000) * (1 - 0.6 * load); // a racing cam's overlap: a busy, uneven idle
+    this.grit.set(V.grit[0] + V.grit[1] * load, 0.9);
+    this.box.set(fire * 2, 2.2); this.body.set(Math.min(140, srpmT / 60), 0.7);   // airbox howl at twice firing; the body sits on the crank's own order, low
     this.windL.set(80 + 10 * v, 0.7); this.windR.set(88 + 9.6 * v, 0.7);   // a low rush of air (rolling off above about 900 Hz at 300 km/h), not a hiss
     this.road.set(surf === 2 ? 260 : surf === 3 ? 400 : 110 + 1.4 * v, surf >= 2 ? 0.9 : 0.7);
-    this.gravel.set(2200, 0.8); this.crk.set(2400, 0.6); this.debf.set(3800, 1.5); this.scrub.set(650, 0.9); this.popf.set(1100, 0.8); this.surf.set(380, 0.5); this.hiss.set(3200, 0.7); this.rumble.set(110, 0.6); this.fan.set(260, 0.9); this.swish.set(700, 0.5); this.gust.set(520, 0.5);
-    const wob = Math.sin(this.t * 31) * 0.03 + Math.sin(this.t * 13.7) * 0.02;
-    this.q1.set(1080 * (1 + wob), 24); this.q2.set(1370 * (1 - wob), 24); this.q3.set(1690 * (1 + wob * 0.6), 20);
-    const sq = Math.sqrt((surf <= 1 ? 1 : 0) * Math.min(1, Math.max(0, slip - 0.02) * 5) * Math.min(1, v / 8));
-    // Slicks scrub before they squeal: a rough rubbery tearing that is already full a third of the way to the squeal
+    this.gravel.set(2200, 0.8); this.crk.set(2400, 0.6); this.debf.set(3800, 1.5); this.scrub.set(650, 0.9); this.surf.set(380, 0.5); this.hiss.set(3200, 0.7); this.rumble.set(110, 0.6); this.fan.set(260, 0.9); this.swish.set(700, 0.5); this.gust.set(520, 0.5);
+    // Slicks scrub as they slide: a rough rubbery tearing
     const scr = surf <= 1 ? Math.sqrt(Math.min(1, Math.max(0, slip - 0.02) * 12)) * Math.min(1, v / 15) : 0;
     // A crash: everything but the crash itself drops up to 10 dB and dulls to about 500 Hz, then comes back over about a second
     const muf = this.duckS > 1e-3 ? pole(500 * Math.pow(36, 1 - this.duckS)) : 1;   // square root: the first hint of a slide is already heard
-    // While the tyres slide, the engine steps aside in their band (about 1 to 1.9 kHz), as a mixer ducks under dialogue
-    this.cvL.set(1350, 0.9); this.cvR.set(1350, 0.9); this.cwL.set(1350, 0.9); this.cwR.set(1350, 0.9); const cvT = CARVE * Math.min(1, 2 * sq);   // full depth by a quarter of the way into a slide
     // Speed you hear: wind grows as v^3 (aerodynamic noise power goes as v^6) and tyre roar as v^1.5 (30 dB per decade, the
     // tyre/road noise rule), so each doubling of speed adds 18 and 9 dB. Grass and gravel are loud at any speed.
     const windG = WIND * sp * sp * sp * (1 + 0.25 * onb), roadG = surf >= 2 ? (surf === 2 ? 1.2 : 1.4) * Math.min(1, v / 25) * (0.4 + sp) : ROAD * sp ** 1.5;
@@ -6607,58 +6890,72 @@ class Car extends AudioWorkletProcessor {
     const kerbG = surf === 1 ? 0.35 * Math.min(1, v / 15) : 0, kerbF = v / 1.0;
     // Echoes off what's beside and above you: a wall d m away answers 2d / 343 s later, quieter the further it is.
     const [sl, ql, sr2, qr, up] = this.env, echo = (d, q) => d > 0 ? 0.55 * q * 6 / (6 + 2 * d) : 0;
-    const tEL = sl > 0 ? 2 * sl / C * sr : this.eL, tER = sr2 > 0 ? 2 * sr2 / C * sr : this.eR, tEU = up > 0 ? 2 * up / C * sr : this.eU;
+    let tEL = sl > 0 ? 2 * sl / C * sr : this.eL, tER = sr2 > 0 ? 2 * sr2 / C * sr : this.eR, tEU = up > 0 ? 2 * up / C * sr : this.eU;
     let gEL = echo(sl, ql), gER = echo(sr2, qr), gEU = up > 0 ? 0.5 : 0;
-    // A different wall takes over (more than 2 m nearer or further): fade the old echo out and the new one in, no swoop
-    const far = 4 / C * sr; if (Math.abs(tEL - this.eL) > far) { gEL = 0; if (this.egL < 0.005) this.eL = tEL; } if (Math.abs(tER - this.eR) > far) { gER = 0; if (this.egR < 0.005) this.eR = tER; }
-    if (Math.abs(tEU - this.eU) > far) { gEU = 0; if (this.egU < 0.005) this.eU = tEU; }
+    // A different wall or deck takes over (more than 25 cm nearer or further): fade the old echo out at its own delay,
+    // then jump while silent and fade the new one in. Sliding the delay instead mixes a sweeping copy into the dry
+    // engine, a phaser (under a deck, with its feedback, a laser zap).
+    const far = 0.5 / C * sr;
+    if (this.egL < 0.005) this.eL = tEL; else if (Math.abs(tEL - this.eL) > far) { gEL = 0; tEL = this.eL; }
+    if (this.egR < 0.005) this.eR = tER; else if (Math.abs(tER - this.eR) > far) { gER = 0; tER = this.eR; }
+    if (this.egU < 0.005) this.eU = tEU; else if (Math.abs(tEU - this.eU) > far) { gEU = 0; tEU = this.eU; }
     const boxed = Math.min(1, (sl > 0 && sl < 15 ? 0.3 : 0) + (sr2 > 0 && sr2 < 15 ? 0.3 : 0) + (up > 0 ? 0.6 : 0));
     // A tiled road tunnel rings for 5 to 10 s, longest in the bass (BASt report B80); ours, short and open at both ends,
     // about 4.9 s (measured: it was 1.8), its tail darker, and fed so its energy stays as it was: longer, not louder.
     const send = 0.03 + 0.2 * boxed + 0.28 * this.tun, aE = pole(3500), fbk = 0.72 + 0.235 * this.tun, damp = 0.35 - 0.2 * this.tun;
     for (let k = 0; k < this.n; k++) this.aim(this.rivals[k]);
+    // Air off what you pass (posts, trunks, signs, people): each one a burst of rushing air that swells as it nears, sits
+    // on its side, and drops in pitch as it goes by (the onboard 'zoom, zoom, zoom' past a row of trees). The listener is
+    // carried on from the last frame so a post at 300 km/h lands on its own 3 ms block, not on a 16 ms frame.
+    { const dt = Math.min(0.1, this.t - this.msgT), qx = this.lx + this.lvx * dt, qz = this.lz + this.lvz * dt, vL = Math.hypot(this.lvx, this.lvz), P = this.px;
+      let gl = 0, gr = 0, gv = 0, gs = 0;
+      if (vL > 5) for (let k = 0; k < this.np; k++) {
+        const dx = P[k * 3] - qx, dz = P[k * 3 + 1] - qz, d2 = dx * dx + dz * dz + 1, d = Math.sqrt(d2), q = 16 / (d2 + 16), g = P[k * 3 + 2] * q * q, side = (dx * this.rx + dz * this.rz) / d;
+        gl += g * (1 - side) / 2; gr += g * (1 + side) / 2; gv += g * -(dx * this.lvx + dz * this.lvz) / d / vL; gs += g;
+      }
+      const sp = WHOOSH * Math.min(1.5, vL / 80) ** 2, fc = (500 + 9 * vL) * Math.pow(2, 0.8 * gv / (gs || 1));   // brighter coming, duller going
+      this.whLT = gl * sp; this.whRT = gr * sp; this.wsL.set(fc, 1.1); this.wsR.set(fc * 1.06, 1.1); }
     const cr = this.rivals[CROWD]; if (cr.live) { this.aim(cr); cr.dir = 1; cr.aS = 1; cr.gT *= 2.2; cr.hum.set(700 + 900 * cr.ex, 0.8); cr.roar.set(2400, 2); }   // a crowd, not an exhaust: no directivity
-    for (let k = this.n; k < RIVALS; k++) this.rivals[k].gT = 0; if (!cr.live) cr.gT = 0;
+    for (let k = this.n; k < RIVALS; k++) this.rivals[k].gT = 0; if (!cr.live) cr.gT = 0; this.cut = 0;
     let anyRival = false; for (const r of this.rivals) if (r.g > 1e-4 || r.gT > 0) anyRival = true;
+    const cab = pole(CAB);
     for (let n = 0; n < N; n++) {
       if (!(n & 7)) this.hv += (rnd() - this.hv) * 0.0004;
       this.rpm += (srpmT * (1 + this.hv * 0.25 * (1 - load)) - this.rpm) * 0.002; const rpm = this.rpm;
       this.ph += rpm / 120 / sr; if (this.ph >= 1) this.ph -= 1;            // one 4-stroke cycle per two revolutions
-      const cyc = this.ph * 8, slot = cyc | 0, f = cyc - slot;
+      const cyc = this.ph * CYL, slot = cyc | 0, f = cyc - slot;
       if (slot !== this.slot) {                                           // next cylinder fires
-        this.slot = slot; this.a0 = this.a1; this.b0 = this.b1; this.b1 = BANK[slot];
+        this.slot = slot; this.a0 = this.a1; this.b0 = this.b1; this.b1 = slot & 1;
         const skip = cut || (limiter && slot % 2);
-        this.a1 = skip ? 0.06 : (0.5 + 0.5 * load + this.bark * 0.6) * this.jit[slot] * (1 + rnd() * (0.05 + 0.35 * lump + RASP * load * rpm / 8800));   // flat out and high, each firing a little different: roughness
+        this.a1 = skip ? 0.06 : (0.5 + 0.5 * load + this.bark * 0.6) * this.jit[slot] * (1 + rnd() * (0.05 + 0.35 * lump + V.rasp * load * rpm / TOP));   // flat out and high, each firing a little different: roughness
         this.bark *= 0.5;
         this.w0 = this.w; this.w = 0.09 + 0.2 * (1 - load);                 // narrow pulse = bright, wide = dull
-        const popChance = cut ? 0.4 : limiter && slot % 2 ? 0.25 : load < 0.05 && rpm > 5000 ? 0.07 : 0;
-        if (Math.random() < popChance) this.pop = 0.5 + Math.random() * 0.6;
+        if (Math.random() < popOdds(cut ? 30 : limiter ? 40 : load < 0.05 && rpm > 5000 ? 8 : 0, rpm, this.pt)) { this.pop = 0.5 + Math.random() * 0.6; this.pt = 0; this.pbk = this.b1; }
       }
       const u = f / this.w, u0 = (f + 1) / this.w0;                      // alpha pulse plus the tail of the last one: no step
       const cur = this.a1 * u * Math.exp(1 - u), tail = u0 < 12 ? this.a0 * u0 * Math.exp(1 - u0) : 0, pulse = cur + tail;
       const pl = (this.b1 ? 0 : cur) + (this.b0 ? 0 : tail), pr = pulse - pl;   // split by bank
       const nz = rnd(), wob = 0.88 + 0.12 * nz;
       // Exhaust: each bank down its own pipes, with an X-pipe crossover; combustion grit and overrun pops on top
-      let extra = this.grit.run(nz * pulse) * (0.15 + 0.35 * load);
-      if (this.pop > 0.002) { extra += this.popf.run(rnd() * this.pop) * 1.4; this.pop *= 0.9975; }
-      const drive = 1.6 + 2 * load;
+      let extra = this.grit.run(nz * pulse) * (0.15 + 0.35 * load) + (RASPY - 1) * 0.6 * rnd() * pulse;   // raw grit riding each pulse, as the rasp rivals have
+      let bn = 0; if (this.pop > 0) { bn = this.pop * bang(this.pt); if (this.pt > sr * 0.05) this.pop = 0; } this.pt++;
+      const drive = (V.drive[0] + V.drive[1] * load) * RASPY;
       // Louder as it revs and as you open the throttle: sportiness follows how much the level jumps with load (SAE 2006-01-0098)
-      const lev = (1 - REV + REV * (rpm / 8800) ** 2) * (1 - LIFT + LIFT * load);
-      let exL = this.pipeL.run((pl + 0.2 * pr) * wob, extra, drive) * lev * exM, exR = this.pipeR.run((pr + 0.2 * pl) * wob, extra, drive) * lev * exM;
+      const lev = (1 - REV + REV * (rpm / TOP) ** 2) * (1 - LIFT + LIFT * load) * (1 + 0.4 * valve * load);
+      this.cbL += (this.pipeL.run((pl + 0.2 * pr) * wob, extra, drive) - this.cbL) * cab; this.cbR += (this.pipeR.run((pr + 0.2 * pl) * wob, extra, drive) - this.cbR) * cab;
+      let exL = this.cbL * lev * exM, exR = this.cbR * lev * exM;
       // The chest thump: the pulses' low end (about 40-160 Hz), clipped so its harmonics carry it on small speakers too
-      this.body.run(pl - pr); const bod = sat(this.body.bp * 8) * BODY * (0.35 + 0.65 * load) * lev * (exM + 0.3 * onb);
-      this.cv += (cvT - this.cv) * 0.002; if (this.cv > 1e-3) { this.cvL.run(exL); this.cvR.run(exR); exL -= this.cv * this.cvL.bp / 0.9; exR -= this.cv * this.cvR.bp / 0.9; }
-      const box = this.box.run(pulse) * (0.1 + 0.3 * load) * (rpm / 8800) * mechM;
+      this.body.run(pulse); const bod = sat(this.body.bp * 8) * BODY * (0.35 + 0.65 * load) * lev * (exM + 0.3 * onb);
+      const box = this.box.run(pulse) * (0.1 + 0.3 * load) * (rpm / TOP) * mechM * V.howl;
       this.gph += gearF / sr; if (this.gph >= 1) this.gph -= 1;
       const gear = Math.sin(this.gph * 6.2832) * gearG;
       this.kph += kerbF / sr; if (this.kph >= 1) this.kph -= 1;
       this.kerb += ((this.kph < 0.5 ? 1 : -1) * kerbG - this.kerb) * 0.02;   // rounded square: rumble, no clicks
       let road = (roadG > 0 ? this.road.run(rnd()) * roadG : 0) + this.kerb;
       if (surf === 3 && Math.random() < 0.004 * sp + 0.0005) road += this.gravel.run(rnd() * 2) * 0.5;
-      const squeal = sq > 0 ? (this.q1.run(nz) + this.q2.run(rnd()) * 0.8 + this.q3.run(rnd()) * 0.5) * sq * 0.3 : 0;
       let scrub = 0; if (scr > 0) { this.flut += (rnd() - this.flut) * 0.01; scrub = this.scrub.run(rnd()) * (0.6 + 2 * Math.abs(this.flut)) * scr * 0.22; }   // flutter: the tearing's grit
       // The hit, kept out of the duck and the engine's clipping so it lands clean
-      let fx = 0;
+      let fx = bn ? sat(bn) * POPG * exM : 0;   // your pops ride with the hits, past the squash, so each lands as a bang
       if (this.hit > 0.001) { this.hf += (38 - this.hf) * 0.0006; this.hph += this.hf / sr; fx += (Math.sin(this.hph * 6.2832) + rnd() * 0.3) * this.hit * 0.9; this.hit *= 0.99975; }
       if (this.crack > 0.001) { fx += this.crk.run(rnd()) * this.crack * 2.2; this.crack *= 0.9985; }
       if (this.deb > 0.002) { if (Math.random() < 30 * this.deb / sr) this.dk = 0.5 + Math.random() * 0.5; fx += this.debf.run(rnd()) * this.dk * this.deb * 0.8; this.dk *= 0.99; this.deb *= 0.99996; }
@@ -6666,8 +6963,10 @@ class Car extends AudioWorkletProcessor {
       if (this.duckS > 0.05) { this.rph += 3100 / sr; fx += Math.sin(this.rph * 6.2832) * 0.012 * this.duckS * this.duckS; }   // the faint ring in your ears
       const ctr = gear + road + scrub;
       let wl = windG > 0 ? this.windL.run(rnd()) * windG : 0, wr = windG > 0 ? this.windR.run(rnd()) * windG : 0;   // rushing air: everything below the corner, falling away above it
-      if (this.cv > 1e-3 && windG > 0) { this.cwL.run(wl); this.cwR.run(wr); wl -= this.cv * this.cwL.bp / 0.9; wr -= this.cv * this.cwR.bp / 0.9; }   // the wind steps aside for the squeal too
-      let l = ctr + exL * 0.5 + exR * 0.24 + box * 0.9 + bod + wl + squeal * 0.8, r = ctr + exR * 0.5 + exL * 0.24 + box * 0.7 + bod + wr + squeal;
+      this.whL += (this.whLT - this.whL) * 0.004; this.whR += (this.whRT - this.whR) * 0.004;   // 5 ms glide
+      if (this.whL + this.whR > 1e-4) { wl += this.wsL.run(rnd()) * this.whL; wr += this.wsR.run(rnd()) * this.whR; }
+      const eL = (exL * 0.5 + exR * 0.24 + box * 0.9 + bod) * V.eng, eR = (exR * 0.5 + exL * 0.24 + box * 0.7 + bod) * V.eng;   // ENG: the V10 against the rest of the car
+      let l = ctr + eL + wl, r = ctr + eR + wr;
       // Your echoes: one off each side, a flutter under a deck; the delays glide, so a passing wall sweeps like a real one
       const ei = this.ei, me = (l + r) * 0.5; this.er[ei] = me;
       this.eL += (tEL - this.eL) * 0.0005; this.eR += (tER - this.eR) * 0.0005; this.eU += (tEU - this.eU) * 0.0005;
@@ -6700,15 +6999,13 @@ class Car extends AudioWorkletProcessor {
       if (this.tun > 1e-3 && this.ambG > 1e-4) { const f = this.fph; f[0] = (f[0] + 197 / sr) % 1; f[1] = (f[1] + 197.6 / sr) % 1;
         L0 += (this.fan.run(rnd()) * 0.5 + (Math.sin(f[0] * 6.2832) + Math.sin(f[1] * 6.2832)) * 0.012 + Math.sin(f[0] * 12.5664) * 0.006) * this.tun * this.ambG; }
       let ml = (l * this.gain + wL * this.wGain + (o0 + o2) * 0.6 + L0) * 0.648, mr = (r * this.gain + wR * this.wGain + (o1 + o3) * 0.6 + L0) * 0.648;
+      // The master is raw (after DICE's War Tapes): the whole mix squashed hard and driven into lopsided clipping, like a camera on the pit wall
+      const pk = Math.max(Math.abs(ml), Math.abs(mr)); this.cEnv += (pk - this.cEnv) * (pk > this.cEnv ? 0.02 : 0.00015);   // about 1 ms on, 140 ms off
+      const cg = this.cEnv > KNEE ? Math.pow(KNEE / this.cEnv, SQ) : 1;   // SQ: 0.8 is 5:1 over the knee, 0.6 is 2.5:1; harder flattens the speed and revs you hear
+      ml = (sat(ml * cg * RAWD + 0.2) - sat(0.2)) * RAWG; mr = (sat(mr * cg * RAWD + 0.2) - sat(0.2)) * RAWG;
+      // After the squash, so it can't pump the crash's duck back up or flatten the hit: the duck, then the hit on top
       if (muf < 1) { this.mfL += (ml - this.mfL) * muf; this.mfR += (mr - this.mfR) * muf; const g = 1 - 0.68 * this.duckS; ml = this.mfL * g; mr = this.mfR * g; } else { this.mfL = ml; this.mfR = mr; }
-      ml += fx * this.gain; mr += fx * this.gain;
-      // Raw (after DICE's War Tapes): the whole mix squashed hard and driven into lopsided clipping, like a camera on the pit wall
-      this.rawS += (this.raw - this.rawS) * 0.0005;
-      if (this.rawS > 1e-3) {
-        const pk = Math.max(Math.abs(ml), Math.abs(mr)); this.cEnv += (pk - this.cEnv) * (pk > this.cEnv ? 0.02 : 0.00015);   // about 1 ms on, 140 ms off
-        const g = this.cEnv > 0.1 ? Math.pow(0.1 / this.cEnv, 0.8) : 1, k = this.rawS;   // 5:1 over the knee
-        ml += ((sat(ml * g * 4 + 0.2) - sat(0.2)) * RAWG - ml) * k; mr += ((sat(mr * g * 4 + 0.2) - sat(0.2)) * RAWG - mr) * k;
-      }
+      ml += fx * this.gain * 1.6; mr += fx * this.gain * 1.6;   // level to match the raw mix's density
       l = CEIL * sat(ml / CEIL); r = CEIL * sat(mr / CEIL);
       this.hl += (l - this.hl) * 0.002; this.hr += (r - this.hr) * 0.002; L[n] = l - this.hl; R[n] = r - this.hr;   // final DC block
     }
@@ -6717,7 +7014,6 @@ class Car extends AudioWorkletProcessor {
 }
 registerProcessor('car-audio', Car);`;
 let audio = null, muted = false, volume = clamp(store.get('rbgp-volume') ?? 100, 0, 100);   // volume: 0 to 100, kept between visits
-let mix = store.get('rbgp-mix') === 'raw' ? 'raw' : 'clean';   // the master: clean, or raw (squashed and driven, after Battlefield's War Tapes)
 // Volume follows the ear, not the meter: the gain is its square, so 50% sounds about half as loud (-12 dB). 100% is the
 // level the game always had.
 const soundGain = () => muted ? 0 : 0.5 * (volume / 100) ** 2;
@@ -6731,7 +7027,7 @@ function initAudio() {
   try {
     const ac = new (window.AudioContext || window.webkitAudioContext)();
     const master = ac.createGain(); master.gain.value = soundGain(); master.connect(ac.destination);
-    audio = { ac, master, engine: null, basic: null, cars: new Float32Array(80), last: null, cheer: 0.15 };
+    audio = { ac, master, engine: null, basic: null, cars: new Float32Array(88), px: new Float32Array(24), last: null, cheer: 0.15 };
     // Backup engine (plain oscillator) in case the host blocks the audio-thread synth.
     const basic = () => { const o = ac.createOscillator(), f = ac.createBiquadFilter(), g = ac.createGain(); o.type = 'sawtooth'; f.type = 'lowpass'; g.gain.value = 0; o.connect(f); f.connect(g); g.connect(master); o.start(); audio.basic = { o, f, g }; };
     if (!ac.audioWorklet) basic();
@@ -6758,6 +7054,16 @@ function soundEnv(T, c) {
   });
   return env;
 }
+// What you'd hear rush past: the nearest posts, trunks, signs and people within 30 m of the camera, nearest first, as
+// x, z and how much air each one throws (a thin post less than a trunk). Into px; returns how many.
+function passBy(T, x, z, px) {
+  const near = [];
+  if (T.hits) T.hits(x, z, 30, s => { if (s.k !== 0 || s.y1 - s.y0 < 1) return; const d = Math.hypot(s.x - x, s.z - z); if (d < 30) near.push([d, s.x, s.z, Math.min(1, s.r + (s.y1 - s.y0) / 8)]); });
+  near.sort((a, b) => a[0] - b[0]); const n = Math.min(8, near.length);
+  for (let k = 0; k < n; k++) px.set(near[k].slice(1), k * 3);
+  return n;
+}
+const V_BACKUP = { cyl: 10, lo: 2500, hi: 9500 };   // the backup oscillator's pitch, after the LFA
 const SURF_CODE = { tarmac: 0, kerb: 1, grass: 2, gravel: 3 };
 // Rain you hear: drops drumming on the car (broadband hiss, louder with the rain) and water torn off the tyres
 // (a higher hiss that grows with speed and the depth of water under you). One looping noise buffer feeds both.
@@ -6808,7 +7114,7 @@ function updateAudio(active) {
   const e = audio.engine;
   if (e) {
     const p = e.parameters, set = (k, v, tc) => p.get(k).setTargetAtTime(v, t, tc);
-    const now = performance.now(), dt = audio.last ? Math.max(0.001, (now - audio.last.t) / 1000) : 1, cp = cam.position, A = audio.cars;
+    const now = performance.now(), dt = audio.last ? Math.max(0.001, (now - audio.last.t) / 1000) : 1, cp = phaseIs('flyin') && flyEar ? flyEar : cam.position, A = audio.cars;
     const onGrid = phaseIs('flyin', 'countdown'), lit = phaseIs('countdown') ? Math.min(5, Math.floor(phaseT)) : 0;
     // A fresh set of rhythms for every start, kept through the launch; yours too, unless you work the clutch yourself
     audio.grid = onGrid ? audio.grid || [] : phaseIs('racing') ? audio.grid : null;
@@ -6819,27 +7125,31 @@ function updateAudio(active) {
     p.get('cut').setValueAtTime(c && c.shiftT > 0 ? 1 : 0, t); p.get('on').setValueAtTime(on && c.eng !== 'off' ? 1 : 0, t); p.get('surf').setValueAtTime(c ? SURF_CODE[c.surf] || 0 : 0, t);
     if (c && c.hit) e.port.postMessage(c.hit);
     // The world, once a frame: the camera is the listener, and the worklet works out the air between it and each rival.
-    const lv = audio.last ? [cp.x - audio.last.x, cp.y - audio.last.y, cp.z - audio.last.z].map(d => clamp(d / dt, -120, 120)) : [0, 0, 0];
+    // A camera faster than 150 m/s is a cut (a new view, a restart), not a move: no Doppler, the worklet snaps instead
+    const mv = audio.last ? [cp.x - audio.last.x, cp.y - audio.last.y, cp.z - audio.last.z] : [0, 0, 0], cut = Math.hypot(...mv) / dt > 150;
+    const lv = cut ? [0, 0, 0] : mv.map(d => clamp(d / dt, -120, 120));
     audio.last = { t: now, x: cp.x, y: cp.y, z: cp.z };
     cam.getWorldDirection(camFwd); const fl = Math.hypot(camFwd.x, camFwd.z) || 1;
     let n = 0;
     if (race && c) for (const o of race.cars) {
       if (o === car || n >= 8) continue; const v = o.prev ? [(o.x - o.prev.x) * 240, (o.z - o.prev.z) * 240] : [Math.cos(o.h) * o.vx, Math.sin(o.h) * o.vx];
       const [rpm, load] = onGrid ? gridRev(audio.grid[n] ||= {}, dt, lit) : [audio.grid && audio.grid[n] ? launchRev(audio.grid[n], o, dt) : o.rpm, o.shiftT > 0 ? 0 : Math.max(o.thr, o.blipT > 0 ? 0.9 : 0)];
-      A.set([o.x, o.y + 0.6, o.z, v[0], v[1], Math.cos(o.h), Math.sin(o.h), rpm, load, o.shiftT > 0 ? 1 : 0], n++ * 10);
+      const tm = o.drv ? TEAM_COLS.indexOf(o.drv.color) : -1;   // each team's own engine (TEAMS)
+      A.set([o.x, o.y + 0.6, o.z, v[0], v[1], Math.cos(o.h), Math.sin(o.h), rpm, load, o.shiftT > 0 ? 1 : 0, tm < 0 ? 10 : tm], n++ * 11);
     }
     audio.cheer = Math.max(0.15, audio.cheer * Math.exp(-dt / 3));   // lights out and the flag set it to 1
     const st = track && track.stands && track.stands.length ? track.stands.reduce((a, s) => [a[0] + s[0] / track.stands.length, a[1] + s[1] / track.stands.length, a[2] + s[2] / track.stands.length], [0, 0, 0]) : null;
     const env = on && track ? soundEnv(track, c) : [0, 0, 0, 0, 0], tun = c && on ? tunnelAt(c.x, c.z) : 0;
-    if (tun > 0.5) env[4] = 7.2 - c.y;   // the tunnel roof answers like a deck overhead
+    if (tun > 0.5) env[4] = 7.2 - c.y;
+    const np = on && track ? passBy(track, cp.x, cp.z, audio.px) : 0;   // the tunnel roof answers like a deck overhead
     // Where the camera hears your car from: how far, and how far behind it (+1 straight behind, where the pipes point)
     const vd = c ? Math.hypot(cp.x - c.x, cp.y - c.y, cp.z - c.z) : 10.5, vb = c ? -((cp.x - c.x) * Math.cos(c.h) + (cp.z - c.z) * Math.sin(c.h)) / Math.max(vd, 0.1) : 1;
     // As the lights come on the crowd hushes and the place falls away under the revs, so lights out lands on a held breath
     const hush = lit > 0 ? 1 : 0;
-    e.port.postMessage({ on: on ? 1 : 0, crowd: st && [st[0], st[2], st[1], hush ? 0.02 : Math.min(1, audio.cheer)], V: [vd, vb], raw: mix === 'raw', L: [cp.x, cp.y, cp.z, ...lv, camFwd.x / fl, camFwd.z / fl], n, cars: A, env, tun,
+    e.port.postMessage({ cut, on: on ? 1 : 0, crowd: st && [st[0], st[2], st[1], hush ? 0.02 : Math.min(1, audio.cheer)], V: [vd, vb], L: [cp.x, cp.y, cp.z, ...lv, camFwd.x / fl, camFwd.z / fl], n, cars: A, env, tun, px: audio.px, np,
       amb: [track ? VENUE_KEYS.indexOf(track.venue) : -1, track && !phaseIs('pick', 'settings', 'featured', 'chase', 'dropping') ? (muted ? 0 : hush ? 0.3 : 1) : 0] });
   }
-  if (audio.basic) { const b = audio.basic, rpm = c ? c.rpm : 4000; b.o.frequency.setTargetAtTime((1800 + (rpm - 4000) * 0.82) / 15, t, 0.03); b.f.frequency.setTargetAtTime(600 + (c ? c.thr : 0) * 2000, t, 0.05); b.g.gain.setTargetAtTime(on && c.eng !== 'off' ? 0.05 + (c ? c.thr : 0) * 0.06 : 0, t, 0.08); }
+  if (audio.basic) { const b = audio.basic, rpm = c ? c.rpm : 4000; b.o.frequency.setTargetAtTime((V_BACKUP.lo + (rpm - 4000) * (V_BACKUP.hi - V_BACKUP.lo) / 8800) / 120 * V_BACKUP.cyl, t, 0.03); b.f.frequency.setTargetAtTime(600 + (c ? c.thr : 0) * 2000, t, 0.05); b.g.gain.setTargetAtTime(on && c.eng !== 'off' ? 0.05 + (c ? c.thr : 0) * 0.06 : 0, t, 0.08); }
 }
 
 // ---------- Game state ----------
@@ -7209,7 +7519,7 @@ function drawMinimap() {
 }
 
 // ---------- Camera ----------
-const camLook = new THREE.Vector3(); let camSnap = true, flyFrom = null, camH = 0;
+const camLook = new THREE.Vector3(); let camSnap = true, flyFrom = null, flyEar = null, camH = 0;   // flyEar: where the fly-in lands, heard from the start (the sound leads the picture)
 // Chase camera on a spring, like a camera car or crane arm: it can't change speed as fast as an F1 car, so it trails
 // (braking pulls the car up close, power lets it pull away, corners swing it across the frame) and the car smears
 // with its own motion. Position and aim both trail, or the car would stay pinned to one spot on screen.
@@ -7246,7 +7556,6 @@ function chasePose(dt, snap) {
   // cockpit view sat at 1.25 m, too low to judge a corner). Far chase (camMode 2): Gran Turismo's far view, higher and
   // further back than the chase but on the same tight spring (the old TV camera trailed 26 m back on a slow lag).
   if (camMode === 1) return { pos: new THREE.Vector3(c.x - f2x * 0.2, c.y + 1.55, c.z - f2z * 0.2), look: new THREE.Vector3(c.x + f2x * 35, c.y + 0.4, c.z + f2z * 35) };
-  if (camMode === 3) return fpvPose(dt, c, FPV, snap || dt <= 0);   // the drone (see Broadcast cameras)
   // Speed squat: the faster you go, the lower and closer the camera rides. Ground flow is speed over eye height, so
   // dropping from 4 m to 2.9 m makes the road rush past 38% faster at full speed, and slow corners keep the high view.
   const far = camMode === 2, sq = smooth(30, 90, Math.abs(c.vx)), back = far ? 16 - 1.5 * sq : 10.5 - sq, L = camLag, S = CAM_SPRING;
@@ -7285,7 +7594,7 @@ function applyPose(p, k) {
 //   with the car at 1/60 s. The car stays sharp; the background melts out of focus and streaks with the pan.
 // - 'low': the same lens at knee height just behind the barrier (f/2.8): the boards a soft blur across the bottom.
 // - 'fpv': an FPV racing drone half a metre off the road behind the car, on a wide action-camera lens at 1/60 s, so
-//   the tarmac rushes past in streaks. Also a camera you can race with (camMode 3).
+//   the tarmac rushes past in streaks.
 // One owner, tvPose: it picks each shot, holds it, and cuts when the shot is spent. Lenses frame the car the way a
 // camera operator zooms, holding it at about 40% of the frame's width, so the focal length follows the distance.
 const TV = { shot: null, n: 0, order: ['lens', 'fpv', 'low', 'lens', 'fpv', 'low', 'lens'], ray: new THREE.Raycaster() };
@@ -7359,7 +7668,6 @@ function fpvPose(dt, c, st, cut) {
   st.roll = lerp(st.roll, clamp(-(c.ay || 0) * 0.012, -0.28, 0.28), follow(dt, 3));
   return { pos: st.p.clone(), look: new THREE.Vector3(c.x + fx * 5, (c.y || 0) + 0.45 + st.lift * 0.3, c.z + fz * 5), fov: 66, roll: st.roll, shutter: 1, blurCap: 150, barrel: 0.14, cut };
 }
-const FPV = {};   // the drone you race with
 // The next shot, worked out a step a frame while the current one runs on (the first shot of all, at once).
 function* tvNext(T, c0) {
   for (let tries = 0; tries < TV.order.length; tries++) {
@@ -7399,8 +7707,9 @@ function tvPose(dt, c0) {
 // - It learns how hard you brake. Squeeze the brake halfway and the red comes earlier; stamp on it and it holds the plan.
 // Tuned with tools/line-bench.mjs, where robot drivers that only read the colours drive 30 tracks.
 // @line-start
-const LINE = { n: 90, react: 0.6, hold: 1, ease: 7, plan: 0.85 };   // chevrons shown, reaction lead (s), how far ahead a release must be safe (s), amber band (m/s), braking the plan counts on (share of grip)
-const line = { stage: 'free', press: 1, peak: 0, cue: new Uint8Array(LINE.n), V: new Float32Array(LINE.n + 120) };   // stage: 'free' or 'brake'; press: how far you push the brake; cue: 0 gas, 1 lift, 2 brake per chevron ahead
+const LINE = { n: 90, react: 0.6, hold: 1, ease: 7, plan: 0.85, jolt: 0.45, jab: 0.15, slack: 4, climb: 10 };   // chevrons shown, reaction lead (s), how far ahead a release must be safe (s), amber band (m/s), braking the plan counts on (share of grip);
+// way too fast: reaction before a full stamp off the brakes and on them (s), overshoot forgiven (m/s), overshoot that stands an arrow fully up (m/s)
+const line = { stage: 'free', press: 1, peak: 0, cue: new Uint8Array(LINE.n), lift: new Float32Array(LINE.n), V: new Float32Array(LINE.n + 120) };   // stage: 'free' or 'brake'; press: how far you push the brake; cue: 0 gas, 1 lift, 2 brake per chevron ahead; lift: how far the arrow there points up (0 to 1)
 function lineCues(T, c) {
   const v = Math.max(0, c.vx), V = line.V, N = V.length, lead = Math.round(v * LINE.react / T.ds);
   if (line.stage === 'brake') line.peak = Math.max(line.peak, c.bp);   // how far you pushed the brake in this zone
@@ -7414,26 +7723,36 @@ function lineCues(T, c) {
     line.stage = line.stage === 'brake' ? 'free' : 'brake'; line.peak = 0;
   }
   for (let d = 0; d < LINE.n; d++) line.cue[d] = v > (line.stage === 'brake' ? low(d) : at(d)) ? 2 : v > at(d) - LINE.ease ? 1 : 0;
+  // Way too fast: stamp on the brake once you've reacted (`jolt` s, or `jab` if you're already braking) and you'd still reach a corner ahead faster than the
+  // tyres can take it. From there on the arrows point up at the sky, steeper the bigger the overshoot; the line stays on the road.
+  let vr = v, tilt = 0; const jolt = Math.round(v * (c.bp > 0.3 ? LINE.jab : LINE.jolt) / T.ds);
+  for (let d = 0; d < LINE.n; d++) {
+    const j = (c.idx + d) % T.M;
+    if (d >= jolt) vr = Math.sqrt(Math.max(0, vr * vr - 2 * (brakeAccel(vr, T.wg ? T.wg[j] ** 2 : 1) + 9.81 * T.GR[j]) * T.LS[j]));
+    tilt = Math.max(tilt, clamp((vr - T.VC[j] - LINE.slack) / LINE.climb, 0, 1)); line.lift[d] = tilt;
+  }
 }
 // @line-end
 const LINE_COL = [[0.3, 1, 0.5], [1, 0.86, 0.15], [1, 0.15, 0.1]];
-function updateLine() {
+function updateLine(dt) {
   if (!lineMesh) return;
   lineMesh.visible = showLine && phaseIs('racing', 'countdown', 'paused');
   if (!lineMesh.visible) return;
-  const T = track, col = lineMesh.geometry.attributes.color, arr = col.array, n = lineMesh.userData.per, old = lineMesh.userData.win;
+  const T = track, A = lineMesh.geometry.attributes, col = A.color, arr = col.array, tilt = A.aTilt.array, H = lineMesh.userData.h, n = lineMesh.userData.per, old = lineMesh.userData.win;
   for (const i of old) for (let k = 0; k < n; k++) arr[(i * n + k) * 4 + 3] = 0;
   lineCues(T, car);
-  const win = [];
+  const win = [], ease = follow(dt, 6);   // the arrows tip up and settles over a fraction of a second instead of twitching frame to frame
+  for (let d = 1; d < LINE.n; d++) { const i = (car.idx + d) % T.M; H[i] = lerp(H[i], line.lift[d], ease); }
   for (let d = 1; d < LINE.n; d++) {
-    const i = (car.idx + d) % T.M, c = LINE_COL[line.cue[d]], alpha = 0.95 * smooth(1, 3, d) * (1 - smooth(60, 90, d));
-    for (let k = 0; k < n; k++) { const o = (i * n + k) * 4; arr[o] = c[0]; arr[o + 1] = c[1]; arr[o + 2] = c[2]; arr[o + 3] = alpha; }
+    const i = (car.idx + d) % T.M, c = LINE_COL[H[i] > 0.05 ? 2 : line.cue[d]], alpha = 0.95 * smooth(1, 3, d) * (1 - smooth(60, 90, d));
+    for (let k = 0; k < n; k++) { const o = (i * n + k) * 4; arr[o] = c[0]; arr[o + 1] = c[1]; arr[o + 2] = c[2]; arr[o + 3] = alpha; tilt[i * n + k] = H[i]; }
     win.push(i);
   }
+  for (const i of old) if (!win.includes(i)) { H[i] = 0; for (let k = 0; k < n; k++) tilt[i * n + k] = 0; }   // behind you: flat again for next lap
   // Send the graphics card only the chevrons that changed (the whole buffer is 1-2 MB), unless the window wraps past the start line.
   const all = old.concat(win), lo = Math.min(...all), hi = Math.max(...all), wrap = hi - lo > 2 * LINE.n;
-  col.updateRange.offset = wrap ? 0 : lo * n * 4; col.updateRange.count = wrap ? -1 : (hi - lo + 1) * n * 4;
-  lineMesh.userData.win = win; col.needsUpdate = true;
+  for (const [a, w] of [[col, 4], [A.aTilt, 1]]) { a.updateRange.offset = wrap ? 0 : lo * n * w; a.updateRange.count = wrap ? -1 : (hi - lo + 1) * n * w; a.needsUpdate = true; }
+  lineMesh.userData.win = win;
 }
 // ---------- Weather you can see ----------
 // One dial, look.cover (0 fair cumulus, 1 a low grey deck), follows the rain: the cloud deck thickens and darkens,
@@ -7580,7 +7899,7 @@ const _m4 = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Eul
 function resetSkids() { skids.count = 0; skidNext = 0; skidLast = [null, null]; skids.instanceMatrix.needsUpdate = true; }
 function laySkids() {
   const c = car, onRoad = c.surf === 'tarmac' || c.surf === 'kerb';
-  const marking = onRoad && c.vx > 6 && c.slip > 0.03;   // only a tyre that really slides, locks or spins leaves rubber (ABS stops don't)
+  const marking = onRoad && c.vx > 6 && c.slip > 0.06;   // only a tyre that clearly slides, locks or spins leaves rubber (ABS stops don't)
   const ch = Math.cos(c.h), sh = Math.sin(c.h);
   [-CARDIM.trackR, CARDIM.trackR].forEach((side, w) => {
     const x = c.x + ch * CARDIM.rear - sh * side, z = c.z + sh * CARDIM.rear + ch * side;
@@ -7647,7 +7966,7 @@ function frame(now) {
     case 'track': applyPose(overviewPose(dt), follow(dt)); break;
     case 'flyin': {
       const t = Math.min(1, phaseT / 2.6), k = ease(t), to = chasePose(dt, true);
-      cam.position.lerpVectors(flyFrom.pos, to.pos, k); camLook.lerpVectors(flyFrom.look, to.look, k); cam.position.y += Math.sin(k * Math.PI) * 120 * (1 - k); cam.lookAt(camLook);
+      flyEar = to.pos; cam.position.lerpVectors(flyFrom.pos, to.pos, k); camLook.lerpVectors(flyFrom.look, to.look, k); cam.position.y += Math.sin(k * Math.PI) * 120 * (1 - k); cam.lookAt(camLook);
       placeCars(dt);
       if (t >= 1) setPhase('countdown');
       break;
@@ -7686,7 +8005,7 @@ function frame(now) {
         pose.pos.x += v[0] * a; pose.pos.y += v[1] * a; pose.look.y += v[3] * a * 0.5;
       }
       applyPose(pose, 1);
-      if (camMode !== 3) { cam.fov = lerp(cam.fov, (camMode === 1 ? 70 : 60) + Math.min(14, Math.abs(car.vx) * 0.13), 0.08); cam.updateProjectionMatrix(); }
+      cam.fov = lerp(cam.fov, (camMode === 1 ? 70 : 60) + Math.min(14, Math.abs(car.vx) * 0.13), 0.08); cam.updateProjectionMatrix();
       updateHud();
       break;
     }
@@ -7703,7 +8022,7 @@ function frame(now) {
   }
   padFeel(dt, now); if (phase !== 'paused') signsTick(track, dt);
   if (!phaseIs('racing', 'countdown', 'results', 'replay') && cam.fov !== 55) { cam.fov = 55; cam.updateProjectionMatrix(); }
-  if (car && track) updateLine();
+  if (car && track) updateLine(dt);
   updateAudio(phaseIs('countdown', 'racing', 'flyin', 'results', 'replay'));
   if (car) car.hit = 0;
   if (device === 'pad' && phase === 'racing' && audio && audio.ac.state === 'suspended' && !muted && !soundHinted) { soundHinted = true; flash('Click or press any key once to turn on sound', false, 3500); }
@@ -7730,12 +8049,20 @@ function placeCars(dt) { for (const c of race.cars) placeCar(c === car ? carMesh
 // 10 m back moves its nose 2 px: braking looked like nothing at all. Pitch is a spring hit by this step's push, not a
 // smoothed one, so the nose drops in the same frames the brakes bite, overshoots a touch as the weight lands on the
 // front tyres, and bobs back past level when you let go. Rivals dip too, so you see the car ahead brake.
-const FEEL = { pitch: 0.0018, max: 0.07, w: 20, z: 0.6, roll: 0.00035, rollMax: 0.03 };   // pitch per m/s² (1 deg per g), most pitch (rad), spring (rad/s), damping ratio, roll per m/s² and most roll
+// The wheels stay on the road and the body moves on its springs above them (the suspension's arms swing between), so
+// the most pitch is 1 degree: past that the front wing (6 cm off the road, 3 m ahead of the pivot) or the diffuser
+// would touch the tarmac. A real car, on 30 mm of front ride height and anti-dive geometry, pitches about a quarter of that.
+const FEEL = { pitch: 0.0018, max: 0.018, w: 20, z: 0.6, roll: 0.00035, rollMax: 0.03, heave: 0.002, sink: 0.02, rise: 0.035, hw: 13, hz: 0.45 };   // pitch per m/s² (1 deg per g), most pitch (rad), spring (rad/s), damping ratio, roll per m/s² and most roll; heave per m/s² of the road's own push (2 cm per g), most it sinks (the wing's 6 cm less a margin) and rises (m), its spring (rad/s) and damping
 function bodyFeel(s, c, dt) {
   const want = clamp((c.axr ?? c.ax ?? 0) * FEEL.pitch, -FEEL.max, FEEL.max);
   s.dive ??= 0; s.diveV ??= 0;
   for (let n = Math.ceil(dt * 240), h = dt / n; n > 0; n--) { s.diveV += (FEEL.w * FEEL.w * (want - s.dive) - 2 * FEEL.z * FEEL.w * s.diveV) * h; s.dive += s.diveV * h; }
   s.roll = lerp(s.roll ?? 0, clamp(-(c.ay || 0) * FEEL.roll, -FEEL.rollMax, FEEL.rollMax), 1 - Math.exp(-dt * 12));
+  // Heave: the body sinks on its springs as a dip presses it down and rises as a crest lets it go light, then settles
+  // with a bob, and its nose follows the road's slope a moment late, so a change of grade is felt, not snapped to.
+  const hv = clamp(-(c.kv || 0) * c.vx * c.vx * FEEL.heave, -FEEL.sink, FEEL.rise); s.heave ??= 0; s.heaveV ??= 0; s.pitchR ??= c.pitch; s.pitchV ??= 0;
+  for (let n = Math.ceil(dt * 240), h = dt / n; n > 0; n--) { s.heaveV += (FEEL.hw * FEEL.hw * (hv - s.heave) - 2 * FEEL.hz * FEEL.hw * s.heaveV) * h; s.heave += s.heaveV * h;
+    s.pitchV += (FEEL.w * FEEL.w * (c.pitch - s.pitchR) - 2 * FEEL.hz * FEEL.w * s.pitchV) * h; s.pitchR += s.pitchV * h; }
   return s;
 }
 // @feel-end
@@ -7743,11 +8070,11 @@ function placeCar(m, c0, dt) {
   const c = carView(c0), ud = m.userData;
   m.position.set(c.x, c.y, c.z); m.rotation.y = -c.h;
   bodyFeel(ud, c, dt);
-  ud.body.rotation.z = c.pitch + ud.dive; ud.body.rotation.x = ud.roll;
+  ud.frame.rotation.z = c.pitch; ud.body.rotation.z = clamp(ud.dive + ud.pitchR - c.pitch, -FEEL.max, FEEL.max); ud.body.rotation.x = ud.roll; ud.body.position.y = Math.max(ud.heave, 3 * Math.abs(ud.body.rotation.z) - 0.05);   // the body lags the wheels' slope a moment, and never sinks so far that the wing (6 cm up, 3 m out) touches
   if (ud.ao) { ud.ao.rotation.z = c.pitch; ud.ao.position.y = 0.05 + CAR_AO.CX * Math.tan(c.pitch); }   // the patch lies on the slope, as the car does
   if (m === carMesh) {   // chassis chatter: heave and pitch, growing with speed squared, so the car smears with its own motion
     const sp = Math.min(1, Math.abs(c.vx) / 90), h = CAM_SHAKE.on && !reducedMotion ? CAM_SHAKE.chatter * sp * sp : 0, v = camShake(last / 1000 + 7.3);
-    ud.body.position.y = h * v[0]; ud.body.rotation.z += h * 0.25 * v[1]; ud.body.rotation.x += h * 0.15 * v[2];
+    ud.body.position.y += h * v[0]; ud.body.rotation.z += h * 0.25 * v[1]; ud.body.rotation.x += h * 0.15 * v[2];
   }
   const spin = c0.spin = (c0.spin || 0) + c0.vx * dt / CARDIM.r;
   if (c0 === car) { const turn = Math.abs(c.vx) / CARDIM.r / 120 / TAU; const k = !track.wx ? 0 : track.wx.tyre === TYRES.wet ? 2 : track.wx.tyre === TYRES.inter ? 1 : 0, T = TREAD[k], tm = carMats.tyre;

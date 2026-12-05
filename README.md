@@ -34,6 +34,8 @@ Every band is new, so a lap time on its own means nothing. What does mean someth
 
 Seven rivals stand between you and the limit, from Lars Pimm (16% off) to Marta Snell (1.5% off). Beat a rival's pace on 3 different bands to pass them. The track screen shows the next rival's time on that band, and in Solo their ghost races you. Following the braking line perfectly gets you past the first two. After that you have to brake later than the line. Clean laps only, and rewound laps don't count. Your pace on the start screen is the average of your 5 best bands.
 
+**How hard the rivals are.** Pick Solo (a ghost), Club, Pro or Elite under **Rivals**, in **Settings** on the start screen or on the track screen before you race. Settings also holds driving aids and the gearbox, so everything you set once is in one place.
+
 **Today's band** is the same track for everyone each day. Set a clean lap and share your result: a row of squares showing which rivals you beat, with no spoilers.
 
 ### Time of day
@@ -68,8 +70,8 @@ Borrowed from the best: a timing strip at the top like F1 TV's, with your positi
 | Rewind (hold) | Backspace | Y | Rewind button |
 | Back on track | R | X | |
 | Braking line on or off | L | Left bumper | Pause menu |
-| Camera (chase, T-cam, far chase, drone) | C | Right bumper or View | |
-| Sound on or off (volume and the Clean or Raw mix in the pause menu) | M | | Pause menu |
+| Camera (chase, T-cam, far chase) | C | Right bumper or View | |
+| Sound on or off (volume in the pause menu) | M | | Pause menu |
 | Pause | Esc or P | Menu | Pause button |
 
 **Gearbox.** Pick it on the track screen or in the pause menu. **Automatic** shifts itself. **Manual** is a real F1 car: you shift, and the car works the clutch, blips your downshifts, refuses a downshift that would over-rev, and drops to a low gear before you stall. **Clutch** hands you all of it: hold the clutch to change gear, rev it up and let it out to launch, blip the throttle to match revs on the way down, or stall it. You start in neutral. In both manual modes the rev dial round the gear becomes an F1 wheel's shift lights: green, yellow and red as the revs climb, all blue to shift. They learn your reaction time, so the blue comes on early enough for you. Click your downshifts as early as you like: each one waits and goes in the moment the revs allow. The bumpers become paddles, so the braking line moves to the d-pad (up) and the camera to View.
@@ -346,8 +348,9 @@ The brakes bite in 33 ms, but from the chase camera you couldn't tell. A real F1
 | Nose back up after you let go | 283 ms | 100 ms |
 
 - **The nose drops in the same frames the brakes bite.** The body pitches 1° per g on a spring driven by this instant's braking force, not a smoothed copy, so it lands slightly past its mark as the weight hits the front tyres and bobs past level when you let go. Power squats it the other way.
+- **Capped at 1° since the suspension started working** (see [The car model](#the-car-model)): any deeper and the front wing would dip into the tarmac now that the wheels stay on the road. Measured now: deepest dive 4.1 px (1.1°), visible by 100 ms. Before the cap it was 14.0 px (3.8°), visible by 67 ms.
 - **You see the car ahead brake.** Rivals pitch the same way, so their noses dip before the gap closes.
-- **The tyres sing at the limit.** Braking into a turn harder than the tyres can take used to be silent until the car slid. Now the tyres start to squeal as ABS holds back, louder the more it does: on a robot lap that's 9% of the time, all of it braking into turns.
+- **The tyres used to sing at the limit.** The tyres squealed as ABS held back, louder the more it did. The tonal squeal has since been removed at a play tester's request (see the sound notes); the low tyre scrub still tells you the tyres are sliding, along with the controller's rumble.
 
 The car's physics are untouched, so the CPU drivers and the braking line behave exactly as before.
 
@@ -385,6 +388,12 @@ A held gas key on Off also launches cleanly: 0 to 100 km/h in 2.19 s instead of 
 - **The more you turn off, the more a good driver gains.** A careful driver laps about 0.6% faster than Full on Some and 1.5% faster on Off; a clumsy one loses the most on Off. Gran Turismo 7's [manual](https://gran-turismo.com/us/gt7/manual/drivingoption/03) warns that its aids cost speed, and Forza pays a bonus for each one you switch off. On both levels a careful driver beats Full, since players accept help that keeps the sense of earning it ([Gonçalves et al., CHI 2024](https://techandpeople.github.io/downloads/2024_chi_balancing.pdf)). DiRT Rally 2.0 grades its assists the same way, [from 0 to 5](https://racinggames.gg/article/dirt-rally-20-driving-assists-guide-which-driving-assists-should-you-turn-off-first) instead of on or off.
 - **Tried and dropped:** a hidden copy of Full under both, after Forza's [Normal steering](https://support.forza.net/hc/en-us/articles/4409761195923-FH5-Wheel-Setup-and-Tuning): nobody spun, but nothing you did had a consequence. And an Off that spins: a clumsy controller driver spun about 6 times a lap, a step too far above Some.
 
+**More grip, for everyone.** The car used to run out of front grip first and push wide. A play tester on a controller found it understeery, tried a front wing setting (5% or 10% more front grip), loved the sharper end, and asked for that as the car. With only the fronts raised the rear came loose, so both axles now have 8% more grip and the rear keeps its 20% margin: the same balance as before, just grippier. It's the car itself, so the rivals, the braking line and the brake assist all use it: rivals drive the same car you do. Before, with the extra grip on your car only, a careful controller driver lapped 4.1% faster than the car's best lap the rival levels are set from, quicker than every level. Now they lap 1.3% faster than it, so Elite (0 to 2% off it) is close. On the handling bench (36 laps a robot, against the version before): a careful controller driver spends 0 s off the road on Some (was 24 s) and 9 s on Off (was 24 s), a clumsy one 38 s on Off (was 57 s), and every handling move stays under 7.1°. A wheel with no aids spins more, 28 times (was 10). Planned braking still counts on the old grip: braking at the new one gained rivals only 0.1% and put one corner too fast on the line bench.
+
+**Fewer tyre marks.** Marks are laid only when a tyre clearly slides (slip over 6%, was 3%). With the extra grip, a robot on Some lays marks 3.0% of the time (was 6.8%), on Off 4.6% (was 12.2%).
+
+**Calm steering at speed.** On a controller the stick's curve steepens from 120 to 250 km/h, the steering linearity setting from the F1 games made automatic. A twitch of the thumb on a fast straight barely moves the car, while full lock still asks for all the grip, so fast corners lose nothing. At 280 km/h a 10% nudge asked for 4% of the tyres' grip, now 0.3%; a 25% nudge 20%, now 5%. Below 120 km/h nothing changes. Keys and wheels are untouched.
+
 Measured with `node tools/handling-bench.mjs`, 36 laps per robot, lap time against Full:
 
 | Robot | Some | Off |
@@ -399,7 +408,7 @@ No robot spins on either. When a robot sits stuck in gravel, faces the wrong way
 **Brakes you can trust, exits you have to earn.** A play tester on a controller with aids off spun on the brakes however gently they squeezed. The bench agreed: of 229 slides past 10° a clumsy controller driver had on Off, 213 started on the brakes, and capping the trigger at 20% still left 40. Two causes, two fixes:
 
 - **The rear was too light under braking.** Braking shifts weight to the front. The car worked out that shift from its whole deceleration, but the tyres only counted the cornering downforce, not the extra the car brakes on. So a hard stop took 57% of the load off the rear tyres and the rear swapped ends in any turn. Now the shift is measured against the load the car actually brakes on. This is physics, so it helps every car and every setting: a wheel-and-pedals driver on Off spins 21 times in 36 laps instead of 48.
-- **The front wheels help you catch it.** On a controller, keyboard or touch screen, the front wheels already turn a little toward a slide by themselves. Under braking they now do it up to 7 times harder, the way Forza's [Normal steering](https://support.forza.net/hc/en-us/articles/4409761195923-FH5-Wheel-Setup-and-Tuning) catches a controller driver. A thumb can't countersteer as fast as a rear steps out under brakes. Real road cars do the same job with [cornering brake control](https://en.wikipedia.org/wiki/Cornering_brake_control). We tried that too (easing the rear brake in a slide), and it made no difference here, since the rear brake wasn't the cause.
+- **The car stays where you point it on the brakes.** On a controller, keyboard or touch screen, braking now gets a share of Full's steering hold, growing with brake pressure: the car follows the stick instead of turning by itself. A thumb can't feel the rear go light, and the anti-lock brakes run the rear tyres right at their limit, so before this a 10% stick nudge for 0.15 s at 250 km/h under full brake turned the car 3.6° (0.3° on Full); now 0.4°. It replaces an older fix that turned the front wheels up to 7 times harder toward a slide under braking (after Forza's [Normal steering](https://support.forza.net/hc/en-us/articles/4409761195923-FH5-Wheel-Setup-and-Tuning)): it fought a late thumb and made the brakes feel squirrelly. A clumsy controller driver's wobble on the brakes fell 5 to 6 times, stopping distance is unchanged, and on the handling bench a keyboard driver on Off spent 104 s off the road in 36 laps instead of 511 s. We also tried holding the rear brakes back, as road cars' [electronic brake distribution](https://en.wikipedia.org/wiki/Electronic_brakeforce_distribution) does: it cut the nudge to 2.7° but stops took 8% longer.
 
 Easier brakes would make Off too easy, so the challenge moves to the exit. With traction control off in Gran Turismo 7 or the F1 games, the throttle out of a slow corner is the skill. Now it is here too: on a controller, Off lets the throttle ask 45% of the way past what the rear tyres have left, so a thumb that floors it spins the rears and the car slides (still caught at 18°). The trigger rumbles and the tyres squeal as they spin. Squeeze it on and you're fine. Keys keep their foot (above), since a key can't feather. A first try let the throttle ask for everything: a clumsy driver went twice as slow and failed 7 of 12 tracks, which is awful, not balanced.
 
@@ -451,7 +460,7 @@ What makes the car honest without aids:
 - **Wider rear tyres.** The rears grip 20% more than the fronts, as on a real F1 car. The car is stable at a steady speed and only steps out when you ask too much of it.
 - **Engine braking.** Lifting slows the rear wheels, so a sudden lift mid-corner moves the car.
 - **The wheel helps you catch a slide.** When the rear steps out past 3°, the front wheels drift towards where the car is going, the way a castored wheel does in your hands. You add the rest of the opposite lock.
-- **You can hear and feel it.** The tyres squeal as a wheel starts to lock or spin. On a controller, the throttle trigger shakes with wheelspin, the brake judders as the wheels lock, and the left grip squirms when the car slides.
+- **You can hear and feel it.** The tyres scrub as a wheel starts to lock or spin. On a controller, the throttle trigger shakes with wheelspin, the brake judders as the wheels lock, and the left grip squirms when the car slides.
 
 The CPU drivers match you. When you drive with full aids, so do they. With some or no aids, they drive the way a racing driver would without them: the throttle fed in right to the tyres' limit, which full aids' traction control holds them about 1.5% short of (2% in a storm). Same car either way, no extra grip and no catch-up, and 0 spins over 60 races. Your pace and the rivals' ladder are still measured against the full-aids limit lap, so saved results keep their meaning.
 
@@ -503,16 +512,42 @@ CPU races are unchanged (0 spins, 0 s off the road). The price: on Some or Off, 
 
 ### The engine is synthesised live
 
-There are no audio recordings. The engine is a physically informed model in the spirit of [Baldan et al.](https://core.ac.uk/download/53578982.pdf), running on the browser's audio thread. The car drives like a 2024 F1 car but sounds like a cross-plane V8, because the hybrid V6 is accurate but thin. A cross-plane V8 fires each bank of four cylinders at uneven intervals. That lumpy rhythm in each exhaust is the growl. Each bank has its own pipes, modelled as waveguides with reflections and losses, joined by a crossover pipe. On top of that there's a lopey idle, a bark on each upshift, a stuttering rev limiter, crackle on the overrun, gear whine, wind, road and kerb rumble, gravel, tyre squeal and wall thumps.
+There are no audio recordings. The engine is a physically informed model in the spirit of [Baldan et al.](https://core.ac.uk/download/53578982.pdf), running on the browser's audio thread. The car drives like a 2024 F1 car but sounds like a 3-litre V10 of the early 2000s, the scream fans still miss. The hybrid V6 is accurate but thin; before the V10 it was a cross-plane V8, whose growl made an F1 car sound like a muscle car.
 
-It was tuned by rendering a scripted lap offline and measuring it. Compared with the V6 it replaced:
+A 72° V10 fires evenly, its banks taking turns, so each bank's exhaust pulses evenly too: there's no lump, only pitch. The car's 4,000 to 12,800 rpm maps onto the V10's 4,500 to 19,000, where it fires 1,583 times a second. Engines with 8 or more cylinders carry strong harmonics at 3 and 5 times the firing note ([a musician's analysis of engine notes](https://www.carthrottle.com/news/musicians-analysis-engine-notes)), and that's the scream. Each bank has its own short primary pipe and tailpipe, modelled as waveguides with reflections and losses, joined by a crossover. On top of that there's a bark on each upshift, a stuttering rev limiter, crackle on the overrun, gear whine, wind, road and kerb rumble, gravel, tyre scrub and squeal, and hits.
 
-| Measure | V6 | V8 |
+Measured with `node tools/sound-bench.mjs`, flat out at 12,500 rpm in the chase view, against the V8 it replaced:
+
+| Measure | V8 | V10 |
 |---|---|---|
-| Growl at idle (how much the sound throbs 15 to 150 times a second) | 0.44 | 3.96 |
-| Low end under throttle (share of sound below 300 Hz) | 0.6% | 16.6% |
-| Full throttle vs lift-off | 15 dB louder | 9 dB louder |
-| 300 km/h vs idle | 11 dB louder | 12 dB louder |
+| Strongest tone | 584 Hz | 1,544 Hz (a V10's firing note at 18,750 rpm) |
+| Centre of the sound's brightness | 571 Hz | 1,195 Hz |
+| Share of the sound above 1.5 kHz, where the scream lives | 2.5% | 31.5% |
+| Share below 150 Hz (a pushing lap) | 14.6% | 3.4% |
+| Rasp throb at 9,000 rpm | 20.1% | 7.9% |
+
+The price is the chest: an even-firing V10 is smooth, so it throbs and thumps less than the V8 did. The low end that's left comes from the small differences between cylinders, which put a little sound on the crank's own rhythm. The tables below were measured on the V8 and stay as its record; the V10 holds or beats them on everything except the low end (a pushing lap: −18.2 LUFS, squeal heard as a slide starts 98% of the time, 6.9 dB louder from 150 to 300 km/h, revs 7.2 dB louder from 5,500 to 12,000 rpm).
+
+**The LFA's V10.** The F1 V10 above was the first step. The engine now plays from a table of voices, picked by ear from the same lap rendered three ways (F1 V10, Lexus LFA V10, Ferrari flat-plane V8), and the one you hear is the LFA: 4.8 litres revving to 9,500 rpm, howling around 790 Hz at the top, with a loud intake and a silencer bypass that opens high in the revs, as Yamaha tuned the LFA ([Yamaha](https://archive.yamaha.com/en/news_release/2009/20091021.html)). It sits where you get chest and edge at once; the F1 V10 screams an octave higher. A stack was tried and dropped: the LFA with the F1 V10 locked an octave above and a flat-plane V8 underneath. Subtle, nobody could hear it; bold, its top end whined. `VOICE=f1 node tools/sound-bench.mjs` measures another voice. Your LFA also runs the rasp rivals' grit and clipping (`RASPY`, picked by ear): flat out at 12,500 rpm its sound centre moves from 763 to 1,019 Hz and the share above 1.5 kHz from 8.8% to 10.2%, squeal still heard in 99% of slides.
+
+| Measure | F1 V10 | LFA V10 |
+|---|---|---|
+| Strongest tone flat out at 12,500 rpm | 1,542 Hz | 772 Hz |
+| Share above 1.5 kHz, flat out | 27.4% | 8.5% |
+| Rasp throb at 9,000 rpm | 8.3% | 18.0% |
+| Share below 150 Hz, a pushing lap | 3.2% | 5.5% |
+| Loudness of a pushing lap | −18.2 LUFS | −18.0 LUFS |
+
+**Every team has its own engine.** Rivals used to run your LFA with up to 1.2% of pitch between them, so a pack sounded like copies. Now every rival runs your LFA with one trait, kept by team colour race after race: stock, rasp (gritty, clipped), blap (pops and crackle off the throttle) or oomph (chest thump), each a step lower in pitch (3%, 6%, 10%) and never higher, so none is buzzier than yours. A V12, two V8s and higher-pitched LFAs were tried and dropped as buzzy; timbre alone, at one pitch, was too alike to hear. Rivals also sit under your car, not over it (as [Need for Speed Unbound](https://80.lv/articles/a-deep-dive-into-need-for-speed-unbound-s-sound-design) keeps the player's car up front): each has your car's low chest thump, with a darker, less clipped exhaust. Each rival alone at 10,000 rpm flat out:
+
+| Trait | Pitch | Share above 1.5 kHz | Centroid |
+|---|---|---|---|
+| Stock | 100% | 5.8% | 989 Hz |
+| Rasp | 97% | 9.1% | 1,112 Hz |
+| Blap | 94% | 5.0% | 825 Hz |
+| Oomph | 90% | 4.0% | 615 Hz |
+
+Two rivals differ by 8.7 dB (median of 28 pairs, RMS across third-octave bands; 4.1 dB when all ran the same LFA). Off the throttle the blap car crackles: 56 spikes in 1.2 s after lifting, against 0–1 for the others. Before the darker rival mix, the stock LFA rival had 15% of its sound above 1.5 kHz; your own car has 10%.
 
 ### Sound that tells you things
 
@@ -527,6 +562,8 @@ Racing studios agree that the mix matters more than any one sound: Need for Spee
 | Loudness of a lap (ASWG-R001 asks −18 ± 2 for portable) | −19.2 LUFS | −18.6 LUFS |
 
 Two changes. When the tyres slide, the engine and the wind step out of their band (1 to 1.9 kHz, up to 12 dB), the way a film mix ducks music under dialogue, and the squeal starts sooner (it follows the square root of the slide). Wind now grows as speed cubed, because aerodynamic noise power goes as the sixth power of speed, and tyre roar as speed to the 1.5, the 30 dB per decade of tyre/road noise. It's a low rush of air, rolling off above about 900 Hz at 300 km/h, so it whooshes rather than hisses. At top speed it's louder than the engine, as it is in an open cockpit, which is what it takes to pass the 5 dB that changes how fast drivers think they're going.
+
+**Squeal removed.** A play tester couldn't stand the tonal squeal, so it's gone, along with the engine and wind stepping aside for it. Before, the squeal was heard over the mix in 99% of sliding moments (8.6 dB over everything else in its band); now there is none, and a pushing lap is 0.5 dB quieter (−17.1 to −17.6 LUFS). The low rubbery scrub stays: on a controller it's how you hear the tyres let go.
 
 ### Revs you feel
 
@@ -566,29 +603,33 @@ The worst case (you flat out, eight cars round you, walls both sides, under a de
 
 ### Moments that hit
 
-The loud moments used to have nowhere to go. Everything passed through one soft clip that capped the game at −8.9 dB, so a crash, a gearshift bark or a car screaming past was squashed into the same level as the engine. Now the master's ceiling is −1 dB, the true-peak limit of the loudness standard the game already follows (ASWG-R001), and the engine keeps its own clipping in its pipes. The hit itself skips both, so it lands clean.
+The loud moments used to have nowhere to go. Everything passed through one soft clip that capped the game at −8.9 dB, so a crash, a gearshift bark or a car screaming past was squashed into the same level as the engine. Now the master's ceiling is −1 dB, the true-peak limit of the loudness standard the game already follows (ASWG-R001), and the engine keeps its own clipping in its pipes. The hit itself skips both, and comes in after the raw squash, so it lands clean.
 
 A hit is three sounds: a thud whose pitch sinks, a crack of carbon, and for a crash, bits skittering away. In a crash everything else drops up to 10 dB and dulls to about 500 Hz, with a faint ring, then comes back over about a second. It's the stunned beat racing films use (*Rush*, *Ford v Ferrari*), and the idea behind DICE's HDR audio in Battlefield: for a moment the loudest, most important sound gets the room to itself.
 
 Your own car sounds different from each camera, as Gran Turismo 7 and Forza remix by view. Onboard you hear the airbox over your head and the gearbox under you, with the dull front side of the exhaust. From outside, the pipes point at you from behind and sound brighter, and the gearbox fades with distance faster than the exhaust does. Racing slicks scrub before they squeal: a rough, rubbery tearing that comes in a third of the way to a squeal, so the first hint of a slide is felt as grit.
 
-**Sound: Clean or Raw** (pause menu, or Settings). Raw is a different master, after Battlefield's War Tapes: the whole mix squashed hard and driven into lopsided clipping, like a camera on the pit wall. It sits 1 dB louder than Clean.
+**The mix is raw**, after Battlefield's War Tapes: the whole master squashed and driven into lopsided clipping, like a camera on the pit wall. It started as an option beside a clean mix and won, so it's the only one. Pushed harder since (2.5:1 over a lower knee, driven 5x instead of 4x), the gap between a lap's quiet and loud moments (10th to 95th percentile, 400 ms) went from 9.2 to 6.1 dB. Harder still (5:1 and up) was tried and dropped: it flattened the speed you hear from 5.5 dB to 1 dB. The rest of the rawness is in your engine: harder clipping and raw grit on every pulse (`RASPY`), then a speaker's roll-off at 3.5 kHz (`CAB`), as a guitar cab tames a distorted amp, so it crunches without fizz (8.8% of the sound above 1.5 kHz flat out, was 10.7%).
+
+**Overrun pops are bangs, not static.** Each pop is unburnt fuel lighting in the hot pipe: a half-millisecond pressure kick and the silencer's 170 Hz boom, dying in about 12 ms. They used to be bursts of hiss, one every few firings, which at high revs means hundreds a second: a smear, and the engine's clipping flattened them to its own level. Now they come at a steady 8 a second on a lift and 30 through a downshift, never overlapping, and ride past the squash with the hits. Coasting down from 11,000 rpm, the loudest moment stands 17.1 dB over the average (12.0 dB before), with separate bangs where there was none.
+
+**Air rushes past what you pass.** The game hands the sound the eight nearest posts, trunks, signs and people within 30 m of the camera; each throws a burst of air that swells as it nears, sits on its side and drops in pitch as it goes, the onboard "zoom, zoom, zoom" past a row of trees. At 300 km/h past a post every 20 m, the air on that side swells 7.8 dB at each post.
 
 **The start.** At lights out every car used to drop from its launch revs to idle: the automatic gearbox has no clutch, so standing still its revs read 4,000, and the CPU drivers launch identically, so all seven then climbed in lockstep. Now each car holds its own launch revs (about 9,600 to 11,000) through its reaction time, dips as the clutch bites, flares with wheelspin, and hands over to its real revs when the car catches up, each at its own moment. Yours does the same unless you work the clutch yourself. No two engines are tuned quite alike (up to 1.2% apart), so a pack at the same speed beats like separate cars, not one drone. As the lights come on the crowd hushes and the place falls away under the revs, so lights out lands on a held breath. All of this is sound only; the physics never sees it.
 
-Measured with `node tools/sound-bench.mjs`:
+Measured with `node tools/sound-bench.mjs` (with the raw mix and the V10):
 
 | Measure | Before | Now |
 |---|---|---|
 | Loudest a sound can be | −8.9 dB | −1 dB |
 | Time the master squashes the mix by more than 1 dB | 2.9% | 0% |
-| A 25 m/s crash over the car you were hearing | 2.6 dB | 11.2 dB |
-| The car, half a second after a crash | level | 3.4 dB under, dulled |
-| Onboard vs chase view | same sound | 3 dB louder, half the treble |
-| Lowest revs heard in the first second of a launch | 4,000 rpm, every car | 8,602 rpm |
-| Spread of the field's revs 1 s after lights out | none (all 4,000) | 9,376 to 11,217 rpm |
-| Loudness of a pushing lap | −18.9 LUFS | −19.4 LUFS |
-| Tyre squeal heard when it starts | 93% | 100% |
+| A 25 m/s crash over the car you were hearing | 2.6 dB | 12.3 dB |
+| The car, half a second after a crash | level | 3.6 dB under, dulled |
+| Onboard vs chase view | same sound | 1.3 dB louder, the airbox howling over your head |
+| Lowest revs heard in the first second of a launch | 4,000 rpm, every car | 8,324 rpm |
+| Spread of the field's revs 1 s after lights out | none (all 4,000) | 9,875 to 10,784 rpm |
+| Loudness of a pushing lap | −18.9 LUFS | −18.2 LUFS |
+| Tyre squeal heard when it starts | 93% | 98% |
 
 ### Rivals drive the same car you do
 
@@ -816,7 +857,30 @@ Alpine circuits fall short of Spa because the band packs a lap into about 1.2 km
 
 The car feels the hills. Gravity pulls along the slope, and the road's own curve adds or takes away load: over a 685 m crest (the median tightest on alpine circuits) at 250 km/h the car is 0.72 g lighter and has that much less grip, and a dip of the same radius presses it down as much. The racing line and the braking line know it too: corner speeds count the grip a crest takes away, braking starts later uphill and earlier downhill, and the practised line moves up to 8 m to suit a crest or a dip. On hilly settings, a lap takes a median 0.2 s longer than the same circuit would flat (from 1.0 s quicker to 1.6 s slower, over 24 circuits).
 
-Bridges are rounded the same way. Each deck runs level for 80 m either side of the crossing and its ramps ease in and out over about 40 m, so the tightest crest on a bridge is 369 m (the median track's is 778 m) where straight ramps meeting at the top made it 86 m (median 184 m). Over those sharp tops a car at racing speed went light and ran wide: in 6 CPU races the field spent 41.3 s off the road, against 0 s before the hills. With rounded bridges it fell to 5.5 s, all of it one car stuck beside a grid on a 9.4% slope; with level grids too it's 0 s again. Teaching the CPU drivers to expect the lightness instead was tested and made it worse (21.9 s), so the fix is in the road, not the drivers.
+### Crests and dips sized for their speed
+
+Real circuits size every change of grade by the speed it's taken at. The FIA's circuit rules give a vertical curve a radius of at least V²/15 for a crest and V²/20 for a dip (V in km/h), so the push or lift you feel stays near a tenth of your weight. The roads here broke that badly: ramps onto bridges and crests on the hills were as tight as 22 m, so at racing speed the car would have left the ground, and a dip could press it down with up to 18 times its weight. It still stuck to the road, which is why it felt glued on.
+
+Now one solver settles each lap's whole profile at once:
+- **Every crest and dip is a curve sized for its speed.** The speed comes from how fast the car can get there (corners, power, drag and braking). A crest may take away up to 0.4 g and a dip add up to 0.8 g, never tighter than 150 m. That's gentler than any road here was, and still sharper than the FIA allows, because a 5 km lap squeezed into hills can't spread its climbs over a whole valley the way Spa does.
+- **Nothing is steeper than 18%**, as before, and hairpins stay flatter.
+- **Every bridge clears the road under it by 8 m.** The upper road rises and the lower one dips by the same amount, as an underpass does, so neither ramps in a jump. Each crossing picks one road to go over as a whole, so a crossing can't end up with both roads on top.
+- **Roads side by side** stay within the height difference that the ground's 1 in 2 banks can join.
+
+It works from coarse to fine (every 16th point, then every 8th, down to every point), so a 300 m ramp settles in a few passes instead of thousands. That takes about 40 ms per track. If the limits can't all be met (a tight braid of three roads, about 1 drop in 300), the road keeps its plain ramps rather than take a step. `node tools/ride-bench.mjs` measures it.
+
+Over 300 drops (50 small, 100 medium, 150 large), at the speed the car really reaches each point:
+
+| | Before | After |
+|---|---|---|
+| Drops where a crest would throw the car off the road | 226 | 0 |
+| Drops with a dip pressing harder than 2.5 g | 215 | 0 |
+| Lightest the car gets anywhere (worst drop) | −5.2 g | 0.28 g |
+| Tightest crest on the median drop | 99 m | 592 m |
+
+A CPU driver racing your car on l-3006 went from 0.6 s with no load at all, and 3.6 g at worst, to between 0.66 g and 1.71 g all race. Over four test tracks a lap went from 1% slower (s-43) to 9% quicker (m-43), since the car keeps its grip over the tops.
+
+The car's body shows it too. It sinks up to 5 cm on its springs per g of push, rises as a crest lets it go light, and its nose follows the road's slope a moment late. That way, a change of grade is something you feel, not something the car snaps to.
 
 ## How a drop becomes a circuit
 
@@ -842,18 +906,23 @@ tools/race-bench.mjs        Measures race craft: whole races, who touches whom, 
 tools/spread-bench.mjs      Measures why the field spreads out: each race against every driver alone, pace against traffic
 tools/gearbox-bench.mjs     Measures the gearboxes: launches, shift points, downshifts, and robots that shift like people
 tools/frame-bench.mjs       Measures frame time: races in real Chrome at a MacBook Air's screen size and times every pass
-tools/sound-bench.mjs       Measures the sound: a robot's lap through the game's own synth, for loudness, squeal and speed you hear
+tools/sound-bench.mjs       Measures the sound: a robot's lap through the game's own synth, for loudness, scrub and speed you hear
 tools/fit-grade.py          Fits the colour grade to reference photos: lightness, contrast, shadows, strongest colours, colourfulness, road colour
 tools/sky-encode.py         Turns a photographed sky (.hdr) into the game's dawn and sunset sky textures
 textures/                   Photo-scanned ground, road, gravel, bark, shutters and facades (CC0), and the tree atlases, 27 MB
 lib/three.min.js            three.js r147 with its Sky and Pass examples, served with the game (one file, no CDN), patched to compile shaders in parallel
+lib/helmet.js               The driver's helmet shape (CC BY 4.0, see Credits), 136 KB, made by tools/helmet-convert.mjs
 ```
 
 Built with [three.js](https://threejs.org) r147 and the Web Audio API. No other dependencies.
 
 ### The car model
 
-The car is built in code from the 2024 FIA Technical Regulations, not downloaded. It has a 3.6 m wheelbase, is 2.0 m wide and 0.95 m tall, and runs 18-inch wheels on 720 mm tyres (305 mm wide at the front, 405 mm at the rear). It has a four-element front wing, halo, sidepods with cooling louvres, floor, diffuser, a rear wing with DRS flap, actuator pod and beam wing, rear brake ducts with their winglets, and visible suspension. The details you stare at from the chase camera are there too: mirrors with real glass that shows the sky, on stalks with a vane; the T-camera and antenna on the airbox; padded headrest wings; and a helmet striped in the team's colour. The driver's head leans out in corners, nods under braking and turns where the wheel points. The rain light and the LED strips on the rear-wing endplates flash under heavy braking, as they do when a real car harvests energy. The tyres follow rFactor 2's tyre shader: rubber is a charcoal grey (sRGB 53), not black, which in warm light had read as brown. The tread is matte where it meets the road and darker at the shoulders, with only a trace of scuffing and shed rubber: more read as gunk from the chase camera. The sidewall is satin, lettered in the compound's colour as Pirelli marks it: yellow for the medium slick, green for intermediates, blue for full wets. Intermediates and wets carry their grooves.
+The car is built in code from the 2024 FIA Technical Regulations, not downloaded. It has a 3.6 m wheelbase, is 2.0 m wide and 0.95 m tall, and runs 18-inch wheels on 720 mm tyres (305 mm wide at the front, 405 mm at the rear). It has a four-element front wing, halo, sidepods with cooling louvres, floor, diffuser, a rear wing with DRS flap, actuator pod and beam wing, rear brake ducts with their winglets, and working suspension. The details you stare at from the chase camera are there too: mirrors with real glass that shows the sky, on stalks with a vane; the T-camera and antenna on the airbox; padded headrest wings; and a real F1 helmet's shape (a modelled 2024 lid, credited below, simplified to 6,300 triangles), painted by the game in the team's colours: candy metallic under clearcoat, and covered as real lids are: the team's sponsors across the visor strip, crown top, brow, both cheeks, chin and back, the maker's oval, race numbers on the cheeks and back, a flag and the FIA hologram, over halftone fades, gold pinstripes and hatching, a smoked visor (an iridium mirror on some drivers) with a sponsor strip across its top, chrome pivot knobs, a clear chin guard and crown vents, and the rear spoiler. Hand-built shells, traced from photos, still read as a ball or a pod. The driver's head leans out in corners, nods under braking and turns where the wheel points. The rain light and the LED strips on the rear-wing endplates flash under heavy braking, as they do when a real car harvests energy. The tyres follow rFactor 2's tyre shader: rubber is a charcoal grey (sRGB 53), not black, which in warm light had read as brown. The tread is matte where it meets the road and darker at the shoulders, with only a trace of scuffing and shed rubber: more read as gunk from the chase camera. The sidewall is satin, lettered in the compound's colour as Pirelli marks it: yellow for the medium slick, green for intermediates, blue for full wets. Intermediates and wets carry their grooves.
+
+**The suspension works.** Each corner is laid out like a 2024 car's, with the six members the rules allow ([Autosport](https://www.autosport.com/f1/news/how-does-a-formula-1-car-work-wings-diffusers-and-more-explained-4982275/4982275/)): upper and lower wishbones, a pushrod at the front and a pullrod at the rear (as Ferrari and Alpine ran them, per [Motorsport.com](https://www.motorsport.com/f1/news/f1-what-is-difference-pushrod-pullrod-suspension/10579614/)), a track rod that steers, a toe link, and the rear driveshafts. Every member is a slim carbon aerofoil, chord along the airflow, not a round stick. Inside each wheel sits a carbon brake drum, and the front ones carry an intake scoop. The rear brake-duct fences and their winglets now ride on the wheel, as on the real car. The wheels stay on the road while the body dives, squats and rolls on its springs above them. The arms are one skinned mesh: inboard ends ride the chassis and outboard ends ride the wheel, the same way [Unreal's double-wishbone rig](https://dev.epicgames.com/documentation/unreal-engine/how-to-build-a-double-wishbone-suspension-vehicle-in-unreal-engine) ties the arm tips to the wheel.
+
+Before, the whole car tipped as one piece. Under hard braking the front wheels sank 145 mm into the road and the rears floated 128 mm above it. Now all four stay on the road (0 mm in both braking and cornering). The body still dips 1 degree per g so you can see a car brake, capped at 1 degree, since past that the front wing would touch the tarmac. Real cars run 30 to 35 mm of front ride height ([F1 Chronicle](https://f1chronicle.com/formula-1-car-ride-height)) and pitch about a quarter of that. Cost per car: 1 more draw call (27 to 28) and 4% more triangles.
 
 Measured against those rule-book sizes (length, width, height, wheelbase, wheel size, both tyre widths), the old downloaded kit car was off by 55% on average: its wheels were 83% too big and it stood 70% too tall. The built car is off by 0.1%. It draws in the same time (3.5 ms a frame at 1280 × 720 on Apple M4, against 3.6 ms) and saves a 223 KB model download plus the loader script.
 
@@ -1196,6 +1265,7 @@ All of it runs on the graphics card from your car's position, so it costs nothin
 - Photo-scanned textures, CC0 from [Poly Haven](https://polyhaven.com): Asphalt Track (Dimitrios Savva), Grass Ground (Charlotte Baglioni), Gravel Floor (Jenelle van Heerden, Matterfield), Bark Brown 02 (Rob Tuytel). Kept as fine detail over the measured colours. Photographed skies at dawn and sunset, CC0 from Poly Haven: Belfast Sunset (Dimitrios Savva, Greg Zaal, sky edits Jarod Guest) and Evening Road 01 (Sergej Majboroda, sky edits Jarod Guest). Scanned models, baked into impostors: Island Tree 02, Tree Small 02, Jacaranda Tree, Fir Tree 01, Quiver Tree 02, Searsia Lucida, Shrub 02, Grass Medium 01 and the Modular Urban Apartments facade kit.
 - Mountain relief bump: Mikkelsen, *Bump Mapping Unparametrized Surfaces on the GPU* (2010). Copse layout: a Thomas cluster point process (Thomas, 1949), as used for tree patterns in forest ecology.
 - People: [MakeHuman](https://static.makehumancommunity.org) figures, clothes and poses (CC0) via the MPFB 2 Blender add-on: system assets, shirts01, pants01, poses01 and poses03, and the MakeHuman system poses (poses by callharvey3d, DredNicolson and sohh). Pose statistics: COCO 2017 keypoints (Lin et al., *Microsoft COCO*, 2014; annotations CC BY 4.0).
+- Helmet shape: ["F1 Helmet ZhouGuanyu 24"](https://sketchfab.com/3d-models/f1-helmet-zhouguanyu-24-1124fa1f754645d7b9d54de84009d463) by Miopass, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Shape only: its paint and decals were dropped, and it was simplified with [meshoptimizer](https://github.com/zeux/meshoptimizer) (tools/helmet-convert.mjs).
 - Engine synthesis approach: Baldan, Lachambre, Delle Monache & Boussard, *Physically informed car engine sound synthesis* (2015).
 
 ## Licence
