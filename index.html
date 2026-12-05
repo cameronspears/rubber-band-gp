@@ -2956,7 +2956,8 @@ function pierMesh(T) {
       const ch = Math.min(0.6, capD / 2);
       put(across([[c0, 0], [c1, 0], [c1, -ch], [c1 - ch, -capD], [c0 + ch, -capD], [c0, -ch]], capT), x, top, z, yaw);
       for (const [cx, cz, foot] of cols) { const h = d + 0.05 - foot, r = top - foot > 10 ? 0.75 : 0.6; if (h < 0.1) continue;
-        put(new THREE.CylinderGeometry(r, r, h, 20, 1, true), cx, foot + h / 2, cz, 0);   // open ends: one is buried, the other inside the cap T.solid.push(hitCircle(cx, cz, r, foot, d)); }
+        put(new THREE.CylinderGeometry(r, r, h, 20, 1, true), cx, foot + h / 2, cz, 0);   // open ends: one is buried, the other inside the cap
+        T.solid.push(hitCircle(cx, cz, r, foot, d)); }
       const [mx, mz] = at((c0 + c1) / 2); T.solid.push(hitBox(mx, mz, yaw, (c1 - c0) / 2, capT / 2, d, top));
     } else {
       const [, , foot] = cols[0], cw = 1.8;
