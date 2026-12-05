@@ -153,9 +153,9 @@ const view = V => { const m = mono(render(Array(240 * 3).fill([9000, 0.8, 200 / 
   return [lufs([m.subarray(sr)]), 100 * energy(h, 1, 3) / energy(m, 1, 3)]; };
 const vs = [[1.6, 0.1], [10.5, 1], [16, 1]].map(view);
 console.log(`  Camera                   onboard ${f(vs[0][0])} LUFS, ${f(vs[0][1])}% above 1.5 kHz; chase ${f(vs[1][0])}, ${f(vs[1][1])}%; far chase ${f(vs[2][0])}, ${f(vs[2][1])}%`);
-// The launch, as updateAudio sends it: a Pro field held at launch revs on the grid, then 3 s from lights out at 60 fps.
+// The launch, as updateAudio sends it: a Club field held at launch revs on the grid, then 3 s from lights out at 60 fps.
 // Heard revs should stay up off the line (the automatic's physics alone sits at idle), and each car hand over on its own.
-{ const T = E.simulate(204, E.SIZES.m), me = E.newCarState(T, 'auto'), R = E.makeRace(T, 'pro', me, 3), g = [], inp = { steer: 0, thr: 1, brk: 0, clutch: 0, shift: 0 }, rv = R.cars.map(() => []);
+{ const T = E.simulate(204, E.SIZES.m), me = E.newCarState(T, 'auto'), R = E.makeRace(T, 'club', me, 3), g = [], inp = { steer: 0, thr: 1, brk: 0, clutch: 0, shift: 0 }, rv = R.cars.map(() => []);
   for (let i = 0; i < 360; i++) R.cars.forEach((o, n) => { if (o !== me) E.gridRev(g[n] ||= {}, 1 / 60, 5); });
   for (let i = 0; i < 180; i++) { for (let k = 0; k < 4; k++) E.raceStep(R, inp, 1 / 240); R.cars.forEach((o, n) => { if (o !== me) rv[n].push(E.launchRev(g[n], o, 1 / 60)); }); }
   const cs = rv.filter(r => r.length), low = Math.min(...cs.map(r => Math.min(...r.slice(0, 60)))), sp = cs.map(r => r[60]);
