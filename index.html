@@ -6379,6 +6379,10 @@ const STEER = { lim: 1.1, key: 7, kp: 2, kpB: 4, act: 30, align: 0.5, brakeHold:
 // careful driver never spins and gains on Full (1.2% on a wheel, 1.6% on a pad); a careless one who floors it and never
 // lifts spins out of corners about 2.4 times a lap on a wheel (was 1.2) and 0.7 on a pad (was 0.4), and more pulling
 // away in 1st. Gas keys keep the hard cap: a key can't feed the power in.
+// On a pad (`loose`): with your foot in, a soft catch still leans on the slide past 15°, so full lock and a floored
+// trigger spins you after 2.7 s at 50 km/h (1.6 s without) and is a 42° slide you can catch at 80. The careless pad
+// robot's exit spins halved (26 to 13 in 36 laps). Easing the wheelspin itself flipped from spinning every time to
+// never at the next notch (spinning tyres lose grip and spin more), so the dial is the catch, not the traction control.
 // Tried: an allowance past a hard cap (`spin`): more slide, but the pedal past 40% still did nothing, and nothing spun.
 // Holding the rear brakes back while turning: longer stops, robots ran wide (82 s off).
 // Calm on fast straights (`calm`, both levels; the steering linearity setting in racing games, made automatic and
@@ -6389,7 +6393,7 @@ const STEER = { lim: 1.1, key: 7, kp: 2, kpB: 4, act: 30, align: 0.5, brakeHold:
 // a 30% stick nudge 0.55 m, now 0.12 m (0.17 m). Calm everywhere, not just on straights, dulled fast sweepers: the
 // robots ran 2 m wide of the line twice as long. Easing the turn the wheel asks for (even 10 ms) put careful robots off.
 // A third level, Off (no aids, as in F1), was retired: Beginner and Experienced are the two that get played.
-const AIDS = { full: { hold: 0.8, abs: 1, tc: 0.9, esc: 0.07, us: 1, brakeTo: 0.1, calm: { keys: 3, knee: 0.98, from: 20, to: 70, look: 1.5, kS: 1 / 1500, kC: 1 / 800, corner: 0.3 } }, cpu: { hold: 1, abs: 1, tc: 0.875, esc: 0.05, us: 1 }, some: { abs: 1, tc: 1, slip: 0.06, cut: 0.85, exit: { slip: 0.09, cut: 0.78, from: 12, to: 20 }, calm: { keys: 2.2, knee: 0.85, from: 20, to: 70, look: 1.5, kS: 1 / 1500, kC: 1 / 800 }, us: 1, cat: 0.2, catB: 0.08, hand: { axle: 1, cat: 0.12, brakeTo: 0.05, tc: 0.94, slip: 0.06, cut: 0.82, exit: { slip: 0.07, cut: 0.8, from: 12, to: 20 } } } };
+const AIDS = { full: { hold: 0.8, abs: 1, tc: 0.9, esc: 0.07, us: 1, brakeTo: 0.1, calm: { keys: 3, knee: 0.98, from: 20, to: 70, look: 1.5, kS: 1 / 1500, kC: 1 / 800, corner: 0.3 } }, cpu: { hold: 1, abs: 1, tc: 0.875, esc: 0.05, us: 1 }, some: { abs: 1, tc: 1, slip: 0.06, cut: 0.85, exit: { slip: 0.09, cut: 0.78, from: 12, to: 20 }, calm: { keys: 2.2, knee: 0.85, from: 20, to: 70, look: 1.5, kS: 1 / 1500, kC: 1 / 800 }, us: 1, cat: 0.2, catB: 0.08, hand: { axle: 1, cat: 0.12, brakeTo: 0.05, tc: 0.94, slip: 0.06, cut: 0.82, exit: { slip: 0.07, cut: 0.8, from: 12, to: 20 }, loose: { at: 0.265, pull: 3.85, yaw: 8.5 } } } };
 AIDS.pro = { ...AIDS.cpu, tc: 1 };   // how rivals drive when you race on Experienced: the throttle fed in right to the tyres' limit, as a racing driver does (full aids' traction control holds them 1.5% off it)
 const AIDS_HAND = Object.fromEntries(Object.entries(AIDS).map(([k, a]) => [k, { ...a, ...a.hand }]));   // what a pad, keys or touch drives
 function newCarState(T, box = 'auto') {
@@ -6533,7 +6537,7 @@ function carStep(T, c, inp, dt) {
   // Wheelspin: drive asked past what the rears have left spins them. A spinning tyre trades its cornering for drive round
   // the friction circle, and it's past its peak, so it grips `SPIN_FADE` less while it spins (c.ws, eased: up at 8/s,
   // down at 3/s). Once the rears go they keep going until you ease off, as a real car's do.
-  const soft = !(inp.thrKey && (inp.thrPad || 0) < 1) && A.slip !== undefined, muRs = muR * (1 - SPIN_FADE * (c.ws || 0));   // soft: Experienced's traction control, for a foot or a trigger. The game always sends thrKey (0 while the gas key is up), so ask whether the key is what's pressing the gas: testing for thrKey at all made every player a keyboard one
+  const soft = !(inp.thrKey && (inp.thrPad || 0) < 1) && A.slip !== undefined, muRs = muR * (1 - (A.fade ?? SPIN_FADE) * (c.ws || 0));   // soft: Experienced's traction control, for a foot or a trigger. The game always sends thrKey (0 while the gas key is up), so ask whether the key is what's pressing the gas: testing for thrKey at all made every player a keyboard one
   let over = 0;   // how far past their grip the rears are spun (share of it): it squeals, marks the road, flares the revs and buzzes the pad
   const rearAxle = (al, fz, fxd, m) => { const fy = latF(al, fz, m), room = roomOf(fy, fz, m); if (fxd <= room) return axle(al, fz, fxd, m); over = Math.min(1, (fxd - room) / (m * fz)); const fx = Math.min(fxd, m * fz); return [fx, Math.sign(fy) * Math.sqrt(Math.max(0, (m * fz) ** 2 - fx * fx))]; };
   // Gearbox: what the engine asks of the rear tyres (traction control, if on, trims it below)
@@ -6601,10 +6605,11 @@ function carStep(T, c, inp, dt) {
     if (!A.esc) {
       c.esc = Math.max(0, Math.abs(beta) / 0.05 - 1);
       const cat = A.cat && lerp(A.cat, A.catB || A.cat, c.bp);   // on the brakes the catch tightens towards `catB`: weight thrown forward lightens the rear, and a hard stop shouldn't swap ends
-      const free = soft && inp.thr > 0.2 && c.ws > 0.1;   // keep your foot in while the rears spin and nothing catches you: lift, and the catch is back
-      if (A.cat && !free && Math.abs(beta) > cat) {   // the catch (some aids): a slide past `cat` rad is held there and eased back, never a spin
-        c.vy -= (c.vy - Math.tan(Math.sign(beta) * cat) * c.vx) * Math.min(1, dt * 6);
-        if (Math.abs(c.r) > rLim && Math.sign(c.r) === Math.sign(-beta)) c.r += (Math.sign(c.r) * rLim - c.r) * Math.min(1, dt * 25);
+      const free = soft && inp.thr > 0.2 && c.ws > 0.1, lo = free && A.loose;   // keep your foot in while the rears spin and only `loose` leans on the slide (none without it): lift, and the full catch is back
+      const ca = free ? (lo ? lo.at : Infinity) : cat, pull = lo ? lo.pull : 6, yawK = lo ? lo.yaw : 25;
+      if (A.cat && Math.abs(beta) > ca) {   // the catch (some aids): a slide past `cat` rad is held there and eased back, never a spin
+        c.vy -= (c.vy - Math.tan(Math.sign(beta) * ca) * c.vx) * Math.min(1, dt * pull);
+        if (Math.abs(c.r) > rLim && Math.sign(c.r) === Math.sign(-beta)) c.r += (Math.sign(c.r) * rLim - c.r) * Math.min(1, dt * yawK);
       }
     }
     else {
