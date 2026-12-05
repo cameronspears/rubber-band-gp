@@ -4485,13 +4485,17 @@ function* buildScenery(T, details) {   // yields between its biggest parts: a fr
 
   yield;
   // Barriers: tyre walls behind the gravel, sponsor boards everywhere else, never cutting across another part of the lap.
-  // Tunnel: the longest flat run (150 to 500 m, Monaco's is about 500) clear of bridges, gravel, the pits and every other part of the lap.
+  // Tunnel. Circuits have one where a city is built over the road: Monaco's runs along the waterfront under a hotel's
+  // deck, open to the sea between piers; Detroit's ran under a plaza. Purpose-built circuits don't (Yas Marina's is its
+  // pit exit), so only street venues get one. Where: of the flat runs (150 to 500 m) clear of bridges, gravel, the pits
+  // and every other part of the lap, the one nearest the water in an ocean town, nearest the centre in a city (where
+  // the blocks stand thickest), not simply the longest.
   // Flat means 5% at most, the EU's limit for new road tunnels (Directive 2004/54/EC): one up an 18% hillside read as a box left in a field.
   const lapGap = (a, b) => { const d = Math.abs(a - b); return Math.min(d, T.M - d); }, inTun = new Uint8Array(T.M);
   if (VN.tunnel) { let best = null;
     for (let i = 60; i < T.M - 90; i++) { let n = 0;
       while (n < 128 && i + n < T.M - 60) { const j = i + n; if (T.L[j] > 0.15 || T.GW[j] > 0 || T.over[j] || Math.abs(T.K[j]) > 1 / 90 || Math.abs(T.GR[j]) > 0.05 || T.gap(T.X[j], T.Z[j], hw + 18, k => lapGap(j, k) > 14) < hw + 18) break; n++; }
-      if (n >= 38 && (!best || n > best[1])) best = [i, n]; i += n; }
+      if (n >= 38) { const m = i + (n >> 1), sc = VN.sea ? T.X[m] * sdx + T.Z[m] * sdz : -Math.hypot(T.X[m] - V.cx, T.Z[m] - V.cz); if (!best || sc > best[2]) best = [i, n, sc]; } i += n; }
     if (best) for (let k = 2; k < best[1] - 2; k++) inTun[best[0] + k] = 1;
   }
   // How far the built track reaches each side of every sample (+ along the normal, then -): kerbs, a gravel trap, the
@@ -4679,7 +4683,7 @@ function* buildScenery(T, details) {   // yields between its biggest parts: a fr
   // piers. Buildings (or rock) sit on top. Its lighting mask (TUN) shuts sun and sky out of everything inside.
   if (inTun.some(v => v)) {
     const T0 = inTun.indexOf(1), T1 = inTun.lastIndexOf(1), tin = i => inTun[i] === 1, wo = hw + 3, roofY = 7.2, top = 8.6, tg = new THREE.Group(), lamps = [];
-    let ks = 0; for (let i = T0; i <= T1; i++) ks += T.K[i]; const open = VN.sea ? (ks > 0 ? -1 : 1) : 0;   // the outside of the bend
+    const tm = (T0 + T1) >> 1, open = VN.sea ? (Math.sign(T.NX[tm] * sdx + T.NZ[tm] * sdz) || 1) : 0;   // the side that faces the sea: daylight between piers there, as at Monaco; a city's has buildings both sides and no openings
     for (const sg of [-1, 1]) {
       if (sg !== open) tg.add(new THREE.Mesh(trackFace(T, () => sg * wo, 0, roofY, tin, 2.4, sg > 0), M.tiles));
       tg.add(new THREE.Mesh(trackFace(T, () => sg * (wo - 0.15), 0.3, 0.95, tin, 2.5, sg > 0), M.armco));
