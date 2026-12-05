@@ -6728,9 +6728,10 @@ const camLook = new THREE.Vector3(); let camSnap = true, flyFrom = null, camH = 
 // it, as in real tracking shots. What smears a car on film is vibration between camera and car. Shaking the camera's
 // aim did it but rotated the whole view, costing far scenery detail; so the car's own chassis chatters instead (stiff
 // F1 suspension at speed), reprojected through its own motion, and the camera holds steady at speed so temporal AA
-// keeps far detail. Measured above 200 km/h: the car visibly blurs in 37% of frames (aim shake gave 44%).
+// keeps far detail. The chatter is kept to what a real F1 chassis does: a few millimetres at top speed. An 8 cm
+// chatter blurred the car more (37% of frames above 200 km/h) but made it bounce like a road car on a cobbled street.
 const CAM_SPRING = { w: 4.5, z: 0.7, max: 1.8 };   // natural frequency (rad/s), damping ratio, furthest lag (m)
-const CAM_SHAKE = { on: true, chatter: 0.08 };   // master switch for kerb jolts and chassis chatter (off for still captures); chatter heave at full speed (m)
+const CAM_SHAKE = { on: true, chatter: 0.005 };   // master switch for kerb jolts and chassis chatter (off for still captures); chatter heave at full speed (m): peaks about 4 mm, F1 ride height is about 30 mm
 // Vibration is band-limited (9-18 Hz, under the 30 fps limit), not fresh noise every frame: three sines per axis at
 // unrelated phases. It looks the same at any refresh rate, and temporal AA can follow it.
 const camShake = t => [0, 1, 2, 3, 4].map(i => (Math.sin(TAU * 8.7 * t + i * 1.7) + Math.sin(TAU * 13.1 * t + i * 4.1) + Math.sin(TAU * 18.3 * t + i * 2.3)) / 3.6);
