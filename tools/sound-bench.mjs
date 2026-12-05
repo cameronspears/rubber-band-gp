@@ -190,6 +190,20 @@ console.log(`  Camera                   onboard ${f(vs[0][0])} LUFS, ${f(vs[0][1
 const bed = mono(render(Array(240 * 3).fill([9000, 0.6, 300 / 3.6, 0.02, 0, 0, 0]), { Proc: BedProc }));
 const wl = lowpass(lowpass(bed, 700), 700), wh = highpass(highpass(bed, 2000), 2000);
 console.log(`  Wind at 300 km/h         whoosh (below 700 Hz) vs hiss (above 2 kHz): ${f(10 * Math.log10(energy(wl, 1, 3) / energy(wh, 1, 3)))} dB`);
+// Crackle: lift off at 11,000 rpm and coast down for 2 s, with a downshift's cut every half second. Real overrun pops
+// are separate bangs with quiet between (peaky, 10-40 a second); a smear of them is static (flat, hundreds a second).
+{ const fr = []; for (let i = 0; i < 240 * 2.5; i++) { const t = i / 240; fr.push(t < 0.5 ? [11000, 1, 60, 0.02, 0, 0, 0] : [11000 - 2000 * (t - 0.5), 0, 60, 0.02, (t - 0.5) % 0.5 < 0.08 ? 1 : 0, 0, 0]); }
+  const m = highpass(mono(render(fr)), 300).subarray(sr * 0.5), W = Math.floor(sr * 0.003), e = []; for (let i = 0; i + W <= m.length; i += W) { let pk = 0; for (let j = i; j < i + W; j++) pk = Math.max(pk, Math.abs(m[j])); e.push(pk); }
+  const med = [...e].sort((a, b) => a - b)[e.length >> 1]; let n = 0; for (let i = 1; i < e.length; i++) if (e[i] > 3 * med && e[i - 1] <= 3 * med) n++;
+  let pk = 0, rs = 0; for (const x of m) { pk = Math.max(pk, Math.abs(x)); rs += x * x; }
+  console.log(`  Crackle                  coasting down from 11,000 rpm: ${f(n / 2, 0)} bangs a second standing 3x over the rest, peak ${f(20 * Math.log10(pk / Math.sqrt(rs / m.length)))} dB over the average`); }
+// Pass-bys: a post every 20 m, 6 m to your right, at 300 km/h. How much the rushing air on that side swells at each post,
+// and how much louder that side's air is than with no posts at all.
+{ const v = 300 / 3.6, px = new Float32Array(24), W = Math.floor(sr * 0.02), per = Math.round(0.24 / 0.02);
+  const side = np => { const pr = render(Array(240 * 3).fill([9000, 0.8, v, 0.02, 0, 0, 0]), { world: t => { const x = v * t, k0 = Math.round(x / 20) - 4; for (let k = 0; k < 8; k++) px.set([(k0 + k) * 20, 6, 1], k * 3); return { L: [x, 2, 0, v, 0, 0, 1, 0], px, np }; } });
+    const b = lowpass(highpass(pr.out[1], 400), 4000), rm = []; for (let i = sr; i + W <= 3 * sr; i += W) { let e = 0; for (let j = i; j < i + W; j++) e += b[j] * b[j]; rm.push(e); } return rm; };
+  const a = side(8), o = side(0), sw = []; for (let i = 0; i + per <= a.length; i += per) { const w = a.slice(i, i + per); sw.push(10 * Math.log10(Math.max(...w) / Math.max(1e-12, Math.min(...w)))); }
+  console.log(`  Pass-bys                 a post every 20 m at 300 km/h: the air on its side swells ${f(sw.sort((x, y) => x - y)[sw.length >> 1])} dB at each one, ${f(10 * Math.log10(a.reduce((x, y) => x + y) / o.reduce((x, y) => x + y)))} dB over no posts`); }
 if (OUT) {   // 16-bit stereo WAV, to listen to
   const n = r.out[0].length, buf = Buffer.alloc(44 + n * 4), w = (s, o) => buf.write(s, o);
   w('RIFF', 0); buf.writeUInt32LE(36 + n * 4, 4); w('WAVEfmt ', 8); buf.writeUInt32LE(16, 16); buf.writeUInt16LE(1, 20); buf.writeUInt16LE(2, 22);
