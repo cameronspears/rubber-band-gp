@@ -3535,7 +3535,7 @@ const FACADE_GLSL = `vec2 F = vFac.xy; float roof = vFac.z, sd = vSeed, top = vF
   float fh = STYLE == 0 ? 3.8 : STYLE == 1 ? 3.1 : STYLE == 2 ? 3.6 : 3., bw = STYLE == 0 ? 1.5 : STYLE == 1 ? 2.8 : 3.;
   vec2 cg = vec2(F.x / bw, F.y / fh), id = floor(cg), f = fract(cg), fwc = fwidth(cg);
   float aa = 1. - smoothstep(.15, .45, max(fwc.x, fwc.y));                         // fine pattern detail fades with distance
-  float crown = step(top - .9, F.y), shop = (STYLE == 2 || (STYLE == 1 && mod(floor(top * 10. + .5), 2.) > .5)) && F.y < fh * 1.15 ? 1. : 0.;
+  float crown = step(top - .9, F.y), shop = ((STYLE == 2 && abs(mod(floor(top * 10. + .5), 10.) - 7.) > .5) || (STYLE == 1 && mod(floor(top * 10. + .5), 2.) > .5)) && F.y < fh * 1.15 ? 1. : 0.;   // a block whose height ends in .7 m is a tower's upper tier: no shops
   vec2 wsz = shop > .5 ? vec2(.86, .74) : STYLE == 0 ? vec2(.94, .78) : STYLE == 1 ? vec2(.42, .56) : STYLE == 2 ? vec2(.44, .6) : vec2(.86, .6);
   float wc = STYLE == 0 ? .5 : .52;
   vec3 Nw = normalize((vec4(vNormal, 0.) * viewMatrix).xyz), Vw = normalize(cameraPosition - vWorld), Tw = normalize(cross(vec3(0., 1., 0.), Nw) + vec3(1e-5));
@@ -4160,7 +4160,7 @@ function* buildScenery(T, details) {   // yields between its biggest parts: a fr
   const rd = rng(T.M * 131 + 53), fronts = [], tone = (col, k, to = 0xe4ded2) => new THREE.Color(col).lerp(_hc.set(to), k).getHex();
   const building = (list, x, z, yaw, sx, h, sz, col, y = 0, lvl = 0, nf = null) => {
     const kit = list !== 'tower';
-    if (kit) { sx = Math.max(6, Math.round(sx / 3) * 3); sz = Math.max(6, Math.round(sz / 3) * 3); h = Math.round(h * 10) / 10; }
+    if (kit) { sx = Math.max(6, Math.round(sx / 3) * 3); sz = Math.max(6, Math.round(sz / 3) * 3); h = Math.round(h * 10) / 10; if (list === 'block' && Math.round(h * 10) % 10 === 7) h += 0.1; }   // .7 m marks a tower's upper tier (no shops)
     if (!cellsOf(x, z, yaw, sx - 2.5, sz - 2.5, k => !occ.has(k)) || !free(x, z, 0) || !rectClear(x, z, yaw, sx, sz)) return false;
     const b = { x, z, yaw, sx, sz, foot: y === 0 && (kit ? tone(col, 0.5, 0x6d675e) : 0x6d675e) }, m = mark([L[list], L.paint, L.hip, T.solid]);
     cellsOf(x, z, yaw, sx, sz, k => { occ.add(k); }); L[list].push(x, y, z, yaw, sx, h, sz, col); T.solid.push(hitBox(x, z, yaw, sx / 2, sz / 2, y, y + h));
@@ -4181,6 +4181,28 @@ function* buildScenery(T, details) {   // yields between its biggest parts: a fr
       L.paint.push(ux, y + h, uz, yaw, big ? 4 : 1.6, big ? 3.2 : 1.1, big ? 4 : 1.1, big ? 0x9a958c : 0xb9bbbd); }
     ride(b, m); return b; };
   const style = VN.town ? 'town' : 'block', fh = VN.town ? 3.1 : 3.6, cols = VN.town ? TOWN_COLS : BLOCK_COLS;
+  // Heights rise and fall in waves across a city, not house by house: neighbours are alike (10 million Dutch buildings,
+  // arXiv 2002.07848). A log offset on every height, wavelengths of 100 to 900 m, from 0.55x to 1.8x. Its own dice.
+  const rw = rng(T.M * 977 + 11), wph = [0, 1, 2, 3].map(() => rw() * TAU);
+  const hWave = (x, z) => 0.3 * Math.sin(x / 410 + wph[0]) * Math.sin(z / 370 + wph[1]) + 0.18 * Math.sin((x - z) / 190 + wph[2]) + 0.1 * Math.sin((x + 0.6 * z) / 97 + wph[3]);
+  // Office towers: a mix of glass and stone, as in any downtown. Glass comes blue, green, grey, silver or bronze; one in
+  // three is stone, stepped back as it rises (New York's 1916 setbacks). Over half step back once or twice; the top
+  // carries a lift room, a screen of glass round the plant, or a mast. Each stands on a base of shops two or three
+  // storeys high, so the street is lined with shopfronts even under the towers. y: the base's top. Returns the tiers.
+  const GLASS = [0x9fb4c4, 0xc4ccd2, 0x7f8f9c, 0x6f8fa8, 0x86a39a, 0x5d6870, 0xd2d6d8, 0x9a8a6c, 0x4f6b88];
+  const tower = (x, z, yaw, w, d, h, y) => {
+    const pk = a => a[Math.floor(rw() * a.length)], stone = rw() < 0.33, list = stone ? 'block' : 'tower', shrink = stone ? 0.78 : 0.86;
+    const col = stone ? pk([0xd9cfbd, 0xc9b79c, 0xe4ded2, 0xb9b3a8, 0x9b5a45]) : pk(GLASS), fit = v => stone ? Math.max(6, Math.round(v / 3) * 3) : v;   // stone wears the 3 m scanned bays
+    const steps = rw() < (stone ? 0.9 : 0.55) ? 1 + (rw() < 0.5) : 0, cuts = [0.5 + rw() * 0.2, 0.82 + rw() * 0.08].slice(2 - steps);
+    let y0 = y, sw = w, sd = d; const tiers = [];
+    for (const f of [...(steps ? cuts : []), 1]) { let y1 = y + (h - y) * f; if (stone) y1 = y0 + Math.floor(y1 - y0) + 0.7; tiers.push([list, x, y0, z, yaw, fit(sw), y1 - y0, fit(sd), col]); y0 = y1; sw *= shrink; sd *= shrink; }
+    h = y0;
+    sw /= shrink; sd /= shrink; const q = rw();   // the top tier's size
+    if (q < 0.35 && !stone) tiers.push(['tower', x, h, z, yaw, sw * 0.96, 4 + rw() * 5, sd * 0.96, col]);   // a glass screen round the plant
+    else tiers.push(['paint', x, h, z, yaw, sw * 0.45, 3 + rw() * 2, sd * 0.4, 0x8a8f95]);   // the lift room
+    if (q > 0.75) tiers.push(['paint', x, h, z, yaw, 0.5, 8 + rw() * 22, 0.5, 0x9aa0a6]);   // a mast
+    return tiers; };
+  const raise = tiers => { for (const [list, ...v] of tiers) L[list].push(...v); };
   const zebras = [], streets = [];
   // A street circuit is the city's own roads closed for the weekend: side streets run off it, shut where they meet the
   // circuit by its barrier and fence, as at Monaco, Baku or Singapore. Each has pavements, a dashed centre line, a zebra
@@ -4196,6 +4218,7 @@ function* buildScenery(T, details) {   // yields between its biggest parts: a fr
     for (let k = -2; k <= 2; k++) lay(o0 + 1.5, 3, k * 1.8, 0.6, 0.075, 0xe6e4dc);   // zebra at the mouth
     for (const e of [-1, 1]) { lay(o0 + 0.6, 0.15, e * 5.8, 0.15, 4.2, 0x2b2f33); lay(o0 + 0.45, 0.4, e * 5.8, 0.35, 1, 0x1c1f22, 3.2); }   // traffic lights
     zebras.push(T.s[i]); };
+  const SIGN = [0x1f3a2e, 0x16181b, 0x1e2a44, 0x5a1a22, 0xe8e2d0, 0xc8a24a, 0xb8322a, 0x2f6fb0, 0xf2f2f2, 0x3a7a4a];   // shop signs: dark grounds mostly, a few bright
   const AWN = [0x8a2222, 0x1f4a3a, 0x24364f, 0xb88a2a, 0x5a2f4a, 0xd8d2c4], CARS = [0xf2f2f2, 0xc7cacd, 0x1c1d20, 0x5a5e63, 0x2b4f86, 0x9b1b30, 0xe8e2d4, 0x3d6b4a, 0x7a2a1d];
   const walker = (x, z, yaw, len) => { if (DENS < 1 && rd() > DENS) return;   // phones: half the walkers
     const [ax, az] = [x - Math.sin(yaw) * len / 2, z - Math.cos(yaw) * len / 2], [bx, bz] = [x + Math.sin(yaw) * len / 2, z + Math.cos(yaw) * len / 2];
@@ -4250,7 +4273,7 @@ function* buildScenery(T, details) {   // yields between its biggest parts: a fr
       // the streets round it (each block draws the one on its low sides)
       if (inner) { paint(0, pu - wu / 2, pu + wu / 2, v0 - wv / 2, v1 + wr / 2); paint(0, u0 - wu / 2, u1 + wq / 2, pv - wv / 2, pv + wv / 2); }
       let zone = zoneOf(cx, cz, area);
-      if (!inner) { if (zone !== 'cbd' && rd() < 1 - 0.45 * DENS) continue; zone = zone === 'cbd' ? 'cbd' : 'far'; }   // past what you see in detail: the skyline only
+      if (!inner) { if (zone !== 'cbd' && rd() < 1 - DENS) continue; zone = zone === 'cbd' ? 'cbd' : 'far'; }   // past what you see in detail: whole blocks, plain (phones: half of them)
       fill(zone, u0, u1, v0, v1, inner, [wu, wq, wv, wr]);
     }
     const tp = new THREE.DataTexture(plan, pnx, pnz); tp.magFilter = tp.minFilter = THREE.LinearFilter; tp.needsUpdate = true; T.stage.push(() => { GROUND.tPlan.value.dispose(); GROUND.tPlan.value = tp; GROUND.uPlanWin.value.set(x0, z0, 1 / (pnx * PR), 1 / (pnz * PR)); });
@@ -4279,8 +4302,9 @@ function* buildScenery(T, details) {   // yields between its biggest parts: a fr
       const ring = (dep, wmin, wmax, list, cols, hOf, opts = {}) => {   // buildings along all four sides of the block, a courtyard (or gardens) behind
         let n = 0; const col0 = pick(cols);
         for (const [k, a0, a1, fixed, horiz] of [[2, iu0, iu1, iv0 + dep / 2, true], [3, iu0, iu1, iv1 - dep / 2, true], [0, iv0 + dep, iv1 - dep, iu0 + dep / 2, false], [1, iv0 + dep, iv1 - dep, iu1 - dep / 2, false]]) {
-          for (let t = a0; t < a1 - 5;) { let w = Math.min(Math.round((wmin + rd() * (wmax - wmin)) / 3) * 3, Math.floor((a1 - t) / 3) * 3); if (w < 6) break;
-            const c = t + w / 2, h = hOf(), col = opts.same && rd() < 0.6 ? col0 : pick(cols);
+          for (let t = a0; t < a1 - 5;) { const pw = opts.plot ? opts.plot * pick([0.75, 1, 1, 1, 1.25, 1.25, 2, 3]) : wmin + rd() * (wmax - wmin);   // plots: a usual width, its 3/4 and 5/4, a few merged
+            let w = Math.min(Math.round(pw / 3) * 3, Math.floor((a1 - t) / 3) * 3); if (w < 6) break;
+            const c = t + w / 2, h = horiz ? hOf(c, fixed) : hOf(fixed, c), col = opts.same && rd() < 0.6 ? col0 : pick(cols);
             if (horiz ? B(list, c, fixed, w, h, dep, col, N[k]) : B(list, fixed, c, dep, h, w, col, N[k])) n++;
             t += w + (opts.gap && rd() < opts.gap ? 3 : 0); } }
         if (iu1 - iu0 > 2 * dep + 6 && iv1 - iv0 > 2 * dep + 6) { if (inner) paint(1, iu0 + dep, iu1 - dep, iv0 + dep, iv1 - dep);   // the courtyard, gardens
@@ -4288,9 +4312,11 @@ function* buildScenery(T, details) {   // yields between its biggest parts: a fr
         return n; };
       const fl = (m, sd, min = 2, max = 60) => Math.max(min, Math.min(max, Math.round(logn(m, sd) / 3))) * 3 + 1.5;   // a storey count, as a height
       const cu = (iu0 + iu1) / 2, cv = (iv0 + iv1) / 2, bu = iu1 - iu0, bv = iv1 - iv0;
-      if (zone === 'far') { B('block', cu, cv, Math.min(bu, 18 + 3 * Math.floor(rd() * 8)), fl(VN.city ? 22 : 14, 0.45, 3, 25), Math.min(bv, 15 + 3 * Math.floor(rd() * 6)), pick(BLOCK_COLS)); return; }
-      if (zone === 'mixed') { const hm = logn(VN.city ? 19 : 15, 0.2); ring(12 + 3 * Math.floor(rd() * 2), 12, 30, CTY.style, CTY.cols, () => fl(hm, 0.08, 3), { same: true }); }   // one cornice line, as a block built in a decade
-      else if (zone === 'low') { if (rd() < 0.5) ring(9 + 3 * Math.floor(rd() * 2), 6, 9, VN.city ? 'block' : 'town', CTY.cols, () => fl(8, 0.3, 2, 4), { gap: 0.1 });   // a terrace of narrow houses
+      const wave = (u, v) => Math.exp(hWave(...at2(u, v)));
+      if (zone === 'far') { farBlock(); return; }
+      if (zone === 'mixed') { const one = rd() < 0.25, hm = logn(VN.city ? 19 : 15, one ? 0.1 : 0.15);   // a quarter built as one (one colour, one cornice line); the rest plot by plot
+        ring(12 + 3 * Math.floor(rd() * 2), 12, 30, CTY.style, CTY.cols, (u, v) => fl(hm * wave(u, v), one ? 0.04 : 0.15, 3), one ? { same: true } : { plot: VN.city ? 9 : 6 }); }
+      else if (zone === 'low') { if (VN.city || rd() < 0.5) ring(9 + 3 * Math.floor(rd() * 2), 6, 9, VN.city ? 'block' : 'town', CTY.cols, (u, v) => fl(8 * wave(u, v), 0.3, 2, 4), { gap: 0.1 });   // a terrace of narrow houses (a city centre has no villas)
         else for (let u = iu0 + 9; u < iu1 - 6; u += 18 + rd() * 6) for (let v = iv0 + 9; v < iv1 - 6; v += 18 + rd() * 6) { villa(u, v); } }
       else if (zone === 'old') {   // the old town: the block cut by lanes 4 m wide into little blocks of narrow houses, tall and close
         const nu = Math.max(1, Math.round(bu / 30)), nv = Math.max(1, Math.round(bv / 30)), su = bu / nu, sv = bv / nv;
@@ -4301,9 +4327,8 @@ function* buildScenery(T, details) {   // yields between its biggest parts: a fr
         const dd = Math.hypot(...W2(cu, cv).map((c, i) => c - dn[i])), hh = Math.min(300, logn(90, 0.55) * Math.exp(-dd / 700) + 30);
         const pu = Math.min(bu - 6, 110), pv = Math.min(bv - 6, 100);   // podiums fill their blocks: malls, hotels, stations
         const pod = B('block', cu, cv, pu, fl(10, 0.2, 2, 4), pv, pick(BLOCK_COLS));
-        if (pod) { const m = mark([L.tower, L.paint, T.solid]), tw = Math.min(pu, pv) * (0.5 + rd() * 0.25), [x, z] = at2(cu, cv);
-          const ty = ga + (rd() < 0.3 ? Math.PI / 4 : 0), td = tw * (0.7 + rd() * 0.3); L.tower.push(x, 0, z, ty, tw, hh, td, pick([0x9fb4c4, 0xc4ccd2, 0x7f8f9c, 0xb7c3c9, 0x8fa3ad]));
-          T.solid.push(hitBox(x, z, ty, tw / 2, td / 2, 0, hh)); if (rd() < 0.5) L.tower.push(x, hh, z, ga, tw * 0.7, hh * 0.12, tw * 0.6, 0x9fb4c4); L.paint.push(x, hh, z, ga, tw * 0.4, 2.5, tw * 0.3, 0x8a8f95); ride(pod, m); }
+        if (pod) { const m = mark([L.tower, L.block, L.paint, T.solid]), tw = Math.min(pu, pv) * (0.5 + rd() * 0.25), [x, z] = at2(cu, cv), h = hh * Math.exp(0.5 * hWave(x, z));
+          const ty = ga + (rd() < 0.3 ? Math.PI / 4 : 0), td = tw * (0.7 + rd() * 0.3); raise(tower(x, z, ty, tw, td, h, 0)); T.solid.push(hitBox(x, z, ty, tw / 2, td / 2, 0, h)); ride(pod, m); }
         if (inner) paint(2, iu0, iu1, iv0, iv0 + 5); }
       else if (zone === 'towers') {   // blocks of flats in their gardens (Monaco's), balconies all round
         if (inner) paint(1, iu0, iu1, iv0, iv1);
@@ -4329,6 +4354,16 @@ function* buildScenery(T, details) {   // yields between its biggest parts: a fr
       else if (zone === 'park') park(iu0 - side + 1, iu1 + side - 1, iv0 - side + 1, iv1 + side - 1, inner, live);
       else if (zone === 'square') square(iu0 - side + 2, iu1 + side - 2, iv0 - side + 2, iv1 + side - 2, inner, live);
       else if (zone === 'civic') { const k = rd(); if (k < 0.35) { church(cu, cv, Math.min(bu, bv)); if (inner) paint(2, iu0, iu1, iv0, iv1); } else if (k < 0.7) school(); else hall(); }
+      // Past what you see in detail the block is still whole: a ring of buildings round a courtyard, as in any city centre
+      // (Paris, Barcelona's Eixample), so the city reads solid from the air instead of a box dotted on each block. Plain
+      // boxes in long runs, no cornices or plant: 500 m off they're under a pixel. Lower towards the city's edge.
+      function farBlock() {
+        const dep = 12 + 3 * Math.floor(rd() * 3), edgeK = Math.exp(-Math.max(0, Math.hypot(...W2(cu, cv).map((c, i) => c - (i ? V.cz : V.cx))) - R0) / 3000), base = (VN.city ? 22 : 14) * edgeK;
+        const box = (u, v, su, sv) => { const [x, z] = at2(u, v); if (!free(x, z, 0)) return; L.block.push(x, 0, z, ga, su, fl(base * wave(u, v), 0.3, 3, 25), sv, pick(BLOCK_COLS)); };
+        if (bu < 2 * dep + 9 || bv < 2 * dep + 9) { box(cu, cv, Math.floor(bu / 3) * 3, Math.floor(bv / 3) * 3); return; }
+        for (const [a0, a1, fixed, horiz] of [[iu0, iu1, iv0 + dep / 2, true], [iu0, iu1, iv1 - dep / 2, true], [iv0 + dep, iv1 - dep, iu0 + dep / 2, false], [iv0 + dep, iv1 - dep, iu1 - dep / 2, false]])
+          for (let t = a0; t < a1 - 5;) { const w = Math.min(15 + 3 * Math.floor(rd() * 9), Math.floor((a1 - t) / 3) * 3); if (w < 6) break;
+            horiz ? box(t + w / 2, fixed, w, dep) : box(fixed, t + w / 2, dep, w); t += w; } }
       function villa(u, v) { const w = 12, d = 9 + 3 * Math.floor(rd() * 2); if (!B('town', u, v, w, 6.2 + 3 * Math.floor(rd() * 2), d, pick(TOWN_COLS))) return;
         if (inner) paint(1, u - 9, u + 9, v - 9, v + 9);
         if (rd() < 0.5) { const [x, z] = at2(u, v - d / 2 - 4); L.pool.push(x, 0.02, z, ga, 8, 0.12, 4, 0x3fa7c0); L.paint.push(x, 0, z, ga, 9.6, 0.1, 5.6, 0xe8e4da); }   // a pool on a stone terrace
@@ -4401,12 +4436,24 @@ function* buildScenery(T, details) {   // yields between its biggest parts: a fr
         for (let i = 0, run = 0; i < T.M;) {
           // In the proportions measured (see CTY): half of them narrow houses and shops, 6 or 9 m a front, two to five
           // storeys; wider blocks; a few big ones; and now and then a tower (heights lognormal, as in the data).
-          const u = r(), big = u > 0.8, len = u < 0.5 ? 6 + Math.floor(u * 4) * 3 : u < 0.8 ? 12 + (u - 0.5) * 50 : 33 + (u - 0.8) * 200, dep = (big ? 24 : u < 0.5 ? 10 : 13) + r() * (big ? 14 : 5), mid = wi(i + Math.round(len / 2 / T.ds)), o = front + row * 30 + dep / 2;
+          // A long front that isn't a tower is split into plots (Conzen's burgage plots): more buildings, more colours, as
+          // the streets rated most real have (Ewing & Handy). Heights follow the city's waves, with a little of their own.
+          const u = r(); let big = u > 0.8, len = u < 0.5 ? 6 + Math.floor(u * 4) * 3 : u < 0.8 ? 12 + (u - 0.5) * 50 : 33 + (u - 0.8) * 200, dep = (big ? 24 : u < 0.5 ? 10 : 13) + r() * (big ? 14 : 5);
           if (run >= 50 + r() * 60) { run = 0; if (row === 0) sideStreet(wi(i + 2), sg); i += 4; continue; }   // a side street every 50-110 m
           const fu = r(), zq = Math.log(fu / (1 - fu)) * 0.5513, tall = len >= 12 && rd() < (VN.city ? 0.2 : 0.14);   // a logistic stand-in for the normal
-          const fl = tall ? (VN.city ? 0 : 10 + Math.floor(rd() * 16)) : Math.max(2, Math.min(u < 0.5 ? 5 : 12, Math.round((VN.town ? 12.5 : 14) * Math.exp(0.4 * zq) / fh))), col = cols[Math.floor(r() * cols.length)];
-          const [x, z] = at(mid, 0, sg * o), list = tall ? (VN.city ? 'tower' : 'modern') : style, ht = tall ? (VN.city ? Math.min(320, logn(75, 0.55)) : fl * 3 + 1) : fl * fh + 1.2, cl = tall ? pick(VN.city ? [0x9fb4c4, 0xc4ccd2, 0x7f8f9c, 0xb7c3c9] : MODERN) : col;
-          if (building(list, x, z, yawAt(mid), len, ht, dep, cl, 0, row + 1) || building(list, x, z, yawAt(mid), len * 0.55, ht, dep * 0.7, cl, 0, row + 1)) run += len;
+          if (big && !tall) { big = false; len = 9 + 3 * Math.floor(r() * 6); dep = 13 + r() * 5; }
+          const mid = wi(i + Math.round(len / 2 / T.ds)), o = front + row * 30 + dep / 2, [x, z] = at(mid, 0, sg * o), yaw = yawAt(mid), wv = hWave(x, z), col = cols[Math.floor(r() * cols.length)];
+          let ok = false;
+          if (tall && VN.city) {   // an office tower on a base of shops
+            const ht = Math.min(320, logn(75, 0.55) * Math.exp(wv)), pb = (2 + (rw() < 0.5)) * fh + 1.2;
+            for (const k of [1, 0.55]) { const b = building('block', x, z, yaw, len * k, pb, dep * k, pick(BLOCK_COLS), 0, row + 1); if (!b) continue;
+              const m = mark([L.tower, L.block, L.paint, T.solid]); raise(tower(x, z, yaw, len * k * 0.85, dep * k * 0.85, Math.max(ht, pb + 30), pb)); T.solid.push(hitBox(x, z, yaw, len * k * 0.425, dep * k * 0.425, pb, ht)); ride(b, m); ok = true; break; }
+          } else {
+            const fl = tall ? 10 + Math.floor(rd() * 16) : Math.max(2, Math.min(u < 0.5 ? 5 : 12, Math.round((VN.town ? 12.5 : 14) * Math.exp(0.22 * zq + wv) / fh)));
+            const list = tall ? 'modern' : style, ht = tall ? fl * 3 + 1 : fl * fh + 1.2, cl = tall ? pick(MODERN) : col;
+            ok = building(list, x, z, yaw, len, ht, dep, cl, 0, row + 1) || building(list, x, z, yaw, len * 0.55, ht, dep * 0.7, cl, 0, row + 1);
+          }
+          if (ok) run += len;
           i += Math.max(1, Math.round(len / T.ds));
         }
       }
@@ -4440,7 +4487,12 @@ function* buildScenery(T, details) {   // yields between its biggest parts: a fr
     }
     if (shop) { const ac = AWN[Math.floor(rd() * AWN.length)];   // awnings over the shop windows, rolled out over the pavement
       for (let j = 0; j < nb; j++) { if (rd() < 0.25) continue; const u = -w / 2 + 1.5 + 3 * j, [ax, az] = P(u, 0.7), [vx, vz] = P(u, 1.38);
-        if (put('paint', ax, 2.95, az, by, 2.7, 0.06, 1.4, ac)) L.paint.push(vx, 2.67, vz, by, 2.7, 0.3, 0.04, ac); } }
+        if (put('paint', ax, 2.95, az, by, 2.7, 0.06, 1.4, ac)) L.paint.push(vx, 2.67, vz, by, 2.7, 0.3, 0.04, ac); }
+      // Signs: a painted board across a city shopfront under the string course, and on some a sign hung out over the
+      // pavement. Buildings that carry a name are what people remember a street by (Ewing & Handy's imageability).
+      const sc = SIGN[Math.floor(rd() * SIGN.length)];
+      if (!town) { const [gx, gz] = P(0, 0.07); L.paint.push(gx, 3.2, gz, by, w - 0.8, 0.7, 0.14, sc); }
+      if (rd() < 0.35) { const [bx, bz] = P((rd() - .5) * (w - 2), 0.55); L.paint.push(bx, town ? 3.3 : 4.6, bz, by, 0.12, 1.3, 0.8, rd() < 0.5 ? sc : SIGN[Math.floor(rd() * SIGN.length)]); } }
     ride(b, m); if (lvl !== 1 || f.g > 25) return;
     // The pavement in front: a cafe terrace outside some shops, otherwise a bench, a bin or a planter now and then.
     if (shop && rd() < 0.45) for (let u = -w / 2 + 2; u < w / 2 - 1.5; u += 2.6) { const [cx, cz] = P(u, 2.6);
