@@ -935,14 +935,14 @@ Measured against those rule-book sizes (length, width, height, wheelbase, wheel 
 ![Rival teams on the grid, each with its own design, patterns, partner logos and race number](docs/liveries.jpg)
 
 Every team on the grid has its own livery, so rivals read as rival teams, not one car in ten colours. The designs come from what livery designers praised and criticised across every 2025 and 2026 F1 car ([The Race's designer verdicts, 2025](https://www.the-race.com/formula-1/best-worst-f1-2025-liveries-designer-verdict) and [2026](https://www.the-race.com/formula-1/ranking-2026-f1-liveries-worst-to-best/)): one base colour and one accent, lines that follow the bodywork, and a big race number on a clean field. There are four designs:
-- **Sweep:** the accent along the lower sidepods under a gold pinstripe rising to the tail, like Haas's swoops.
+- **Sweep:** the accent along the lower sidepods under a pinstripe rising to the tail, like Haas's swoops.
 - **Split:** the engine cover in the accent above a line falling to the tail, edged with a pinstripe, like Ferrari's 2026 car.
 - **Fade:** the paint breaks into a dot gradient toward the tail and ends in gloss black, like Aston Martin's.
 - **Blade:** an accent band climbing the sidepods, with a stripe down the nose.
 
 Each team also gets one of five title sponsors, made up but in the trades that back real teams: Octanis (fuel), Aureliq (fintech), Zentro (telecoms), Halden (banking) and Solvane (energy) and its own number, on the shark fin and the nose. Sponsors sit where real ones do: sidepods, engine cover, rear-wing endplates, across the rear wing for the chase camera, and a technical partner on the nose. Each is drawn once for every place it goes, at that panel's own shape, on a 2048 by 2272 px sheet. The old ones were stretched up to 3.4 times and clipped.
 
-The finish follows the real cars. The paint is gloss, since 2026 cars went back to it ([The Race](https://www.the-race.com/formula-1/ranking-2026-f1-liveries-worst-to-best/)), and the vinyl decals are glossier still. Bare carbon runs below the floor line, as on every car since 2022 ([Planet F1](https://www.planetf1.com/features/why-f1-livery-black-carbon-fibre)), and the wings show 2x2 twill weave up close. There are panel joints with fasteners, rubber specks thrown up behind the front tyres, and soot round the exhaust. The wings were flat-shaded, so gloss lit every facet up as a checker. Their surfaces are smoothed now.
+The finish follows the real cars. The paint is gloss, since 2026 cars went back to it ([The Race](https://www.the-race.com/formula-1/ranking-2026-f1-liveries-worst-to-best/)), and the vinyl decals are glossier still. Bare carbon runs below the floor line and up the sidepod undercut toward the tail, as on every car since 2022 ([Planet F1](https://www.planetf1.com/features/why-f1-livery-black-carbon-fibre)), and the wings show 2x2 twill weave up close. There are panel joints with fasteners, rubber specks thrown up behind the front tyres, and soot round the exhaust. The wings were flat-shaded, so gloss lit every facet up as a checker. Their surfaces are smoothed now.
 
 Judged by a CLIP model (ViT-L/14) on 9 identical showroom shots, old car against new: "a real full-size F1 car" over "a toy model" 89.8% → 93.9%, so it reads as a toy 10.2% → 6.1% of the time. "A professional modern team livery with sponsors" over "a plain racing car with simple stickers" has a median of 80.6% → 93.8%, and 33% → 72% from the chase camera. "A real photograph" over "a video game screenshot" stays under 9% on every shot (median 0.3% → 0.6%). The shape and the lighting still give it away as a game. On the software renderer, a close-up takes the same time to draw, give or take noise (1349 ms against 1371 ms).
 
@@ -952,7 +952,7 @@ Judged by a CLIP model (ViT-L/14) on 9 identical showroom shots, old car against
 - the title sponsor's mark tiled faintly inside the accent;
 - 16 partners (Corvant, Axial, Quantis, Arventa, Ferrano Logistics, Nimbus, Kestrel, Arc Dynamics, Helix, Signa, Linkora, Tensor, Fastra, Meridian, Orbit, Nova Materials) on the fin, mirrors, engine cover, nose top, pod tops and endplates;
 - lines of fine print along the floor, the design line and the spine;
-- gloss logos tiled into the carbon of both wings, a second sponsor on the halo, and wheel covers in team colours.
+- gloss logos tiled into the carbon of both wings, and a second sponsor on the halo.
 
 Each sponsor has a simple mark that fits its trade, the way real ones do: a fuel drop in an octagon for Octanis, signal arcs for Zentro, a folded square for Halden, a striped sun for Solvane, and a wing, an arrow, a planet, a globe and more for the partners. Every logo and number sits in a keyline: a 10 px band of plain paint round its letters, as real sponsor artwork has, so no pattern runs through the text and every name reads.
 
@@ -960,12 +960,14 @@ Each sponsor has a simple mark that fits its trade, the way real ones do: a fuel
 - **Shockwave:** lines ripple back from the sidepod and break into a black star field, like Mercedes in 2026.
 - **Blocks:** staggered parallelograms raking back, like Racing Bulls.
 - **Fishscale:** overlapping scales graded from nose to tail, like Aston Martin's fin.
-- **Dazzle:** angular camo blocks in four tones, like Red Bull's test cars.
+- **Dazzle:** angular camo blocks, mostly dark tones, like Red Bull's test cars.
 - **Cuts:** sharp blocks of bare carbon and arrows that follow the pod's lines, like Audi.
 - **Chequers:** a chequered band that twists as it runs back, like Sauber's last Vegas car.
 - **Shards:** triangles breaking apart toward the tail, like Alpine.
 
-The third colour also runs in a second pinstripe and across the front wing's outer flaps. Each team gets one of four finishes: gloss, metallic with flake (Alpine's blue, Audi's titanium), satin, or holographic (Racing Bulls in Vegas).
+The third colour runs in the pinstripe, beside a pencil line, and edges the front wing's outer flaps, which are in the team colour. Each team gets one of three finishes: gloss, metallic with flake (Alpine's blue, Audi's titanium), or satin. Wheel covers are satin black.
+
+**Badass, not dorky.** Each team's car was photographed alone from 3 identical angles and scored three ways: the LAION aesthetic model (trained on human ratings of how good images look), and CLIP on matched prompt pairs for "badass vs dorky" and "pro design vs cluttered", 3 pairs each. What made cars dorky: big neon blocks on the front wings, bright solid wheel discs, a holographic finish, camo with the loud colour in a third of its blocks, and clashing third colours (cyan on maroon, yellow on green). Each fix was kept only if it scored better; two that scored worse were reverted. Patterns were then matched to the cars they suit: Racing Bulls' blocks on the white car, fishscale on the navy one, chequers on the maroon one. "Badass" averages 42.0% → 51.0%, and the worst car goes 17.5% → 41.9% (2.4x). "Pro design" averages 40.7% → 46.2%, and the aesthetic score 4.67 → 4.71 out of 10. Busyness falls 24.3% → 14.5%: cleaner was cooler. A blind judge, shown old and new side by side in random order, picked the new livery for all 10 cars.
 
 Measured on 7 identical showroom shots with the same CLIP model: "an intricate, busy livery with many sponsor logos and patterns" over "a clean, simple livery" averages 22.8% → 73.2% (3.2x). The share of the frame with sharp detail goes 6.5% → 9.9% (1.5x). A close-up takes the same time to draw, give or take noise (1371 ms against 1332 ms).
 
