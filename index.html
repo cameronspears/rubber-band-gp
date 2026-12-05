@@ -3732,7 +3732,7 @@ const YACHT = (() => {
       yd = o.dbl ? t => fb * (1 + sh * Math.abs(2 * t - 1) ** 3) : t => fb * (1 + sh * Math.pow(smooth(0.45, 1, t), 1.5)),
       yk = o.dbl ? t => lerp(-dr, yd(t), Math.pow(Math.abs(2 * t - 1), 6)) : o.plumb ? t => lerp(-dr, yd(t), smooth(0.955, 1, t)) : t => lerp(-dr, yd(t), Math.pow(smooth(0.8, 1, t), 1.3));
     const sec = t => { const w = hw(t), d = yd(t), k = yk(t), x = (t - 0.5) * Lh; return [[x, d, w], [x, d * 0.55, w * 0.99], [x, Math.max(k, 0.08 * fb), w * 0.93], [x, Math.max(k, -0.05 * fb), w * 0.92], [x, lerp(k, 0, 0.35), w * 0.62], [x, k, 0]]; };
-    const col = (y0, y1, t) => { const y = (y0 + y1) / 2; return win && t > 0.12 && t < 0.62 && y > fb * 0.5 && y < fb * 0.8 ? 0.07 : y < 0.12 * fb && y > -0.12 * fb ? 0.12 : 1; };
+    const col = (y0, y1, t) => { const y = (y0 + y1) / 2; return win && t > 0.12 && t < 0.62 && y > fb * 0.5 && y < fb * 0.8 ? 0.07 : y < 0.12 * fb && y > -0.12 * fb && t < 0.8 ? 0.12 : 1; };   // the boot-top: a band at the waterline, stopping short of the forefoot
     const tri = (a, b, c, v) => { P.push(...a, ...b, ...c); for (let i = 0; i < 3; i++) C.push(v, v, v); };
     for (let i = 0; i < N; i++) { const t0 = i / N, t1 = (i + 1) / N, A = sec(t0), Bs = sec(t1);
       for (const sg of [1, -1]) for (let j = 0; j < A.length - 1; j++) { const p = (q, k) => [q[k][0], q[k][1], sg * q[k][2]], a = p(A, j), b = p(A, j + 1), c = p(Bs, j), d = p(Bs, j + 1), v = col(A[j][1], A[j + 1][1], t0);
