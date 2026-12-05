@@ -7,6 +7,7 @@
 //   node tools/terrain-bench.mjs l-2829 --dump g.json   also writes the ground grid, road and every defect spot, to draw
 //
 // Defects (each counted in road samples, 4 m apiece, or ground squares, 5 m, or pillars):
+//   nan      ground squares with no height (NaN): every comparison below is false for them, so they'd hide defects
 //   poke     ground above the tarmac anywhere across the road's width (land through the road)
 //   ledge    road on the ground whose edge stands 0.5 m+ over the land with no other road within 40 m: it gets a retaining
 //            wall (groundEdges), but only because the grading failed, not because another road needs the room
@@ -33,7 +34,7 @@ function engineCode() {   // as tools/seed-hunt.mjs: the game's own code, cut ou
     pick(/^const BAND_COLORS/), grab('const BAND_W = RB', '// ---------- Band rendering'), grab('const NAMES_A', '// ---------- Track meshes'), pick(/^const (MU|CP|BRAKE|AI|brakeAccel) =/)].join('\n');
 }
 globalThis.self = globalThis; new Function(readFileSync(THREE_SRC, 'utf8'))();   // the vendored build sets self.THREE, then its examples use it
-const E = new Function('THREE', engineCode() + '\nreturn { prepareBand, groundOf, spansOf, pillarsOf: typeof pillarsOf === \'function\' ? pillarsOf : null, SIZES, W, LAND };')(globalThis.THREE);
+const E = new Function('THREE', engineCode() + '\nreturn { prepareBand, groundOf, spansOf, pillarsOf: typeof pillarsOf === \'function\' ? pillarsOf : null, abutOf: typeof abutOf === \'function\' ? abutOf : null, SIZES, W, LAND };')(globalThis.THREE);
 
 const args = process.argv.slice(2), opt = (k, d) => { const i = args.indexOf(k); return i < 0 ? d : args.splice(i, 2)[1]; };
 const DUMP = opt('--dump', null), N = +opt('--n', 50), SIZE = opt('--size', 'l'), codes = args.length ? args : Array.from({ length: N }, (_, i) => `${SIZE}-${i + 1}`);
@@ -41,7 +42,7 @@ const DUMP = opt('--dump', null), N = +opt('--n', 50), SIZE = opt('--size', 'l')
 export function lint(T) {
   E.groundOf(T); E.spansOf(T);
   const M = T.M, hw = E.W / 2, g = T.groundAt, w = i => (i % M + M) % M, lapGap = (i, k) => Math.min(Math.abs(i - k), M - Math.abs(i - k));
-  const D = { poke: 0, ledge: 0, deck: 0, hang: 0, pillar: 0, underlump: 0, cliff: 0, crease: 0, natCliff: 0, natCrease: 0 }, worst = {}, spots = [], at = (k, v, i, x, z) => { D[k]++; spots.push([k, Math.round(x), Math.round(z)]); if (!worst[k] || v > worst[k].v) worst[k] = { v: +v.toFixed(2), i, x: Math.round(x), z: Math.round(z) }; };
+  const D = { nan: 0, poke: 0, ledge: 0, deck: 0, hang: 0, pillar: 0, underlump: 0, cliff: 0, crease: 0, natCliff: 0, natCrease: 0 }, worst = {}, spots = [], at = (k, v, i, x, z) => { D[k]++; spots.push([k, Math.round(x), Math.round(z)]); if (!worst[k] || v > worst[k].v) worst[k] = { v: +v.toFixed(2), i, x: Math.round(x), z: Math.round(z) }; };
   const P = (i, o) => [T.X[i] + T.NX[i] * o, T.Z[i] + T.NZ[i] * o];
   // Pillars, from the game's own pillarsOf: a foot above the ground at any corner of its 1.6 m square floats.
   const pillars = [];
@@ -67,9 +68,15 @@ export function lint(T) {
   }
   // Land shape: every ground square within 150 m of the road.
   const { H, x0, z0, c, nx, nz } = T.gg, sl = new Float32Array(nx * nz);
+  for (let k = 0; k < H.length; k++) if (!(H[k] === H[k])) D.nan++;   // a square with no height at all: every other test would pass over it
+  // Ground behind an abutment's wall or wings is walled, not open land: the step at its face isn't a slope anyone sees (abutOf, as the mesh builds it).
+  const walled = new Uint8Array(nx * nz);
+  if (E.abutOf) for (const [i, st] of T.abut || []) { const A = E.abutOf(T, i, st); if (!A) continue;
+    for (let b = 0; b < nz; b++) for (let a = 0; a < nx; a++) { const dx = x0 + a * c - A.x, dz = z0 + b * c - A.z, al = dx * T.TX[i] + dz * T.TZ[i], lt = dx * T.NX[i] + dz * T.NZ[i];
+      if (Math.abs(al) <= 5 + c && Math.abs(lt) <= A.dh + (lt > 0 ? A.aR : A.aL)) walled[b * nx + a] = 1; } }
   for (let b = 1; b < nz - 1; b++) for (let a = 1; a < nx - 1; a++) { const k = b * nx + a; sl[k] = Math.hypot(H[k + 1] - H[k - 1], H[k + nx] - H[k - nx]) / (2 * c); }
   for (let b = 2; b < nz - 2; b++) for (let a = 2; a < nx - 2; a++) {
-    const k = b * nx + a, x = x0 + a * c, z = z0 + b * c, d = T.gap(x, z, 150); if (d >= 150 || d < hw + 1) continue;
+    const k = b * nx + a, x = x0 + a * c, z = z0 + b * c, d = T.gap(x, z, 150); if (d >= 150 || d < hw + 1 || walled[k]) continue;
     if (sl[k] > 1 / 1.5) { at('cliff', sl[k], -1, x, z); const bin = 'cliff@' + Math.min(120, Math.floor(d / 20) * 20); D[bin] = (D[bin] || 0) + 1;
       let ni = -1, nd = Infinity; for (let j = 0; j < M; j++) { const q = (T.X[j] - x) ** 2 + (T.Z[j] - z) ** 2; if (q < nd) { nd = q; ni = j; } }
       const other = T.gap(x, z, 150, j => lapGap(ni, j) > 25), raised = T.gap(x, z, 60, j => T.L[j] > 0.25) < 60;
@@ -96,7 +103,7 @@ for (const code of codes) {
 if (!args.length) {
   console.log(`${codes.length} drops (${codes[0]} .. ${codes.at(-1)}), ${((Date.now() - t0) / 1000).toFixed(0)} s`);
   for (const [k, v] of Object.entries(tot)) console.log(`  ${k.padEnd(10)}${String(v).padStart(8)}   in ${per.filter(p => p[k] > 0).length} of ${per.length} drops`);
-  const bad = p => p.cliff + p.hang + p.ledge + p.poke + p.deck + p.underlump + p.pillar;
+  const bad = p => p.nan + p.cliff + p.hang + p.ledge + p.poke + p.deck + p.underlump + p.pillar;
   console.log('  worst: ' + per.slice().sort((a, b) => bad(b) - bad(a)).slice(0, 8).map(p => `${p.code} ${p.venue} ${bad(p)}`).join(', '));
 }
 console.log('JSON ' + JSON.stringify(args.length ? per : tot));
