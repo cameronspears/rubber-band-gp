@@ -758,7 +758,30 @@ Alpine circuits fall short of Spa because the band packs a lap into about 1.2 km
 
 The car feels the hills. Gravity pulls along the slope, and the road's own curve adds or takes away load: over a 685 m crest (the median tightest on alpine circuits) at 250 km/h the car is 0.72 g lighter and has that much less grip, and a dip of the same radius presses it down as much. The racing line and the braking line know it too: corner speeds count the grip a crest takes away, braking starts later uphill and earlier downhill, and the practised line moves up to 8 m to suit a crest or a dip. On hilly settings, a lap takes a median 0.2 s longer than the same circuit would flat (from 1.0 s quicker to 1.6 s slower, over 24 circuits).
 
-Bridges are rounded the same way. Each deck runs level for 80 m either side of the crossing and its ramps ease in and out over about 40 m, so the tightest crest on a bridge is 369 m (the median track's is 778 m) where straight ramps meeting at the top made it 86 m (median 184 m). Over those sharp tops a car at racing speed went light and ran wide: in 6 CPU races the field spent 41.3 s off the road, against 0 s before the hills. With rounded bridges it fell to 5.5 s, all of it one car stuck beside a grid on a 9.4% slope; with level grids too it's 0 s again. Teaching the CPU drivers to expect the lightness instead was tested and made it worse (21.9 s), so the fix is in the road, not the drivers.
+### Crests and dips sized for their speed
+
+Real circuits size every change of grade by the speed it's taken at. The FIA's circuit rules give a vertical curve a radius of at least V²/15 for a crest and V²/20 for a dip (V in km/h), so the push or lift you feel stays near a tenth of your weight. The roads here broke that badly: ramps onto bridges and crests on the hills were as tight as 22 m, so at racing speed the car would have left the ground, and a dip could press it down with up to 18 times its weight. It still stuck to the road, which is why it felt glued on.
+
+Now one solver settles each lap's whole profile at once:
+- **Every crest and dip is a curve sized for its speed.** The speed comes from how fast the car can get there (corners, power, drag and braking). A crest may take away up to 0.4 g and a dip add up to 0.8 g, never tighter than 150 m. That's gentler than any road here was, and still sharper than the FIA allows, because a 5 km lap squeezed into hills can't spread its climbs over a whole valley the way Spa does.
+- **Nothing is steeper than 18%**, as before, and hairpins stay flatter.
+- **Every bridge clears the road under it by 8 m.** The upper road rises and the lower one dips by the same amount, as an underpass does, so neither ramps in a jump. Each crossing picks one road to go over as a whole, so a crossing can't end up with both roads on top.
+- **Roads side by side** stay within the height difference that the ground's 1 in 2 banks can join.
+
+It works from coarse to fine (every 16th point, then every 8th, down to every point), so a 300 m ramp settles in a few passes instead of thousands. That takes about 40 ms per track. If the limits can't all be met (a tight braid of three roads, about 1 drop in 300), the road keeps its plain ramps rather than take a step. `node tools/ride-bench.mjs` measures it.
+
+Over 300 drops (50 small, 100 medium, 150 large), at the speed the car really reaches each point:
+
+| | Before | After |
+|---|---|---|
+| Drops where a crest would throw the car off the road | 226 | 0 |
+| Drops with a dip pressing harder than 2.5 g | 215 | 0 |
+| Lightest the car gets anywhere (worst drop) | −5.2 g | 0.28 g |
+| Tightest crest on the median drop | 99 m | 592 m |
+
+A CPU driver racing your car on l-3006 went from 0.6 s with no load at all, and 3.6 g at worst, to between 0.66 g and 1.71 g all race. Over four test tracks a lap went from 1% slower (s-43) to 9% quicker (m-43), since the car keeps its grip over the tops.
+
+The car's body shows it too. It sinks up to 5 cm on its springs per g of push, rises as a crest lets it go light, and its nose follows the road's slope a moment late. That way, a change of grade is something you feel, not something the car snaps to.
 
 ## How a drop becomes a circuit
 
