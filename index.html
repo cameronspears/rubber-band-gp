@@ -6008,10 +6008,11 @@ const STEER = { lim: 1.1, key: 7, kp: 2, kpB: 4, act: 30, align: 0.5, brakeHold:
 // tc: share of the rear tyres' grip traction control lets the engine use; full aids hold back more, so the car never
 // pushes wide under power.
 // Some: ABS, traction control and understeer control (us); the rear can step out when you lift or brake into a corner.
-// Full eases off in Dec 2026 (it never let a clumsy robot leave the road): the line hold is half as firm (`hold`), stability
-// control lets a slide reach 6° before catching it (`esc`, rad; was 3°), traction control gives 94% of the rears' grip (was
-// 87.5%), and brake assist eases to 20% of your squeeze, not 5%. Still no spins; a clumsy pad driver now runs wide for 14 s in
-// 36 laps (0 before, 47 on Some), and a careful one gains 0.3%. The CPU drivers keep the old full aids (`cpu`), so rivals are unchanged.
+// Full eased off in Dec 2026 (it never let a clumsy robot leave the road), then back halfway after a play test found the
+// first step too loose: the line hold is 80% as firm (`hold`), stability control lets a slide reach 4° before catching it
+// (`esc`, rad; was 3°, 6° at the loosest), traction control gives 90% of the rears' grip (was 87.5%), and brake assist
+// eases to 10% of your squeeze (was 5%). Still no spins and no getting stuck: a clumsy pad driver runs wide for 21 s in
+// 36 laps (0 before, 47 on Some). The CPU drivers keep the old full aids (`cpu`), so rivals are unchanged.
 // The helping hand (`hand`): on a pad, keys or touch, Some adds a little underneath that a wheel rig (a taught brake
 // pedal, `rig`) doesn't get, so mistakes cost time without being hopeless. It doesn't hold your line: run in too fast and
 // you run wide. It gets ABS that brakes each axle to its own grip (`axle`), so you stop where you meant to, slides held
@@ -6023,7 +6024,7 @@ const STEER = { lim: 1.1, key: 7, kp: 2, kpB: 4, act: 30, align: 0.5, brakeHold:
 // 0.9° became 3.3° on a pad and 4.1° on pedals. At spin 0.8 pedals fall off a cliff (17.8°, nearly round).
 // Holding the rear brakes back while turning was tried too: longer stops, robots ran wide (82 s off).
 // A third level, Off (no aids, as in F1), was retired: Beginner and Experienced are the two that get played.
-const AIDS = { full: { hold: 0.5, abs: 1, tc: 0.94, esc: 0.1, us: 1, brakeTo: 0.2 }, cpu: { hold: 1, abs: 1, tc: 0.875, esc: 0.05, us: 1 }, some: { abs: 1, tc: 1, spin: 0.6, us: 1, cat: 0.2, catB: 0.08, hand: { axle: 1, cat: 0.12, brakeTo: 0.05, tc: 0.94, spin: 0.45 } } };
+const AIDS = { full: { hold: 0.8, abs: 1, tc: 0.9, esc: 0.07, us: 1, brakeTo: 0.1 }, cpu: { hold: 1, abs: 1, tc: 0.875, esc: 0.05, us: 1 }, some: { abs: 1, tc: 1, spin: 0.6, us: 1, cat: 0.2, catB: 0.08, hand: { axle: 1, cat: 0.12, brakeTo: 0.05, tc: 0.94, spin: 0.45 } } };
 AIDS.pro = { ...AIDS.cpu, tc: 1 };   // how rivals drive when you race on Experienced: the throttle fed in right to the tyres' limit, as a racing driver does (full aids' traction control holds them 1.5% off it)
 const AIDS_HAND = Object.fromEntries(Object.entries(AIDS).map(([k, a]) => [k, { ...a, ...a.hand }]));   // what a pad, keys or touch drives
 function newCarState(T, box = 'auto') {
