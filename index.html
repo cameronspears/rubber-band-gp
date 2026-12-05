@@ -6278,13 +6278,22 @@ const STEER = { lim: 1.1, key: 7, kp: 2, kpB: 4, act: 30, align: 0.5, brakeHold:
 // use well. A hard cap (Full's) made 40% to 100% pedal identical. A spinning tyre is past its peak (SPIN_FADE), so the
 // rears keep spinning until you ease off, and keep your foot in while they spin and the catch lets go: lift, and it's
 // back. From 60 km/h, 40% pedal gains the most (29.4 km/h in 0.6 s); a full one spins the rears and gains 27.8.
-// Handling bench, 36 laps: a careful driver never spins and gains on Full (1.5% on a wheel, 1.6% on a pad); a careless
-// one who floors it and never lifts spins about once a lap at racing speed on a wheel and once every two laps on a pad,
-// and more pulling away in 1st. Gas keys keep the hard cap: a key can't feed the power in.
+// From 43 to 72 km/h (`exit`) it lets more through, so a corner exit carries the risk and pulling away in 1st doesn't
+// (more slip everywhere quadrupled the careless pad robot's spins, mostly pulling away). Handling bench, 36 laps: a
+// careful driver never spins and gains on Full (1.2% on a wheel, 1.6% on a pad); a careless one who floors it and never
+// lifts spins out of corners about 2.4 times a lap on a wheel (was 1.2) and 0.7 on a pad (was 0.4), and more pulling
+// away in 1st. Gas keys keep the hard cap: a key can't feed the power in.
 // Tried: an allowance past a hard cap (`spin`): more slide, but the pedal past 40% still did nothing, and nothing spun.
 // Holding the rear brakes back while turning: longer stops, robots ran wide (82 s off).
+// Calm on fast straights (`calm`, both levels; the steering linearity setting in racing games, made automatic and
+// aware of the road): above `from` m/s, fully by `to`, while the road `look` s ahead is straight, small inputs shrink and
+// full lock stays full. Keys get a steeper curve (a tap is a short ramp), a stick or wheel a knee round the centre that
+// leaves half lock and more nearly alone. In a bend only `corner` of it stays (Beginner, not keys). A play tester found
+// Beginner too responsive: at 300 km/h a key tap of 0.08 s moved the car 1.9 m sideways, now 0.3 m (Experienced 0.6 m);
+// a 30% stick nudge 0.55 m, now 0.12 m (0.17 m). Calm everywhere, not just on straights, dulled fast sweepers: the
+// robots ran 2 m wide of the line twice as long. Easing the turn the wheel asks for (even 10 ms) put careful robots off.
 // A third level, Off (no aids, as in F1), was retired: Beginner and Experienced are the two that get played.
-const AIDS = { full: { hold: 0.8, abs: 1, tc: 0.9, esc: 0.07, us: 1, brakeTo: 0.1 }, cpu: { hold: 1, abs: 1, tc: 0.875, esc: 0.05, us: 1 }, some: { abs: 1, tc: 1, slip: 0.06, cut: 0.85, us: 1, cat: 0.2, catB: 0.08, hand: { axle: 1, cat: 0.12, brakeTo: 0.05, tc: 0.94, slip: 0.06, cut: 0.82 } } };
+const AIDS = { full: { hold: 0.8, abs: 1, tc: 0.9, esc: 0.07, us: 1, brakeTo: 0.1, calm: { keys: 3, knee: 0.98, from: 20, to: 70, look: 1.5, kS: 1 / 1500, kC: 1 / 800, corner: 0.3 } }, cpu: { hold: 1, abs: 1, tc: 0.875, esc: 0.05, us: 1 }, some: { abs: 1, tc: 1, slip: 0.06, cut: 0.85, exit: { slip: 0.09, cut: 0.78, from: 12, to: 20 }, calm: { keys: 2.2, knee: 0.85, from: 20, to: 70, look: 1.5, kS: 1 / 1500, kC: 1 / 800 }, us: 1, cat: 0.2, catB: 0.08, hand: { axle: 1, cat: 0.12, brakeTo: 0.05, tc: 0.94, slip: 0.06, cut: 0.82, exit: { slip: 0.07, cut: 0.8, from: 12, to: 20 } } } };
 AIDS.pro = { ...AIDS.cpu, tc: 1 };   // how rivals drive when you race on Experienced: the throttle fed in right to the tyres' limit, as a racing driver does (full aids' traction control holds them 1.5% off it)
 const AIDS_HAND = Object.fromEntries(Object.entries(AIDS).map(([k, a]) => [k, { ...a, ...a.hand }]));   // what a pad, keys or touch drives
 function newCarState(T, box = 'auto') {
@@ -6382,6 +6391,13 @@ function surfaceOf(T, c) {
   if (T.street) return { name: 'runoff', mu: MU * 0.9 * lerp(1, 0.6, damp), roll: 0.015, bump: 0.15 };   // a street's own tarmac and pavement
   return { name: 'grass', mu: 0.9 * lerp(1, 0.5, damp), roll: 0.06, bump: 0.5 };
 }
+// How straight the road is for the next `look` s (1 on a straight, 0 once a bend tighter than 1/kC lies ahead or under
+// the car), so Beginner's steering calm holds on straights and steps aside for corners.
+function straightAhead(T, c, k) {
+  if (!T.K) return 1;
+  let m = 0; for (let i = 0, n = Math.ceil(c.vx * k.look / T.ds); i <= n; i++) m = Math.max(m, Math.abs(T.K[(c.idx + i) % T.M]));
+  return 1 - smooth(k.kS, k.kC, m);
+}
 const SPIN_FADE = 0.2;   // a spinning rear tyre is past its peak: a quarter less grip (the tyre curve: 83% at 3x the peak slip, 72% at 6x)
 function carStep(T, c, inp, dt) {
   const g = 9.81, rho = 1.225, L = CP.a + CP.b, sf = surfaceOf(T, c), mu = sf.mu, A = (inp.rig ? AIDS : AIDS_HAND)[inp.aids] || AIDS.cpu, kb = brakeGrip(c.vx);   // kb: braking grip over cornering grip
@@ -6394,7 +6410,10 @@ function carStep(T, c, inp, dt) {
   const aLat = mu * (gN + 0.5 * rho * CP.ClA * c.vx * c.vx / CP.m);
   let target;
   if (c.vx > 3) {   // steer-by-wire: the wheel asks for a turn rate (full lock = the grip limit) and the rack finds the angle
-    const rWant = inp.steer * Math.min(aLat * (inp.steerKey ? 1 : STEER.lim) / c.vx, c.vx * Math.tan(0.38) / L);   // keys reach the grip, not past it
+    const sa = Math.abs(inp.steer), fast = A.calm ? smooth(A.calm.from, A.calm.to, c.vx) * lerp(inp.steerKey ? 0 : A.calm.corner || 0, 1, straightAhead(T, c, A.calm)) : 0;   // calm at speed, all of it on a straight and `corner` of it in a bend (not on keys: a tap through a bend needs all it asks): small inputs shrink, full lock stays full
+    const calm = !fast ? sa : inp.steerKey ? sa ** lerp(1, A.calm.keys, fast) : sa * (1 - fast * A.calm.knee * (1 - sa) ** 3);   // keys: a steeper curve (a tap is a short ramp); stick and wheel: a knee round the centre that leaves half lock and more nearly alone
+    const ask = Math.sign(inp.steer) * calm * Math.min(aLat * (inp.steerKey ? 1 : STEER.lim) / c.vx, c.vx * Math.tan(0.38) / L);   // keys reach the grip, not past it
+    const rWant = ask;
     const use = Math.min(0.99, Math.abs(rWant) * c.vx / aLat), slipAt = u => Math.tan(Math.asin(u) / CP.C) / CP.B;   // the slip angle a tyre needs to give fraction u of its grip
     target = clamp(Math.atan(L * rWant / c.vx) + Math.sign(rWant) * (slipAt(use) - slipAt(use / CP.rear)) + (A.hold ? A.hold * STEER.kp * (1 + STEER.kpB * c.bp) * L / c.vx * (rWant - c.r) : STEER.align * Math.sign(c.vy) * Math.max(0, Math.abs(Math.atan2(c.vy, c.vx)) - STEER.calm) + (A.axle ? STEER.brakeHold * c.bp * L / c.vx * (rWant - c.r) : 0)), -0.38, 0.38);
   } else target = inp.steer * 0.38;
@@ -6461,7 +6480,7 @@ function carStep(T, c, inp, dt) {
   else if (inp.brk > 0 && c.vx <= 1 && inp.thr <= 0) dR -= inp.brk * (c.vx > -6 ? 4500 : 0);   // reverse
   const rF = kb * roomOf(latF(af, Fzf, muF), Fzf, muF, BRAKE.abs), rR = kb * roomOf(latF(ar, Fzr, muR), Fzr, muR, BRAKE.abs);   // what ABS and traction control leave each axle
   const drive = dR;
-  if (dR > 0 && soft) { const g = muRs * Fzr, e = (dR - tcCap) / g; if (e > 0) dR = tcCap + g * (e <= A.slip ? e : A.slip + (e - A.slip) * (1 - A.cut)); }   // Experienced: lets `slip` of the grip past freely, then cuts `cut` of the rest, so more pedal is always more wheelspin
+  if (dR > 0 && soft) { const x = A.exit ? smooth(A.exit.from, A.exit.to, c.vx) : 0, sl = lerp(A.slip, A.exit ? A.exit.slip : A.slip, x), cu = lerp(A.cut, A.exit ? A.exit.cut : A.cut, x), g = muRs * Fzr, e = (dR - tcCap) / g; if (e > 0) dR = tcCap + g * (e <= sl ? e : sl + (e - sl) * (1 - cu)); }   // Experienced: lets `slip` of the grip past freely, then cuts `cut` of the rest, so more pedal is always more wheelspin
   else if (dR > 0) dR = Math.min(dR, tcCap);   // traction control: cornering grip first
   if (c.box !== 'clutch') c.wspin = Math.max(c.wspin, drive > 0 ? (1 - dR / drive) * inp.thr : 0);   // how hard traction control holds wheelspin back (for the pad's haptics)
   if (c.bp > 0.002 && c.vx > 1) {   // ABS: with full aids each axle brakes to its own grip, less what it turns with; with some, line pressure drops until neither axle would lock
