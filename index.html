@@ -4903,7 +4903,7 @@ function* buildScenery(T, details) {   // yields between its biggest parts: a fr
       pos.push(x, g0 + h - 1.5, z);
       // Riviera hills: dark macchia scrub, mottled with dry grass, and grey limestone wherever it's steep and towards the tops.
       const sl = Math.hypot(hillH(x + 20, z) - hillH(x - 20, z), hillH(x, z + 20) - hillH(x, z - 20)) / 40, nz = Math.sin(x / 70 + z / 160) * Math.sin(z / 90 - x / 210);
-      cc.setHex(0x4b5631).lerp(_hc.setHex(0x7a7550), clamp(0.35 + 0.6 * nz, 0, 0.8)).lerp(_hc.setHex(0x9a958b), clamp(smooth(0.35, 0.75, sl) * (0.6 + 0.5 * Math.sin(x / 37) * Math.sin(z / 41)) + 0.25 * smooth(200, 420, h), 0, 0.85)); col.push(cc.r, cc.g, cc.b);
+      cc.setHex(0x4b5631).lerp(_hc.setHex(0x686b46), clamp(0.3 + 0.5 * nz, 0, 0.7)).lerp(_hc.setHex(0x8b8c88), clamp(smooth(0.45, 0.85, sl) * (0.5 + 0.5 * Math.sin(x / 37) * Math.sin(z / 41)) + 0.15 * smooth(250, 440, h), 0, 0.6)); col.push(cc.r, cc.g, cc.b);
       if (a < n && b < n) { const p = b * (n + 1) + a; idx.push(p, p + n + 1, p + 1, p + 1, p + n + 1, p + n + 2); } }
     const hg = new THREE.BufferGeometry(); hg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); hg.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); hg.setIndex(idx); hg.computeVertexNormals();
     const hill = new THREE.Mesh(hg, M.hills); hill.receiveShadow = true; g.add(hill);
@@ -4928,18 +4928,21 @@ function* buildScenery(T, details) {   // yields between its biggest parts: a fr
         // The town stops where the hill gets high or steep: it thins out between 30% and 55% of the way up to the crest, and
         // never builds on a slope over about 30% (where hillside codes forbid it: Concord, Morgan Hill). Above, the hill
         // stays wild: drifts of umbrella pine in the scrub.
-        const hq = hillH(x, z) / hillTop(u + wd / 2), up = 1 - smooth(0.3, 0.55, hq);
-        const ok = up > 0 && blot(u, inl) < dens(u + wd / 2, ci) * up && !V.inside(x, z) && V.dist(x, z) > 60 && !wet(x, z, 10);
-        if (!ok && hq > 0.15 && rh() < 0.22 * DENS) { const [sx2, sz2] = [x + (rh() - .5) * 8, z + (rh() - .5) * 8], sc = 4 + rh() * 6;   // a clump of scrub (no hit box: nobody drives up there)
-          if (!wet(sx2, sz2, 4) && V.dist(sx2, sz2) > 80) L.lump.push(sx2, hillH(sx2, sz2) - 0.6, sz2, rh() * TAU, sc * 1.3, sc * 0.45, sc, hsl(0.2 + rh() * 0.07, 0.3, 0.13 + rh() * 0.07)); }
-        if (!ok && hq > 0.2 && Math.sin(u / 61 + inl / 43) + Math.sin(u / 23 - inl / 37) > 0.2 && rh() < 0.45 * DENS) { put('broad', x, hillH(x, z) - 0.5, z, rh() * TAU, 0.7 + rh() * 0.3, 0.38 + rh() * 0.12, 0.7 + rh() * 0.3, hsl(0.24 + rh() * 0.05, 0.34, 0.15 + rh() * 0.06)); run = 0; u += wd; continue; }
+        const hq = hillH(x, z) / hillTop(u + wd / 2), up = 1 - smooth(0.3, 0.55, hq), drift = Math.sin(u / 61 + inl / 43) + Math.sin(u / 23 - inl / 37), clear = !V.inside(x, z) && V.dist(x, z) > 60 && !wet(x, z, 10);
+        // ...but it doesn't stop dead: past the town, a villa now and then among the trees, as on the hills over Monaco.
+        const villa = hq > 0.45 && hq < 0.85 && rh() < 0.035 * DENS;
+        const ok = clear && (villa || (up > 0 && blot(u, inl) < dens(u + wd / 2, ci) * up));
+        if (!ok && hq > 0.15 && drift > -0.3 && rh() < 0.3 * DENS) { const [sx2, sz2] = [x + (rh() - .5) * 8, z + (rh() - .5) * 8], sc = 6 + rh() * 7;   // scrub in patches (no hit box: nobody drives up there)
+          if (!wet(sx2, sz2, 4) && V.dist(sx2, sz2) > 80) L.lump.push(sx2, hillH(sx2, sz2) - 0.8, sz2, rh() * TAU, sc * 1.3, sc * 0.4, sc, hsl(0.2 + rh() * 0.06, 0.3, 0.1 + rh() * 0.05)); }
+        if (!ok && hq > 0.2 && drift > 0.2 && rh() < 0.45 * DENS) { put('broad', x, hillH(x, z) - 0.5, z, rh() * TAU, 0.7 + rh() * 0.3, 0.38 + rh() * 0.12, 0.7 + rh() * 0.3, hsl(0.24 + rh() * 0.05, 0.34, 0.15 + rh() * 0.06)); run = 0; u += wd; continue; }   // umbrella pines in drifts
+        if (!ok && hq > 0.15 && hq < 0.6 && drift <= 0.2 && rh() < 0.4 * DENS) { put('broad', x, hillH(x, z) - 0.3, z, rh() * TAU, 0.32 + rh() * 0.08, 0.26 + rh() * 0.06, 0.32 + rh() * 0.08, hsl(0.17 + rh() * 0.03, 0.16, 0.3 + rh() * 0.06)); run = 0; u += wd; continue; }   // olive terraces, in rows along the contours
         if (!ok) { if (dens(u, ci) > 0.08 && rh() < 0.25 && !V.inside(x, z) && V.dist(x, z) > 60) { const cy = rh() < 0.6; put(cy ? 'cone' : 'broad', x, hillH(x, z) - 0.5, z, rh() * TAU, cy ? 0.9 : 0.75, cy ? 12 + rh() * 6 : 0.4, cy ? 0.9 : 0.75, hsl(0.25 + rh() * 0.06, 0.35, 0.16 + rh() * 0.06)); }   // cypress or umbrella pine in the gardens
           run = 0; u += wd; continue; }
         // On a slope the house is cut into it: its floor at the uphill ground, the downhill side a storey or two taller.
         const [fx, fz] = P(u + wd / 2, ci - dep / 2), [bx, bz] = P(u + wd / 2, ci + dep / 2), sf = surf(fx, fz), sb = surf(bx, bz), g0 = T.groundAt(x, z);
         if (Math.abs(sf - sb) > 0.3 * dep) { run = 0; u += wd; continue; }   // too steep to build: left to the scrub
         // Low on the slope, blocks of flats (and Monaco's towers) among the houses; higher up, houses alone.
-        const kq = rh(), kind = inl < 900 && kq < 0.1 ? 'modern' : inl < 1100 && kq < 0.4 ? 'flats' : 'house', lo = Math.min(sf, sb) - 2, hi = Math.max(sf, sb);
+        const kq = rh(), kind = villa ? 'house' : inl < 900 && kq < 0.1 ? 'modern' : inl < 1100 && kq < 0.4 ? 'flats' : 'house', lo = Math.min(sf, sb) - 2, hi = Math.max(sf, sb);
         const fl = kind === 'modern' ? 10 + Math.floor(rh() * 16) : kind === 'flats' ? 4 + Math.floor(rh() * 6) : 2 + Math.floor(rh() * (inl < 400 ? 4 : 3)), col = kind === 'modern' ? pick(MODERN) : TOWN_COLS[Math.floor(rh() * TOWN_COLS.length)];
         const bw = kind === 'house' ? wd : wd + 9, bd = kind === 'house' ? dep : dep + 3, [bx2, bz2] = kind === 'house' ? [x, z] : P(u + bw / 2, ci + 1.5);
         if (building(kind === 'modern' ? 'modern' : 'town', bx2, bz2, yaw, bw, hi - lo + fl * 3 + 1.2, bd, col, lo - g0)) { run++; if (kind !== 'house') u += 9;
