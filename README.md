@@ -94,17 +94,19 @@ Big moments briefly quiet the background textures. Rumble motors don't turn at a
 
 Every track has a code like `m-204` (size and seed) in the page address. Send someone the link and they get the exact same drop, the same circuit and the same physics. Your best lap and a ghost of it are saved in your browser per track.
 
-**Featured tracks.** Not sure which band to drop? The start screen has 11 featured tracks from 7,500 simulated drops. Nine are shaped like real F1 circuits: every drop is measured against 20 real circuits from the [TUM racetrack database](https://github.com/TUMFTM/racetrack-database), driven by this game's own car (it laps Monza in 1:16.9, against a real pole of about 1:18.8). Those nine come from the 29 drops closest to the real range on lap length, corners, longest straight, average speed and braking, with at most one bridge, and each is the standout of its kind: the most like a real circuit, a power circuit, the most technical, the stop-and-go, a figure of eight like Suzuka and more. Each note names the real circuit it is closest to. The last two are the weird ones: the most bridges, and roads stacked three high. Each shows a map of its circuit before you pick it.
+**Featured tracks.** Not sure which band to drop? The start screen has 11 featured tracks from 25,500 simulated drops, and all 11 are shaped like real F1 circuits. Every drop is measured against 20 real circuits from the [TUM racetrack database](https://github.com/TUMFTM/racetrack-database), driven by this game's own car (it laps Monza in 1:16.9, against a real pole of about 1:18.8). The featured tracks come from the 16 drops that sit inside the range of all 20 real circuits on every measure: lap length, corners per km, longest straight, average speed, braking zones, heavy braking and how much the road turns, with one loop and at most one bridge. Each is the standout of its kind: the most like a real circuit, a power circuit, the most technical, the stop-and-go, a figure of eight like Suzuka, the most hairpins, the twistiest and more. Each note names the real circuit it is closest to, and each shows a map of its circuit before you pick it.
 
-The featured list belongs to the current drop physics: change the band and every track changes. After any change to the drop, run the check (about 5 seconds). If it reports changed tracks, run the hunt, which rewrites the list in `index.html`. The first hunt after a physics change drops every band (about 17 minutes on 4 cores). Every drop it measures is kept in `tools/.seed-cache.json`, keyed by the exact game code that made it, so changing the picker and hunting again takes about 3 seconds. Neither needs anything installed beyond Node.
+The featured list belongs to the current drop physics: change the band and every track changes. After any change to the drop, run the check (about 5 seconds). If it reports changed tracks, run the hunt, which rewrites the list in `index.html`. The first hunt after a physics change drops every band (about 80 minutes on 4 cores). Most drops are large bands, because only large bands make laps as long as F1's. Every drop it measures is kept in `tools/.seed-cache.json`, keyed by the exact game code that made it, so changing the picker and hunting again takes about 3 seconds. Neither needs anything installed beyond Node.
 
 | Featured tracks, measured against 20 real F1 circuits | Before | Now |
 |---|---|---|
-| Inside the real range on every measure | 0 of 11 | 0 of 11 |
-| Outside on one measure at most | 0 of 11 | 8 of 11 |
-| Measures missed, all 11 tracks together | 60 | 20 |
-| One bridge at most | 2 of 11 | 9 of 11 |
-| Average lap | 3.8 km | 5.0 km |
+| Drops in the hunt | 7,500 | 25,500 |
+| Drops inside the real range on every measure | 3 | 16 |
+| Featured tracks shaped like F1 (the rest were novelties) | 9 of 11 | 11 of 11 |
+| Inside the real range on every measure | 0 of 11 | 11 of 11 |
+| Measures missed, all 11 tracks together | 20 | 0 |
+| One bridge at most | 9 of 11 | 11 of 11 |
+| Average lap | 5.0 km | 4.9 km |
 
 ```bash
 node tools/seed-hunt.mjs check
@@ -816,7 +818,7 @@ Across 50 large drops:
 
 - **A bridge carries on over a cutting.** Where a bridge's approach runs on the hillside right beside a sunken road, there's no room for a bank between them, and the land dropped in a near-vertical step. Now the bridge is lengthened over it on pillars, as engineers lengthen one over a cutting, and gaps of a few metres between two spans become one deck. Spots steeper than 1 in 1.5 over all 7,500 drops: 138 → 4.
 
-Across all 7,500 featured-hunt drops, tracks with a land defect (folds aside): 932 before this work, 103 at the last release, 42 now. Still to fix: 28 road edges just over 0.5 m above the land, 18 places a bridge deck runs within 1.5 m of the ground, 6 short raised stretches beside a bridge with air under them, and 4 steep spots.
+Across 7,500 drops (seeds 1 to 500 small, 1 to 1,000 medium, 1 to 6,000 large), tracks with a land defect (folds aside): 932 before this work, 103 at the last release, 42 now. Still to fix: 28 road edges just over 0.5 m above the land, 18 places a bridge deck runs within 1.5 m of the ground, 6 short raised stretches beside a bridge with air under them, and 4 steep spots.
 
 ### Nothing stands on the road, and everything beside it is solid
 
