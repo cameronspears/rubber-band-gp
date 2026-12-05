@@ -520,15 +520,15 @@ Measured with `node tools/sound-bench.mjs`, flat out at 12,500 rpm in the chase 
 
 The price is the chest: an even-firing V10 is smooth, so it throbs and thumps less than the V8 did. The low end that's left comes from the small differences between cylinders, which put a little sound on the crank's own rhythm. The tables below were measured on the V8 and stay as its record; the V10 holds or beats them on everything except the low end (a pushing lap: −18.2 LUFS, squeal heard as a slide starts 98% of the time, 6.9 dB louder from 150 to 300 km/h, revs 7.2 dB louder from 5,500 to 12,000 rpm).
 
-**Our own engine.** The V10 above was the first step. The engine now plays from a table of voices, and the one you hear is our own. At its core is a Lexus LFA-style V10: 4.8 litres revving to 9,500 rpm, howling around 790 Hz at the top, with a loud intake and a silencer bypass that opens high in the revs, as Yamaha tuned the LFA ([Yamaha](https://archive.yamaha.com/en/news_release/2009/20091021.html)). Two more engines are stacked on it, locked to its pitch so the three sound like one. The F1 V10 runs exactly an octave above and rises out of it from mid-revs under load, owning the top of each gear (subtler layers were too hard to hear, so they're bold): Lexus shaped the LFA's note after an F1 car at full revs. A flat-plane V8 runs 1.25 times as fast, so it fires exactly as often and its notes line up, while its different rhythm (the crank's own order) roughens the texture underneath and fades as the scream comes in. Rivals run the LFA alone. `VOICE=lfa node tools/sound-bench.mjs` measures any voice on its own.
+**The LFA's V10.** The F1 V10 above was the first step. The engine now plays from a table of voices, picked by ear from the same lap rendered three ways (F1 V10, Lexus LFA V10, Ferrari flat-plane V8), and the one you hear is the LFA: 4.8 litres revving to 9,500 rpm, howling around 790 Hz at the top, with a loud intake and a silencer bypass that opens high in the revs, as Yamaha tuned the LFA ([Yamaha](https://archive.yamaha.com/en/news_release/2009/20091021.html)). It sits where you get chest and edge at once; the F1 V10 screams an octave higher. A stack was tried and dropped: the LFA with the F1 V10 locked an octave above and a flat-plane V8 underneath. Subtle, nobody could hear it; bold, its top end whined. `VOICE=f1 node tools/sound-bench.mjs` measures another voice.
 
-| Measure | F1 V10 | LFA V10 | Ours (stacked) |
-|---|---|---|---|
-| Strongest tone flat out at 12,500 rpm | 1,542 Hz | 772 Hz | 772 Hz |
-| Share above 1.5 kHz, flat out | 27.4% | 8.5% | 29.4% |
-| Rasp throb at 9,000 rpm | 8.3% | 18.0% | 16.7% |
-| Share below 150 Hz, a pushing lap | 3.2% | 5.5% | 4.9% |
-| Loudness of a pushing lap | −18.2 LUFS | −18.0 LUFS | −17.2 LUFS |
+| Measure | F1 V10 | LFA V10 |
+|---|---|---|
+| Strongest tone flat out at 12,500 rpm | 1,542 Hz | 772 Hz |
+| Share above 1.5 kHz, flat out | 27.4% | 8.5% |
+| Rasp throb at 9,000 rpm | 8.3% | 18.0% |
+| Share below 150 Hz, a pushing lap | 3.2% | 5.5% |
+| Loudness of a pushing lap | −18.2 LUFS | −18.0 LUFS |
 
 ### Sound that tells you things
 

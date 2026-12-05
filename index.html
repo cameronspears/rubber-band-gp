@@ -6438,7 +6438,7 @@ if (navigator.hid) {
 const ENGINE_WORKLET = `
 // CEIL: the master's ceiling, -1 dBFS after the 0.5 master gain at full volume (ASWG-R001's true-peak limit), so a hit can
 // rise a long way over the engine instead of being squashed into the same level as everything else.
-const SCREAM = 2.2, TOPAT = 4500, BITE = 1.3, ASYM = 0.5, REV = 0.85, LIFT = 0.45, BODY = 0.5, CARVE = 0.9, WIND = 3.3, ROAD = 0.6, CEIL = 1.78, RAWG = 0.6, KNEE = 0.15, SQ = 0.5, sr = sampleRate, C = 343, RIVALS = 8, REF = 9, CROWD = RIVALS;   // speed of sound (m/s); a rival REF m away is as loud as you
+const ASYM = 0.5, REV = 0.85, LIFT = 0.45, BODY = 0.5, CARVE = 0.9, WIND = 3.3, ROAD = 0.6, CEIL = 1.78, RAWG = 0.6, KNEE = 0.15, SQ = 0.5, sr = sampleRate, C = 343, RIVALS = 8, REF = 9, CROWD = RIVALS;   // speed of sound (m/s); a rival REF m away is as loud as you
 let seed = 22222; const rnd = () => (seed = (seed * 1664525 + 1013904223) | 0) / 2147483648;   // cheap noise, -1..1
 const sat = x => x > 3 ? 1 : x < -3 ? -1 : x * (27 + x * x) / (27 + 9 * x * x);              // cheap tanh
 const tap = (b, p, m) => { const i = Math.floor(p), f = p - i; return b[i & m] * (1 - f) + b[(i + 1) & m] * f; };   // fractional delay read
@@ -6466,32 +6466,9 @@ const VOICES = {
   lfa: { cyl: 10, lo: 2500, hi: 9500, pipes: [0.0018, 0.0044, 0.0021, 0.0050], tone: [400, 3800, 2200], grit: [3000, 2000], drive: [2.2, 2.6], rasp: 0.8, howl: 2.2, valve: 6500, eng: 0.4 },   // Lexus LFA: 4.8-litre V10, 9,000 rpm, a howling intake
   flat8: { cyl: 8, lo: 2500, hi: 9000, pipes: [0.0016, 0.0040, 0.0019, 0.0046], tone: [400, 3600, 2000], grit: [3000, 2000], drive: [2.4, 2.8], rasp: 0.9, howl: 1.4, valve: 6000, eng: 0.4 },   // Ferrari flat-plane V8 (458), 9,000 rpm
 };
-// Ours: the LFA at the core, with layers locked to its pitch so they sound like one engine, not three cars. The F1 V10
-// an octave up rises out of it at the top under load (Lexus shaped the LFA's note after an F1 car at full revs), and the
-// flat-plane V8 at 1.25 times the crank speed, so it fires exactly as often, adds its own rhythm underneath: the notes line
-// up, the texture roughens. Layer: [voice, crank-speed ratio, level, where: 'top' rises with revs and load, 'low' fades as it does].
-VOICES.ours = { ...VOICES.lfa, eng: 0.28, layers: [[VOICES.f1, 2, SCREAM, 'top'], [VOICES.flat8, 1.25, BITE, 'low']] };
-const V = VOICES.ours, CYL = V.cyl, TOP = V.hi;
+const V = VOICES.lfa, CYL = V.cyl, TOP = V.hi;   // the LFA, picked by ear (a stack with the F1 V10 an octave up whined)
 const toSynth = rpm => V.lo + (rpm - 4000) * (V.hi - V.lo) / 8800;   // the car's 4,000-12,800 onto the engine's own range
 // A rival: the same firing model and pipes as yours, without the extras, then the air between it and the camera.
-class Layer {   // another engine locked to the main one: \`ratio\` times its crank speed, through its own pipes
-  constructor([v, ratio, gain, where]) {
-    Object.assign(this, { v, ratio, gain, where, ph: 0, slot: 0, a0: 0, a1: 0, b0: 0, b1: 0, w: 0.2, w0: 0.2, l: 0, r: 0, drive: 2 });
-    this.pipeL = new Pipe(v.pipes[0], v.pipes[1]); this.pipeR = new Pipe(v.pipes[2], v.pipes[3]); this.jit = Float32Array.from({ length: v.cyl }, () => 1 + rnd() * 0.12);
-  }
-  set(srpm, load, toneM) {   // once a block
-    const v = this.v, f = (v.tone[0] + v.tone[1] * load * load + v.tone[2] * Math.min(1.2, srpm * this.ratio / v.hi)) * toneM;
-    this.pipeL.tone.set(f, 0.8); this.pipeR.tone.set(f * 1.08, 0.8); this.drive = v.drive[0] + v.drive[1] * load;
-  }
-  run(dph, load, skip) {   // dph: how far the main engine's cycle moved this sample
-    this.ph += dph * this.ratio; this.ph -= Math.floor(this.ph);
-    const cyc = this.ph * this.v.cyl, slot = cyc | 0, f = cyc - slot;
-    if (slot !== this.slot) { this.slot = slot; this.a0 = this.a1; this.b0 = this.b1; this.b1 = slot & 1; this.a1 = skip(slot) ? 0.06 : (0.5 + 0.5 * load) * this.jit[slot] * (1 + rnd() * (0.05 + this.v.rasp * load * 0.5)); this.w0 = this.w; this.w = 0.09 + 0.2 * (1 - load); }
-    const u = f / this.w, u0 = (f + 1) / this.w0, cur = this.a1 * u * Math.exp(1 - u), tail = u0 < 12 ? this.a0 * u0 * Math.exp(1 - u0) : 0;
-    const pl = (this.b1 ? 0 : cur) + (this.b0 ? 0 : tail), pr = cur + tail - pl;
-    this.l = this.pipeL.run(pl + 0.2 * pr, 0, this.drive); this.r = this.pipeR.run(pr + 0.2 * pl, 0, this.drive);
-  }
-}
 class Rival {
   constructor(k) {
     Object.assign(this, { hv: 0, ph: (k * 0.37) % 1, slot: 0, a0: 0, a1: 0, b0: 0, b1: 0, w: 0.2, w0: 0.2, rpm: 1800, rpmT: 1800, load: 0, loadT: 0, cut: 0, pop: 0, v: 0,
@@ -6526,7 +6503,7 @@ class Car extends AudioWorkletProcessor {
     super();
     Object.assign(this, { ph: 0, slot: 0, a0: 0, a1: 0, b0: 0, b1: 0, w: 0.2, w0: 0.2, pop: 0, gph: 0, kph: 0, gain: 0, wasCut: 0, bark: 0, hit: 0, hph: 0, hf: 90, crack: 0, deb: 0, dk: 0, duck: 0, duckS: 0, mfL: 0, mfR: 0, rph: 0, flut: 0, cEnv: 0, view: [10.5, 1], kerb: 0, hl: 0, hr: 0, rpm: 4000, t: 0,
       wOn: 0, wGain: 0, cv: 0, hv: 0, msgT: 0, tun: 0, tunT: 0, ambV: -1, ambT: 0, ambG: 0, gull: 0, gullF: 0, chirp: 0, chirpF: 0, chirpD: 0, bell: 0, horn: 0, hph2: 0, aph: 0, lx: 0, ly: 0, lz: 0, lvx: 0, lvy: 0, lvz: 0, rx: 1, rz: 0, n: 0, env: [0, 0, 0, 0, 0], eL: 0, eR: 0, egL: 0, egR: 0, eU: 0, egU: 0, rlL: 0, rlR: 0 });
-    this.pipeL = new Pipe(V.pipes[0], V.pipes[1]); this.pipeR = new Pipe(V.pipes[2], V.pipes[3]); this.layers = (V.layers || []).map(d => new Layer(d));
+    this.pipeL = new Pipe(V.pipes[0], V.pipes[1]); this.pipeR = new Pipe(V.pipes[2], V.pipes[3]);
     this.er = new Float32Array(16384); this.ei = 0;              // your car, for wall echoes (up to 55 m away)
     this.deck = new Float32Array(4096);                          // flutter between road and deck
     this.fb = new Float32Array(16384); this.fL = Int32Array.from([1553, 2111, 2593, 3109], n => 4096 - Math.round(n * sr / 48000)); this.flp = new Float32Array(4); this.fi = 0;   // short room tail: four lines
@@ -6621,8 +6598,6 @@ class Car extends AudioWorkletProcessor {
     const toneM = (0.85 + 0.3 * Math.max(0, vb)) * (1 - onb) + 0.7 * onb;
     const toneF = (V.tone[0] + V.tone[1] * load * load + V.tone[2] * (srpmT / TOP)) * toneM * (1 + 0.4 * valve);   // the exhaust opens up under load
     this.pipeL.tone.set(toneF, 0.8); this.pipeR.tone.set(toneF * 1.08, 0.8);
-    const top = Math.min(1, Math.max(0, (srpmT - TOPAT) / (TOP - TOPAT))) * load;   // where the scream takes over: high and on the throttle
-    for (const y of this.layers) { y.set(srpmT, load, toneM); y.g = y.gain * (y.where === 'top' ? top : (1 - 0.7 * top) * (0.4 + 0.6 * load)); }
     const lump = Math.max(0, 1 - (srpmT - V.lo) / 3000) * (1 - 0.6 * load); // a racing cam's overlap: a busy, uneven idle
     this.grit.set(V.grit[0] + V.grit[1] * load, 0.9);
     this.box.set(fire * 2, 2.2); this.body.set(Math.min(140, srpmT / 60), 0.7);   // airbox howl at twice firing; the body sits on the crank's own order, low
@@ -6661,7 +6636,7 @@ class Car extends AudioWorkletProcessor {
     for (let n = 0; n < N; n++) {
       if (!(n & 7)) this.hv += (rnd() - this.hv) * 0.0004;
       this.rpm += (srpmT * (1 + this.hv * 0.25 * (1 - load)) - this.rpm) * 0.002; const rpm = this.rpm;
-      const dph = rpm / 120 / sr; this.ph += dph; if (this.ph >= 1) this.ph -= 1;   // one 4-stroke cycle per two revolutions
+      this.ph += rpm / 120 / sr; if (this.ph >= 1) this.ph -= 1;            // one 4-stroke cycle per two revolutions
       const cyc = this.ph * CYL, slot = cyc | 0, f = cyc - slot;
       if (slot !== this.slot) {                                           // next cylinder fires
         this.slot = slot; this.a0 = this.a1; this.b0 = this.b1; this.b1 = slot & 1;
@@ -6682,9 +6657,7 @@ class Car extends AudioWorkletProcessor {
       const drive = V.drive[0] + V.drive[1] * load;
       // Louder as it revs and as you open the throttle: sportiness follows how much the level jumps with load (SAE 2006-01-0098)
       const lev = (1 - REV + REV * (rpm / TOP) ** 2) * (1 - LIFT + LIFT * load) * (1 + 0.4 * valve * load);
-      let exL = this.pipeL.run((pl + 0.2 * pr) * wob, extra, drive), exR = this.pipeR.run((pr + 0.2 * pl) * wob, extra, drive);
-      for (const y of this.layers) { y.run(dph, load, sk => cut || (limiter && sk % 2)); exL += y.l * y.g; exR += y.r * y.g; }
-      exL *= lev * exM; exR *= lev * exM;
+      let exL = this.pipeL.run((pl + 0.2 * pr) * wob, extra, drive) * lev * exM, exR = this.pipeR.run((pr + 0.2 * pl) * wob, extra, drive) * lev * exM;
       // The chest thump: the pulses' low end (about 40-160 Hz), clipped so its harmonics carry it on small speakers too
       this.body.run(pulse); const bod = sat(this.body.bp * 8) * BODY * (0.35 + 0.65 * load) * lev * (exM + 0.3 * onb);
       this.cv += (cvT - this.cv) * 0.002; if (this.cv > 1e-3) { this.cvL.run(exL); this.cvR.run(exR); exL -= this.cv * this.cvL.bp / 0.9; exR -= this.cv * this.cvR.bp / 0.9; }
@@ -6796,7 +6769,7 @@ function soundEnv(T, c) {
   });
   return env;
 }
-const V_BACKUP = { cyl: 10, lo: 2500, hi: 9500 };   // the backup oscillator's pitch, after the LFA at the core of our engine
+const V_BACKUP = { cyl: 10, lo: 2500, hi: 9500 };   // the backup oscillator's pitch, after the LFA
 const SURF_CODE = { tarmac: 0, kerb: 1, grass: 2, gravel: 3 };
 // Rain you hear: drops drumming on the car (broadband hiss, louder with the rain) and water torn off the tyres
 // (a higher hiss that grows with speed and the depth of water under you). One looping noise buffer feeds both.
