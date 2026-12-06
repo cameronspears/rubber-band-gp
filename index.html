@@ -550,7 +550,7 @@ const OUT_PR = Math.min(LOW ? 1.25 : 2, devicePixelRatio), TAA_PR = Math.min(LOW
 // well as 1.0 with leaves within 8% of full detail and less shimmer, for 0.72x the frame time; 0.5 softens leaves 25%,
 // so it's the floor, used only under load.
 const SCALE = { normal: 0.67, floor: 0.5 };
-const gov = { pr: 0, max: TAA_PR * SCALE.normal, min: TAA_PR * SCALE.floor, dts: [], cpu: 0, calm: 0, mode: 'free', step: 'hold', from: 0, med: 0, ref: 0, hold: 0, wait: 15000 };
+const gov = { pr: 0, max: TAA_PR * SCALE.normal, min: TAA_PR * SCALE.floor, dts: [], cpu: 0, calm: 0, mode: 'free', step: 'hold', from: 0, med: 0, ref: 0, hold: 0, wait: 15000, rate: 'full', retry: 0 };   // rate: 'full' (every frame drawn), 'half' (every other one made from the last: showFrame) or 'trial' (a second of full, to see if it holds now)
 gov.pr = gov.max;
 // A paused game is a still picture: draw it until the temporal pass has settled, then stop drawing (the screen keeps
 // the last frame). Anything that can change it (a phase change, a resize, a key, a click) asks for another round.
@@ -1993,15 +1993,23 @@ function governRes(dt, cpu, now) {   // dt: ms since the last frame, cpu: ms thi
   const BUDGET = 1000 / 60, med = gov.dts.sort((a, b) => a - b).slice(0, 28).reduce((a, b) => a + b, 0) / 28, slow = med > BUDGET * 1.06, cpuBound = gov.cpu > BUDGET * 0.6;
   gov.dts.length = 0; gov.cpu = 0;
   if (med > 100) { gov.step = 'hold'; return; }   // under 10 fps: a throttled background page, not the GPU
+  // The last gear, in a race or its replay: when even the smallest picture can't hold 60, or the page's own thread is the
+  // limit, every other frame is made from the last one (showFrame) and the picture goes back to full size. Every 45 s it
+  // tries a second of drawing them all, at the smallest size, and stays there if that holds.
+  const moving = phaseIs('racing', 'replay'); if (!moving) gov.rate = 'full';
+  if (gov.rate === 'half') { if (now > gov.retry) { gov.rate = 'trial'; gov.pr = gov.min; resize(); } else if (slow && gov.pr > gov.min) { gov.pr = Math.max(gov.min, gov.pr - 0.05); resize(); } return; }   // still short in the last gear: a smaller picture as well
+  if (gov.rate === 'trial') { gov.rate = slow ? 'half' : 'full'; gov.retry = now + 45000; gov.mode = 'free'; gov.step = 'hold'; gov.med = med; if (slow) { gov.pr = gov.max; resize(); } return; }
+  if (moving && slow && gov.mode === 'capped') { gov.rate = 'half'; gov.retry = now + 45000; gov.mode = 'free'; gov.hold = 0; if (gov.pr !== gov.max) { gov.pr = gov.max; resize(); } return; }   // already found (before the lights, say) that fewer pixels don't help
   if (gov.mode !== 'free' && (now > gov.hold || (gov.mode === 'settled' && med > gov.ref * 1.15))) gov.mode = 'free';
   const settle = () => { gov.mode = 'settled'; gov.ref = gov.med; gov.hold = now + gov.wait; gov.wait = Math.min(120000, gov.wait * 2); };
   let pr = gov.pr, step = 'hold';
-  if (gov.step === 'down' && med > gov.med * 0.97) { pr = gov.from; gov.mode = 'capped'; gov.hold = now + 60000; }   // fewer pixels didn't help (one notch is worth 5 to 7% where pixels are the cost)
+  if (gov.step === 'down' && med > gov.med * 0.97) { pr = gov.from; if (moving) { gov.rate = 'half'; gov.retry = now + 45000; pr = gov.max; } else { gov.mode = 'capped'; gov.hold = now + 60000; } }   // fewer pixels didn't help (one notch is worth 5 to 7% where pixels are the cost): the last gear, or wait
   else if (gov.step === 'up' && med > gov.med * 1.07) { pr = gov.from; settle(); }   // that notch up cost frames: back off
   else if (gov.mode === 'capped') { pr *= 1.06; step = 'up'; }
-  else if (gov.mode === 'free' && slow && !cpuBound) {
-    if (pr > gov.min) { pr *= clamp(Math.sqrt(BUDGET / med), 0.8, 0.95); step = 'down'; }   // shed in proportion (cost goes with pr squared)
-    else if (now > gov.hold) { gov.mode = 'capped'; gov.hold = now + 60000; }   // slow at the floor: maybe it was never the pixels
+  else if (gov.mode === 'free' && slow) {
+    if (!cpuBound && pr > gov.min) { pr *= clamp(Math.sqrt(BUDGET / med), 0.8, 0.95); step = 'down'; }   // shed in proportion (cost goes with pr squared)
+    else if (moving) { gov.rate = 'half'; gov.retry = now + 45000; pr = gov.max; }
+    else if (!cpuBound && now > gov.hold) { gov.mode = 'capped'; gov.hold = now + 60000; }   // slow at the floor: maybe it was never the pixels
   } else if (gov.mode === 'free' && !slow && ++gov.calm >= 4 && now > gov.hold) { pr *= 1.06; step = 'up'; }
   pr = clamp(Math.round(pr * 20) / 20, gov.min, gov.max);
   if (pr === gov.pr) step = 'hold';
@@ -9300,9 +9308,38 @@ function frame(now) {
   const inTun = cam.position.y - (car ? car.y : 0) < 7 ? tunnelAt(cam.position.x, cam.position.z) : 0, want = 1 + 2 * inTun;
   TUN.adapt += (want - TUN.adapt) * (reducedMotion ? 1 : follow(dt, want > TUN.adapt ? 1.6 : 2.6));
   post.mat.uniforms.exposure.value *= TUN.adapt;   // on top of the weather's
-  if (phase !== 'paused') drawFrame(); else if (stillDraws > 0) { stillDraws--; drawFrame(); }
+  if (phase !== 'paused') showFrame(); else if (stillDraws > 0) { stillDraws--; drawFrame(); }
   governRes(rawDt, performance.now() - t0, now);
 }
+// Frame generation (gov.rate 'half'): the scene is drawn every other frame, and the frame between is the last finished
+// picture with every pixel moved to where it is now: by its depth for the world as the camera moves, and by its car's
+// own motion on a car (the scene's alpha marks cars, as the temporal pass reads it). Headsets do this to hold their
+// frame rate (Oculus's Asynchronous Spacewarp). Measured: 77 to 96 fps with the cap off where drawing every frame gave
+// 43 to 57; a made frame differs from the real one for that moment in 4 to 19% of pixels (the last one shown again:
+// 16 to 37%), mostly on fence posts passing close by. The physics and the camera still run every frame.
+const GEN = { tex: null, fresh: false, at: new THREE.Vector3(), src: [], inv: new THREE.Matrix4(), quad: new THREE.FullScreenQuad(new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, vertexShader: QUAD_UV,
+  uniforms: { tLast: { value: null }, tScene: { value: post.rt.texture }, tDepth: { value: post.rt.depthTexture }, logF: { value: DEPTH_K }, pInv: { value: new THREE.Vector2() }, srcWorld: { value: new THREE.Matrix4() }, newVP: { value: new THREE.Matrix4() },
+    cPos: { value: Array.from({ length: OTHER_CARS + 1 }, () => new THREE.Vector3(1e9, 0, 0)) }, cD: { value: Array.from({ length: OTHER_CARS + 1 }, () => new THREE.Matrix4()) } },
+  fragmentShader: `precision highp float; varying vec2 vUv; uniform sampler2D tLast, tScene, tDepth; uniform float logF; uniform vec2 pInv; uniform mat4 srcWorld, newVP, cD[${OTHER_CARS + 1}]; uniform vec3 cPos[${OTHER_CARS + 1}]; ${DW_GLSL}
+    vec2 where(vec2 s) { float w = dW(texture2D(tDepth, s).r); vec4 P = srcWorld * vec4((s * 2. - 1.) * pInv * w, -w, 1.);   // where the thing at s in the last picture is now
+      if (texture2D(tScene, s).a > 1.5) for (int i = 0; i < ${OTHER_CARS + 1}; i++) if (distance(P.xyz, cPos[i]) < 4.) { P = cD[i] * P; break; }
+      vec4 c = newVP * P; return c.w > 0. ? c.xy / c.w * .5 + .5 : s; }
+    void main() { vec2 s = vUv; for (int i = 0; i < 3; i++) s += vUv - where(s); gl_FragColor = texture2D(tLast, clamp(s, 0., 1.)); }` })) };
+function showFrame() {   // one frame on screen: drawn, or made from the last drawn one
+  const U = GEN.quad.material.uniforms, half = gov.rate === 'half', c = renderer.domElement;
+  const bodies = half && race ? race.cars.map(k => k === car ? carMesh : k.mesh).map(m => m && m.userData.body).filter(Boolean).slice(0, OTHER_CARS + 1) : [];
+  bodies.forEach(b => b.updateWorldMatrix(true, false));
+  if (half && GEN.fresh && cam.position.distanceTo(GEN.at) < 8) {   // never two in a row, and never across a cut
+    GEN.fresh = false; cam.updateMatrixWorld(); U.newVP.value.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse);
+    bodies.forEach((b, i) => { if (GEN.src[i]) U.cD.value[i].copy(b.matrixWorld).multiply(GEN.inv.copy(GEN.src[i]).invert()); });
+    renderer.setRenderTarget(null); GEN.quad.render(renderer); return; }
+  drawFrame(); GEN.fresh = half; if (!half) return;
+  if (!GEN.tex || GEN.tex.image.width !== c.width || GEN.tex.image.height !== c.height) { if (GEN.tex) GEN.tex.dispose(); GEN.tex = U.tLast.value = new THREE.FramebufferTexture(c.width, c.height, THREE.RGBAFormat); GEN.tex.minFilter = GEN.tex.magFilter = THREE.LinearFilter; }
+  renderer.setRenderTarget(null); renderer.copyFramebufferToTexture(_gv, GEN.tex);
+  GEN.at.copy(cam.position); U.srcWorld.value.copy(cam.matrixWorld); U.pInv.value.set(1 / cam.projectionMatrix.elements[0], 1 / cam.projectionMatrix.elements[5]);
+  U.cPos.value.forEach((v, i) => { const b = bodies[i]; if (b) { GEN.src[i] = (GEN.src[i] || new THREE.Matrix4()).copy(b.matrixWorld); v.setFromMatrixPosition(b.matrixWorld); } else { GEN.src[i] = null; v.set(1e9, 0, 0); } });
+}
+const _gv = new THREE.Vector2();
 function placeCars(dt) { for (const c of race.cars) placeCar(c === car ? carMesh : c.mesh, c, dt); }
 // @feel-start
 // Body motion you can see from the chase camera. A real F1 car pitches about a quarter of a degree per g, which from
