@@ -1167,31 +1167,17 @@ const std = (o, key = 'std', frag, rough) => lit(new THREE.MeshStandardMaterial(
 // roughness map for shine. Until the files load, or if they can't (opening index.html from disk), uScan is 0 and the
 // procedural detail stands in.
 const texLoader = new THREE.TextureLoader();
-// Textures are decoded off the main thread (createImageBitmap: flipped while decoding, as three.js would on upload;
-// raw, like its loader) and sent to the GPU as they arrive, a strip a frame (UPLOADS, from the frame loop: uploadStep).
-// Sent whole, a 2304 px tree atlas held the main thread for 70 ms (200 ms decoded at its first draw); a strip of 256
-// of its rows takes 1 to 2 ms, and the same pixels arrive (read back and compared, mipmaps too). One a frame: nine
-// in one frame stalled for 118 ms on the eighth (measured). The texture is given room first
-// (a FramebufferTexture: storage and no pixels), so set(t) makes its settings before that and done(t) puts it to use
-// once every strip is in: nothing ever draws one half filled.
-const UPLOADS = [];   // { t, im, y: rows sent so far (-1: no room made yet), done }
-function bigTex(url, set, done) {
+// Textures are decoded off the main thread (createImageBitmap) and sent to the GPU one a frame as they arrive
+// (UPLOADS, from the frame loop): an image texture is decoded at its first draw, ~200 ms for a 2304 px tree atlas, all
+// in the frame the circuit's trees first appear. Flipped while decoding, as three.js would on upload; raw, like its loader.
+const UPLOADS = [];
+function bigTex(url, done) {
   fetch(url, { priority: 'low' }).then(r => r.ok ? r.blob() : Promise.reject()).then(b => createImageBitmap(b, { imageOrientation: 'flipY', premultiplyAlpha: 'none', colorSpaceConversion: 'none' }))
-    .then(im => { const t = new THREE.FramebufferTexture(im.width, im.height, THREE.RGBAFormat); t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.flipY = false; set(t); UPLOADS.push({ t, im, y: -1, done }); },
-      () => texLoader.load(url, t => { set(t); done(t); }));
-}
-function uploadStep() {   // the next strip of the first texture waiting: about 590,000 pixels
-  const u = UPLOADS[0], gl = renderer.getContext(), W = u.im.width, H = u.im.height;
-  if (u.y < 0) { renderer.initTexture(u.t); u.y = 0; }
-  renderer.state.bindTexture(gl.TEXTURE_2D, renderer.properties.get(u.t).__webglTexture);
-  gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false); gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE);
-  const h = Math.min(Math.ceil(589824 / W), H - u.y); gl.pixelStorei(gl.UNPACK_SKIP_ROWS, u.y); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, u.y, W, h, gl.RGBA, gl.UNSIGNED_BYTE, u.im); gl.pixelStorei(gl.UNPACK_SKIP_ROWS, 0); u.y += h;
-  if (u.y === H) { gl.generateMipmap(gl.TEXTURE_2D); UPLOADS.shift(); u.t.image = u.im; u.done(u.t); }   // the picture stays with it, as before: albedoOf reads it
-  renderer.state.unbindTexture();
+    .then(im => { const t = new THREE.Texture(im); t.flipY = false; t.needsUpdate = true; done(t); UPLOADS.push(t); }, () => texLoader.load(url, done));
 }
 function scanned(mat, name, tile, o = {}) {
   const U = { tDet: { value: null }, tNrm: { value: null }, uScan: { value: 0 } }; let left = 2;
-  const load = (f, slot) => bigTex(`textures/${f}.webp`, t => { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = renderer.capabilities.getMaxAnisotropy(); }, t => { U[slot].value = t; if (--left === 0) U.uScan.value = 1; });
+  const load = (f, slot) => bigTex(`textures/${f}.webp`, t => { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = renderer.capabilities.getMaxAnisotropy(); t.needsUpdate = true; U[slot].value = t; if (--left === 0) U.uScan.value = 1; });
   load(name, 'tDet'); load(name + '_n', 'tNrm');
   const L = tile * 256, det = o.det ?? 1, bump = o.bump ?? 1, shine = o.shine ?? 0;
   const before = mat.onBeforeCompile;
@@ -1216,7 +1202,7 @@ function scanned(mat, name, tile, o = {}) {
 // v up) and seen from above on tops, and its relief tilts the light on every face.
 function faceScan(mat, name, tile, o = {}) {
   const U = { tFDet: { value: null }, tFNrm: { value: null }, uFScan: { value: 0 } }; let left = 2;
-  const load = (f, slot) => bigTex(`textures/${f}.webp`, t => { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = renderer.capabilities.getMaxAnisotropy(); }, t => { U[slot].value = t; if (--left === 0) U.uFScan.value = 1; });
+  const load = (f, slot) => bigTex(`textures/${f}.webp`, t => { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = renderer.capabilities.getMaxAnisotropy(); t.needsUpdate = true; U[slot].value = t; if (--left === 0) U.uFScan.value = 1; });
   load(name, 'tFDet'); load(name + '_n', 'tFNrm');
   const L = tile * 256, det = o.det ?? 1, bump = o.bump ?? 1, shine = o.shine ?? 0;
   const before = mat.onBeforeCompile;
@@ -1387,7 +1373,7 @@ GRASS.mask = new THREE.WebGLRenderTarget(512, 512, { depthBuffer: true, generate
 GRASS.maskCam = new THREE.OrthographicCamera(-GRASS.span / 2, GRASS.span / 2, GRASS.span / 2, -GRASS.span / 2, 1, 600);
 GRASS.maskScene = new THREE.Scene(); GRASS.maskScene.overrideMaterial = new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.DoubleSide });
 GRASS.U = { tGrass: { value: null }, tGMask: { value: GRASS.mask.texture }, uGWin: { value: new THREE.Vector4(0, 0, 0, 0) }, uGCam: { value: new THREE.Vector3() }, uGN: { value: GRASS.N }, uGCell: { value: GRASS.cell }, uGR: { value: GRASS.R } };
-bigTex('textures/grass_card.webp', t => { t.encoding = THREE.sRGBEncoding; t.anisotropy = 4; }, t => { GRASS.U.tGrass.value = t; GRASS.mesh.visible = true; });
+bigTex('textures/grass_card.webp', t => { t.encoding = THREE.sRGBEncoding; t.anisotropy = 4; GRASS.U.tGrass.value = t; GRASS.mesh.visible = true; });
 { const pg = new THREE.PlaneGeometry(1, 1), g = new THREE.InstancedBufferGeometry(); g.index = pg.index; g.setAttribute('position', pg.attributes.position); g.setAttribute('uv', pg.attributes.uv); g.setAttribute('normal', pg.attributes.normal);
   g.setAttribute('aIdx', new THREE.InstancedBufferAttribute(Float32Array.from({ length: GRASS.N * GRASS.N }, (_, i) => i), 1)); g.instanceCount = GRASS.N * GRASS.N;
   const m = lit(new THREE.MeshStandardMaterial({ roughness: 1, side: THREE.DoubleSide }), 'grasscard'), b = m.onBeforeCompile;
@@ -3457,7 +3443,7 @@ const TREE_GEO = (() => {
 // times the measured bark colour (stored at half value, hence x2) and its bump map in the light.
 function barkMaterial() {
   const m = std({ color: 0x5e554b, roughness: 1 }, 'bark');
-  const set = (f, slot) => bigTex(`textures/${f}.webp`, t => { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(2, 8); }, t => { m[slot] = t; if (slot === 'map') m.color.multiplyScalar(2); m.needsUpdate = true; });
+  const set = (f, slot) => bigTex(`textures/${f}.webp`, t => { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(2, 8); m[slot] = t; if (slot === 'map') m.color.multiplyScalar(2); m.needsUpdate = true; });
   set('bark_brown_02', 'map'); set('bark_brown_02_n', 'normalMap');
   return m;
 }
@@ -3679,7 +3665,7 @@ const IMPOSTOR = {
 // at the pick screen (VENUE_TEX, from the circuit's setting) and again from the scenery itself (what it really plants).
 const LAZY = {}, want = keys => { for (const k of keys) if (LAZY[k]) { LAZY[k](); LAZY[k] = null; } };
 const IMP_TEX = Object.fromEntries(Object.entries(IMPOSTOR).map(([key, S]) => { const U = { tImpA: { value: null }, tImpN: { value: null } };
-  LAZY[key] = () => { for (const [f, slot, srgb] of [[S.file, 'tImpA', true], [S.file + '_n', 'tImpN', false]]) bigTex(`textures/${f}.webp`, t => { if (srgb) t.encoding = THREE.sRGBEncoding; t.anisotropy = 4; }, t => { U[slot].value = t; }); };
+  LAZY[key] = () => { for (const [f, slot, srgb] of [[S.file, 'tImpA', true], [S.file + '_n', 'tImpN', false]]) bigTex(`textures/${f}.webp`, t => { if (srgb) t.encoding = THREE.sRGBEncoding; t.anisotropy = 4; U[slot].value = t; }); };
   return [key, U]; }));
 const WOOD = ['imp_jac', 'imp_broad1', 'imp_broad2', 'imp_fir1', 'imp_fir2'], PARK = [...WOOD, 'imp_shrub1', 'imp_shrub2'];
 const VENUE_TEX = { parkland: PARK, forest: WOOD, alpine: WOOD, desert: ['imp_quiver', 'imp_searsia', 'imp_shrub1', 'imp_shrub2'], city: [...PARK, 'facade'], coast: [...Object.keys(IMPOSTOR), 'facade'] };
@@ -4090,7 +4076,7 @@ const TEAM_COLS = [0xd8423a, 0x1d3b6e, 0xf28a1a, 0x0a8a7a, 0xc8c8c8, 0x2a2d31, 0
 // plaster brightness, so a building's own colour replaces it at the same value.
 const FAC_PLASTER = 0.168;
 const FAC_SCAN = { tFacA: { value: null }, tFacN: { value: null }, uFacScan: { value: 0 } };
-LAZY.facade = () => { let left = 2; for (const [f, slot, srgb] of [['facade', 'tFacA', true], ['facade_n', 'tFacN', false]]) bigTex(`textures/${f}.webp`, t => { if (srgb) t.encoding = THREE.sRGBEncoding; t.anisotropy = 8; }, t => { FAC_SCAN[slot].value = t; if (--left === 0) FAC_SCAN.uFacScan.value = 1; }); }
+LAZY.facade = () => { let left = 2; for (const [f, slot, srgb] of [['facade', 'tFacA', true], ['facade_n', 'tFacN', false]]) bigTex(`textures/${f}.webp`, t => { if (srgb) t.encoding = THREE.sRGBEncoding; t.anisotropy = 8; FAC_SCAN[slot].value = t; if (--left === 0) FAC_SCAN.uFacScan.value = 1; }); }
 // Building fronts, drawn on plain boxes (PROP.box) by the shader: each face knows its own size in metres from the
 // instance's scale, so storeys and bays come out at real sizes on any building. style 0: office tower, a glass
 // curtain wall on a 1.5 m mullion grid with dark spandrel glass at each floor slab; 1: Mediterranean town house,
@@ -9200,7 +9186,7 @@ function rewindStep() {
 // ---------- Main loop ----------
 let last = performance.now(), carAcc = 0, lightsPlan = null, soundHinted = false;
 function frame(now) {
-  requestAnimationFrame(frame); skyTick(SKYV.q.perFrame); if (UPLOADS.length) uploadStep();
+  requestAnimationFrame(frame); skyTick(SKYV.q.perFrame); if (UPLOADS.length) renderer.initTexture(UPLOADS.shift());
   const t0 = performance.now(), rawDt = now - last, dt = clamp(rawDt / 1000, 0, 0.05); last = Math.max(last, now); phaseT += dt;   // time never runs backwards (a frame stamped before the last would undo the springs and blow them up)
   if (msgTimer > 0) { msgTimer -= dt; if (msgTimer <= 0) $('#msg').className = ''; }
   if (awardTimer > 0) { awardTimer -= dt; if (awardTimer <= 0) $('#award').className = 'panel'; }
