@@ -3108,17 +3108,18 @@ function simulate(seed, n, line) { const B = makeBand(seed, n); while (!B.settle
 // The drop is deterministic, so it is run once, before you see it; if this band would land unbuildable, the next
 // variation of it is used. The run is recorded (rec: the band after every step, at display precision), so the drop you
 // watch is a replay with no physics while it falls, and the circuit it lands as (T, racing line to come) is already built.
-function prepareBand(seed, n) {
+function* prepSteps(seed, n) {   // prepareBand in slices: one 1/120 s step of the drop each, then the circuit laid out in one
   let first = null;
   for (let k = 0; k < 6; k++) {
     const s2 = seed + k * 100000; if (s2 > 999999) break;
     const B = makeBand(s2, n), rec = [];
-    while (!B.settled) { bandStep(B); const f = new Float32Array(n * 3 + B.ne * 4); f.set(B.x); f.set(B.y, n); f.set(B.z, 2 * n); f.set(B.q, 3 * n); rec.push(f); }
+    while (!B.settled) { bandStep(B); const f = new Float32Array(n * 3 + B.ne * 4); f.set(B.x); f.set(B.y, n); f.set(B.z, 2 * n); f.set(B.q, 3 * n); rec.push(f); yield; }
     const P = { seed: s2, n, B, rec, T: buildTrack(B, false), k: 0 };
-    if (trackOK(P.T)) return P; first = first || P;
+    if (trackOK(P.T)) return P; first = first || P; yield;
   }
   return first;
 }
+function prepareBand(seed, n, job = prepSteps(seed, n)) { for (;;) { const r = job.next(); if (r.done) return r.value; } }   // job: one already begun
 function replayStep() {   // the drop, one 1/120 s step: the recorded band, then the real one once it has settled
   const f = prep.rec[prep.k++], n = band.n; band.x.set(f.subarray(0, n)); band.y.set(f.subarray(n, 2 * n)); band.z.set(f.subarray(2 * n, 3 * n)); band.q.set(f.subarray(3 * n)); band.t = prep.k / 120;
   if (prep.k === prep.rec.length) band = prep.B;
@@ -8243,9 +8244,19 @@ const lapKey = () => 'rbgp-' + codeOf() + (weather === 'dry' ? '' : '-' + weathe
 const linkOf = () => codeOf() + (weather === 'dry' ? '' : '-' + weather);
 const featuredNow = () => FEATURED.find(f => f.code === codeOf());
 function setSize(k) { sizeKey = k; document.querySelectorAll('#sizeSeg button').forEach(x => x.setAttribute('aria-pressed', String(x.dataset.size === k))); }
+// The next random band is dropped ahead, in the start screen's idle moments (stepAhead), so New band shows it at once
+// instead of freezing while it falls. ahead: { seed, n, job, P (once it has landed) }.
+let ahead = null;
+const randomSeed = () => ahead && ahead.n === SIZES[sizeKey] ? ahead.seed : Math.floor(Math.random() * 99999) + 1;
+function stepAhead() {   // one slice; true once there is nothing left to do
+  const n = SIZES[sizeKey]; if (!ahead || ahead.n !== n) ahead = { seed: Math.floor(Math.random() * 99999) + 1, n, job: null, P: null };
+  if (ahead.P) return true;
+  const r = (ahead.job ||= prepSteps(ahead.seed, n)).next(); if (r.done) ahead.P = r.value; return false;
+}
 function newBand(newSeed) {
   if (newSeed != null) seed = newSeed;
-  prep = prepareBand(seed, SIZES[sizeKey]); seed = prep.seed; want(VENUE_TEX[prep.T.venue]);
+  const n = SIZES[sizeKey], a = ahead && ahead.seed === seed && ahead.n === n ? ahead : null; if (a) ahead = null;
+  prep = a && a.P || prepareBand(seed, n, a && a.job || undefined); seed = prep.seed; want(VENUE_TEX[prep.T.venue]);
   band = makeBand(seed, SIZES[sizeKey]);
   disposeTrack(); setLand(band.land);
   drawBand(band);
@@ -8269,7 +8280,10 @@ function drop() { initAudio(); if (!prep || prep.seed !== seed || prep.n !== SIZ
 // (T.stage: the ground's verges, the tunnel's lighting, the haze) waits until the band has settled, when it all
 // appears at once. So the circuit appears the moment the band comes to rest: the wait is the fall and nothing else.
 const LAND_WAIT = 'wait', LAND_MS = 4;   // a step starts only while the frame has spent under this on them
-function stepLand() { const job = prep.land ||= landSteps(prep); for (const t0 = performance.now(); performance.now() - t0 < LAND_MS;) { const r = job.next(); if (r.done || r.value === LAND_WAIT) break; } }
+function stepLand(idle) {   // idle (the start screen): once this band's circuit is waiting for its drop, the next band's drop
+  const job = prep.land ||= landSteps(prep);
+  for (const t0 = performance.now(); performance.now() - t0 < LAND_MS;) { const r = job.next(); if ((r.done || r.value === LAND_WAIT) && (!idle || stepAhead())) break; }
+}
 function* landSteps(prep) {
   const T = prep.T; if (!T.VT) for (const _ of lineSteps(T)) yield;   // the racing line first
   T.stage = []; yield;
@@ -9065,7 +9079,7 @@ function frame(now) {
   pollPads(now); padActions();
   switch (phase) {
     case 'pick': case 'settings': case 'featured': case 'chase': {
-      if (phaseT > 0.5) stepLand();   // the circuit, built while you choose
+      if (phaseT > 0.5) stepLand(true);   // the circuit, built while you choose
       applyPose(overviewPose(dt), camSnap ? 1 : follow(dt)); camSnap = false; break;
     }
     case 'dropping': {
@@ -9311,7 +9325,7 @@ function setAids(a) { aids = a; input.aids = a; store.set('rbgp-aids', a); docum
 document.querySelectorAll('#aidsSeg button').forEach(b => b.addEventListener('click', () => setAids(b.dataset.aids)));
 setAids(aids);
 $('#raceAgainBtn').addEventListener('click', () => { flyFrom = null; startRace(); setPhase('countdown'); });
-$('#resultsNewBtn').addEventListener('click', () => newBand(Math.floor(Math.random() * 99999) + 1));
+$('#resultsNewBtn').addEventListener('click', () => newBand(randomSeed()));
 function drawFeatured() {   // each featured band shows your pace on it, like a campaign map
   $('#featList').innerHTML = FEATURED.map(f => { const g = (store.get('rbgp-' + f.code) || {}).gap;
     return `<button data-code="${f.code}" aria-current="${f.code === codeOf()}"><svg viewBox="0 0 56 56" aria-hidden="true"><path class="rd" d="${f.map}"/><path class="gap" d="${f.up}"/><path class="up" d="${f.up}"/></svg>`
@@ -9328,13 +9342,13 @@ document.querySelectorAll('.shareBtn').forEach(b => b.addEventListener('click', 
 $('#chaseList').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; const [sz, sd, wx] = b.dataset.code.split('-'); setSize(sz); weather = wx || 'dry'; newBand(+sd); });
 $('#chaseList').addEventListener('focusin', e => e.target.scrollIntoView({ block: 'nearest' }));
 $('#featBack').addEventListener('click', () => setPhase('pick'));
-$('#rerollBtn').addEventListener('click', () => newBand(Math.floor(Math.random() * 99999) + 1));
+$('#rerollBtn').addEventListener('click', () => newBand(randomSeed()));
 $('#dropBtn').addEventListener('click', drop);
-$('#againBtn').addEventListener('click', () => { newBand(Math.floor(Math.random() * 99999) + 1); drop(); });
+$('#againBtn').addEventListener('click', () => { newBand(randomSeed()); drop(); });
 $('#raceBtn').addEventListener('click', startRace);
 $('#resumeBtn').addEventListener('click', () => setPhase('racing'));
 $('#restartBtn').addEventListener('click', () => { flyFrom = null; startRace(); setPhase('countdown'); });
-$('#newBandBtn').addEventListener('click', () => newBand(Math.floor(Math.random() * 99999) + 1));
+$('#newBandBtn').addEventListener('click', () => newBand(randomSeed()));
 function toggleLine() { showLine = !showLine; wake(); store.set('rbgp-line', showLine); syncOpts(); if (phase !== 'paused') flash(showLine ? 'Braking line on' : 'Braking line off', false, 900); }
 function setGearbox(b) {
   gearbox = b; store.set('rbgp-gearbox', b); syncBox(); if (car && !car.drv) fitGearbox(car);
@@ -9362,7 +9376,7 @@ document.addEventListener('visibilitychange', () => { if (document.hidden && pha
 function fromHash() {
   const m = /^#([sml])-(\d{1,6})(?:-(showers|storm))?$/.exec(location.hash);
   if (m) { setSize(m[1]); weather = m[3] || 'dry'; return +m[2]; }
-  return Math.floor(Math.random() * 99999) + 1;
+  return randomSeed();
 }
 newBand(fromHash());
 requestAnimationFrame(frame);
