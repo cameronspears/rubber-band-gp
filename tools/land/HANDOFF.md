@@ -199,3 +199,4 @@ Not done: section 7 (cliffs, the l-5736 ledge, hangs). The l-5736 ledge is 0.51 
 - **Cliffs:** retaining walls now also run beside decks (`retainOf` no longer skips span samples). rem.txt is at 0 to 1.
 - **`T.dbg = { EMB, CAP, CUT, EI, CI }`** is set by groundSteps: which stretch set each square's limits.
 - Full-bench totals before this section's changes: cliffs 66, creases 608, hangs 12, ledges 4, pokes 0 over 7,500 maps (it was 190 / 820 / 12 / 4 / 0).
+- **Full bench after everything in this section** (7,500 maps): cliffs 34, creases 443, hangs 0, underlumps 0, pokes 0, decks 0, ledges 11 on 4 maps (l-4216 6, l-2231 3, l-1703 1, l-2131 1), maps with any problem 295. The ledges rose from 4 because road on low fill is now judged as road on the ground: an edge standing 0.5 m over the land counts, where a deck's side did not. Each gets groundEdges' retaining wall in the game.
