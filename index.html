@@ -3109,7 +3109,6 @@ function prepareBand(seed, n) {
   }
   return first;
 }
-const withLine = P => { if (!P.T.VT) for (const _ of (P.lineJob ||= lineSteps(P.T))); return P.T; };   // buildTrack(B, true), finished (what the pick screen started, if anything)
 function replayStep() {   // the drop, one 1/120 s step: the recorded band, then the real one once it has settled
   const f = prep.rec[prep.k++], n = band.n; band.x.set(f.subarray(0, n)); band.y.set(f.subarray(n, 2 * n)); band.z.set(f.subarray(2 * n, 3 * n)); band.q.set(f.subarray(3 * n)); band.t = prep.k / 120;
   if (prep.k === prep.rec.length) band = prep.B;
@@ -8203,7 +8202,7 @@ function updateAudio(active) {
 
 // ---------- Game state ----------
 // One named stage owns everything: pick -> dropping -> reveal -> track -> flyin -> countdown -> racing (<-> paused) -> results (a race ends when you take the flag) (<-> replay)
-let phase = 'pick', phaseT = 0, landJob = null;
+let phase = 'pick', phaseT = 0;
 const phaseIs = (...p) => p.includes(phase);
 let sizeKey = 'm', seed = 0, band = null, prep = null, track = null, car = null, carMesh = null, ghostMesh = null, race = null;
 let rivalMesh = null, rivalGhost = null, chaseK = -1;   // solo: the next rival's lap on this band, as a ghost
@@ -8221,7 +8220,7 @@ let lap = null;  // per-race timing state
 const cards = { pick: '#pickCard', settings: '#settingsCard', featured: '#featCard', chase: '#chaseCard', dropping: '#dropCard', track: '#trackCard', paused: '#pauseCard', setup: '#setupCard', results: '#resultsCard', replay: '#replayCard' };
 const FOCUS = { pick: '#dropBtn', settings: '#settingsCard .opt', featured: '#featList [aria-current="true"]', chase: '#chaseList button', track: '#raceBtn', paused: '#resumeBtn', setup: '#setupSkip', results: '#raceAgainBtn', replay: '#replayBackBtn' };
 function setPhase(p) {
-  phase = p; phaseT = 0; landJob = null; wake(); shadersReady();   // reports any shader that failed since
+  phase = p; phaseT = 0; wake(); shadersReady();   // reports any shader that failed since
   for (const [k, sel] of Object.entries(cards)) $(sel).hidden = k !== p;
   $('#hud').hidden = !phaseIs('countdown', 'racing', 'paused');
   $('#lights').hidden = !phaseIs('countdown'); $('#strip').hidden = phaseIs('countdown');   // the start lights own the top of the screen
@@ -8238,12 +8237,6 @@ function newBand(newSeed) {
   if (newSeed != null) seed = newSeed;
   prep = prepareBand(seed, SIZES[sizeKey]); seed = prep.seed; want(VENUE_TEX[prep.T.venue]);
   band = makeBand(seed, SIZES[sizeKey]);
-  { const P = prep, step = () => {   // the racing line while you choose, LAND_MS a frame, so the landing doesn't wait for it
-      if (P !== prep || P.T.VT || !phaseIs('pick', 'settings', 'featured', 'chase')) return;
-      const job = P.lineJob ||= lineSteps(P.T), t0 = performance.now();
-      while (performance.now() - t0 < LAND_MS) if (job.next().done) return;
-      requestAnimationFrame(step); };
-    setTimeout(step, 500); }
   disposeTrack(); setLand(band.land);
   drawBand(band);
   const c = bandCenter(band); overview.x = c.x; overview.z = c.z; overview.ext = c.ext; overview.y = c.y; overview.span = c.span; overview.a = band.yaw + Math.PI / 4;   // three-quarter view of the hanging loop
@@ -8260,13 +8253,16 @@ function disposeTrack() {
   clearRivals(); track = null; car = null; race = null; lineMesh = null;
 }
 function drop() { initAudio(); if (!prep || prep.seed !== seed || prep.n !== SIZES[sizeKey] || !prep.rec) prep = prepareBand(seed, SIZES[sizeKey]); prep.k = 0; band = makeBand(seed, SIZES[sizeKey]); setLand(band.land); drawBand(band); simAcc = 0; $('#dropStatus').textContent = 'Falling…'; setPhase('dropping'); }
-// The circuit is built while the band is still falling: the drop was run ahead (prep), so where it lands is known.
-// The build is sliced into small steps (landJob, stepped a few milliseconds a frame by the dropping phase and dropped
-// if that phase ends), and whatever it changes on screen (T.stage: the ground's verges, the tunnel's lighting, the
-// haze) waits until the band has settled, when it all appears at once.
+// The circuit is built before the band lands: the drop was run ahead (prep), so where it lands is known from the moment
+// the band hangs on the start screen. The build is sliced into small steps (prep.land, stepped a few milliseconds a
+// frame while you choose and while the band falls; a new band starts a new one), and whatever it changes on screen
+// (T.stage: the ground's verges, the tunnel's lighting, the haze) waits until the band has settled, when it all
+// appears at once. So the circuit appears the moment the band comes to rest: the wait is the fall and nothing else.
 const LAND_WAIT = 'wait', LAND_MS = 4;   // a step starts only while the frame has spent under this on them
-function* landSteps() {
-  const T = withLine(prep); T.stage = []; yield;
+function stepLand() { const job = prep.land ||= landSteps(prep); for (const t0 = performance.now(); performance.now() - t0 < LAND_MS;) { const r = job.next(); if (r.done || r.value === LAND_WAIT) break; } }
+function* landSteps(prep) {
+  const T = prep.T; if (!T.VT) for (const _ of lineSteps(T)) yield;   // the racing line first
+  T.stage = []; yield;
   yield* groundSteps(T);   // the ground grid, otherwise built when first asked for
   const g = yield* buildTrackMeshes(T); yield;
   const land = landGeo(prep.B.land, T);
@@ -9059,7 +9055,7 @@ function frame(now) {
   pollPads(now); padActions();
   switch (phase) {
     case 'pick': case 'settings': case 'featured': case 'chase': {
-      
+      if (phaseT > 0.5) stepLand();   // the circuit, built while you choose
       applyPose(overviewPose(dt), camSnap ? 1 : follow(dt)); camSnap = false; break;
     }
     case 'dropping': {
@@ -9069,8 +9065,7 @@ function frame(now) {
       if (band.t > 0.6) $('#dropStatus').textContent = 'Settling…';
       const c = bandCenter(band, true); overview.x += (c.x - overview.x) * dt; overview.z += (c.z - overview.z) * dt; overview.ext += (c.ext - overview.ext) * dt; overview.y += (c.y - overview.y) * Math.min(1, dt * 4); overview.span += (c.span - overview.span) * Math.min(1, dt * 4);
       applyPose(overviewPose(dt), follow(dt, 5));
-      landJob = landJob || landSteps();   // the last step moves on to the reveal
-      for (const t0 = performance.now(); performance.now() - t0 < LAND_MS;) { const r = landJob.next(); if (r.done || r.value === LAND_WAIT) break; }
+      stepLand();   // the last step moves on to the reveal
       break;
     }
     case 'reveal': {
