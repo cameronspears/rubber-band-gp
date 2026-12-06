@@ -17,7 +17,7 @@ export async function launch({ port, tag, flags, tries = 50, soft = false, onEve
   ws.onmessage = e => { const m = JSON.parse(e.data); if (pend.has(m.id)) { pend.get(m.id)(m); pend.delete(m.id); }
     if (m.method === 'Runtime.exceptionThrown') console.log('  page error:', m.params.exceptionDetails.exception?.description || m.params.exceptionDetails.text);
     if (onEvent) onEvent(m); };
-  const send = (method, params = {}, sessionId) => new Promise(r => { const i = ++id; pend.set(i, r); ws.send(JSON.stringify({ id: i, method, params, sessionId })); });   // sessionId: a worker attached with Target.setAutoAttach (flatten)
+  const send = (method, params = {}) => new Promise(r => { const i = ++id; pend.set(i, r); ws.send(JSON.stringify({ id: i, method, params })); });
   const ev = async expr => { const m = await send('Runtime.evaluate', { expression: expr, awaitPromise: true, returnByValue: true });
     if (m.error) throw new Error('page: ' + m.error.message);   // e.g. the tab crashed
     if (m.result.exceptionDetails) throw new Error(why(m.result.exceptionDetails)); return m.result.result.value; };
