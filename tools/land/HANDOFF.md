@@ -128,7 +128,7 @@ All tools run from the repo root. Copy the repo to a folder per version (e.g. `v
   - `rbad.txt`: 45 maps that a past change broke. Now 3 cliffs.
   - `okset.txt`: 106 maps that were clean, a regression guard. Now 0.
   - `rem.txt`: 42 hard leftovers. Now 34 cliffs, 4 ledges, 1 underlump.
-- **`node tools/land/all.mjs <root> <out.json>`**: all 7,500 maps (s 500, m 1000, l 6000). About 80 minutes on 4 cores. Raise the parallelism on a bigger machine. **Mandatory before shipping any grading change.**
+- **`node tools/land/all.mjs <root> <out.json>`**: all 7,500 maps (s 500, m 1000, l 6000). About 80 minutes on 4 cores before the grader was sped up (README, "The circuit is ready when the band lands"); about 2.5 times faster since (16 large drops: 25 s to 10 s), not re-timed in full. Raise the parallelism on a bigger machine. **Mandatory before shipping any grading change.**
 - **`node tools/land/above.mjs <root> <code> 0`**: loads the real game in Playwright and raycasts down at every road sample. It reports any drawn mesh (hill layer, pads, walls) above the road. `liveabove.mjs x <code> 0` does the same against the live site. Needs `playwright` installed; output files go to `$OUT` or `./`.
   - **Why it matters:** the bench measures only `groundAt`. Cameron's "earth on the road" reports came from drawn meshes the bench can't see.
   - **Unfinished:** the live check after the last ship. The run was too slow on the cloud box. Run it on l-3770, m-27875 and s-79510.
@@ -200,3 +200,14 @@ Not done: section 7 (cliffs, the l-5736 ledge, hangs). The l-5736 ledge is 0.51 
 - **`T.dbg = { EMB, CAP, CUT, EI, CI }`** is set by groundSteps: which stretch set each square's limits.
 - Full-bench totals before this section's changes: cliffs 66, creases 608, hangs 12, ledges 4, pokes 0 over 7,500 maps (it was 190 / 820 / 12 / 4 / 0).
 - **Full bench after everything in this section** (7,500 maps): cliffs 34, creases 443, hangs 0, underlumps 0, pokes 0, decks 0, ledges 11 on 4 maps (l-4216 6, l-2231 3, l-1703 1, l-2131 1), maps with any problem 295. The ledges rose from 4 because road on low fill is now judged as road on the ground: an edge standing 0.5 m over the land counts, where a deck's side did not. Each gets groundEdges' retaining wall in the game.
+
+## 12. Update: the grader's speed (6 December 2026)
+
+- `groundSteps` gives the same ground, bit for bit, about 3 times faster. Checked by fingerprint on 789 maps (road arrays, racing line, `T.gg.H`, `T.GW`, `T.span`), and on 12 full builds in Chrome after the scenery's regrade.
+- **What to know before editing it:**
+  - `put` reads each stretch's values once, above its loops. Its bank test first uses `max(ov, lat)` in place of the true distance: that is never smaller, so it only skips squares the bank could not win.
+  - `hyp(a, b)` is `Math.hypot` for two non-negative lengths, written out as V8 computes it. Don't swap it for `Math.sqrt(a * a + b * b)`: the last digit differs and maps change.
+  - `T.gFirst` is the last grade's first pass (before any round). A later grade on the same grid copies it and redoes only the squares reached by stretches whose shelf (`RUN`), span, under-span clearance or road height changed. `buildTrackMeshes` frees it after the scenery.
+  - `redo(i, only, rows)` resets every square stretch `i` reaches; the rounds and the kept first pass both use it.
+- `prepareBand`'s room check lists the other parts of the lap near each trap once (`others`), then tests each metre against that list.
+- `indexTrack`'s grid is a flat table in lap order: `T.gap` visits samples in the same order as before.

@@ -982,6 +982,8 @@ tools/shot-bench.mjs        Photographs fixed shots round the car on the grid, a
 tools/photo-score.py        Scores shots as photo or game with CLIP ViT-L/14, and the paired change between two runs
 tools/fit-grade.py          Fits the colour grade to reference photos: lightness, contrast, shadows, strongest colours, colourfulness, road colour
 tools/sky-encode.py         Turns a photographed sky (.hdr) into the game's dawn and sunset sky textures
+tools/engine.mjs            Shared by the benches: cuts the game's own code out of index.html and runs it in Node
+tools/chrome.mjs            Shared by the benches that need a browser: starts Chrome and talks to it
 textures/                   Photo-scanned ground, road, gravel, bark, shutters and facades (CC0), and the tree atlases, 27 MB
 lib/three.min.js            three.js r147 with its Sky and Pass examples, served with the game (one file, no CDN), patched to compile shaders in parallel
 lib/helmet.js               The driver's helmet shape (CC BY 4.0, see Credits), 136 KB, made by tools/helmet-convert.mjs
@@ -1168,7 +1170,7 @@ The fix is a sky light volume baked for each circuit as it appears (`bakeSkyLigh
 
 The whole scene is merged into one mesh for the bake, with each surface's colour on its vertices, so each photo is 2 draw calls instead of about 280. The bake takes about 0.4 to 0.6 s on an Apple M4, so it runs 2 photos a frame while the circuit is revealed (1 on phones) and its light fades in over 0.4 s when done.
 
-The whole landing is spread the same way. The circuit is built while the band is still falling, in 4 ms slices a frame, and is put on screen the moment it lands (the ground grid is worked out once instead of once per lake or car park). The fall itself is simulated before you press Drop and played back, so the build has the frames to itself. Every shader it needs, its kerbs, gravel, close trees and big screen included, is compiled on the start screen. The tree atlases are decoded off the main thread and sent to the GPU one a frame. Only the setting you're in downloads its trees and building fronts: a desert circuit fetches 11.7 MB of textures instead of all 27.9 MB, a forest one 18.5 MB. Measured on l-993 in Chrome on an M4, the longest frame from pressing Drop to the finished circuit went from 3.1 s to 0.33 s on the first circuit of a visit, and from 1.9 s to 0.4 s on the next. The per-frame cost is the same as before: the volume keeps its size and the shader reads it the same way.
+The whole landing is spread the same way. The circuit is built in slices of a few milliseconds a frame, starting while you are still on the start screen, and is put on screen the moment the band lands (see [The circuit is ready when the band lands](#the-circuit-is-ready-when-the-band-lands)). The fall itself is simulated before you press Drop and played back, so the build has the frames to itself. Every shader it needs, its kerbs, gravel, close trees and big screen included, is compiled on the start screen. The tree atlases are decoded off the main thread and sent to the GPU one a frame. Only the setting you're in downloads its trees and building fronts: a desert circuit fetches 11.7 MB of textures instead of all 27.9 MB, a forest one 18.5 MB. Measured on l-993 in Chrome on an M4, the longest frame from pressing Drop to the finished circuit went from 3.1 s to 0.33 s on the first circuit of a visit, and from 1.9 s to 0.4 s on the next. The per-frame cost is the same as before: the volume keeps its size and the shader reads it the same way.
 
 Still off: the city circuit reads about 0.3 stops too dark on its open road and walls, and single points can be off by up to half a stop, because 96 directions sometimes miss a small, bright, sunlit patch.
 
@@ -1367,6 +1369,33 @@ What changed:
 **Sharp on a Retina screen.** The finished image used to be 1.5x and the browser stretched it to the screen's 2x, which softened everything. Now the last pass draws every screen pixel itself and sharpens as it upscales, with the contrast-adaptive sharpening from AMD's FSR 1 (RCAS): fine detail gets crisper, strong edges are left alone so nothing rings. The temporal pass keeps its history at 1.5x, since at full size it cost 3.4 ms more. Measured detail at screen size (mean edge contrast): 2.1 to 2.5 times higher, for about 1 ms (city 9.1 ms, parkland 8.5, forest 9.1, with the scanned scenery).
 
 Triangles per frame fell from 4.4 to 5.2 million to 0.4 to 2.2 million. Still not tested: phones, and long sessions on a warm Air.
+
+### The circuit is ready when the band lands
+
+After you let go, the only thing worth waiting for is the band's fall. It used to take longer: the circuit was built in 4 ms slices a frame while the band fell, and a big circuit's build ran on for seconds after the band lay still. Now the wait is the fall and, on the biggest circuits if you drop within a few seconds, a fraction of a second more.
+
+| What you wait for | Before | Now |
+|---|---|---|
+| Band lying still to circuit on screen, M4 (`m-204`, `l-1`, `l-2829`; dropped 3 s after the start screen appears) | 0.3 s, 4.0 s, 10.7 s | 0 s, 0 s, 0.3 s |
+| The same on a computer a quarter as fast (Chrome's 4x CPU slowdown; `m-204`, `l-2829`, `l-993`) | 4.3 s, 22.4 s, 5.1 s | 0 s, 3.2 s, 0 s |
+| **New band**: the freeze on the click (average of 9 clicks before and 12 now, small to large bands) | 554 ms | 71 ms |
+| Longest single step of a seaside circuit's build (`l-993`: the band stuttered as it fell) | 396 ms | 80 ms |
+| Building a circuit, start to finish, in Chrome (12 circuits) | 18.9 s | 10.2 s |
+| The same code without the scenery, in Node (12 circuits: drop, road, racing line, ground) | 16.3 s | 6.8 s |
+
+What changed:
+- **Built while you choose.** The drop is simulated before you press anything, so where the band will land is known from the moment it hangs on the start screen. The whole circuit is now built there, in the background, and waits for the band. Before, only the racing line was.
+- **The next band is dropped ahead.** New band used to simulate the drop on the click. Now the start screen drops the next random band in its idle moments, so the click only has to show it.
+- **The slices fit what is on screen.** 4 ms a frame while the band falls, which is the show. 16 ms on the start screen, where only a slow orbit moves. 40 ms once the band lies still and the build is all that is left. At a flat 4 ms a slow computer spent most of each frame doing nothing.
+- **The ground grader does less.** Shaping the ground was half the build. Each stretch of road now reads its own numbers once instead of once per square of ground, the bank's square root is taken only where it could change the answer, and it is worked out with a multiply and a square root instead of `Math.hypot`, which browsers run as a slow general routine (same digits). When the ground is graded again because a gravel trap or the service road had to give way, the first pass is kept and only the squares near what changed are redone.
+- **The run-off room check looks once per trap.** It used to search 300 m around every metre of every gravel trap. Now it lists the other parts of the lap near a trap once and tests each metre against that list.
+- **The seaside hills build four rows a step** instead of in one go.
+
+**Every circuit is the same as before, bit for bit.** 789 drops (600 across all three sizes, plus the 189 hard cases in `tools/land/`) give the same road, racing line and ground grid, compared by fingerprint, and 12 circuits built in Chrome end with the same ground after the scenery's regrading. A band dropped ahead is identical to the same band opened from its link. `escape-bench` passes on all 11 featured tracks, and `edge-bench` reports the same as before on the three tracks compared (`m-204`, `s-572`, `l-77`): the same edges, and the same 4, 3 and 8 open kerb edges it already reported before this work.
+
+The benches that drop thousands of bands got faster with it: `terrain-bench` on 16 large drops went from 25 s to 10 s with the same output.
+
+Not changed: the frame rate (the frame is 85% waiting on the graphics card, and that work was already tuned above), and the textures' upload to the graphics card, which still costs about 30 ms a texture, one a frame, on the start screen. Not measured: real phones.
 
 ### Fans who watch the race
 
