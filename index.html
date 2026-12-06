@@ -1996,7 +1996,7 @@ function governRes(dt, cpu, now) {   // dt: ms since the last frame, cpu: ms thi
   // The last gear, in a race or its replay: when even the smallest picture can't hold 60, or the page's own thread is the
   // limit, every other frame is made from the last one (showFrame) and the picture goes back to full size. Every 45 s it
   // tries a second of drawing them all, at the smallest size, and stays there if that holds.
-  const moving = phaseIs('racing', 'replay'); if (!moving) gov.rate = 'full';
+  const moving = phase === 'replay' || phase === 'racing' && camMode !== 1; if (!moving) gov.rate = 'full';   // not from the T-cam: the road rushes past so close that a made frame was no nearer the real one than the last frame shown again (measured)
   if (gov.rate === 'half') { if (now > gov.retry) { gov.rate = 'trial'; gov.pr = gov.min; resize(); } else if (slow && gov.pr > gov.min) { gov.pr = Math.max(gov.min, gov.pr - 0.05); resize(); } return; }   // still short in the last gear: a smaller picture as well
   if (gov.rate === 'trial') { gov.rate = slow ? 'half' : 'full'; gov.retry = now + 45000; gov.mode = 'free'; gov.step = 'hold'; gov.med = med; if (slow) { gov.pr = gov.max; resize(); } return; }
   if (moving && slow && gov.mode === 'capped') { gov.rate = 'half'; gov.retry = now + 45000; gov.mode = 'free'; gov.hold = 0; if (gov.pr !== gov.max) { gov.pr = gov.max; resize(); } return; }   // already found (before the lights, say) that fewer pixels don't help
