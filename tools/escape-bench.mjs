@@ -5,6 +5,7 @@
 //          parapet, the pit lane its wall and garages, a tunnel its walls), or
 //   drop   more than 1 m under the road beside it (a ditch or a bank inside the barrier).
 // It also counts trees standing in a run-off trap or inside the barrier (there should be none).
+// And it measures the highest the ground stands over the pit lane's tarmac (over 0.1 m fails: the lane is buried).
 // Exits 1 if any track has any. The game must be served (python3 -m http.server 8765). One Chrome at a time.
 // Also prints shelfFit [rounds, samples left changed]: buildScenery's regrade must leave the built road as it was.
 //
@@ -28,9 +29,10 @@ const CHECK = `(() => { const T = track, hw = W / 2, B = T.bars, out = [];
     let bi = -1, bd = 1e9; for (let i = 0; i < T.M; i++) { const d = (T.X[i] - s.x) ** 2 + (T.Z[i] - s.z) ** 2; if (d < bd) { bd = d; bi = i; } } if (bd > 110 * 110 || Math.abs(s.y0 - T.groundAt(s.x, s.z)) > 3) continue;
     for (let q = -3; q <= 3; q++) { const i = nl(bi + q), dx = s.x - T.X[i], dz = s.z - T.Z[i]; if (Math.abs(dx * T.TX[i] + dz * T.TZ[i]) > T.ds) continue; const lat = dx * T.NX[i] + dz * T.NZ[i], sg = Math.sign(lat), a = Math.abs(lat), b = B[sg > 0 ? 1 : 0];
       if (T.GW[i] > 0 && T.GS[i] === sg && a < hw + 1.5 + T.GW[i] + 1 || b.ok[i] && a < b.o[i] - 0.5) { trees++; break; } } }
-  const runs = []; for (const r of out) { const l = runs[runs.length - 1]; if (l && l[1] === r[1] && r[0] - l[2] <= 3 && l[3] === r[3]) { l[2] = r[0]; l[4]++; } else runs.push([r[0], r[1], r[0], r[3], 1, r.slice(4)]); } return { n: out.length, trees, street: !!T.street, fit: T.shelfFit, svc: T.svc.map(r => r.on.reduce((a, b) => a + b, 0) * 4), runs: runs.slice(0, 40) }; })()`;
+  let pit = 0; if (T.pitLane) for (let i = 0; i < T.M; i++) { const pl = T.pitLane(i); if (pl) for (const o of [pl[0], (pl[0] + pl[1]) / 2, pl[1]]) pit = Math.max(pit, T.groundAt(T.X[i] + T.NX[i] * o, T.Z[i] + T.NZ[i] * o) - T.E[i] - 0.05); }   // the hill over the pit lane's tarmac (m): its level ground was lost
+  const runs = []; for (const r of out) { const l = runs[runs.length - 1]; if (l && l[1] === r[1] && r[0] - l[2] <= 3 && l[3] === r[3]) { l[2] = r[0]; l[4]++; } else runs.push([r[0], r[1], r[0], r[3], 1, r.slice(4)]); } return { n: out.length, trees, pit: +pit.toFixed(2), street: !!T.street, fit: T.shelfFit, svc: T.svc.map(r => r.on.reduce((a, b) => a + b, 0) * 4), runs: runs.slice(0, 40) }; })()`;
 let bad = 0;
-console.log('seed      escapes  trees  shelfFit  where (first sample, side, last sample, kind, count)');
+console.log('seed      escapes  trees  pit(m)  shelfFit  where (first sample, side, last sample, kind, count)');
 for (const seed of seeds) {   // a fresh Chrome per track: a second track in the same one loads from a warm cache and can time out
   let chrome;
   try {
@@ -42,8 +44,8 @@ for (const seed of seeds) {   // a fresh Chrome per track: a second track in the
     await sleep(800); await ev(`document.getElementById('dropBtn').click()`);
     if (!await until(`phase === 'track'`, 240000)) throw new Error('track never built');
     const r = await ev(CHECK), left = r.fit ? r.fit[1] : 0;
-    console.log(seed.padEnd(9), String(r.n).padStart(7), String(r.trees).padStart(6), ' ', JSON.stringify(r.fit).padEnd(8), r.runs.slice(0, 6).map(q => q.slice(0, 5).join(' ')).join(' | '));
-    if (r.n || left || r.trees) bad++;
+    console.log(seed.padEnd(9), String(r.n).padStart(7), String(r.trees).padStart(6), String(r.pit).padStart(7), ' ', JSON.stringify((r.fit || []).slice(0, 2)).padEnd(8), r.runs.slice(0, 6).map(q => q.slice(0, 5).join(' ')).join(' | '));
+    if (r.n || left || r.trees || r.pit > 0.1) bad++;
   } catch (e) { console.log(seed.padEnd(9), e.message); bad++; }
   chrome?.close(); await sleep(500);
 }
