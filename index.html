@@ -424,6 +424,7 @@ const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
 const lerp = (a, b, t) => a + (b - a) * t;
 const smooth = (a, b, v) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 const ease = t => t < .5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+const QUAD = 'void main() { gl_Position = vec4(position.xy, 0., 1.); }', QUAD_UV = 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }';   // a full-screen pass's vertex shader, without and with its uv
 const angDiff = (a, b) => { let d = (a - b) % TAU; if (d > Math.PI) d -= TAU; if (d < -Math.PI) d += TAU; return d; };
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
 function rng(seed) { let a = seed >>> 0; return () => { a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
@@ -827,7 +828,7 @@ CLOUD.rt = new THREE.WebGLRenderTarget(CLOUD.N, CLOUD.N, { type: renderer.extens
 CLOUD.tex.value = CLOUD.rt.texture;
 CLOUD.quad = new THREE.FullScreenQuad(new THREE.ShaderMaterial({
   uniforms: { uOrigin: { value: new THREE.Vector2() }, uSpan: { value: CLOUD.span } },
-  vertexShader: 'void main() { gl_Position = vec4(position.xy, 0., 1.); }',
+  vertexShader: QUAD,
   fragmentShader: NOISE_GLSL + `uniform vec2 uOrigin; uniform float uSpan; void main() { gl_FragColor = vec4(fbm(uOrigin + gl_FragCoord.xy / ${CLOUD.N}. * uSpan)); }`,
   depthTest: false, depthWrite: false,
 }));
@@ -913,7 +914,7 @@ function* skyBake(T) {
   const EW = 128, EH = 64, skyL = dirs.map(() => [0, 0, 0, 0]);
   { const cube = new THREE.WebGLCubeRenderTarget(64, { type: THREE.HalfFloatType }), cc = new THREE.CubeCamera(1, 100000, cube), sc = new THREE.Scene(); sc.add(sky.clone()); cc.update(renderer, sc);
     const eq = new THREE.WebGLRenderTarget(EW, EH, { type: THREE.FloatType, depthBuffer: false }), q = new THREE.FullScreenQuad(new THREE.ShaderMaterial({ uniforms: { tCube: { value: cube.texture } },
-      vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }',
+      vertexShader: QUAD_UV,
       fragmentShader: 'uniform samplerCube tCube; varying vec2 vUv; void main() { float ph = (vUv.x - .5) * 6.2831853, th = (vUv.y - .5) * 3.14159265; gl_FragColor = vec4(textureCube(tCube, vec3(cos(th) * cos(ph), sin(th), cos(th) * sin(ph))).rgb, 1.); }' }));
     renderer.setRenderTarget(eq); q.render(renderer); const px = new Float32Array(EW * EH * 4); renderer.readRenderTargetPixels(eq, 0, 0, EW, EH, px); renderer.setRenderTarget(null);
     const v = new THREE.Vector3();
@@ -994,7 +995,7 @@ function* skyBake(T) {
       uVP: { value: new THREE.Matrix4() }, uSunVP: { value: sunVP }, uSR: { value: sunAx[0] }, uSU: { value: sunAx[1] }, uSRes: { value: RES }, uPR: { value: new THREE.Vector3() }, uPU: { value: new THREE.Vector3() }, uPRes: { value: RES }, uDir: { value: new THREE.Vector3() }, uCamP: { value: new THREE.Vector3() }, uSunCamP: { value: ctr.clone().addScaledVector(SUN_DIR, D) },
       uSun: { value: SUN_DIR }, uView: { value: new THREE.Vector3() }, uSkyUp: { value: skyUp }, uGndE: { value: openGround.clone().multiplyScalar(Math.PI) }, uGAlb: { value: alb }, uL: { value: new THREE.Vector3() }, uOpen: { value: openGround }, uOpenSun: { value: openSun }, uSunE: { value: sunE },
       uWin: { value: win }, uN: { value: new THREE.Vector2(nx, nz) }, uTX: { value: TX }, uLH: { value: LH }, uLay: { value: LAY }, uCell: { value: cell }, uEps: { value: 0.25 }, uW: { value: w4 }, uPass: { value: 0 }, uSkyOff: U.uSkyOff },
-    vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }',
+    vertexShader: QUAD_UV,
     // Each photo is taken from where its ray is going (upward rays from above, downward ones from below, with the world's
     // flat base plane left out of the bounce photos). Whether a layer is in the ray's way is decided by the plane of the
     // surface photographed there (its stored facing), which is exact on slopes where a depth allowance would let light
@@ -1056,7 +1057,7 @@ function* skyBake(T) {
   // back of a surface) would pull its neighbours dark when blended, so it takes the mean of its valid neighbours instead:
   // DDGI's probe classification (Majercik et al. 2021), done once.
   const cm = new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, depthTest: false, depthWrite: false, uniforms: { tSrc: { value: null }, tSub: { value: null }, uSub: { value: 0 }, tVal: { value: null }, uK: { value: 0 }, uN: { value: new THREE.Vector2(nx, nz) }, uTX: { value: TX }, uLay: { value: LAY }, uMax: { value: 0.45 * 4 * Math.PI } },
-    vertexShader: 'void main() { gl_Position = vec4(position.xy, 0., 1.); }',
+    vertexShader: QUAD,
     fragmentShader: `uniform sampler2D tSrc, tSub, tVal; uniform vec2 uN; uniform float uK, uTX, uLay, uMax, uSub; out vec4 o;
       ivec2 at(ivec2 c, float k) { return ivec2(c) + ivec2(mod(k, uTX), floor(k / uTX)) * ivec2(uN); }
       vec4 get(ivec2 c, float k) { return texelFetch(tSrc, at(c, k), 0) - uSub * texelFetch(tSub, at(c, k), 0); }
@@ -1069,7 +1070,7 @@ function* skyBake(T) {
         if (w > 0.) o = s / w; }` });
   const copy = new THREE.FullScreenQuad(cm);
   const bm = new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, depthTest: false, depthWrite: false, uniforms: { tA: { value: atlas0.texture[0] }, tB: { value: atlas0.texture[1] }, tC: { value: atlas0.texture[2] } },
-    vertexShader: 'void main() { gl_Position = vec4(position.xy, 0., 1.); }',
+    vertexShader: QUAD,
     fragmentShader: 'uniform sampler2D tA, tB, tC; layout(location = 0) out vec4 oA; layout(location = 1) out vec4 oB; layout(location = 2) out vec4 oC; void main() { ivec2 i = ivec2(gl_FragCoord.xy); oA = texelFetch(tA, i, 0); oB = texelFetch(tB, i, 0); oC = texelFetch(tC, i, 0); }' });
   const blit = new THREE.FullScreenQuad(bm);
   // Pass 0 gathers the sky alone, pass 1 the sky plus one bounce of sun and sky. Each later pass gathers only the light
@@ -1102,7 +1103,7 @@ function* skyBake(T) {
   if (BOUNCES >= 2) { const last = inc[(BOUNCES + 1) % 2], prev = inc[BOUNCES % 2];
     const tm = new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, depthTest: false, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.OneFactor,
       uniforms: { tL: { value: null }, tLc: { value: last[2].texture }, tPc: { value: prev[2].texture }, uK: { value: 0 }, uCap: { value: .5 }, uMask: { value: new THREE.Vector4() } },
-      vertexShader: 'void main() { gl_Position = vec4(position.xy, 0., 1.); }',
+      vertexShader: QUAD,
       fragmentShader: `precision highp sampler3D; uniform sampler3D tL, tLc, tPc; uniform float uK, uCap; uniform vec4 uMask; out vec4 o;
         void main() { ivec3 c = ivec3(ivec2(gl_FragCoord.xy), int(uK)); vec3 w = vec3(.2126, .7152, .0722);
           ivec3 hi = textureSize(tLc, 0) - 1; float a = 0., b = 0.;
@@ -1333,7 +1334,7 @@ const TERR = { N: LOW ? 512 : 1024, bake() {
   renderer.setRenderTarget(hRT); renderer.setClearColor(0x000000, 1); renderer.clear(); renderer.render(sc, new THREE.OrthographicCamera());
   const flat = Math.hypot(SUN_DIR.x, SUN_DIR.z), q = new THREE.FullScreenQuad(new THREE.ShaderMaterial({
     uniforms: { tH: { value: hRT.texture }, uN: { value: N }, uSize: { value: size }, uDir: { value: new THREE.Vector2(SUN_DIR.x / flat, SUN_DIR.z / flat) }, uTan: { value: SUN_DIR.y / flat } },
-    vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }',
+    vertexShader: QUAD_UV,
     fragmentShader: `uniform sampler2D tH; uniform float uN, uSize, uTan; uniform vec2 uDir; varying vec2 vUv;
       float h(vec2 uv) { vec2 p = uv * uN - .5, f = fract(p), i = floor(p);   // bilinear by hand: float textures need not filter
         float a = texture2D(tH, (i + .5) / uN).r, b = texture2D(tH, (i + vec2(1.5, .5)) / uN).r, c = texture2D(tH, (i + vec2(.5, 1.5)) / uN).r, d = texture2D(tH, (i + 1.5) / uN).r;
@@ -1682,7 +1683,7 @@ post.ao = new THREE.WebGLRenderTarget(1, 1, { depthBuffer: false });
 post.lin = new THREE.WebGLRenderTarget(1, 1, { type: THREE.FloatType, format: THREE.RedFormat, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, depthBuffer: false });
 post.linQuad = new THREE.FullScreenQuad(new THREE.ShaderMaterial({
   uniforms: { tDepth: { value: post.rt.depthTexture }, logF: { value: DEPTH_K } },
-  vertexShader: 'void main() { gl_Position = vec4(position.xy, 0., 1.); }',
+  vertexShader: QUAD,
   fragmentShader: 'precision highp float; uniform sampler2D tDepth; uniform float logF; ' + DW_GLSL + 'void main() { gl_FragColor = vec4(dW(texelFetch(tDepth, min(ivec2(gl_FragCoord.xy) * 2, textureSize(tDepth, 0) - 1), 0).r)); }',
   depthTest: false, depthWrite: false,
 }));
@@ -1693,7 +1694,7 @@ const DEPTH_GLSL = `uniform sampler2D tDepth; uniform float logF; uniform vec2 p
 // stands still sit in their own shade). Rotated per pixel and cleaned up when it's upsampled.
 post.aoMat = new THREE.ShaderMaterial({
   uniforms: { dRes: { value: new THREE.Vector2(1, 1) }, tLin: { value: post.lin.texture }, pInv: { value: new THREE.Vector2(1, 1) } },
-  vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }',
+  vertexShader: QUAD_UV,
   fragmentShader: `precision highp float; varying vec2 vUv; uniform sampler2D tLin; uniform vec2 pInv, dRes;   // dRes: the half-size grid
     vec3 viewPos(vec2 uv) { uv = (floor(uv * dRes) + .5) / dRes; float w = texture2D(tLin, uv).r; return vec3((uv * 2. - 1.) * pInv * w, -w); }
     void main() {
@@ -1731,7 +1732,7 @@ post.aoQuad = new THREE.FullScreenQuad(post.aoMat);
 post.taaMat = new THREE.ShaderMaterial({
   uniforms: { tColor: { value: post.rt.texture }, tHist: { value: null }, tDepth: { value: post.rt.depthTexture }, logF: { value: DEPTH_K }, pInv: { value: new THREE.Vector2(1, 1) }, dRes: { value: new THREE.Vector2(1, 1) },
     res: { value: new THREE.Vector2(1, 1) }, camWorld: { value: new THREE.Matrix4() }, prevVP: { value: new THREE.Matrix4() }, carDelta: { value: new THREE.Matrix4() }, carPos: { value: new THREE.Vector3(1e9, 0, 0) }, rivDelta: { value: Array.from({ length: OTHER_CARS }, () => new THREE.Matrix4()) }, rivPos: { value: Array.from({ length: OTHER_CARS }, () => new THREE.Vector3(1e9, 0, 0)) }, reset: { value: 1 }, jitN: { value: new THREE.Vector2() }, scale: { value: 1 } },
-  vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }',
+  vertexShader: QUAD_UV,
   fragmentShader: `precision highp float; varying vec2 vUv;
     uniform sampler2D tColor, tHist; uniform vec2 res; uniform mat4 camWorld, prevVP, carDelta, rivDelta[${OTHER_CARS}]; uniform vec3 carPos, rivPos[${OTHER_CARS}]; uniform float reset, scale; ${DEPTH_GLSL}
     vec3 tm(vec3 c) { return c / (1. + max(c.r, max(c.g, c.b))); }          // Karis: bounded, so bright specks weigh less
@@ -1782,7 +1783,7 @@ post.mat = new THREE.ShaderMaterial({
     rivDelta: { value: Array.from({ length: OTHER_CARS }, () => new THREE.Matrix4()) }, rivPos: { value: Array.from({ length: OTHER_CARS }, () => new THREE.Vector3(1e9, 0, 0)) },
     cocMax: { value: 12 }, blurCap: { value: 56 }, barrel: { value: 0 }, rush: { value: 0 }, grade: { value: new THREE.Vector3(...PHOTO.look) }, wb: { value: PHOTO.wb },
     wc: { value: [0, 1, 2, 3].map(() => new THREE.Vector3()) }, wa: { value: [0, 1, 2, 3].map(() => new THREE.Vector3()) } },
-  vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }',
+  vertexShader: QUAD_UV,
   fragmentShader: `precision highp float;
     uniform sampler2D tColor, tAO; uniform vec2 res; uniform float sharp, exposure, shutter, spin, seed, focus, aperture, cocMax, blurCap, barrel, rush, wb; uniform vec3 grade; uniform mat4 camWorld, prevVP, carDelta, curVP, rivDelta[${OTHER_CARS}]; uniform vec3 carPos, rivPos[${OTHER_CARS}], wc[4], wa[4]; varying vec2 vUv; ${DEPTH_GLSL}
     // Full-size reads only: tColor carries mips for the glare, and where the blur direction jumps (a car's edge) the GPU
@@ -2038,8 +2039,6 @@ function qFromFrame(d1, d2, d3, o, k) {               // rotation matrix with co
   o[k] = w; o[k + 1] = x; o[k + 2] = y; o[k + 3] = z;
 }
 const dir1 = (q, i) => { const w = q[i], x = q[i + 1], y = q[i + 2], z = q[i + 3]; return [w * w + x * x - y * y - z * z, 2 * (x * y + w * z), 2 * (x * z - w * y)]; };   // width
-const dir2 = (q, i) => { const w = q[i], x = q[i + 1], y = q[i + 2], z = q[i + 3]; return [2 * (x * y - w * z), w * w - x * x + y * y - z * z, 2 * (y * z + w * x)]; };   // face normal
-const dir3 = (q, i) => { const w = q[i], x = q[i + 1], y = q[i + 2], z = q[i + 3]; return [2 * (x * z + w * y), 2 * (y * z - w * x), w * w - x * x - y * y + z * z]; };   // along the band
 const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 const unit = v => { const l = len3(v[0], v[1], v[2]) || 1; return [v[0] / l, v[1] / l, v[2] / l]; };
 // Natural shape: a latex loop is moulded as a ring, curved about its width axis. Rest Darboux = rotation between neighbours.
@@ -3239,16 +3238,6 @@ function vergeMesh(T, edge, top, sg, inc) {
       pos.push(...q(i, a), ...q(i, b), ...q(j, a), ...q(i, b), ...q(j, b), ...q(j, a)); u.push(a, b, a, b, b, a); } }
   const g = geoFrom(pos); g.setAttribute('aVerge', new THREE.Float32BufferAttribute(u, 1));
   const m = new THREE.Mesh(g, mats.verge); m.receiveShadow = true; m.userData.verge = true; return m;
-}
-function wallStrip(T, off, top, bot, inc) {
-  const pos = [];
-  for (let i = 0; i < T.M; i++) {
-    const j = (i + 1) % T.M; if (!inc(i) || !inc(j)) continue;
-    const p = (k, y) => [T.X[k] + T.NX[k] * off, y, T.Z[k] + T.NZ[k] * off];
-    const A = p(i, top(i)), Bq = p(i, bot(i)), C = p(j, top(j)), D = p(j, bot(j));
-    pos.push(...A, ...Bq, ...C, ...C, ...Bq, ...D);
-  }
-  return geoFrom(pos);
 }
 // A cross-section swept along the track: prof(i) -> [[lateral, height], ...]; quads join neighbouring points, and
 // each run is closed at both ends so a wall is a solid, not a sheet.
@@ -6014,7 +6003,7 @@ if (PROBE.size) {
   // gets 16-bit depth, where the sky, drawn at the very back, rounds away and comes out black), then copied in.
   PROBE.rt = new THREE.WebGLRenderTarget(PROBE.size, PROBE.size, { type: THREE.HalfFloatType, depthTexture: new THREE.DepthTexture(PROBE.size, PROBE.size, THREE.FloatType) });
   PROBE.copy = new THREE.FullScreenQuad(new THREE.ShaderMaterial({ uniforms: { t: { value: PROBE.rt.texture } }, depthTest: false, depthWrite: false,
-    vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }', fragmentShader: 'uniform sampler2D t; varying vec2 vUv; void main() { gl_FragColor = texture2D(t, vUv); }' }));
+    vertexShader: QUAD_UV, fragmentShader: 'uniform sampler2D t; varying vec2 vUv; void main() { gl_FragColor = texture2D(t, vUv); }' }));
   PROBE.pm = new THREE.PMREMGenerator(renderer);
   PROBE.env = PROBE.pm.fromCubemap(PROBE.cube.texture);   // the same 256 size as the sky bake, so swapping them compiles nothing new
 }
@@ -8279,10 +8268,10 @@ function drop() { initAudio(); if (!prep || prep.seed !== seed || prep.n !== SIZ
 // frame while you choose and while the band falls; a new band starts a new one), and whatever it changes on screen
 // (T.stage: the ground's verges, the tunnel's lighting, the haze) waits until the band has settled, when it all
 // appears at once. So the circuit appears the moment the band comes to rest: the wait is the fall and nothing else.
-const LAND_WAIT = 'wait', LAND_MS = 4;   // a step starts only while the frame has spent under this on them
-function stepLand(idle) {   // idle (the start screen): once this band's circuit is waiting for its drop, the next band's drop
+const LAND_WAIT = 'wait', LAND_MS = { fall: 4, idle: 10, landed: 24 };   // a step starts only while the frame has spent under this on them: 4 ms as the band falls; 10 on the start screen, where only a slow orbit moves; 24 once the band lies still and the build is all there is to wait for (at 4, a slow phone showed its circuit half a minute after the band landed)
+function stepLand(ms) {   // on the start screen (LAND_MS.idle), once this band's circuit is waiting for its drop, the time goes to the next band's drop
   const job = prep.land ||= landSteps(prep);
-  for (const t0 = performance.now(); performance.now() - t0 < LAND_MS;) { const r = job.next(); if ((r.done || r.value === LAND_WAIT) && (!idle || stepAhead())) break; }
+  for (const t0 = performance.now(); performance.now() - t0 < ms;) { const r = job.next(); if ((r.done || r.value === LAND_WAIT) && (ms !== LAND_MS.idle || stepAhead())) break; }
 }
 function* landSteps(prep) {
   const T = prep.T; if (!T.VT) for (const _ of lineSteps(T)) yield;   // the racing line first
@@ -9079,7 +9068,7 @@ function frame(now) {
   pollPads(now); padActions();
   switch (phase) {
     case 'pick': case 'settings': case 'featured': case 'chase': {
-      if (phaseT > 0.5) stepLand(true);   // the circuit, built while you choose
+      if (phaseT > 0.5) stepLand(LAND_MS.idle);   // the circuit, built while you choose
       applyPose(overviewPose(dt), camSnap ? 1 : follow(dt)); camSnap = false; break;
     }
     case 'dropping': {
@@ -9089,7 +9078,7 @@ function frame(now) {
       if (band.t > 0.6) $('#dropStatus').textContent = 'Settling…';
       const c = bandCenter(band, true); overview.x += (c.x - overview.x) * dt; overview.z += (c.z - overview.z) * dt; overview.ext += (c.ext - overview.ext) * dt; overview.y += (c.y - overview.y) * Math.min(1, dt * 4); overview.span += (c.span - overview.span) * Math.min(1, dt * 4);
       applyPose(overviewPose(dt), follow(dt, 5));
-      stepLand();   // the last step moves on to the reveal
+      stepLand(band.settled ? LAND_MS.landed : LAND_MS.fall);   // the last step moves on to the reveal
       break;
     }
     case 'reveal': {
