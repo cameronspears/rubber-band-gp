@@ -14,7 +14,7 @@ const args = process.argv.slice(2), URL0 = args[0] && args[0].startsWith('http')
 const EXTRA = process.env.FB_EVAL ? (await import('node:fs')).readFileSync(process.env.FB_EVAL, 'utf8') : '', ROUNDS = 8, PROFILE = args.includes('--profile'), seeds = args.filter(a => a !== '--profile');
 if (!seeds.length) seeds.push('m-204');
 const { send, ev, until, dir, close } = await launch({ port: 9333, tag: 'fb-', flags: ['--window-size=1470,1010', '--no-first-run', '--no-default-browser-check', '--disable-background-timer-throttling',
-  '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows', '--autoplay-policy=no-user-gesture-required'],
+  '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows', '--autoplay-policy=no-user-gesture-required', ...(process.env.FB_FLAGS || '').split(' ').filter(Boolean)],
   onEvent: m => { if (m.method === 'Runtime.consoleAPICalled' && /error|warn/.test(m.params.type)) console.log('  console ' + m.params.type + ':', m.params.args.map(a => a.value ?? a.description).join(' ').slice(0, 600)); } });
 process.on('exit', close); process.on('uncaughtException', e => { console.error(e); close(); process.exit(1); });
 const key = (type, k, code) => send('Input.dispatchKeyEvent', { type, key: k, code, windowsVirtualKeyCode: 38 });

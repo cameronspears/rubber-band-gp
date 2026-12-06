@@ -4319,23 +4319,30 @@ function sceneryMats() {
       m.map.wrapS = m.map.wrapT = THREE.ClampToEdgeWrapping; m.userData.depth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: m.map, alphaTest: 0.5 }); return m; })(),
   };
 }
-// Instanced meshes from a flat list of [x, y, z, yaw, sx, sy, sz, colour] records: one per 1.5 km tile, each with its
-// true bounds, so the camera and the sun's shadow camera skip every tile they can't see.
+// Instanced meshes from a flat list of [x, y, z, yaw, sx, sy, sz, colour] records, in tiles with their true bounds, so
+// the camera, the sun's shadow camera and the car's reflection skip every tile they can't see. A tile is halved (across
+// its longer side) while it holds more triangles than a draw call is worth and is wider than the shadow box: measured,
+// a draw costs about what 2,000 triangles do, so a few big tiles and many small ones both lose.
 const _hc = new THREE.Color(), hsl = (h, s, l) => _hc.setHSL(h, s, l).getHex();
 function props(geo, mat, L, out, shadow = true) {
-  const tiles = new Map(), m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), v = new THREE.Vector3(), s = new THREE.Vector3(), c = new THREE.Color();
-  for (let o = 0; o < L.length; o += 8) { const k = Math.floor(L[o] / 1500) * 4096 + Math.floor(L[o + 2] / 1500); if (!tiles.has(k)) tiles.set(k, []); tiles.get(k).push(o); }
+  const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), v = new THREE.Vector3(), s = new THREE.Vector3(), c = new THREE.Color();
   if (!geo.boundingSphere) geo.computeBoundingSphere();
-  for (const offs of tiles.values()) {
+  const tris = (geo.index ? geo.index.count : geo.attributes.position.count) / 3, reach = geo.boundingSphere.radius + geo.boundingSphere.center.length(), all = []; for (let o = 0; o < L.length; o += 8) all.push(o);
+  const tile = offs => {
+    let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity; for (const o of offs) { x0 = Math.min(x0, L[o]); x1 = Math.max(x1, L[o]); z0 = Math.min(z0, L[o + 2]); z1 = Math.max(z1, L[o + 2]); }
+    if (offs.length * tris > TILE.tris && Math.max(x1 - x0, z1 - z0) > TILE.min) { const ax = x1 - x0 > z1 - z0 ? 0 : 2, mid = ax ? (z0 + z1) / 2 : (x0 + x1) / 2; tile(offs.filter(o => L[o + ax] < mid)); tile(offs.filter(o => L[o + ax] >= mid)); return; }
     const g = new THREE.BufferGeometry(), box = new THREE.Box3(); let big = 0;
     for (const a in geo.attributes) g.setAttribute(a, geo.attributes[a]); g.setIndex(geo.index);
     const im = new THREE.InstancedMesh(g, mat, offs.length);
     offs.forEach((o, k) => { q.setFromAxisAngle(UP, L[o + 3]); m4.compose(v.set(L[o], L[o + 1], L[o + 2]), q, s.set(L[o + 4], L[o + 5], L[o + 6])); im.setMatrixAt(k, m4); im.setColorAt(k, c.set(L[o + 7])); box.expandByPoint(v); big = Math.max(big, L[o + 4], L[o + 5], L[o + 6]); });
-    g.boundingSphere = box.getBoundingSphere(new THREE.Sphere()); g.boundingSphere.radius += (geo.boundingSphere.radius + geo.boundingSphere.center.length()) * big;
+    g.boundingSphere = box.getBoundingSphere(new THREE.Sphere()); g.boundingSphere.radius += reach * big;
     im.frustumCulled = true;   // three r147 switches culling off for instanced meshes; these bounds are true, so turn it back on
+    im.userData.tile = 2 * reach * big;   // the biggest thing in it, across (updateProbe)
     im.castShadow = shadow; im.receiveShadow = true; if (mat.userData.depth) im.customDepthMaterial = mat.userData.depth; out.add(im);
-  }
+  };
+  if (all.length) tile(all);
 }
+const TILE = { tris: 6000, min: 120 };
 // Distance to the nearest centreline (coarse, capped at R) and whether a point is inside the loop, on a 16 m grid.
 function venueMap(T) {
   let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
@@ -6020,11 +6027,16 @@ function updateProbe() {
   if (PROBE.state === 'off') setProbe('filling');
   if (PROBE.face === 0) PROBE.at.copy(PROBE.car).y += 0.45;   // a new photo, from about the height of the bodywork
   const cars = [carMesh, ghostMesh, rivalMesh, rivalGhost, GRASS.mesh, ...(race ? race.cars.map(c => c.mesh) : [])].filter(m => m && m.visible);   // and the grass cards: 14,000 blades drawn in every direction, a blur at this size
+  // ...and every tile of scenery whose biggest thing is under a pixel of the photo from here (256 px across 90 degrees: 1 m at 163 m)
+  if (trackGroup) { const tiles = trackGroup.userData.tiles ||= (() => { const l = []; trackGroup.traverse(o => { if (o.userData.tile) l.push(o); }); return l; })();
+    for (const o of tiles) if (o.visible) { const b = o.geometry.boundingSphere; if (PROBE.at.distanceTo(b.center) - b.radius > 163 * o.userData.tile) { o.visible = false; cars.push(o); } } }
   cars.forEach(m => { m.visible = false; });
   const was = renderer.getRenderTarget(), auto = renderer.shadowMap.autoUpdate; renderer.shadowMap.autoUpdate = false;
   const C = PROBE.cam; C.position.copy(PROBE.at); C.updateMatrixWorld(true);
-  const n = gov.pr < gov.max * 0.95 ? 1 : 2;   // each side draws about the whole circuit (its merged meshes span it): when the resolution governor has had to shed pixels, half as many a frame
-  for (let i = 0; i < n && PROBE.face < 6; i++, PROBE.face++) { renderer.setRenderTarget(PROBE.rt); renderer.render(scene, C.children[PROBE.face]); renderer.setRenderTarget(PROBE.cube, PROBE.face); PROBE.copy.render(renderer); }
+  // One side a frame: each draws about the whole circuit again (measured: two a frame were a quarter to a third of the
+  // frame's time). The side that looks down sees the road within a metre of the car and nothing else, so the scenery sits it out.
+  { const sc = PROBE.face === 3 && trackGroup && trackGroup.userData.scenery, on = sc && sc.visible; if (on) sc.visible = false;
+    renderer.setRenderTarget(PROBE.rt); renderer.render(scene, C.children[PROBE.face]); renderer.setRenderTarget(PROBE.cube, PROBE.face); PROBE.copy.render(renderer); PROBE.face++; if (on) sc.visible = true; }
   renderer.shadowMap.autoUpdate = auto;
   cars.forEach(m => { m.visible = true; });
   renderer.setRenderTarget(was);   // before the blur: three.js can't restore a cube target as the current one
