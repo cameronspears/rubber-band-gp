@@ -1,6 +1,6 @@
 // node above.mjs <root> <code> 0: load the real game from <root>, raycast down at every road sample, list any drawn mesh above the road
 import { chromium } from 'playwright';
-import { createServer } from 'node:http'; import { readFileSync, existsSync, writeFileSync } from 'node:fs'; import { join, extname } from 'node:path';
+import { createServer } from 'node:http'; import { readFileSync, existsSync } from 'node:fs'; import { join, extname } from 'node:path';
 const [ROOT, code, si, tag = 'x'] = process.argv.slice(2), OUT = process.env.OUT || './';
 const TY = { '.html': 'text/html', '.js': 'text/javascript', '.webp': 'image/webp', '.png': 'image/png', '.jpg': 'image/jpeg', '.json': 'application/json', '.ogg': 'audio/ogg', '.mp3': 'audio/mpeg' };
 const srv = createServer((q, r) => { const p = decodeURIComponent(q.url.split(/[?#]/)[0]), f = join(ROOT, p === '/' ? 'index.html' : p); if (!existsSync(f)) { r.writeHead(404); return r.end(); } r.writeHead(200, { 'Content-Type': TY[extname(f)] || 'application/octet-stream' }); r.end(readFileSync(f)); });
