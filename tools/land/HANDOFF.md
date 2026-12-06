@@ -211,3 +211,11 @@ Not done: section 7 (cliffs, the l-5736 ledge, hangs). The l-5736 ledge is 0.51 
   - `redo(i, only, rows)` resets every square stretch `i` reaches; the rounds and the kept first pass both use it.
 - `prepareBand`'s room check lists the other parts of the lap near each trap once (`others`), then tests each metre against that list.
 - `indexTrack`'s grid is a flat table in lap order: `T.gap` visits samples in the same order as before.
+
+## 12. Update, 6 December: kerbs, the pit lane, traps before spans
+
+- **`skirts()`** now draws a stretch's sides and ends as `strip()` draws the stretch (from every sample that has it to the next). Kerb ends had no side.
+- **The scenery's shelf fit (buildScenery) no longer gives up the pit lane's reach.** It did in its second round, and buried the lane (The esses, s-1990). Now: `laneReach(i)` (the lane, two samples either side) is kept; the paddock's wider ground (`padk`, hw + 43) is wanted, not needed, and goes whole or not at all; traps may narrow in this pass (`T.trapFit` starts again at 0), and when one does, `T.regravel` has buildTrackMeshes lay the gravel again and `mkBars()` moves the barrier in.
+- **groundSteps: `trapFirst`.** Road at grass level whose trap's shelf finds no room narrows the trap before it is made a span. This is in the first grade too, so it shows in terrain-bench: the three lists are unchanged (rem 1 cliff, rbad 2, okset 1).
+- **escape-bench** now also reports the ground over the pit lane (over 0.1 m fails) and, in `T.shelfFit[2]`, which samples the shelf fit left changed and how.
+- Left: s-1990 keeps 3 samples of a bridge over its pit lane that the shelf fit lengthened (their deck is drawn as a block, not on girders); l-21152 one sample's verge dips.
