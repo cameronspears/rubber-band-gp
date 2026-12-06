@@ -8270,7 +8270,7 @@ function drop() { initAudio(); if (!prep || prep.seed !== seed || prep.n !== SIZ
 // frame while you choose and while the band falls; a new band starts a new one), and whatever it changes on screen
 // (T.stage: the ground's verges, the tunnel's lighting, the haze) waits until the band has settled, when it all
 // appears at once. So the circuit appears the moment the band comes to rest: the wait is the fall and nothing else.
-const LAND_WAIT = 'wait', LAND_MS = { fall: 4, idle: 10, landed: 24 };   // a step starts only while the frame has spent under this on them: 4 ms as the band falls; 10 on the start screen, where only a slow orbit moves; 24 once the band lies still and the build is all there is to wait for (at 4, a slow phone showed its circuit half a minute after the band landed)
+const LAND_WAIT = 'wait', LAND_MS = { fall: 4, idle: 16, landed: 40 };   // a step starts only while the frame has spent under this on them: 4 ms as the band falls; 16 on the start screen, where only a slow orbit moves; 40 once the band lies still and the build is all there is to wait for (at 4, a computer a quarter as fast showed its circuit 22 s after the band landed)
 function stepLand(ms) {   // on the start screen (LAND_MS.idle), once this band's circuit is waiting for its drop, the time goes to the next band's drop
   const job = prep.land ||= landSteps(prep);
   for (const t0 = performance.now(); performance.now() - t0 < ms;) { const r = job.next(); if ((r.done || r.value === LAND_WAIT) && (ms !== LAND_MS.idle || stepAhead())) break; }
