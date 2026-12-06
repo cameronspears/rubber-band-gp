@@ -6070,6 +6070,7 @@ function updateProbe() {
   const near = PROBE.size && body && phaseIs('flyin', 'countdown', 'racing', 'paused', 'results', 'replay') && cam.position.distanceTo(PROBE.car.setFromMatrixPosition(body.matrixWorld)) < 120;   // farther out the car is a few pixels
   if (!near) return setProbe('off');
   if (PROBE.state === 'off') setProbe('filling');
+  if (PROBE.state === 'live' && post.frame & 1) return;   // once there is a photo to show, a side every other frame: measured 4 to 13% of the frame, and no pixel of a still picture differs
   if (PROBE.face === 0) PROBE.at.copy(PROBE.car).y += 0.45;   // a new photo, from about the height of the bodywork
   const cars = [carMesh, ghostMesh, rivalMesh, rivalGhost, GRASS.mesh, ...(race ? race.cars.map(c => c.mesh) : [])].filter(m => m && m.visible);   // and the grass cards: 14,000 blades drawn in every direction, a blur at this size
   // ...and every tile of scenery whose biggest thing is under a pixel of the photo from here (256 px across 90 degrees: 1 m at 163 m)
