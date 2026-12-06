@@ -23,18 +23,9 @@
 //   natCliff, natCrease  the same two over the same squares of the untouched hills: what the land was before grading
 // The ground is the grid the game draws and the car stands on (groundOf): what you see is what is measured.
 // Not measured: scenery pads (lakes, car parks, the pit lane and tunnel shelf) and the sea, added later by buildScenery.
-import { readFileSync, writeFileSync } from 'node:fs';
-
-const GAME = new URL('../index.html', import.meta.url), THREE_SRC = new URL('../lib/three.min.js', import.meta.url);
-function engineCode() {   // as tools/seed-hunt.mjs: the game's own code, cut out of index.html
-  const L = readFileSync(GAME, 'utf8').split('<script>').pop().split('</script>')[0].split('\n');
-  const grab = (from, to) => { const a = L.findIndex(l => l.includes(from)), b = L.findIndex((l, i) => i > a && l.includes(to)); if (a < 0 || b < 0) throw new Error('index.html changed shape near: ' + from); return L.slice(a, b).join('\n'); };
-  const pick = re => L.filter(l => re.test(l)).join('\n');
-  return [pick(/^const (TAU|clamp|lerp|smooth|angDiff) /), grab('function rng(', 'const store'), grab('// ---------- World constants', 'const BAND_COLORS'),
-    pick(/^const BAND_COLORS/), grab('const BAND_W = RB', '// ---------- Band rendering'), grab('const NAMES_A', '// ---------- Track meshes'), pick(/^const (MU|CP|BRAKE|AI|brakeAccel) =/)].join('\n');
-}
-globalThis.self = globalThis; new Function(readFileSync(THREE_SRC, 'utf8'))();   // the vendored build sets self.THREE, then its examples use it
-const E = new Function('THREE', engineCode() + '\nreturn { prepareBand, groundOf, spansOf, pillarsOf, PIER, abutOf: typeof abutOf === \'function\' ? abutOf : null, retainOf: typeof retainOf === \'function\' ? retainOf : null, approachWalls: typeof approachWalls === \'function\' ? approachWalls : null, SIZES, W, LAND, DECK: typeof DECK === \'number\' ? DECK : 0.25 };')(globalThis.THREE);
+import { writeFileSync } from 'node:fs';
+import { game, selfThree, run } from './engine.mjs';
+const E = run(selfThree(), game().track(), 'prepareBand, groundOf, spansOf, pillarsOf, PIER, abutOf: typeof abutOf === \'function\' ? abutOf : null, retainOf: typeof retainOf === \'function\' ? retainOf : null, approachWalls: typeof approachWalls === \'function\' ? approachWalls : null, SIZES, W, LAND, DECK: typeof DECK === \'number\' ? DECK : 0.25');
 const DECKH = E.DECK;   // how far above the land a road is built as a deck with parapets (the game's own DECK)
 
 const args = process.argv.slice(2), opt = (k, d) => { const i = args.indexOf(k); return i < 0 ? d : args.splice(i, 2)[1]; };

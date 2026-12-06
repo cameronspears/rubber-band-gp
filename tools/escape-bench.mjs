@@ -9,9 +9,8 @@
 // Also prints shelfFit [rounds, samples left changed]: buildScenery's regrade must leave the built road as it was.
 //
 //   node tools/escape-bench.mjs [url] [seed ...]      default http://localhost:8765 and every featured track
-import { spawn } from 'node:child_process';
-import { mkdtempSync, readFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { readFileSync } from 'node:fs';
+import { launch, sleep } from './chrome.mjs';
 const args = process.argv.slice(2), URL0 = args[0] && args[0].startsWith('http') ? args.shift() : 'http://localhost:8765';
 const seeds = args.length ? args : [...readFileSync(new URL('../index.html', import.meta.url), 'utf8').matchAll(/\{ code: '([sml]-\d+)', title:/g)].map(m => m[1]);
 const CHECK = `(() => { const T = track, hw = W / 2, B = T.bars, out = [];
@@ -30,23 +29,14 @@ const CHECK = `(() => { const T = track, hw = W / 2, B = T.bars, out = [];
     for (let q = -3; q <= 3; q++) { const i = nl(bi + q), dx = s.x - T.X[i], dz = s.z - T.Z[i]; if (Math.abs(dx * T.TX[i] + dz * T.TZ[i]) > T.ds) continue; const lat = dx * T.NX[i] + dz * T.NZ[i], sg = Math.sign(lat), a = Math.abs(lat), b = B[sg > 0 ? 1 : 0];
       if (T.GW[i] > 0 && T.GS[i] === sg && a < hw + 1.5 + T.GW[i] + 1 || b.ok[i] && a < b.o[i] - 0.5) { trees++; break; } } }
   const runs = []; for (const r of out) { const l = runs[runs.length - 1]; if (l && l[1] === r[1] && r[0] - l[2] <= 3 && l[3] === r[3]) { l[2] = r[0]; l[4]++; } else runs.push([r[0], r[1], r[0], r[3], 1, r.slice(4)]); } return { n: out.length, trees, street: !!T.street, fit: T.shelfFit, svc: T.svc.map(r => r.on.reduce((a, b) => a + b, 0) * 4), runs: runs.slice(0, 40) }; })()`;
-const sleep = ms => new Promise(r => setTimeout(r, ms));
 let bad = 0;
 console.log('seed      escapes  trees  shelfFit  where (first sample, side, last sample, kind, count)');
 for (const seed of seeds) {   // a fresh Chrome per track: a second track in the same one loads from a warm cache and can time out
-  const PORT = 9400 + Math.floor(Math.random() * 500), dir = mkdtempSync(tmpdir() + '/esc-');
-  const chrome = spawn('/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', [`--remote-debugging-port=${PORT}`, `--user-data-dir=${dir}`, '--headless=new',
-    '--window-size=1200,800', '--no-first-run', '--disable-background-timer-throttling', '--disable-renderer-backgrounding', 'about:blank'], { stdio: 'ignore' });
+  let chrome;
   try {
-    let ws, id = 0; const pend = new Map();
-    for (let i = 0; i < 300 && !ws; i++) { await sleep(200); try { const t = (await (await fetch(`http://127.0.0.1:${PORT}/json`)).json()).find(t => t.type === 'page'); if (t) ws = new WebSocket(t.webSocketDebuggerUrl); } catch {} }
-    if (!ws) throw new Error('Chrome did not start');
-    await new Promise(r => ws.onopen = r);
-    ws.onmessage = e => { const m = JSON.parse(e.data); if (pend.has(m.id)) { pend.get(m.id)(m); pend.delete(m.id); }
-      if (m.method === 'Runtime.exceptionThrown') console.log('  page error:', m.params.exceptionDetails.exception?.description || m.params.exceptionDetails.text); };
-    const send = (method, params = {}) => new Promise(r => { const i = ++id; pend.set(i, r); ws.send(JSON.stringify({ id: i, method, params })); });
-    const ev = async expr => { const m = await send('Runtime.evaluate', { expression: expr, awaitPromise: true, returnByValue: true }); if (m.result.exceptionDetails) throw new Error(JSON.stringify(m.result.exceptionDetails).slice(0, 600)); return m.result.result.value; };
-    const until = async (expr, ms) => { const end = Date.now() + ms; while (Date.now() < end) { try { if (await ev(expr)) return true; } catch {} await sleep(250); } return false; };
+    chrome = await launch({ port: 9400 + Math.floor(Math.random() * 500), tag: 'esc-', tries: 300, soft: true, why: d => JSON.stringify(d).slice(0, 600),
+      flags: ['--headless=new', '--window-size=1200,800', '--no-first-run', '--disable-background-timer-throttling', '--disable-renderer-backgrounding'] });
+    const { send, ev, until } = chrome;
     await send('Runtime.enable'); await send('Page.navigate', { url: `${URL0}/#${seed}` });
     if (!await until(`typeof phase !== 'undefined' && phase === 'pick'`, 60000)) throw new Error('did not load');
     await sleep(800); await ev(`document.getElementById('dropBtn').click()`);
@@ -55,6 +45,6 @@ for (const seed of seeds) {   // a fresh Chrome per track: a second track in the
     console.log(seed.padEnd(9), String(r.n).padStart(7), String(r.trees).padStart(6), ' ', JSON.stringify(r.fit).padEnd(8), r.runs.slice(0, 6).map(q => q.slice(0, 5).join(' ')).join(' | '));
     if (r.n || left || r.trees) bad++;
   } catch (e) { console.log(seed.padEnd(9), e.message); bad++; }
-  chrome.kill(); await sleep(500);
+  chrome?.close(); await sleep(500);
 }
 console.log(bad ? `${bad} track(s) failed` : 'all clear'); process.exit(bad ? 1 : 0);

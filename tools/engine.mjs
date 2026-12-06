@@ -1,0 +1,30 @@
+// The game's own code for the headless benches: pieces of index.html's <script>, cut out by the lines that mark them,
+// and three.js to run them on. No browser.
+import { readFileSync, writeFileSync, existsSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+export const THREE_URL = 'https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js';
+
+// game(file, edit): a game file's script (this repo's index.html unless another is named; edit changes the text first).
+// track(): maths helpers, drop physics, track builder, racing line, braking model. car(): the same with the car's
+// physics, no CPU drivers. race(): the same with the drivers and the race. Each is code as text, to add to or edit.
+export function game(file, edit = s => s) {
+  const html = edit(readFileSync(file || new URL('../index.html', import.meta.url), 'utf8')), L = html.split('<script>').pop().split('</script>')[0].split('\n');
+  const grab = (from, to) => { const a = L.findIndex(l => l.includes(from)), b = L.findIndex((l, i) => i > a && l.includes(to)); if (a < 0 || b < 0) throw new Error('index.html changed shape near: ' + from); return L.slice(a, b).join('\n'); };
+  const pick = re => L.filter(l => re.test(l)).join('\n');
+  const band = cols => [pick(/^const (TAU|clamp|lerp|smooth|angDiff) /), grab('function rng(', 'const store'), grab('// ---------- World constants', 'const BAND_COLORS'),
+    pick(cols), grab('const BAND_W = RB', '// ---------- Band rendering'), grab('const NAMES_A', '// ---------- Track meshes')];
+  const drive = (cols, to) => [...band(cols), grab('function nearestTrack(', '// ---------- Scenery'), grab('const MU = 1.75', to)];
+  return { html, L, grab, pick,
+    track: () => [...band(/^const BAND_COLORS/), pick(/^const (MU|CP|BRAKE|AI|brakeAccel) =/)].join('\n'),
+    car: () => [...drive(/^const BAND_COLORS/, '// ---------- CPU drivers'), pick(/^const AI =/)].join('\n'),
+    race: () => drive(/^const (BAND_COLORS|TEAM_COLS)/, '// ---------- Input').join('\n') };
+}
+
+// three.js as text: r147 from the CDN (fetched once, kept in the temp folder), or the game's own vendored build.
+export async function cdnThree() { const f = tmpdir() + '/three-0.147.0.min.js'; if (!existsSync(f)) writeFileSync(f, await (await fetch(THREE_URL)).text()); return readFileSync(f, 'utf8'); }
+export const libThree = () => readFileSync(new URL('../lib/three.min.js', import.meta.url), 'utf8');
+// ...and running: as a module, or the way a page loads it (the vendored build sets self.THREE, then its examples use it).
+export const three = src => { const module = { exports: {} }; new Function('module', 'exports', src)(module, module.exports); return module.exports; };
+export const selfThree = () => { globalThis.self = globalThis; new Function(libThree())(); return globalThis.THREE; };
+// The engine: the code run on THREE, giving back the names asked for.
+export const run = (THREE, code, names) => new Function('THREE', code + '\nreturn { ' + names + ' };')(THREE);

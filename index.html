@@ -3547,7 +3547,7 @@ function* buildTrackMeshes(T) {   // a step (yield) before the scenery, the bigg
     for (let v = 0; v < puv.count; v++) puv.setX(v, (1 + puv.getX(v)) / ADS.length);
     for (const f of [-1, 1]) { const m = new THREE.Mesh(pg, sceneryMats().ads); m.position.set(T.X[i] + T.TX[i] * f * 0.3, y0 + hgt - 1.2, T.Z[i] + T.TZ[i] * f * 0.3); m.rotation.y = Math.atan2(T.TX[i] * f, T.TZ[i] * f); details.add(m); }
     for (let k = 0; k < 5; k++) { const lm = new THREE.Mesh(new THREE.SphereGeometry(0.42, 12, 8), mats.light.clone()); const o = (k - 2) * 1.4; lm.position.set(T.X[i] + T.NX[i] * o - T.TX[i] * 0.5, y0 + hgt, T.Z[i] + T.NZ[i] * o - T.TZ[i] * 0.5); const halo = new THREE.Sprite(glowMat); halo.scale.setScalar(3.2); halo.visible = false; lm.add(halo); details.add(lm); gantryLights.push(lm); } }
-  yield; const scenery = yield* buildScenery(T, details);
+  yield; const scenery = yield* buildScenery(T, details); T.gFirst = null;   // the grader's kept first pass (tens of MB): nothing grades the road's limits again
   groundEdges(T, details, gravel);   // after the scenery: its pit lane, tunnel and lake set the ground's last shape
   { const pm = pierMesh(T); if (pm) details.add(pm); }   // once the scenery's pit lane, tunnel and lakes have set the ground's last shape
   T.hits = solidIndex(T.solid);

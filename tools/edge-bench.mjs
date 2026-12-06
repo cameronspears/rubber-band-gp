@@ -7,24 +7,12 @@
 // Exits 1 if any track has any. The game must be served (python3 -m http.server 8765).
 //
 //   node tools/edge-bench.mjs [url] [seed ...]      default http://localhost:8765, a dozen seeds across every venue
-import { spawn } from 'node:child_process';
-import { mkdtempSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { launch, sleep } from './chrome.mjs';
 const args = process.argv.slice(2), URL0 = args[0] && args[0].startsWith('http') ? args.shift() : 'http://localhost:8765';
 const seeds = args.length ? args : ['s-572', 'm-204', 'l-77', 's-1990', 'm-100', 'm-101', 'm-102', 'm-108', 'l-500', 's-300', 'm-111', 'm-119'];
-const PORT = 9400 + Math.floor(Math.random() * 500), dir = mkdtempSync(tmpdir() + '/eb-');
-const chrome = spawn('/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', [`--remote-debugging-port=${PORT}`, `--user-data-dir=${dir}`, '--headless=new',
-  '--window-size=1200,800', '--no-first-run', '--disable-background-timer-throttling', '--disable-renderer-backgrounding', 'about:blank'], { stdio: 'ignore' });
-process.on('exit', () => chrome.kill());
-const sleep = ms => new Promise(r => setTimeout(r, ms));
-let ws, id = 0; const pend = new Map();
-for (let i = 0; i < 50 && !ws; i++) { await sleep(200); try { const t = (await (await fetch(`http://127.0.0.1:${PORT}/json`)).json()).find(t => t.type === 'page'); if (t) ws = new WebSocket(t.webSocketDebuggerUrl); } catch {} }
-await new Promise(r => ws.onopen = r);
-ws.onmessage = e => { const m = JSON.parse(e.data); if (pend.has(m.id)) { pend.get(m.id)(m); pend.delete(m.id); }
-  if (m.method === 'Runtime.exceptionThrown') console.log('  page error:', m.params.exceptionDetails.exception?.description || m.params.exceptionDetails.text); };
-const send = (method, params = {}) => new Promise(r => { const i = ++id; pend.set(i, r); ws.send(JSON.stringify({ id: i, method, params })); });
-const ev = async expr => { const m = await send('Runtime.evaluate', { expression: expr, awaitPromise: true, returnByValue: true }); if (m.result.exceptionDetails) throw new Error(JSON.stringify(m.result.exceptionDetails)); return m.result.result.value; };
-const until = async (expr, ms) => { const end = Date.now() + ms; while (Date.now() < end) { try { if (await ev(expr)) return true; } catch {} await sleep(250); } return false; };
+const { send, ev, until, close } = await launch({ port: 9400 + Math.floor(Math.random() * 500), tag: 'eb-', soft: true,
+  flags: ['--headless=new', '--window-size=1200,800', '--no-first-run', '--disable-background-timer-throttling', '--disable-renderer-backgrounding'] });
+process.on('exit', close);
 const CHECK = `(() => { const T = track, hw = W / 2, DK = typeof DECK === 'number' ? DECK : 0.25, V = THREE.Vector3, rc = new THREE.Raycaster(), objs = [];
   trackGroup.traverse(o => { if (o.isMesh && !o.isInstancedMesh) objs.push(o); }); const all = objs.concat([hillMesh]);
   const down = (x, z, list, below = Infinity) => { rc.set(new V(x, 3000, z), new V(0, -1, 0)); rc.far = 6000; const h = rc.intersectObjects(list, false).filter(q => q.point.y <= below); return h.length ? h[0].point.y : null; };

@@ -8,27 +8,15 @@
 //   full   the same with the governor pinned at full quality (render scale 0.67 of a 1.5x output)
 //   cost   GPU+CPU time of one drawFrame at full quality, forced to finish (readPixels), median of 60
 // Window: 1470 x 920 CSS pixels at 2x, a MacBook Air 13" screen with the menu bar and browser tabs taken off.
-import { spawn } from 'node:child_process';
-import { mkdtempSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { rmSync } from 'node:fs';
+import { launch, sleep } from './chrome.mjs';
 const args = process.argv.slice(2), URL0 = args[0] && args[0].startsWith('http') ? args.shift() : 'http://localhost:8765';
 const EXTRA = process.env.FB_EVAL ? (await import('node:fs')).readFileSync(process.env.FB_EVAL, 'utf8') : '', ROUNDS = 8, PROFILE = args.includes('--profile'), seeds = args.filter(a => a !== '--profile');
 if (!seeds.length) seeds.push('m-204');
-const PORT = 9333, dir = mkdtempSync(tmpdir() + '/fb-');
-const chrome = spawn('/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', [`--remote-debugging-port=${PORT}`, `--user-data-dir=${dir}`,
-  '--window-size=1470,1010', '--no-first-run', '--no-default-browser-check', '--disable-background-timer-throttling',
-  '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows', '--autoplay-policy=no-user-gesture-required', 'about:blank'], { stdio: 'ignore' });
-process.on('exit', () => chrome.kill()); process.on('uncaughtException', e => { console.error(e); chrome.kill(); process.exit(1); });
-const sleep = ms => new Promise(r => setTimeout(r, ms));
-let ws, id = 0; const pend = new Map();
-for (let i = 0; i < 50 && !ws; i++) { await sleep(200); try { const t = (await (await fetch(`http://127.0.0.1:${PORT}/json`)).json()).find(t => t.type === 'page'); if (t) ws = new WebSocket(t.webSocketDebuggerUrl); } catch {} }
-await new Promise(r => ws.onopen = r);
-ws.onmessage = e => { const m = JSON.parse(e.data); if (pend.has(m.id)) { pend.get(m.id)(m); pend.delete(m.id); }
-  if (m.method === 'Runtime.exceptionThrown') console.log('  page error:', m.params.exceptionDetails.exception?.description || m.params.exceptionDetails.text);
-  if (m.method === 'Runtime.consoleAPICalled' && /error|warn/.test(m.params.type)) console.log('  console ' + m.params.type + ':', m.params.args.map(a => a.value ?? a.description).join(' ').slice(0, 600)); };
-const send = (method, params = {}) => new Promise(r => { const i = ++id; pend.set(i, r); ws.send(JSON.stringify({ id: i, method, params })); });
-const ev = async expr => { const m = await send('Runtime.evaluate', { expression: expr, awaitPromise: true, returnByValue: true }); if (m.result.exceptionDetails) throw new Error(JSON.stringify(m.result.exceptionDetails)); return m.result.result.value; };
-const until = async (expr, ms) => { const end = Date.now() + ms; while (Date.now() < end) { if (await ev(expr)) return true; await sleep(250); } throw new Error('timed out: ' + expr); };
+const { send, ev, until, dir, close } = await launch({ port: 9333, tag: 'fb-', flags: ['--window-size=1470,1010', '--no-first-run', '--no-default-browser-check', '--disable-background-timer-throttling',
+  '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows', '--autoplay-policy=no-user-gesture-required'],
+  onEvent: m => { if (m.method === 'Runtime.consoleAPICalled' && /error|warn/.test(m.params.type)) console.log('  console ' + m.params.type + ':', m.params.args.map(a => a.value ?? a.description).join(' ').slice(0, 600)); } });
+process.on('exit', close); process.on('uncaughtException', e => { console.error(e); close(); process.exit(1); });
 const key = (type, k, code) => send('Input.dispatchKeyEvent', { type, key: k, code, windowsVirtualKeyCode: 38 });
 const sampleRaf = secs => ev(`new Promise(res => { const d = []; let l = 0; const end = performance.now() + ${secs * 1000};
   const f = t => { if (l) d.push(t - l); l = t; if (t < end) requestAnimationFrame(f); else res(d); }; requestAnimationFrame(f); })`);
@@ -95,4 +83,4 @@ for (const seed of seeds) {
   console.log(`  full  ${f1(full.fps)} fps  median ${f1(full.med)} ms  p95 ${f1(full.p95)} ms  scene ${scene.join('x')}`);
   console.log(`  cost  drawFrame ${f1(cost.med)} ms median, ${f1(cost.p95)} ms p95`);
 }
-ws.close(); chrome.kill(); await sleep(500); rmSync(dir, { recursive: true, force: true });
+close(); await sleep(500); rmSync(dir, { recursive: true, force: true });

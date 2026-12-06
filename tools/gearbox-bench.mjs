@@ -4,18 +4,10 @@
 //
 // Straight line: 0-100/200/300 km/h and top speed in each gearbox mode, clutch launches across launch rpm and release
 // speed, and what a clumsy downshift does. Laps: a perfect driver of the CPU drivers' plan in each mode.
-import { readFileSync } from 'node:fs';
-const GAME = process.argv[2] || new URL('../index.html', import.meta.url);
-const threeSrc = await (await fetch('https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js')).text();
-const L = readFileSync(GAME, 'utf8').split('<script>').pop().split('</script>')[0].split('\n');
-const grab = (from, to) => { const a = L.findIndex(l => l.includes(from)), b = L.findIndex((l, i) => i > a && l.includes(to)); if (a < 0 || b < 0) throw new Error('index.html changed shape near: ' + from); return L.slice(a, b).join('\n'); };
-const pick = re => L.filter(l => re.test(l)).join('\n');
-const module = { exports: {} }; new Function('module', 'exports', threeSrc)(module, module.exports);
-const code = [pick(/^const (TAU|clamp|lerp|smooth|angDiff) /), grab('function rng(', 'const store'), grab('// ---------- World constants', 'const BAND_COLORS'),
-  pick(/^const BAND_COLORS/), grab('const BAND_W = RB', '// ---------- Band rendering'), grab('const NAMES_A', '// ---------- Track meshes'),
-  grab('function nearestTrack(', '// ---------- Scenery'), grab('const MU = 1.75', '// ---------- CPU drivers'), pick(/^const AI =/)].join('\n');
-const make = straight => new Function('THREE', code + (straight ? '\nfunction locate(T, c) { c.idx = 0; c.lat = 0; c.y = 0; c.pitch = 0; c.along = 0; }\nfunction hitScenery() { return 0; }' : '') +
-  `\nreturn { simulate, SIZES, newCarState, carStep, speedProfile, gearRpm, pedalTo, MU, CP, STEER, BOX, SHIFT_AT, GEAR_TOP, RPM_LIMIT, clamp, shiftCue: typeof shiftCue !== "undefined" ? shiftCue : null, shiftLight: typeof shiftLight !== "undefined" ? shiftLight : null };`)(module.exports);
+import { game, cdnThree, three, run } from './engine.mjs';
+const code = game(process.argv[2]).car(), THREE = three(await cdnThree());
+const make = straight => run(THREE, code + (straight ? '\nfunction locate(T, c) { c.idx = 0; c.lat = 0; c.y = 0; c.pitch = 0; c.along = 0; }\nfunction hitScenery() { return 0; }' : ''),
+  `simulate, SIZES, newCarState, carStep, speedProfile, gearRpm, pedalTo, MU, CP, STEER, BOX, SHIFT_AT, GEAR_TOP, RPM_LIMIT, clamp, shiftCue: typeof shiftCue !== "undefined" ? shiftCue : null, shiftLight: typeof shiftLight !== "undefined" ? shiftLight : null`);
 const S = make(true), E = make(false), { clamp } = E, dt = 1 / 240;
 const FLAT = { kerb: [0], GW: [0], GS: [0], X: [0], Z: [0], TX: [1], TZ: [0], NX: [0], NZ: [1], E: [0], GR: [0], KV: [0], M: 1 };
 

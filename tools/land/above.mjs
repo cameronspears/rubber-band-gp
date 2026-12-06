@@ -7,7 +7,7 @@ const srv = createServer((q, r) => { const p = decodeURIComponent(q.url.split(/[
 await new Promise(r => srv.listen(0, '127.0.0.1', r));
 const b = await chromium.launch({ args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader'] }), pg = await b.newPage({ viewport: { width: 800, height: 500 } }); const errs = [];
 pg.on('pageerror', e => errs.push(e.stack || e.message));
-await pg.goto(`http://127.0.0.1:${srv.address().port}/#${code}`);
+await pg.goto(process.env.ABOVE_LIVE ? `https://cameronspears.github.io/rubber-band-gp/?v=${Date.now()}#${code}` : `http://127.0.0.1:${srv.address().port}/#${code}`);   // ABOVE_LIVE: liveabove.mjs
 await pg.waitForFunction(() => typeof phase !== 'undefined' && phase === 'pick', null, { timeout: 300000 });
 await pg.evaluate(() => document.getElementById('dropBtn').click());
 await pg.waitForFunction(() => phase === 'track', null, { timeout: 1500000, polling: 2000 }); await pg.waitForTimeout(8000);

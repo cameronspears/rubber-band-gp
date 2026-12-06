@@ -7,18 +7,9 @@
 //
 // Too-fast apexes: corners reached faster than the tyres can take them (summed over 30 tracks, per lap). Lower is more
 // forgiving. Slower: median lap time against a perfect driver of the CPU drivers' plan.
-import { readFileSync } from 'node:fs';
-const GAME = process.argv[2] || new URL('../index.html', import.meta.url);
-const threeSrc = await (await fetch('https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js')).text();
-const L = readFileSync(GAME, 'utf8').split('<script>').pop().split('</script>')[0].split('\n');
-const grab = (from, to) => { const a = L.findIndex(l => l.includes(from)), b = L.findIndex((l, i) => i > a && l.includes(to)); if (a < 0 || b < 0) throw new Error('index.html changed shape near: ' + from); return L.slice(a, b).join('\n'); };
-const pick = re => L.filter(l => re.test(l)).join('\n');
-const module = { exports: {} }; new Function('module', 'exports', threeSrc)(module, module.exports);
-const hasLine = L.some(l => l.includes('// @line-start'));
-const code = [pick(/^const (TAU|clamp|lerp|smooth|angDiff) /), grab('function rng(', 'const store'), grab('// ---------- World constants', 'const BAND_COLORS'),
-  pick(/^const BAND_COLORS/), grab('const BAND_W = RB', '// ---------- Band rendering'), grab('const NAMES_A', '// ---------- Track meshes'),
-  grab('function nearestTrack(', '// ---------- Scenery'), grab('const MU = 1.75', '// ---------- CPU drivers'), pick(/^const AI =/), hasLine ? grab('// @line-start', '// @line-end') : ''].join('\n');
-const E = new Function('THREE', code + `\nreturn { simulate, SIZES, newCarState, carStep, speedProfile, W, MU, CP, STEER, clamp${hasLine ? ', lineCues, line' : ''} };`)(module.exports);
+import { game, cdnThree, three, run } from './engine.mjs';
+const G = game(process.argv[2]), hasLine = G.L.some(l => l.includes('// @line-start'));
+const E = run(three(await cdnThree()), G.car() + '\n' + (hasLine ? G.grab('// @line-start', '// @line-end') : ''), `simulate, SIZES, newCarState, carStep, speedProfile, W, MU, CP, STEER, clamp${hasLine ? ', lineCues, line' : ''}`);
 const { W, MU, CP, STEER, clamp } = E;
 // Colour of the chevron d ahead: 0 gas, 1 lift, 2 brake. Versions before lineCues() compared your speed with the plan there.
 const cue = hasLine ? (T, c, d) => { E.lineCues(T, c); return E.line.cue[d]; }

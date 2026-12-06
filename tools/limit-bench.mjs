@@ -3,20 +3,8 @@
 //
 //   node tools/limit-bench.mjs           (V=1 for every track, WX=dry for one weather)
 
-import { readFileSync, writeFileSync, existsSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-const GAME = process.argv[2] || new URL('../index.html', import.meta.url);
-const CACHE = tmpdir() + '/three-0.147.0.min.js';
-const threeSrc = existsSync(CACHE) ? readFileSync(CACHE, 'utf8') : await (await fetch('https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js')).text();
-if (!existsSync(CACHE)) writeFileSync(CACHE, threeSrc);
-const L = readFileSync(GAME, 'utf8').split('<script>').pop().split('</script>')[0].split('\n');
-const grab = (from, to) => { const a = L.findIndex(l => l.includes(from)), b = L.findIndex((l, i) => i > a && l.includes(to)); return L.slice(a, b).join('\n'); };
-const pick = re => L.filter(l => re.test(l)).join('\n');
-const module = { exports: {} }; new Function('module', 'exports', threeSrc)(module, module.exports);
-const code = [pick(/^const (TAU|clamp|lerp|smooth|angDiff) /), grab('function rng(', 'const store'), grab('// ---------- World constants', 'const BAND_COLORS'),
-  pick(/^const BAND_COLORS/), grab('const BAND_W = RB', '// ---------- Band rendering'), grab('const NAMES_A', '// ---------- Track meshes'),
-  grab('function nearestTrack(', '// ---------- Scenery'), grab('const MU = 1.75', '// ---------- CPU drivers'), pick(/^const AI =/)].join('\n');
-const E = new Function('THREE', code + `\nreturn { simulate, SIZES, newCarState, carStep, speedProfile, brakeBack, W, MU, CP, STEER, FAST, clamp, wxInit, planLap };`)(module.exports);
+import { game, cdnThree, three, run } from './engine.mjs';
+const E = run(three(await cdnThree()), game(process.argv[2]).car(), `simulate, SIZES, newCarState, carStep, speedProfile, brakeBack, W, MU, CP, STEER, FAST, clamp, wxInit, planLap`);
 const { W, MU, CP, STEER, clamp, FAST } = E;
 function steerTo(T, c) {
   const M = T.M, v = Math.max(c.vx, 2), Ld = 9 + 0.4 * v; let j = c.idx, acc = -(c.along || 0); while (acc < Ld) { acc += T.ds; j = (j + 1) % M; }

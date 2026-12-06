@@ -11,17 +11,8 @@
 // R n: n times a robot sat stuck (beached in gravel), faced the wrong way or wandered off for 3 s and pressed R to get
 // back on track, as a player would.
 // ! n: n runs never finished 3 laps in 400 s. A spin is the car more than 45° from where it's going above 30 km/h.
-import { readFileSync } from 'node:fs';
-const GAME = process.argv[2] || new URL('../index.html', import.meta.url);
-const threeSrc = await (await fetch('https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js')).text();
-const L = readFileSync(GAME, 'utf8').split('<script>').pop().split('</script>')[0].split('\n');
-const grab = (from, to) => { const a = L.findIndex(l => l.includes(from)), b = L.findIndex((l, i) => i > a && l.includes(to)); if (a < 0 || b < 0) throw new Error('index.html changed shape near: ' + from); return L.slice(a, b).join('\n'); };
-const pick = re => L.filter(l => re.test(l)).join('\n');
-const module = { exports: {} }; new Function('module', 'exports', threeSrc)(module, module.exports);
-const code = [pick(/^const (TAU|clamp|lerp|smooth|angDiff) /), grab('function rng(', 'const store'), grab('// ---------- World constants', 'const BAND_COLORS'),
-  pick(/^const (BAND_COLORS|TEAM_COLS)/), grab('const BAND_W = RB', '// ---------- Band rendering'), grab('const NAMES_A', '// ---------- Track meshes'),
-  grab('function nearestTrack(', '// ---------- Scenery'), grab('const MU = 1.75', '// ---------- Input')].join('\n');
-const E = new Function('THREE', code + `\nreturn { simulate, SIZES, newCarState, carStep, speedProfile, makeRace, raceStep, locate, RPM_MIN, W, MU, CP, STEER, clamp, angDiff };`)(module.exports);
+import { game, cdnThree, three, run } from './engine.mjs';
+const E = run(three(await cdnThree()), game(process.argv[2]).race(), `simulate, SIZES, newCarState, carStep, speedProfile, makeRace, raceStep, locate, RPM_MIN, W, MU, CP, STEER, clamp, angDiff`);
 const { W, MU, CP, STEER, clamp } = E, DT = 1 / 240, KMH = 3.6;
 const beta = c => Math.atan2(c.vy, Math.max(Math.abs(c.vx), 0.1));
 const fmt = (x, d = 1) => isFinite(x) ? x.toFixed(d) : '  -';

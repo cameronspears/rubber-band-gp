@@ -19,19 +19,8 @@
 //   PRO=1 ...                              rivals as they drive against a player on Experienced aids
 //   FIELD=pro ...                          another field (default club)
 //   MODE=cpu SEEDS=6 DETAIL=1 ...           one field, 6 grids per track, a line per rival-caused touch (DETAIL=bot: robot-caused)
-import { readFileSync, writeFileSync, existsSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-const GAME = process.argv[2] || new URL('../index.html', import.meta.url);
-const CACHE = tmpdir() + '/three-0.147.0.min.js';
-const threeSrc = existsSync(CACHE) ? readFileSync(CACHE, 'utf8') : await (await fetch('https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js')).text();
-if (!existsSync(CACHE)) writeFileSync(CACHE, threeSrc);
-const L = readFileSync(GAME, 'utf8').split('<script>').pop().split('</script>')[0].split('\n');
-const grab = (from, to) => { const a = L.findIndex(l => l.includes(from)), b = L.findIndex((l, i) => i > a && l.includes(to)); if (a < 0 || b < 0) throw new Error('index.html changed shape near: ' + from); return L.slice(a, b).join('\n'); };
-const pick = re => L.filter(l => re.test(l)).join('\n');
-const module = { exports: {} }; new Function('module', 'exports', threeSrc)(module, module.exports);
-let code = [pick(/^const (TAU|clamp|lerp|smooth|angDiff) /), grab('function rng(', 'const store'), grab('// ---------- World constants', 'const BAND_COLORS'),
-  pick(/^const (BAND_COLORS|TEAM_COLS)/), grab('const BAND_W = RB', '// ---------- Band rendering'), grab('const NAMES_A', '// ---------- Track meshes'),
-  grab('function nearestTrack(', '// ---------- Scenery'), grab('const MU = 1.75', '// ---------- Input')].join('\n');
+import { game, cdnThree, three, run } from './engine.mjs';
+let code = game(process.argv[2]).race();
 if (process.env.PRO) code = code.replace("inp && inp.aids && inp.aids !== 'full'", 'true');   // PRO=1: rivals drive as they do against a player on Experienced aids
 // Every contact the game resolves, with both cars as they were just before it.
 const hook = `const contacts = [], st = c => c.drv ? (c.drv.err != null ? 'ERR ' : '') + (c.drv.stuck > 1.5 ? 'STUCK ' : '') + 'off' + c.drv.off.toFixed(1) + ' side' + c.drv.side + (c.drv.def ? ' DEF' + c.drv.def : '') + ' vx' + c.vx.toFixed(0) + ' vy' + c.vy.toFixed(1) + ' lap' + c.lapN : 'P'; const _collide = collide; collide = R => { const cs = R.cars;
@@ -43,7 +32,7 @@ const hook = `const contacts = [], st = c => c.drv ? (c.drv.err != null ? 'ERR '
     const dx = B.x - A.x, dz = B.z - A.z, d = Math.hypot(dx, dz) || 1, vn = ((vB[0] - vA[0]) * dx + (vB[1] - vA[1]) * dz) / d;
     contacts.push({ t: R.t, a, b, vn, g: B.dist - A.dist, dlat: B.lat - A.lat, latvA: A.latv || 0, latvB: B.latv || 0, sA: st(A), sB: st(B) });
   } _collide(R); };`;
-const E = new Function('THREE', code + '\n' + hook + `\nreturn { simulate, SIZES, newCarState, carStep, speedProfile, makeRace, raceStep, standings, W, MU, CP, STEER, clamp, angDiff, contacts };`)(module.exports);
+const E = run(three(await cdnThree()), code + '\n' + hook, `simulate, SIZES, newCarState, carStep, speedProfile, makeRace, raceStep, standings, W, MU, CP, STEER, clamp, angDiff, contacts`);
 const { W, MU, CP, STEER, clamp } = E, DT = 1 / 240, KMH = 3.6;
 const beta = c => Math.atan2(c.vy, Math.max(Math.abs(c.vx), 0.1));
 

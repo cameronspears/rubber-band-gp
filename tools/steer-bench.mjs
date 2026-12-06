@@ -2,17 +2,8 @@
 //   node tools/steer-bench.mjs [game.html]
 // Turn-in: from straight ahead, steer to half or full lock (instantly like a stick, or ramped like the keys) and time
 // how long until the car turns at 90% of the rate it settles at. Grip used: the steady cornering force as a share of the tyres' limit.
-import { readFileSync } from 'node:fs';
-const GAME = process.argv[2] || new URL('../index.html', import.meta.url);
-const threeSrc = await (await fetch('https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js')).text();
-const L = readFileSync(GAME, 'utf8').split('<script>').pop().split('</script>')[0].split('\n');
-const grab = (from, to) => { const a = L.findIndex(l => l.includes(from)), b = L.findIndex((l, i) => i > a && l.includes(to)); if (a < 0 || b < 0) throw new Error('index.html changed shape near: ' + from); return L.slice(a, b).join('\n'); };
-const pick = re => L.filter(l => re.test(l)).join('\n');
-const module = { exports: {} }; new Function('module', 'exports', threeSrc)(module, module.exports);
-const code = [pick(/^const (TAU|clamp|lerp|smooth|angDiff) /), grab('function rng(', 'const store'), grab('// ---------- World constants', 'const BAND_COLORS'),
-  pick(/^const (BAND_COLORS|TEAM_COLS)/), grab('const BAND_W = RB', '// ---------- Band rendering'), grab('const NAMES_A', '// ---------- Track meshes'),
-  grab('function nearestTrack(', '// ---------- Scenery'), grab('const MU = 1.75', '// ---------- Input')].join('\n');
-const E = new Function('THREE', code + `\nreturn { newCarState, carStep, MU, CP, STEER, clamp, simulate, SIZES, speedProfile };`)(module.exports);
+import { game, cdnThree, three, run } from './engine.mjs';
+const E = run(three(await cdnThree()), game(process.argv[2]).race(), `newCarState, carStep, MU, CP, STEER, clamp, simulate, SIZES, speedProfile`);
 const { MU, CP, clamp } = E, DT = 1 / 240, KMH = 3.6;
 const flat = { M: 1, X: [0], Z: [0], NX: [0], NZ: [1], TX: [1], TZ: [0], E: [0], GR: [0], KV: [0], kerb: [0], GW: [0], GS: [0], ds: 1e9 };
 const aLat = v => MU * (9.81 + 0.5 * 1.225 * CP.ClA * v * v / CP.m);

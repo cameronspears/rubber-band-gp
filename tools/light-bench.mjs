@@ -16,11 +16,12 @@
 // full colour at 2 stops).
 //
 // First run fetches three r187, three-gpu-pathtracer and NVIDIA's flip-evaluator into the temp folder.
-import { spawn, spawnSync } from 'node:child_process';
+import { spawnSync } from 'node:child_process';
 import { createServer } from 'node:http';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { extname, join } from 'node:path';
+import { launch, sleep } from './chrome.mjs';
 const ROOT = new URL('..', import.meta.url).pathname, TMP = tmpdir(), OUT = join(ROOT, 'tools/light-bench-out');
 const args = process.argv.slice(2), opt = (k, d) => { const i = args.indexOf(k); return i < 0 ? d : args.splice(i, 2)[1]; };
 const EVAL = opt('--eval', null), SPP = +opt('--spp', 256), [CW, CH] = opt('--size', '960x540').split('x').map(Number), seeds = args.length ? args : ['m-204'];
@@ -48,24 +49,12 @@ await new Promise(r => server.listen(0, '127.0.0.1', r));
 const URL0 = `http://127.0.0.1:${server.address().port}/`;
 
 // Chrome over the DevTools protocol (as tools/frame-bench.mjs).
-const PORT = 9334, dir = mkdtempSync(TMP + '/lb-');
-const chrome = spawn('/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', [`--remote-debugging-port=${PORT}`, `--user-data-dir=${dir}`,
-  `--window-size=${CW + 40},${CH + 200}`, '--no-first-run', '--no-default-browser-check', '--disable-background-timer-throttling',
-  '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows', '--enable-unsafe-webgpu', 'about:blank'], { stdio: 'ignore' });
-const quit = code => { chrome.kill(); server.close(); process.exit(code); };
+const { send, ev, until, close } = await launch({ port: 9334, tag: 'lb-', why: d => d.exception?.description || JSON.stringify(d),
+  flags: [`--window-size=${CW + 40},${CH + 200}`, '--no-first-run', '--no-default-browser-check', '--disable-background-timer-throttling',
+    '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows', '--enable-unsafe-webgpu'],
+  onEvent: m => { if (m.method === 'Runtime.consoleAPICalled' && m.params.type === 'error') console.log('  console error:', m.params.args.map(a => a.value ?? a.description).join(' ').slice(0, 400)); } });
+const quit = code => { close(); server.close(); process.exit(code); };
 process.on('uncaughtException', e => { console.error(e); quit(1); });
-const sleep = ms => new Promise(r => setTimeout(r, ms));
-let ws, id = 0; const pend = new Map();
-for (let i = 0; i < 50 && !ws; i++) { await sleep(200); try { const t = (await (await fetch(`http://127.0.0.1:${PORT}/json`)).json()).find(t => t.type === 'page'); if (t) ws = new WebSocket(t.webSocketDebuggerUrl); } catch {} }
-await new Promise(r => ws.onopen = r);
-ws.onmessage = e => { const m = JSON.parse(e.data); if (pend.has(m.id)) { pend.get(m.id)(m); pend.delete(m.id); }
-  if (m.method === 'Runtime.exceptionThrown') console.log('  page error:', m.params.exceptionDetails.exception?.description || m.params.exceptionDetails.text);
-  if (m.method === 'Runtime.consoleAPICalled' && m.params.type === 'error') console.log('  console error:', m.params.args.map(a => a.value ?? a.description).join(' ').slice(0, 400)); };
-const send = (method, params = {}) => new Promise(r => { const i = ++id; pend.set(i, r); ws.send(JSON.stringify({ id: i, method, params })); });
-const ev = async expr => { const m = await send('Runtime.evaluate', { expression: expr, awaitPromise: true, returnByValue: true });
-  if (m.error) throw new Error('page: ' + m.error.message);   // e.g. the tab crashed
-  if (m.result.exceptionDetails) throw new Error(m.result.exceptionDetails.exception?.description || JSON.stringify(m.result.exceptionDetails)); return m.result.result.value; };
-const until = async (expr, ms) => { const end = Date.now() + ms; while (Date.now() < end) { if (await ev(expr)) return; await sleep(250); } throw new Error('timed out: ' + expr); };
 await send('Runtime.enable');
 await send('Emulation.setDeviceMetricsOverride', { width: CW, height: CH, deviceScaleFactor: 1, mobile: false });
 const PAGE = readFileSync(new URL('light-bench-page.js', import.meta.url), 'utf8');

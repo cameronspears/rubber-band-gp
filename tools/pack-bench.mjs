@@ -4,21 +4,8 @@
 // the seconds it spends fighting: within a car's length beside a rival or up to 1 s behind one. Also how far behind the winner it finishes.
 //   node tools/pack-bench.mjs                 Pro, robot at 97% grip on full aids
 //   G=0.99 AIDS=pro FIELD=club SEEDS=6 node tools/pack-bench.mjs [other.html]
-import { readFileSync, writeFileSync, existsSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-const GAME = process.argv[2] || new URL('../index.html', import.meta.url);
-const CACHE = tmpdir() + '/three-0.147.0.min.js';
-const threeSrc = existsSync(CACHE) ? readFileSync(CACHE, 'utf8') : await (await fetch('https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js')).text();
-if (!existsSync(CACHE)) writeFileSync(CACHE, threeSrc);
-const L = readFileSync(GAME, 'utf8').split('<script>').pop().split('</script>')[0].split('\n');
-const grab = (from, to) => { const a = L.findIndex(l => l.includes(from)), b = L.findIndex((l, i) => i > a && l.includes(to)); return L.slice(a, b).join('\n'); };
-const pick = re => L.filter(l => re.test(l)).join('\n');
-const module = { exports: {} }; new Function('module', 'exports', threeSrc)(module, module.exports);
-let code = [pick(/^const (TAU|clamp|lerp|smooth|angDiff) /), grab('function rng(', 'const store'), grab('// ---------- World constants', 'const BAND_COLORS'),
-  pick(/^const (BAND_COLORS|TEAM_COLS)/), grab('const BAND_W = RB', '// ---------- Band rendering'), grab('const NAMES_A', '// ---------- Track meshes'),
-  grab('function nearestTrack(', '// ---------- Scenery'), grab('const MU = 1.75', '// ---------- Input')].join('\n');
-code = code.replace("inp && inp.aids && inp.aids !== 'full'", 'true');
-const E = new Function('THREE', code + `\nreturn { W, MU, CP, STEER, clamp, speedProfile, simulate, SIZES, newCarState, makeRace, raceStep, standings, gapTo };`)(module.exports);
+import { game, cdnThree, three, run } from './engine.mjs';
+const E = run(three(await cdnThree()), game(process.argv[2]).race().replace("inp && inp.aids && inp.aids !== 'full'", 'true'), `W, MU, CP, STEER, clamp, speedProfile, simulate, SIZES, newCarState, makeRace, raceStep, standings, gapTo`);
 const { W, MU, CP, STEER, clamp } = E;
 function blindInput(T, c, V) {
   const M = T.M, v = Math.max(c.vx, 2), Ld = 9 + 0.4 * v; let j = c.idx, acc = -(c.along || 0); while (acc < Ld) { acc += T.ds; j = (j + 1) % M; }

@@ -14,24 +14,15 @@ import { Worker, isMainThread, parentPort, workerData } from 'node:worker_thread
 import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { availableParallelism } from 'node:os';
+import { game, THREE_URL, cdnThree, three, run } from './engine.mjs';
 
 const GAME = new URL('../index.html', import.meta.url), CACHE = new URL('./.seed-cache.json', import.meta.url);
-const THREE_URL = 'https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js';
 const DROPS = { s: 500, m: 1000, l: 24000 };   // seeds 1..n of each size. Large bands make 4 to 7 km laps, as F1 does, so most drops are large
 
 // The game's own code, cut out of index.html: maths helpers, drop physics, track builder, racing line, braking model.
 // FEATURED and the comment above it are left out: they are this tool's output, so writing them must not throw away the cache.
-function engineCode() {
-  const L = readFileSync(GAME, 'utf8').replace(/(\/\/ Featured tracks:.*\n)*const FEATURED = \[\n[\s\S]*?\n\];/, '').split('<script>').pop().split('</script>')[0].split('\n');
-  const grab = (from, to) => { const a = L.findIndex(l => l.includes(from)), b = L.findIndex((l, i) => i > a && l.includes(to)); if (a < 0 || b < 0) throw new Error('index.html changed shape near: ' + from); return L.slice(a, b).join('\n'); };
-  const pick = re => L.filter(l => re.test(l)).join('\n');
-  return [pick(/^const (TAU|clamp|lerp|smooth|angDiff) /), grab('function rng(', 'const store'), grab('// ---------- World constants', 'const BAND_COLORS'),
-    pick(/^const BAND_COLORS/), grab('const BAND_W = RB', '// ---------- Band rendering'), grab('const NAMES_A', '// ---------- Track meshes'), pick(/^const (MU|CP|BRAKE|AI|brakeAccel) =/)].join('\n');
-}
-function engine(threeSrc, code) {
-  const module = { exports: {} }; new Function('module', 'exports', threeSrc)(module, module.exports);
-  return new Function('THREE', code + '\nreturn { simulate, trackOK, racingLine, angDiff, SIZES, DS };')(module.exports);
-}
+const engineCode = () => game(GAME, s => s.replace(/(\/\/ Featured tracks:.*\n)*const FEATURED = \[\n[\s\S]*?\n\];/, '')).track();
+const engine = (threeSrc, code) => run(three(threeSrc), code, 'simulate, trackOK, racingLine, angDiff, SIZES, DS');
 
 // Everything the picker needs from one drop.
 function measure(E, size, seed, map) { const T = E.simulate(seed, E.SIZES[size]); return { code: size + '-' + seed, size, ok: E.trackOK(T), ...stats(T, map) }; }
@@ -154,7 +145,7 @@ if (!isMainThread) {
   const E = engine(workerData.threeSrc, workerData.code);
   parentPort.on('message', ([size, seed, map]) => parentPort.postMessage(measure(E, size, seed, map)));
 } else {
-  const threeSrc = await (await fetch(THREE_URL)).text(), code = engineCode();
+  const threeSrc = await cdnThree(), code = engineCode();
   const html = readFileSync(GAME, 'utf8'), block = /const FEATURED = \[\n([\s\S]*?)\n\];/, now = html.match(block);
   if (!now) throw new Error('FEATURED not found in index.html');
   if (process.argv[2] === 'check') {

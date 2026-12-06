@@ -6,18 +6,9 @@
 //   node tools/brake-bench.mjs old.html        measure another version (e.g. git show HEAD~1:index.html > old.html)
 //
 // Answer time: how long after you press until each cue reaches a level you notice (nose 3 px, camera 0.25 m, 1 g).
-import { readFileSync } from 'node:fs';
-const GAME = process.argv.slice(2).find(a => !a.startsWith('--')) || new URL('../index.html', import.meta.url);
-const threeSrc = await (await fetch('https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js')).text();
-const L = readFileSync(GAME, 'utf8').split('<script>').pop().split('</script>')[0].split('\n');
-const grab = (from, to) => { const a = L.findIndex(l => l.includes(from)), b = L.findIndex((l, i) => i > a && l.includes(to)); if (a < 0 || b < 0) throw new Error('index.html changed shape near: ' + from); return L.slice(a, b).join('\n'); };
-const pick = re => L.filter(l => re.test(l)).join('\n');
-const module = { exports: {} }; new Function('module', 'exports', threeSrc)(module, module.exports);
-const hasFeel = L.some(l => l.includes('// @feel-start'));
-const code = [pick(/^const (TAU|clamp|lerp|smooth|angDiff) /), grab('function rng(', 'const store'), grab('// ---------- World constants', 'const BAND_COLORS'),
-  pick(/^const BAND_COLORS/), grab('const BAND_W = RB', '// ---------- Band rendering'), grab('const NAMES_A', '// ---------- Track meshes'),
-  grab('function nearestTrack(', '// ---------- Scenery'), grab('const MU = 1.75', '// ---------- CPU drivers'), pick(/^const AI =/), hasFeel ? grab('// @feel-start', '// @feel-end') : ''].join('\n');
-const E = new Function('THREE', code + `\nreturn { simulate, SIZES, newCarState, carStep, MU, CP, STEER, clamp${hasFeel ? ', bodyFeel' : ''} };`)(module.exports);
+import { game, cdnThree, three, run } from './engine.mjs';
+const G = game(process.argv.slice(2).find(a => !a.startsWith('--'))), hasFeel = G.L.some(l => l.includes('// @feel-start'));
+const E = run(three(await cdnThree()), G.car() + '\n' + (hasFeel ? G.grab('// @feel-start', '// @feel-end') : ''), `simulate, SIZES, newCarState, carStep, MU, CP, STEER, clamp${hasFeel ? ', bodyFeel' : ''}`);
 const { MU, CP, STEER, clamp } = E;
 // Before bodyFeel(): the dive as placeCar did it (1 deg per 4 g, eased at 12/s on the car's smoothed acceleration).
 const feel = hasFeel ? E.bodyFeel : (s, c, dt) => { s.dive = (s.dive || 0) + (clamp((c.ax || 0) * 0.00045, -0.03, 0.03) - (s.dive || 0)) * (1 - Math.exp(-dt * 12)); return s; };

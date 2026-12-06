@@ -7,20 +7,8 @@
 // 2. Braking from 200 km/h to a stop on a long straight, by condition.
 // 3. Laps: a perfect driver of the CPU drivers' plan on 12 tracks, by condition: % slower than dry slicks, and how
 //    often the car runs off (it should not: the plan must know the weather).
-import { readFileSync, writeFileSync, existsSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-const GAME = process.argv[2] || new URL('../index.html', import.meta.url);
-const CACHE = tmpdir() + '/three-0.147.0.min.js';   // fetched once
-const threeSrc = existsSync(CACHE) ? readFileSync(CACHE, 'utf8') : await (await fetch('https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js')).text();
-if (!existsSync(CACHE)) writeFileSync(CACHE, threeSrc);
-const L = readFileSync(GAME, 'utf8').split('<script>').pop().split('</script>')[0].split('\n');
-const grab = (from, to) => { const a = L.findIndex(l => l.includes(from)), b = L.findIndex((l, i) => i > a && l.includes(to)); if (a < 0 || b < 0) throw new Error('index.html changed shape near: ' + from); return L.slice(a, b).join('\n'); };
-const pick = re => L.filter(l => re.test(l)).join('\n');
-const module = { exports: {} }; new Function('module', 'exports', threeSrc)(module, module.exports);
-const code = [pick(/^const (TAU|clamp|lerp|smooth|angDiff) /), grab('function rng(', 'const store'), grab('// ---------- World constants', 'const BAND_COLORS'),
-  pick(/^const BAND_COLORS/), grab('const BAND_W = RB', '// ---------- Band rendering'), grab('const NAMES_A', '// ---------- Track meshes'),
-  grab('function nearestTrack(', '// ---------- Scenery'), grab('const MU = 1.75', '// ---------- CPU drivers'), pick(/^const AI =/)].join('\n');
-const E = new Function('THREE', code + `\nreturn { simulate, SIZES, newCarState, carStep, speedProfile, W, MU, CP, STEER, clamp, WX, TYRES, wxInit, wxPlan, aqLift, wetGrip, gallaway };`)(module.exports);
+import { game, cdnThree, three, run } from './engine.mjs';
+const E = run(three(await cdnThree()), game(process.argv[2]).car(), `simulate, SIZES, newCarState, carStep, speedProfile, W, MU, CP, STEER, clamp, WX, TYRES, wxInit, wxPlan, aqLift, wetGrip, gallaway`);
 const { W, MU, CP, STEER, clamp, WX, TYRES } = E;
 
 // 1. Aquaplaning speed: lowest speed at which the front tyre carries half its load on water.

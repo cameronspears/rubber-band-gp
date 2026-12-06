@@ -10,14 +10,8 @@
 //   crest    tightest crest radius (m); FIA circuit rules size one at R = V²/15 (km/h), so 4,500 m at 260 km/h
 //   grade    steepest climb between two road samples (a step shows as anything over the 18% limit)
 //   clear    least height between two parts of the lap that cross (a bridge over a road: 8 m wanted)
-import { readFileSync } from 'node:fs';
-const GAME = new URL('../index.html', import.meta.url), THREE_SRC = new URL('../lib/three.min.js', import.meta.url);
-const L = readFileSync(GAME, 'utf8').split('<script>').pop().split('</script>')[0].split('\n');
-const grab = (from, to) => { const a = L.findIndex(l => l.includes(from)), b = L.findIndex((l, i) => i > a && l.includes(to)); if (a < 0 || b < 0) throw new Error('index.html changed shape near: ' + from); return L.slice(a, b).join('\n'); };
-const pick = re => L.filter(l => re.test(l)).join('\n');
-globalThis.self = globalThis; new Function(readFileSync(THREE_SRC, 'utf8'))();
-const E = new Function('THREE', [pick(/^const (TAU|clamp|lerp|smooth|angDiff) /), grab('function rng(', 'const store'), grab('// ---------- World constants', 'const BAND_COLORS'),
-  pick(/^const BAND_COLORS/), grab('const BAND_W = RB', '// ---------- Band rendering'), grab('const NAMES_A', '// ---------- Track meshes'), pick(/^const (MU|CP|BRAKE|AI|brakeAccel) =/)].join('\n') + '\nreturn { prepareBand, lineSteps, SIZES, CP };')(globalThis.THREE);
+import { game, selfThree, run } from './engine.mjs';
+const E = run(selfThree(), game().track(), 'prepareBand, lineSteps, SIZES, CP');
 const args = process.argv.slice(2), codes = args.length ? args : Array.from({ length: 100 }, (_, i) => `l-${37 * (i + 1)}`), out = [];
 for (const c of codes) {
   const [sz, sd] = c.split('-'), T = E.prepareBand(+sd, E.SIZES[sz]).T; for (const _ of E.lineSteps(T));

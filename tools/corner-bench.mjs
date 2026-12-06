@@ -4,16 +4,9 @@
 //   node tools/corner-bench.mjs              measure index.html
 //   node tools/corner-bench.mjs old.html     measure another version
 //   node tools/corner-bench.mjs '' '{"rmin":30}'   try other ALIGN settings
-import { readFileSync } from 'node:fs';
-const [file, ov] = process.argv.slice(2), GAME = file || new URL('../index.html', import.meta.url);
-const threeSrc = await (await fetch('https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js')).text();
-const L = readFileSync(GAME, 'utf8').split('<script>').pop().split('</script>')[0].split('\n');
-const grab = (from, to) => { const a = L.findIndex(l => l.includes(from)), b = L.findIndex((l, i) => i > a && l.includes(to)); if (a < 0 || b < 0) throw new Error('index.html changed shape near: ' + from); return L.slice(a, b).join('\n'); };
-const pick = re => L.filter(l => re.test(l)).join('\n');
-const module = { exports: {} }; new Function('module', 'exports', threeSrc)(module, module.exports);
-const code = [pick(/^const (TAU|clamp|lerp|smooth|angDiff) /), grab('function rng(', 'const store'), grab('// ---------- World constants', 'const BAND_COLORS'),
-  pick(/^const BAND_COLORS/), grab('const BAND_W = RB', '// ---------- Band rendering'), grab('const NAMES_A', '// ---------- Track meshes'), pick(/^const (MU|CP|BRAKE|AI|brakeAccel) =/)].join('\n');
-const E = new Function('THREE', code + '\nreturn { simulate, trackOK, SIZES, ALIGN };')(module.exports);
+import { game, cdnThree, three, run } from './engine.mjs';
+const [file, ov] = process.argv.slice(2);
+const E = run(three(await cdnThree()), game(file).track(), 'simulate, trackOK, SIZES, ALIGN');
 if (ov) Object.assign(E.ALIGN, JSON.parse(ov));
 const kmh = v => v * 3.6, rows = [];
 for (const size of 'sml') for (let seed = 1; seed <= 15; seed++) {

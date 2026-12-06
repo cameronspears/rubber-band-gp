@@ -12,16 +12,9 @@
 //
 //   node tools/trackside-bench.mjs            measure index.html
 //   node tools/trackside-bench.mjs old.html   measure another version
-import { readFileSync } from 'node:fs';
-const GAME = process.argv[2] || new URL('../index.html', import.meta.url);
-const threeSrc = readFileSync(new URL('../lib/three.min.js', import.meta.url), 'utf8');
-const L = readFileSync(GAME, 'utf8').split('<script>').pop().split('</script>')[0].split('\n');
-const grab = (from, to) => { const a = L.findIndex(l => l.includes(from)), b = L.findIndex((l, i) => i > a && l.includes(to)); if (a < 0 || b < 0) throw new Error('index.html changed shape near: ' + from); return L.slice(a, b).join('\n'); };
-const pick = re => L.filter(l => re.test(l)).join('\n');
-const module = { exports: {} }; globalThis.THREE = module.exports; new Function('module', 'exports', threeSrc)(module, module.exports);
-const code = [pick(/^const (TAU|clamp|lerp|smooth|angDiff) /), grab('function rng(', 'const store'), grab('// ---------- World constants', 'const BAND_COLORS'),
-  pick(/^const BAND_COLORS/), grab('const BAND_W = RB', '// ---------- Band rendering'), grab('const NAMES_A', '// ---------- Track meshes'), pick(/^const (MU|CP|BRAKE|AI|brakeAccel) =/)].join('\n');
-const E = new Function('THREE', code + '\nreturn { simulate, SIZES, W, runoffNeed: typeof runoffNeed === "function" ? runoffNeed : null, kerbSide: typeof kerbSide === "function" ? kerbSide : null };')(module.exports);
+import { game, libThree, run } from './engine.mjs';
+const module = { exports: {} }; globalThis.THREE = module.exports; new Function('module', 'exports', libThree())(module, module.exports);
+const E = run(module.exports, game(process.argv[2]).track(), 'simulate, SIZES, W, runoffNeed: typeof runoffNeed === "function" ? runoffNeed : null, kerbSide: typeof kerbSide === "function" ? kerbSide : null');
 const hw = E.W / 2, need = v => Math.min(100, Math.max(30, v * v * Math.sin(20 * Math.PI / 180) / (2 * 0.7 * 9.81)));
 let n = 0, len = 0, meet30 = 0, meetNeed = 0, none = 0, fastN = 0, fastNone = 0, short = 0, kerbAll = 0, kerbWrong = 0, depthSum = 0, needSum = 0, street = 0;
 for (const size of 'sml') for (let seed = 1; seed <= 15; seed++) {

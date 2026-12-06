@@ -5,21 +5,14 @@
 //
 // Loudness and true peak follow ITU-R BS.1770 (what Sony's ASWG-R001 and Wwise meter games with). The rest asks
 // whether the mix tells you what you need: how hard the master is squashed. Math.random is seeded so two runs of the same file give the same numbers.
-import { readFileSync, writeFileSync } from 'node:fs';
-const GAME = process.argv[2] || new URL('../index.html', import.meta.url), OUT = process.argv[3];
-const threeSrc = await (await fetch('https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js')).text();
-const HTML = readFileSync(GAME, 'utf8'), L = HTML.split('<script>').pop().split('</script>')[0].split('\n');
-const grab = (from, to) => { const a = L.findIndex(l => l.includes(from)), b = L.findIndex((l, i) => i > a && l.includes(to)); if (a < 0 || b < 0) throw new Error('index.html changed shape near: ' + from); return L.slice(a, b).join('\n'); };
-const pick = re => L.filter(l => re.test(l)).join('\n');
+import { writeFileSync } from 'node:fs';
+import { game, cdnThree, three, run } from './engine.mjs';
+const G = game(process.argv[2]), { html: HTML, L } = G, OUT = process.argv[3];
 new Function(L.join('\n'));   // the whole game must parse: the steps below read pieces of it as text, so a break elsewhere would slip past them
 let seed = 1; Math.random = () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646;
 
 // 1. A lap: the CPU drivers' full-pace plan on a real circuit, as the robot in gearbox-bench drives it.
-const module = { exports: {} }; new Function('module', 'exports', threeSrc)(module, module.exports);
-const code = [pick(/^const (TAU|clamp|lerp|smooth|angDiff) /), grab('function rng(', 'const store'), grab('// ---------- World constants', 'const BAND_COLORS'),
-  pick(/^const (BAND_COLORS|TEAM_COLS)/), grab('const BAND_W = RB', '// ---------- Band rendering'), grab('const NAMES_A', '// ---------- Track meshes'),
-  grab('function nearestTrack(', '// ---------- Scenery'), grab('const MU = 1.75', '// ---------- Input'), grab('function gridRev(', 'const camFwd')].join('\n');
-const E = new Function('THREE', code + '\nreturn { simulate, SIZES, newCarState, carStep, speedProfile, gearRpm, MU, CP, STEER, SHIFT_AT, clamp, smooth, makeRace, raceStep, gridRev, launchRev };')(module.exports);
+const E = run(three(await cdnThree()), G.race() + '\n' + G.grab('function gridRev(', 'const camFwd'), 'simulate, SIZES, newCarState, carStep, speedProfile, gearRpm, MU, CP, STEER, SHIFT_AT, clamp, smooth, makeRace, raceStep, gridRev, launchRev');
 const { clamp, smooth } = E, dt = 1 / 240;
 function steerTo(T, c) {   // pure pursuit on the racing line
   const M = T.M, v = Math.max(c.vx, 2), Ld = 9 + 0.4 * v; let j = c.idx, acc = -(c.along || 0); while (acc < Ld) { acc += T.ds; j = (j + 1) % M; }
