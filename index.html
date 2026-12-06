@@ -3511,7 +3511,11 @@ function* buildTrackMeshes(T) {   // a step (yield) before the scenery, the bigg
   details.add(new THREE.Mesh(strip(T, () => [-hw - 1.5, -hw], 0.09, 2, i => kerbSide(T, i, -1)), mats.kerb));
   // Gravel traps (painted run-off on PAINT_VENUES), in 7 bands across so each lies on the ground where a bank or a bend lifts it above the road's level.
   const gravel = [];
-  const gravelGeo = q => { const go = i => { if (!(T.GW[i] > 0)) return null; const a = hw + 1.5 + T.GW[i] * q / 7, b = hw + 1.5 + T.GW[i] * (q + 1) / 7; return T.GS[i] > 0 ? [a, b] : [-b, -a]; }, geo = strip(T, go, 0.03, 8), r = [];
+  // Painted run-off is asphalt, and asphalt run-off meets the track (Paul Ricard, Yas Marina): where its side has no kerb,
+  // it starts at the road's edge, not 1.5 m out (grass showed in the gap, between the road and the paint). Gravel keeps
+  // its grass strip, as gravel traps have.
+  const inner = i => T.paint && !kerbSide(T, i, T.GS[i]) ? hw : hw + 1.5;
+  const gravelGeo = q => { const go = i => { if (!(T.GW[i] > 0)) return null; const o0 = inner(i), o1 = hw + 1.5 + T.GW[i], a = lerp(o0, o1, q / 7), b = lerp(o0, o1, (q + 1) / 7); return T.GS[i] > 0 ? [a, b] : [-b, -a]; }, geo = strip(T, go, 0.03, 8), r = [];
     for (let i = 0; i < T.M; i++) { const j = (i + 1) % T.M, a = go(i), b = go(j); if (!a || !b) continue;   // metres out from the kerb, along the lap, trap width: same vertex order as strip()
       const v = (k, o, s) => [Math.abs(o) - hw - 1.5, s, T.GW[k]], s0 = T.s[i], s1 = s0 + T.ds; r.push(...v(i, a[0], s0), ...v(i, a[1], s0), ...v(j, b[0], s1), ...v(i, a[1], s0), ...v(j, b[1], s1), ...v(j, b[0], s1)); }
     geo.setAttribute('aGrav', new THREE.Float32BufferAttribute(r, 3)); return geo; };
