@@ -2615,14 +2615,16 @@ function buildTrack(B, line = true) {   // line: false skips the racing line, fo
   // Gravel stops where another part of the lap needs the ground: 3 m short of one at the same height, instead of spilling
   // across its tarmac, and short of room for a grass bank to one higher or lower.
   // A trap facing this one across the gap takes its own room first (one already fitted, or as asked), so two shelves never meet with no room for the bank.
-  const cap = Float32Array.from(GW), room = (x, z, i) => { let hit = false; T.gap(x, z, 300, j => { if (!hit && idxGap(i, j) > 4 && idxGap(i, j) * ds > 1.6 * Math.hypot(X[j] - x, Z[j] - z)) { const dh = Math.abs(E[j] - E[i]), faces = GS[j] === Math.sign((x - X[j]) * NX[j] + (z - Z[j]) * NZ[j]) ? cap[j] + 7 : 0; hit = Math.hypot(X[j] - x, Z[j] - z) < (dh < 0.3 ? W / 2 + 3 : W / 2 + 22 + 2 * dh + faces); } return false; }); return !hit; };   // at the same height (within 0.3 m: two level shelves meet without a step), 3 m short of another part of the lap; otherwise room for this trap's wall and shelf (13 m), that road's own shelf (9 m, and its trap and wall if one faces this way) and a 1 in 2 bank between them (searched 300 m out: a road 50 m+ up or down a hill needs more than 130 m)
+  const cap = Float32Array.from(GW), others = [], room = (x, z, i) => { for (const j of others) { const d2 = (X[j] - x) ** 2 + (Z[j] - z) ** 2, along = idxGap(i, j) * ds; if (d2 >= 9e4 || along * along < 2.559 * d2) continue;   // 300 m out; and the cheap form of the test below, which lets through every sample that could pass it
+      const d = Math.hypot(X[j] - x, Z[j] - z); if (along > 1.6 * d) { const dh = Math.abs(E[j] - E[i]), faces = GS[j] === Math.sign((x - X[j]) * NX[j] + (z - Z[j]) * NZ[j]) ? cap[j] + 7 : 0; if (d < (dh < 0.3 ? W / 2 + 3 : W / 2 + 22 + 2 * dh + faces)) return false; } } return true; };   // at the same height (within 0.3 m: two level shelves meet without a step), 3 m short of another part of the lap; otherwise room for this trap's wall and shelf (13 m), that road's own shelf (9 m, and its trap and wall if one faces this way) and a 1 in 2 bank between them (searched 300 m out: a road 50 m+ up or down a hill needs more than 130 m)
   // The tyre wall behind (4 m on: buildScenery's barriers) must still stand nearer this road than any other, as the
   // barrier does wherever it's placed, or the trap would run on past it.
   const wallFits = (i, d) => { const o = W / 2 + 1.5 + d + 4, ob = o + 1.5; return T.gap(X[i] + NX[i] * GS[i] * o, Z[i] + NZ[i] * GS[i] * o, o - 0.5) >= o - 0.5 && T.gap(X[i] + NX[i] * GS[i] * ob, Z[i] + NZ[i] * GS[i] * ob, ob - 0.5) >= ob - 0.5; };
   // Near a raised stretch the barrier closes in to meet its parapet (buildScenery: 2.2 m off the edge, 1.5 m further out
   // per sample away); the trap narrows with it, 4 m inside it for the tyre wall.
   for (let i = 0; i < M; i++) for (let k = -12; k <= 12; k++) if (Lr[w(i + k)] > DECK) cap[i] = Math.min(cap[i], Math.max(0, 2.2 + 1.5 * Math.abs(k) - 5.5));
-  for (let i = 0; i < M; i++) { const g = GW[i]; for (let d = 0; d < g; d += 1) { const o = GS[i] * (W / 2 + 1.5 + d); if (!room(X[i] + NX[i] * o, Z[i] + NZ[i] * o, i)) { cap[i] = Math.max(0, d - 1); break; } } }
+  for (let i = 0; i < M; i++) { const g = GW[i]; if (!(g > 0)) continue; others.length = 0; T.gap(X[i], Z[i], 311 + 1.01 * (W / 2 + g), j => { if (idxGap(i, j) > 4) others.push(j); return false; });   // every other part of the lap that any point of this trap could have within 300 m: found once, not once a metre
+    for (let d = 0; d < g; d += 1) { const o = GS[i] * (W / 2 + 1.5 + d); if (!room(X[i] + NX[i] * o, Z[i] + NZ[i] * o, i)) { cap[i] = Math.max(0, d - 1); break; } } }
   { const fitD = Float32Array.from(GW, (g, i) => { let d = 0; while (d < g && wallFits(i, d)) d++; return d - 1; });   // the deepest trap a wall behind fits at, sample by sample
     for (let i = 0; i < M; i++) for (let k = -3; k <= 3; k++) if (GS[w(i + k)] === GS[i] && GW[w(i + k)] > 0) cap[i] = Math.min(cap[i], Math.max(0, fitD[w(i + k)])); }   // the barrier takes the closest of 3 samples either side
   for (let i = 0; i < M; i++) { let m = Infinity; for (let k = -6; k <= 6; k++) m = Math.min(m, cap[w(i + k)] + (Math.abs(k) > 4 ? 0 : Math.abs(k) * 2), GS[w(i + k)] === GS[i] ? cap[w(i + k)] : Infinity); GW[i] = m < 4 || GS[w(i + 1)] !== GS[i] ? 0 : m; }   // never wider than the room 6 samples either side (the ground's shelf behind the tyre wall takes the widest trap that near: groundSteps); eased in and out, no slivers, and never bridged across the road where it changes sides
@@ -2631,13 +2633,17 @@ function buildTrack(B, line = true) {   // line: false skips the racing line, fo
 }
 // Spatial index of the centreline, every part of the lap at every height. T.gap(x, z, r, keep) is the distance to the
 // nearest sample (that passes `keep`), capped at r: anything placed beside the track asks it whether it is clear.
-function indexTrack(T) {
-  const cell = 24, grid = new Map(), key = (a, b) => a * 65536 + b;
-  for (let i = 0; i < T.M; i++) { const k = key(Math.floor(T.X[i] / cell), Math.floor(T.Z[i] / cell)); if (!grid.has(k)) grid.set(k, []); grid.get(k).push(i); }
+function indexTrack(T) {   // one flat table: each 24 m cell's samples, in lap order
+  const cell = 24, M = T.M, X = T.X, Z = T.Z, ca = new Int32Array(M), cb = new Int32Array(M); let a0 = Infinity, a1 = -Infinity, b0 = Infinity, b1 = -Infinity;
+  for (let i = 0; i < M; i++) { const a = ca[i] = Math.floor(X[i] / cell), b = cb[i] = Math.floor(Z[i] / cell); if (a < a0) a0 = a; if (a > a1) a1 = a; if (b < b0) b0 = b; if (b > b1) b1 = b; }
+  const nb = b1 - b0 + 1, start = new Int32Array((a1 - a0 + 1) * nb + 1), list = new Int32Array(M), cellOf = i => (ca[i] - a0) * nb + cb[i] - b0;
+  for (let i = 0; i < M; i++) start[cellOf(i) + 1]++;
+  for (let q = 1; q < start.length; q++) start[q] += start[q - 1];
+  { const at = start.slice(); for (let i = 0; i < M; i++) list[at[cellOf(i)]++] = i; }
   T.gap = (x, z, r, keep) => {
     let best = r * r;
-    for (let a = Math.floor((x - r) / cell); a <= Math.floor((x + r) / cell); a++) for (let b = Math.floor((z - r) / cell); b <= Math.floor((z + r) / cell); b++) {
-      const l = grid.get(key(a, b)); if (l) for (const j of l) { const d = (T.X[j] - x) ** 2 + (T.Z[j] - z) ** 2; if (d < best && (!keep || keep(j))) best = d; }
+    for (let a = Math.max(a0, Math.floor((x - r) / cell)), aN = Math.min(a1, Math.floor((x + r) / cell)), bA = Math.max(b0, Math.floor((z - r) / cell)), bN = Math.min(b1, Math.floor((z + r) / cell)); a <= aN; a++) for (let b = bA; b <= bN; b++) {
+      const q = (a - a0) * nb + b - b0; for (let p = start[q], e = start[q + 1]; p < e; p++) { const j = list[p], d = (X[j] - x) ** 2 + (Z[j] - z) ** 2; if (d < best && (!keep || keep(j))) best = d; }
     }
     return Math.sqrt(best);
   };
