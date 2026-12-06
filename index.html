@@ -2592,6 +2592,16 @@ function buildTrack(B, line = true) {   // line: false skips the racing line, fo
     let n = 1; while (n < M && bend(w(i + n)) === sg) n++;
     for (let k = -3; k < n + 3; k++) kerb[w(i + k)] |= side(sg);
     for (let k = n >> 1; k < n + 6; k++) kerb[w(i + k)] |= side(-sg); }
+  // Fast sweepers too (220 to 600 m radius, the bends Copse and 130R are): the line runs out to the road's edge at their
+  // apex and exit as it does in a slow corner, and they had no kerb at all (1% of where the line touches the edge there,
+  // against 100% in tighter bends). Only one that turns the car 10 degrees or more, and has no tight part (that has its own).
+  { const wide = i => Math.abs(Kr[i]) > 1 / 600 ? Math.sign(Kr[i]) : 0;
+    for (let i = 0; i < M; i++) { const sg = wide(i); if (!sg || wide(w(i - 1)) === sg) continue;
+      let n = 1, turn = 0, tight = false; while (n < M && wide(w(i + n)) === sg) n++;
+      for (let k = 0; k < n; k++) { turn += Math.abs(Kr[w(i + k)]) * ds; if (bend(w(i + k))) tight = true; }
+      if (tight || turn < 10 * Math.PI / 180) continue;
+      for (let k = n >> 2; k < n - (n >> 2); k++) kerb[w(i + k)] |= side(sg);          // the inside, round its middle half
+      for (let k = n >> 1; k < n + 10; k++) kerb[w(i + k)] |= side(-sg); } }           // the outside, from its middle to 40 m past its exit: a fast corner's exit runs out further
   // Run-off on the outside of every corner, as deep as its speed asks (FIA Appendix O 7.8: "principally on the exterior
   // of the corners", typically 30 to 100 m by approach and cornering speed). The FIA sizes it with its own simulation
   // (CSAS); the same idea in one line: a car leaving at its speed RUNOFF.angle degrees out (past 20 a barrier must
