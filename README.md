@@ -1397,6 +1397,17 @@ The benches that drop thousands of bands got faster with it: `terrain-bench` on 
 
 Not changed: the frame rate (the frame is 85% waiting on the graphics card, and that work was already tuned above), and the textures' upload to the graphics card, which still costs about 30 ms a texture, one a frame, on the start screen. Not measured: real phones.
 
+
+### Where a frame goes, measured by frames shown
+
+The frame bench's back-to-back timings read about half of what a frame costs when each one is shown, so the numbers here are frames shown with the screen's 60 Hz cap off (`FB_FLAGS="--disable-frame-rate-limit --disable-gpu-vsync"`), old and new builds taking turns in one Chrome. Chrome's own trace shows its GPU thread waiting on the card for over half of each frame: the card is the limit, and what it draws on screen is the cost. Culling scenery that was off screen took 22 to 45% of the triangles away and changed nothing.
+
+- **The car's reflections were a quarter to a third of the frame.** They are a photo of the surroundings in six directions, two a frame. Now one a frame, and the one that looks down (it sees the road within a metre of the car) leaves the scenery out. Frames shown, full size, best of 3 rounds, on a Mac that another job was loading at the time: parkland 33.8 to 29.6 ms, seaside 59.6 to 51.6 ms, city 46.8 to 35.3 ms (12 to 25% less).
+- **The resolution governor could not see late frames.** It took the median of 30 frame times, and on a 60 Hz screen a frame is shown on the next refresh or the one after: with one in five late the median still read 16.7 ms, so it held full size at 50 fps. It now takes the mean. In a model of a 60 Hz screen, a scene that costs 20 ms at full size went from 50 to 56 fps and one that costs 24 ms from 42 to 57 fps, at a lower render scale.
+- **Shaders compile four at a time on the start screen.** Chrome compiles them in its GPU process one after another, and the first thing the page asks it waits for all of them: started together, they froze the start screen for 4.5 to 6.2 s. The longest freeze after start-up is now about 0.5 s. Once the band is let go, the rest compile at once.
+
+Not measured on an idle Mac, and not on a phone.
+
 ### Fans who watch the race
 
 The fans used to be photo-real people: MakeHuman figures baked from 64 angles, in poses picked against real photos. Up close they stood stiff and stared straight ahead, and a play tester called them scary. Better poses didn't fix it, because at racing speed a fan is a few pixels tall and nobody reads a pose. What reads is whether the crowd reacts to you.
