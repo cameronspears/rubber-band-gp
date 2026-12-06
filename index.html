@@ -1986,13 +1986,16 @@ function governRes(dt, cpu, now) {   // dt: ms since the last frame, cpu: ms thi
   if (dt > 250 || document.hidden || phase === 'paused') { gov.dts.length = 0; gov.cpu = 0; return; }   // tab switch, track build, menu
   gov.dts.push(dt); gov.cpu = Math.max(gov.cpu, cpu);
   if (gov.dts.length < 30) return;
-  const BUDGET = 1000 / 60, med = gov.dts.sort((a, b) => a - b)[15], slow = med > BUDGET * 1.12, cpuBound = gov.cpu > BUDGET * 0.6;
+  // med: the mean of the 30, less the two longest (a hitch isn't the GPU). Not the median: a screen shows a frame on its
+  // next refresh or the one after, so with one frame in five late the median still read 16.7 ms and nothing was shed
+  // (measured: 50 fps at full size on every venue). The mean counts each late frame.
+  const BUDGET = 1000 / 60, med = gov.dts.sort((a, b) => a - b).slice(0, 28).reduce((a, b) => a + b, 0) / 28, slow = med > BUDGET * 1.06, cpuBound = gov.cpu > BUDGET * 0.6;
   gov.dts.length = 0; gov.cpu = 0;
   if (med > 100) { gov.step = 'hold'; return; }   // under 10 fps: a throttled background page, not the GPU
   if (gov.mode !== 'free' && (now > gov.hold || (gov.mode === 'settled' && med > gov.ref * 1.15))) gov.mode = 'free';
   const settle = () => { gov.mode = 'settled'; gov.ref = gov.med; gov.hold = now + gov.wait; gov.wait = Math.min(120000, gov.wait * 2); };
   let pr = gov.pr, step = 'hold';
-  if (gov.step === 'down' && med > gov.med * 0.93) { pr = gov.from; gov.mode = 'capped'; gov.hold = now + 60000; }   // fewer pixels didn't help
+  if (gov.step === 'down' && med > gov.med * 0.97) { pr = gov.from; gov.mode = 'capped'; gov.hold = now + 60000; }   // fewer pixels didn't help (one notch is worth 5 to 7% where pixels are the cost)
   else if (gov.step === 'up' && med > gov.med * 1.07) { pr = gov.from; settle(); }   // that notch up cost frames: back off
   else if (gov.mode === 'capped') { pr *= 1.06; step = 'up'; }
   else if (gov.mode === 'free' && slow && !cpuBound) {
