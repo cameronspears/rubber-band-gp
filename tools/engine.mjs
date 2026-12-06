@@ -7,6 +7,7 @@ export const THREE_URL = 'https://cdn.jsdelivr.net/npm/three@0.147.0/build/three
 // game(file, edit): a game file's script (this repo's index.html unless another is named; edit changes the text first).
 // track(): maths helpers, drop physics, track builder, racing line, braking model. car(): the same with the car's
 // physics, no CPU drivers. race(): the same with the drivers and the race. Each is code as text, to add to or edit.
+// The page cuts track()'s pieces out of itself by the same marker lines, for its builder thread (BUILDER): change both together.
 export function game(file, edit = s => s) {
   const html = edit(readFileSync(file || new URL('../index.html', import.meta.url), 'utf8')), L = html.split('<script>').pop().split('</script>')[0].split('\n');
   const grab = (from, to) => { const a = L.findIndex(l => l.includes(from)), b = L.findIndex((l, i) => i > a && l.includes(to)); if (a < 0 || b < 0) throw new Error('index.html changed shape near: ' + from); return L.slice(a, b).join('\n'); };

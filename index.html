@@ -2623,7 +2623,7 @@ function buildTrack(B, line = true) {   // line: false skips the racing line, fo
   const { name, venue } = trackRoll(B.seed), street = STREET_VENUES.includes(venue);
   if (street) GW.fill(0);   // street circuits run between walls: no gravel traps
   const T = { M, ds, len, X, Z, E, G, L: Lr, GR, KV, land, gMid: G.reduce((a, b) => a + b, 0) / M, from, K: Kr, NX, NZ, TX: Tx, TZ: Tz, kerb, GW, GS, over: ov, s, name, venue, street, paint: PAINT_VENUES.includes(venue), turns: Math.max(turns, 3), longest: longest * ds, bridges, color: B.color };
-  indexTrack(T); T.pads = []; T.groundAt = (x, z) => (groundOf(T), T.groundAt(x, z)); T.addPad = p => { T.pads.push(p); T.groundAt = (x, z) => (groundOf(T), T.groundAt(x, z)); };   // the ground grid is built when first asked for
+  T.pads = []; trackFns(T);
   // Gravel stops where another part of the lap needs the ground: 3 m short of one at the same height, instead of spilling
   // across its tarmac, and short of room for a grass bank to one higher or lower.
   // A trap facing this one across the gap takes its own room first (one already fitted, or as asked), so two shelves never meet with no room for the bank.
@@ -2642,6 +2642,12 @@ function buildTrack(B, line = true) {   // line: false skips the racing line, fo
   for (let i = 0; i < M; i++) { let m = Infinity; for (let k = -6; k <= 6; k++) m = Math.min(m, cap[w(i + k)] + (Math.abs(k) > 4 ? 0 : Math.abs(k) * 2), GS[w(i + k)] === GS[i] ? cap[w(i + k)] : Infinity); GW[i] = m < 4 || GS[w(i + 1)] !== GS[i] ? 0 : m; }   // never wider than the room 6 samples either side (the ground's shelf behind the tyre wall takes the widest trap that near: groundSteps); eased in and out, no slivers, and never bridged across the road where it changes sides
   if (line) racingLine(T);
   return T;
+}
+// What a circuit answers with, made from its arrays: when it is laid out, and again when one comes back from the
+// builder's thread. The ground grid is built when first asked for, and again after a pad is added.
+function trackFns(T) {
+  const lazy = () => { T.groundAt = (x, z) => (groundOf(T), T.groundAt(x, z)); };
+  indexTrack(T); T.addPad = p => { T.pads.push(p); lazy(); }; if (T.gg) groundFns(T); else lazy();
 }
 // Spatial index of the centreline, every part of the lap at every height. T.gap(x, z, r, keep) is the distance to the
 // nearest sample (that passes `keep`), capped at r: anything placed beside the track asks it whether it is clear.
@@ -2847,9 +2853,9 @@ function* groundSteps(T) {   // groundOf in slices of 64 road samples, so the la
   // The banks are graded within R1 of the road: 110 m, or more where a deep run-off's level shelf would leave too little
   // room past it for the bank to climb back to the hill at 1 in 2 (a 100 m trap ended in a wall at the edge of the grading).
   let wide = 0; for (let i = 0; i < T.M; i++) wide = Math.max(wide, trap[i] > 0 ? trap[i] + 7 : 0, T.reach ? Math.max(T.reach[0][i], T.reach[1][i]) - W / 2 : 0);
-  const hw = W / 2, R0 = hw + 30, R1 = T.R1 ?? hw + Math.max(110, Math.ceil(wide + SHOULDER + 70)), c = 5, land = T.land, pads = T.pads || [];
+  const hw = W / 2, R0 = hw + 30, R1 = T.R1 ?? hw + Math.max(110, Math.ceil(wide + SHOULDER + 70)), c = 5, pads = T.pads || [];
   const RUN = [1, -1].map(sd => Float32Array.from({ length: T.M }, (_, i) => Math.max(1.5 + (trap[i] > 0 && sd === T.GS[i] ? trap[i] + 5.5 : 0), T.reach ? T.reach[sd > 0 ? 0 : 1][i] - hw : 0) + SHOULDER));   // the level shelf each side: everything built there, then SHOULDER
-  const sink = T.seaSink, nat = (x, z) => land ? (sink ? lerp(land.h(x, z), T.seaY, sink(x, z)) : land.h(x, z)) : 0;   // hills sink to sea level along the shore, clear of the road's banks
+  const nat = natOf(T);
   let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
   for (let i = 0; i < T.M; i++) { x0 = Math.min(x0, T.X[i]); x1 = Math.max(x1, T.X[i]); z0 = Math.min(z0, T.Z[i]); z1 = Math.max(z1, T.Z[i]); }
   for (const p of pads) { x0 = Math.min(x0, p[0] - p[2] - p[4]); x1 = Math.max(x1, p[0] + p[2] + p[4]); z0 = Math.min(z0, p[1] - p[2] - p[4]); z1 = Math.max(z1, p[1] + p[2] + p[4]); }
@@ -2940,7 +2946,7 @@ function* membrane(O, lo, hi, nx, nz, sweeps) {   // yields every ~60,000 square
 }
 function* groundPass(T, { D, LO, HI, x0, z0, c, nx, nz, R1, RUN }, nat, pads) {
   const hw = W / 2, sea = T.sea, n = nx * nz, H = new Float32Array(n), N0 = new Float64Array(n);
-  const shore = (h, x, z) => lerp(h, T.seaY, smooth(-Math.max(40, 2.4 * (h - T.seaY)), 0, sea(x, z)));   // down to the water over 40 m, or over more where the land stands high: never steeper than about 1 in 2 on average
+  const shore = shoreOf(T);
   for (let b = 0; b < nz; b++) for (let a = 0; a < nx; a++) N0[b * nx + a] = nat(x0 + a * c, z0 + b * c);
   // The big change, on 20 m squares out to SITE_PAD past the fine grid: held at each road's own height (its ground, or a
   // raised road's bank top; spans stand over the land as it is), easing to nothing at the far edge.
@@ -2959,8 +2965,7 @@ function* groundPass(T, { D, LO, HI, x0, z0, c, nx, nz, R1, RUN }, nat, pads) {
   for (let k = 0; k < cn; k++) if (CW[k]) clo[k] = chi[k] = CO[k] = CS[k] / CW[k];
   for (let b = 0; b < cnz; b++) for (let a = 0; a < cnx; a++) if (!a || !b || a === cnx - 1 || b === cnz - 1) { const k = b * cnx + a; clo[k] = chi[k] = CO[k] = 0; }
   yield* membrane(CO, clo, chi, cnx, cnz, 150);
-  const coarse = (x, z) => { const u = (x - cx0) / C, v = (z - cz0) / C, a = Math.floor(u), b = Math.floor(v); if (a < 0 || b < 0 || a >= cnx - 1 || b >= cnz - 1) return 0;
-    const fu = u - a, fv = v - b, k = b * cnx + a; return (CO[k] * (1 - fu) + CO[k + 1] * fu) * (1 - fv) + (CO[k + cnx] * (1 - fu) + CO[k + cnx + 1] * fu) * fv; };
+  const far = [CO, cx0, cz0, cnx, cnz], coarse = coarseOf(...far);
   // The banks, on the fine grid: started from the big change, held to it past R1, resting on the road's limits within.
   const O = new Float64Array(n), lo = new Float64Array(n), hi = new Float64Array(n);
   for (let b = 0; b < nz; b++) for (let a = 0; a < nx; a++) { const k = b * nx + a, o = coarse(x0 + a * c, z0 + b * c);
@@ -2976,8 +2981,17 @@ function* groundPass(T, { D, LO, HI, x0, z0, c, nx, nz, R1, RUN }, nat, pads) {
     for (const [px, pz, pr, lv, bl] of pads) { const pd = Math.hypot(x - px, z - pz); if (pd < pr + bl) h = lerp(h, lv, (1 - smooth(pr, pr + bl, pd)) * smooth(hw + 4, hw + 30, d)); }
     H[k] = D[k] < R1 * R1 ? Math.min(Math.max(h, N0[k] + lo[k]), N0[k] + hi[k]) : Math.min(Math.max(h, LO[k]), HI[k]);   // the limits as the membrane had them (eased toward R1)   // never up through a road, under a bridge included. After the pads, so a lake's bank never digs under a gravel trap
   }
-  T.gg = { H, x0, z0, c, nx, nz }; T.natAt = nat;
-  const far = sea ? (x, z) => shore(nat(x, z) + coarse(x, z), x, z) : (x, z) => nat(x, z) + coarse(x, z);
+  T.gg = { H, x0, z0, c, nx, nz, far }; groundFns(T);
+}
+// What the ground answers with, made from its grids (T.gg) and the land: at the end of a grade, and again when a circuit
+// comes back from the builder's thread (functions don't cross between threads; arrays do).
+const natOf = (T, land = T.land, sink = T.seaSink) => (x, z) => land ? (sink ? lerp(land.h(x, z), T.seaY, sink(x, z)) : land.h(x, z)) : 0;   // hills sink to sea level along the shore, clear of the road's banks
+const shoreOf = (T, sea = T.sea) => (h, x, z) => lerp(h, T.seaY, smooth(-Math.max(40, 2.4 * (h - T.seaY)), 0, sea(x, z)));   // down to the water over 40 m, or over more where the land stands high: never steeper than about 1 in 2 on average
+const coarseOf = (CO, cx0, cz0, cnx, cnz, C = SITE_C) => (x, z) => { const u = (x - cx0) / C, v = (z - cz0) / C, a = Math.floor(u), b = Math.floor(v); if (a < 0 || b < 0 || a >= cnx - 1 || b >= cnz - 1) return 0;
+  const fu = u - a, fv = v - b, k = b * cnx + a; return (CO[k] * (1 - fu) + CO[k + 1] * fu) * (1 - fv) + (CO[k + cnx] * (1 - fu) + CO[k + cnx + 1] * fu) * fv; };
+function groundFns(T) {
+  const { H, x0, z0, c, nx, nz } = T.gg, nat = T.natAt = natOf(T), coarse = coarseOf(...T.gg.far), shore = shoreOf(T);
+  const far = T.sea ? (x, z) => shore(nat(x, z) + coarse(x, z), x, z) : (x, z) => nat(x, z) + coarse(x, z);
   T.groundAt = (x, z) => {
     const u = (x - x0) / c, v = (z - z0) / c, a = Math.floor(u), b = Math.floor(v);
     if (a < 0 || b < 0 || a >= nx - 1 || b >= nz - 1) return far(x, z);
@@ -3139,6 +3153,26 @@ function* prepSteps(seed, n) {   // prepareBand in slices: one 1/120 s step of t
   return first;
 }
 function prepareBand(seed, n, job = prepSteps(seed, n)) { for (;;) { const r = job.next(); if (r.done) return r.value; } }   // job: one already begun
+// One band's whole build, the maths only: the drop, the circuit, its racing line, its ground. Yields between slices,
+// and each part as it is finished: { B, rec } once the band has landed, { T } at the end.
+function* buildSteps(seed, n) {
+  const P = yield* prepSteps(seed, n); yield { B: P.B, rec: P.rec };
+  yield* lineSteps(P.T); yield* groundSteps(P.T); yield { T: P.T };
+}
+// The builder: buildSteps on a thread of its own, so none of it holds up a frame. The page starts it from this same
+// code (BUILDER). It builds one band at a time, the last one asked for ({ id, seed, n }), looking for a newer request
+// every 30 ms, and posts each part back with the id, its arrays handed over, not copied. Functions can't cross
+// (the land, and what a circuit answers with): the page makes those again (makeLand, trackFns).
+function builderMain() {
+  let job = null, id = 0; const next = new MessageChannel();
+  const bare = o => Object.fromEntries(Object.entries(o).filter(([k, v]) => typeof v !== 'function' && k !== 'land'));
+  const buffers = (v, S = new Set()) => { if (ArrayBuffer.isView(v)) S.add(v.buffer); else if (v && typeof v === 'object') for (const k in v) buffers(v[k], S); return S; };
+  next.port1.onmessage = () => {
+    for (const t0 = performance.now(); job && performance.now() - t0 < 30;) { const r = job.next(), p = r.value;
+      if (r.done) job = null; else if (p) { const m = p.T ? { id, T: bare(p.T) } : { id, B: bare(p.B), rec: p.rec }; postMessage(m, [...buffers(m)]); } }
+    if (job) next.port2.postMessage(0); };
+  onmessage = e => { const idle = !job; id = e.data.id; job = buildSteps(e.data.seed, e.data.n); if (idle) next.port2.postMessage(0); };
+}
 function replayStep() {   // the drop, one 1/120 s step: the recorded band, then the real one once it has settled
   const f = prep.rec[prep.k++], n = band.n; band.x.set(f.subarray(0, n)); band.y.set(f.subarray(n, 2 * n)); band.z.set(f.subarray(2 * n, 3 * n)); band.q.set(f.subarray(3 * n)); band.t = prep.k / 120;
   if (prep.k === prep.rec.length) band = prep.B;
@@ -8293,27 +8327,58 @@ const lapKey = () => 'rbgp-' + codeOf() + (weather === 'dry' ? '' : '-' + weathe
 const linkOf = () => codeOf() + (weather === 'dry' ? '' : '-' + weather);
 const featuredNow = () => FEATURED.find(f => f.code === codeOf());
 function setSize(k) { sizeKey = k; document.querySelectorAll('#sizeSeg button').forEach(x => x.setAttribute('aria-pressed', String(x.dataset.size === k))); }
-// The next random band is dropped ahead, in the start screen's idle moments (stepAhead), so New band shows it at once
-// instead of freezing while it falls. ahead: { seed, n, job, P (once it has landed) }.
-let ahead = null;
+// A band's build (prep: the one on screen; ahead: the next random one, so New band has it at once): { id, seed, n, step,
+// job, then B, rec, k and T }. step: 'dropping' (its drop is being worked out), 'grading' (it has landed: B and rec are
+// here, and its racing line and ground are being worked out), 'built' (T is here). The work is buildSteps, on the
+// builder's thread (BUILDER: the game's own maths, cut out of this script by the same marker lines tools/engine.mjs
+// cuts it by, with three.js for the curve through the band); where a page can't start one (opened as a file), on this
+// thread in slices (job).
+let ahead = null, BUILDER = null, builds = 0;
+try {
+  const L = document.currentScript.text.split('\n'), pick = re => L.filter(l => re.test(l)), grab = (from, to) => { const a = L.findIndex(l => l.includes(from)); return L.slice(a, L.findIndex((l, i) => i > a && l.includes(to))); };
+  const code = [`importScripts(${JSON.stringify(new URL('lib/three.min.js', location.href).href)});`, ...pick(/^const (TAU|clamp|lerp|smooth|angDiff) /), ...grab('function rng(', 'const store'), ...grab('// ---------- World constants', 'const BAND_COLORS'), ...pick(/^const BAND_COLORS/),
+    ...grab('const BAND_W = RB', '// ---------- Band rendering'), ...grab('const NAMES_A', '// ---------- Track meshes'), ...pick(/^const (MU|CP|BRAKE|AI|brakeAccel) =/), 'builderMain();'];
+  BUILDER = new Worker(URL.createObjectURL(new Blob([code.join('\n')], { type: 'application/javascript' })));
+  BUILDER.onmessage = ({ data: m }) => { const b = [prep, ahead].find(b => b && b.id === m.id); if (!b) return;   // not a band that was left behind
+    if (m.T) { m.T.land = b.B.land; trackFns(m.T); } else m.B.land = makeLand(m.B.seed, m.B.n);
+    buildPart(b, m); };
+  BUILDER.onerror = e => { e.preventDefault(); if (location.protocol !== 'file:') console.warn('Builder thread failed, building on the main thread:', e.message); noBuilder(); };
+} catch (e) {}
+function noBuilder() { if (BUILDER) BUILDER.terminate(); BUILDER = null; for (const b of [prep, ahead]) if (b && b.step !== 'built') b.job = buildSteps(b.seed, b.n); }
+function startBuild(seed, n) {
+  const b = { id: ++builds, seed, n, step: 'dropping', job: null };
+  if (!BUILDER) b.job = buildSteps(seed, n);
+  else { if (ahead && ahead.step !== 'built') ahead = null; BUILDER.postMessage({ id: b.id, seed, n }); }   // the builder drops what it was building
+  return b;
+}
+function stepBuild(b) {   // one slice of a build that runs on this thread; false when it has none to do here
+  if (!b.job) return false; const r = b.job.next(); if (r.done) b.job = null; else if (r.value) buildPart(b, r.value); return true;
+}
+function buildPart(b, p) {   // a finished part of a build, from either thread
+  if (p.T) { b.T = p.T; b.step = 'built'; }
+  else if (b.step === 'dropping') { Object.assign(b, { seed: p.B.seed, B: p.B, rec: p.rec, k: 0, step: 'grading' }); if (b === prep && seed !== b.seed) { seed = b.seed; showBand(); } }   // a band that would land unbuildable moved on to its next variation (prepSteps)
+}
+function buildNow(seed, n) { const b = startBuild(seed, n); while (b.step === 'dropping' && stepBuild(b)); return b; }   // with no builder the drop is worked out here, before anything else
 const randomSeed = () => ahead && ahead.n === SIZES[sizeKey] ? ahead.seed : Math.floor(Math.random() * 99999) + 1;
-function stepAhead() {   // one slice; true once there is nothing left to do
-  const n = SIZES[sizeKey]; if (!ahead || ahead.n !== n) ahead = { seed: Math.floor(Math.random() * 99999) + 1, n, job: null, P: null };
-  if (ahead.P) return true;
-  const r = (ahead.job ||= prepSteps(ahead.seed, n)).next(); if (r.done) ahead.P = r.value; return false;
+function stepAhead() {   // the next band, begun once this one is built; true once there is nothing to do for it on this thread (here only its drop is run ahead)
+  if (prep.step !== 'built') return true;
+  const n = SIZES[sizeKey]; if (!ahead || ahead.n !== n) ahead = startBuild(Math.floor(Math.random() * 99999) + 1, n);
+  return ahead.step !== 'dropping' || !stepBuild(ahead);
 }
 function newBand(newSeed) {
   if (newSeed != null) seed = newSeed;
-  const n = SIZES[sizeKey], a = ahead && ahead.seed === seed && ahead.n === n ? ahead : null; if (a) ahead = null;
-  prep = a && a.P || prepareBand(seed, n, a && a.job || undefined); seed = prep.seed; want(VENUE_TEX[prep.T.venue]);
-  band = makeBand(seed, SIZES[sizeKey]);
-  disposeTrack(); setLand(band.land);
+  const n = SIZES[sizeKey]; if (ahead && ahead.seed === seed && ahead.n === n) { prep = ahead; ahead = null; while (prep.step === 'dropping' && stepBuild(prep)); } else prep = buildNow(seed, n);
+  seed = prep.seed; disposeTrack(); showBand(); setPhase('pick');
+}
+function showBand() {   // this seed's band, hanging: a new band, or the variation a band moved on to
+  want(VENUE_TEX[trackRoll(seed).venue]);
+  band = makeBand(seed, SIZES[sizeKey]); setLand(band.land);
   drawBand(band);
   const c = bandCenter(band); overview.x = c.x; overview.z = c.z; overview.ext = c.ext; overview.y = c.y; overview.span = c.span; overview.a = band.yaw + Math.PI / 4;   // three-quarter view of the hanging loop
   const f = featuredNow(); $('#pickCode').textContent = codeOf() + (f ? ' · ' + f.title : isDaily() ? " · Today's band " + dayNo() : ''); camSnap = true;
   for (const b of $('#featList').children) b.setAttribute('aria-current', String(b.dataset.code === codeOf()));
   try { history.replaceState(null, '', '#' + linkOf()); } catch (e) {}
-  syncChaseBtn(); setPhase('pick');
+  syncChaseBtn();
 }
 function venueGround(T, k) { const v = T && VENUES[T.venue]; GROUND.uSand.value = v && v.sand ? k : 0; GROUND.uSea.value = v && v.sea ? k : 0; GROUND.uUrban.value = v && v.street ? k : 0; }   // the ground belongs to the track on show
 function disposeTrack() {
@@ -8322,10 +8387,11 @@ function disposeTrack() {
   if (carMesh) { scene.remove(carMesh); carMesh = null; } if (ghostMesh) { scene.remove(ghostMesh); ghostMesh = null; } if (rivalMesh) { scene.remove(rivalMesh); rivalMesh = null; }
   clearRivals(); track = null; car = null; race = null; lineMesh = null;
 }
-function drop() { initAudio(); if (!prep || prep.seed !== seed || prep.n !== SIZES[sizeKey] || !prep.rec) prep = prepareBand(seed, SIZES[sizeKey]); prep.k = 0; band = makeBand(seed, SIZES[sizeKey]); setLand(band.land); drawBand(band); simAcc = 0; $('#dropStatus').textContent = 'Falling…'; setPhase('dropping'); }
+function drop() { initAudio(); if (prep.seed !== seed || prep.n !== SIZES[sizeKey] || prep.step !== 'dropping' && !prep.rec) prep = buildNow(seed, SIZES[sizeKey]); prep.k = 0;   // a band dropped again is built again: its recording went when it landed, and the scenery changed its ground
+  band = makeBand(seed, SIZES[sizeKey]); setLand(band.land); drawBand(band); simAcc = 0; $('#dropStatus').textContent = 'Falling…'; setPhase('dropping'); }
 // The circuit is built before the band lands: the drop was run ahead (prep), so where it lands is known from the moment
-// the band hangs on the start screen. The build is sliced into small steps (prep.land, stepped a few milliseconds a
-// frame while you choose and while the band falls; a new band starts a new one), and whatever it changes on screen
+// the band hangs on the start screen. Its maths comes from the builder's thread; its meshes are made here in small steps
+// (prep.land, stepped a few milliseconds a frame while you choose and while the band falls), and whatever it changes on screen
 // (T.stage: the ground's verges, the tunnel's lighting, the haze) waits until the band has settled, when it all
 // appears at once. So the circuit appears the moment the band comes to rest: the wait is the fall and nothing else.
 const LAND_WAIT = 'wait', LAND_MS = { fall: 4, idle: 16, landed: 40 };   // a step starts only while the frame has spent under this on them: 4 ms as the band falls; 16 on the start screen, where only a slow orbit moves; 40 once the band lies still and the build is all there is to wait for (at 4, a computer a quarter as fast showed its circuit 22 s after the band landed)
@@ -8334,9 +8400,8 @@ function stepLand(ms) {   // on the start screen (LAND_MS.idle), once this band'
   for (const t0 = performance.now(); performance.now() - t0 < ms;) { const r = job.next(); if ((r.done || r.value === LAND_WAIT) && (ms !== LAND_MS.idle || stepAhead())) break; }
 }
 function* landSteps(prep) {
-  const T = prep.T; if (!T.VT) for (const _ of lineSteps(T)) yield;   // the racing line first
-  T.stage = []; yield;
-  yield* groundSteps(T);   // the ground grid, otherwise built when first asked for
+  while (prep.step !== 'built') yield stepBuild(prep) ? undefined : LAND_WAIT;   // the maths first: the builder's, or here in slices
+  const T = prep.T; T.stage = []; yield;
   const g = yield* buildTrackMeshes(T); yield;
   const land = landGeo(prep.B.land, T);
   while (!band.settled) yield LAND_WAIT;
@@ -9132,7 +9197,7 @@ function frame(now) {
       applyPose(overviewPose(dt), camSnap ? 1 : follow(dt)); camSnap = false; break;
     }
     case 'dropping': {
-      simAcc += dt; let steps = 0;
+      if (prep.rec) simAcc += dt; let steps = 0;   // a band let go before its drop was worked out hangs until it is
       while (simAcc >= 1 / 120 && steps < 6 && !band.settled) { replayStep(); simAcc -= 1 / 120; steps++; }
       drawBand(band);
       if (band.t > 0.6) $('#dropStatus').textContent = 'Settling…';
