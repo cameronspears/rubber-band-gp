@@ -3159,7 +3159,13 @@ function groundEdges(T, details, gravel) {
   // to just under the coping in the ground's own grass (the graded step it replaces lies hidden under that). Over
   // RETAIN.tier m it is built in tiers, as tall walls are: each one RETAIN.step m in front of the next, out on the level
   // ground at the step's foot (never on the slope), as many as fit clear of every road's barrier.
-  for (const run of retainOf(T).runs) { const tiers = new Uint8Array(T.M), ease = new Float32Array(T.M), wi = i => (i % T.M + T.M) % T.M, out = i => Math.sign(run[i][0] - run[i][1]), D = RETAIN.step;
+  // Not where it would stand inside a building (the pit garages are built against a hill on some laps: the wall rose through
+  // their roof): the building hides the step, as it did before there were walls.
+  T.walls = [];
+  const built = T.solid.filter(s => s.k === 2 && s.y1 - s.y0 > 3 && s.hx > 2 && s.hz > 2), indoors = (x, z) => built.some(s => { const dx = x - s.x, dz = z - s.z; return Math.abs(dx * s.c - dz * s.s) < s.hx + 1 && Math.abs(dx * s.s + dz * s.c) < s.hz + 1; });
+  for (const raw of retainOf(T).runs) { const run = raw.map((v, i) => { if (!v) return null; const out = Math.sign(v[0] - v[1]); for (const q of [v[0] + out * 10, v[0] + out * 5, v[0], (v[0] + v[1]) / 2, v[1]]) if (indoors(T.X[i] + T.NX[i] * q, T.Z[i] + T.NZ[i] * q)) return null; return v; });
+    run.forEach((v, i) => { if (v) T.walls.push([i, v[0], v[3] - v[2] - 0.5]); });   // what was built (sample, offset, height): tools look them up
+    const tiers = new Uint8Array(T.M), ease = new Float32Array(T.M), wi = i => (i % T.M + T.M) % T.M, out = i => Math.sign(run[i][0] - run[i][1]), D = RETAIN.step;
     const gAt = (i, o) => T.groundAt(T.X[i] + T.NX[i] * o, T.Z[i] + T.NZ[i] * o), fits = (i, n) => T.gap(T.X[i] + T.NX[i] * (run[i][0] + out(i) * (1 + (n - 1) * D)), T.Z[i] + T.NZ[i] * (run[i][0] + out(i) * (1 + (n - 1) * D)), hw + 12) >= hw + 12;
     for (let i = 0; i < T.M; i++) if (run[i] && !tiers[i]) { let a = i, b = i, n = 4; while (run[wi(a - 1)] && wi(a - 1) !== i) a = wi(a - 1); for (let k = a; ; k = wi(k + 1)) { b = k; if (!run[wi(k + 1)] || wi(k + 1) === a) break; }
       let h = 0; for (let k = a; ; k = wi(k + 1)) { h = Math.max(h, run[k][3] - run[k][2] - 0.5); if (k === b) break; } n = clamp(Math.ceil(h / RETAIN.tier), 1, 4);
