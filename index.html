@@ -941,12 +941,13 @@ function* skyBake(T) {
       void main() { if (uPeel > .5) { float p = texture2D(tPrev, gl_FragCoord.xy / uRes).r; if (p <= 0. || vD <= p + .05) discard; }
         vec3 n = normalize(vN); n *= dot(n, uD) < 0. ? -1. : 1.; n /= abs(n.x) + abs(n.y) + abs(n.z); vec2 o = n.y >= 0. ? n.xz : (1. - abs(n.zx)) * vec2(n.x >= 0. ? 1. : -1., n.z >= 0. ? 1. : -1.);
         vec3 a = floor(clamp(vAlb, 0., 1.) * 255. + .5); gl_FragColor = vec4(vD, (gl_FrontFacing ? 1. : -1.) * (1. + a.r + a.g * 256. + a.b * 65536.), o); }` });   // g's sign: the camera sees the front (+) or back (-) face
-  const merge = function* (list) { let nv = 0, ni = 0; for (const o of list) { const g = o.geometry, k = o.isInstancedMesh ? o.count : 1; nv += g.attributes.position.count * k; ni += (g.index ? g.index.count : g.attributes.position.count) * k; }
+  const merge = function* (list) { let nv = 0, ni = 0;   // each mesh as it is now (its geometry, how many of it): the merge takes many frames, and one that changed on the way (the reveal swaps and grows some) used to overrun what was measured here, leaving indices past the end and a draw WebGL refused
+    const parts = list.map(o => { const g = o.geometry, pos = g.attributes.position, idx = g.index, n = o.isInstancedMesh ? o.count : 1; nv += pos.count * n; ni += (idx ? idx.count : pos.count) * n; return { o, g, pos, nrm: g.attributes.normal, idx, n }; });
     const P = new Float32Array(nv * 3), N = new Float32Array(nv * 3), A = new Uint8Array(nv * 3), I = new Uint32Array(ni), M = new THREE.Matrix4(), Mi = new THREE.Matrix4(), Nm = new THREE.Matrix3(), v = new THREE.Vector3();
     let ov = 0, oi = 0, lastY = 0;
-    for (const o of list) { const g = o.geometry, pos = g.attributes.position, nrm = g.attributes.normal, idx = g.index, nc = pos.count, mats = [].concat(o.material);
+    for (const { o, g, pos, nrm, idx, n: copies } of parts) { const nc = pos.count, mats = [].concat(o.material);
       const albs = mats.map(m => albedoOf(m).map(x => Math.round(Math.min(1, x) * 255))), grp = Array.isArray(o.material) && g.groups.length ? g.groups : [{ start: 0, count: Infinity, materialIndex: 0 }];
-      for (let k = 0; k < (o.isInstancedMesh ? o.count : 1); k++) {
+      for (let k = 0; k < copies; k++) {
         M.copy(mw.get(o)); if (o.isInstancedMesh) { o.getMatrixAt(k, Mi); M.multiply(Mi); } Nm.getNormalMatrix(M); const flip = M.determinant() < 0;
         const e = M.elements, f = Nm.elements, pa = pos.array, na = nrm && nrm.array, ps = pos.itemSize, ns = nrm ? nrm.itemSize : 3, plain = !pos.isInterleavedBufferAttribute && !pos.normalized && (!nrm || !nrm.isInterleavedBufferAttribute);
         for (let i = 0, o3 = ov * 3; i < nc; i++, o3 += 3) {
