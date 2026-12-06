@@ -7,6 +7,10 @@
 //   live   frame-to-frame time with the resolution governor free (what you see), and the resolution it settled on
 //   full   the same with the governor pinned at full quality (render scale 0.67 of a 1.5x output)
 //   cost   GPU+CPU time of one drawFrame at full quality, forced to finish (readPixels), median of 60
+//   passes and cost run frames back to back with no screen refresh between them, which measured about half the time a
+//   frame takes when each one is shown (Chrome's own trace: its GPU thread waits on the card). For what a player gets,
+//   run with FB_FLAGS="--disable-frame-rate-limit --disable-gpu-vsync" and read live and full: frames shown, cap off.
+//   FB_EVAL=file.js runs that expression in the race and prints its value, in place of the measurements.
 // Window: 1470 x 920 CSS pixels at 2x, a MacBook Air 13" screen with the menu bar and browser tabs taken off.
 import { rmSync } from 'node:fs';
 import { launch, sleep } from './chrome.mjs';
