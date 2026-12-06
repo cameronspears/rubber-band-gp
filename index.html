@@ -2840,20 +2840,26 @@ function* groundSteps(T) {   // groundOf in slices of 64 road samples, so the la
   const n = nx * nz, D = new Float32Array(n).fill(R1 * R1), CAP = new Float64Array(n).fill(Infinity), EMB = new Float64Array(n).fill(-Infinity), CUT = new Float64Array(n).fill(Infinity), EI = new Int32Array(n), CI = new Int32Array(n);   // CUT: a cutting's slope past CAP's reach, up until it meets the hill; EI: the road whose bank set EMB
   const deckW = hw + 10;   // the deck is hw + 2.2 across: level 8 m past it, one square of the drawn ground, so its slope stays out from under
   let SPN, UC;   // UC: how high the ground may stand under each span sample over a road (Infinity elsewhere)
-  const put = (i, only) => { const ci = Math.round((T.X[i] - x0) / c), cj = Math.round((T.Z[i] - z0) / c), j = (i + 1) % T.M;   // one stretch of road's limits on the squares near it (only: just these)
-    const ux = T.X[j] - T.X[i], uz = T.Z[j] - T.Z[i], ul = Math.hypot(ux, uz) || 1, tx = ux / ul, tz = uz / ul;   // this sample's stretch of road, to the next
+  // The grader's inner loop: about 3 million squares a circuit. Everything that belongs to the stretch is read once, outside it.
+  const R0q = R0 * R0, R1q = R1 * R1, X = T.X, Z = T.Z, RUN0 = RUN[0], RUN1 = RUN[1];
+  const put = (i, only) => { const Xi = X[i], Zi = Z[i], ci = Math.round((Xi - x0) / c), cj = Math.round((Zi - z0) / c), j = (i + 1) % T.M;   // one stretch of road's limits on the squares near it (only: just these)
+    const ux = X[j] - Xi, uz = Z[j] - Zi, ul = Math.hypot(ux, uz) || 1, tx = ux / ul, tz = uz / ul;   // this sample's stretch of road, to the next
     const sink = VERGE + (130 * Math.abs(T.GR[i]) + 2) * Math.abs(T.K[i]) + 16 * Math.max(0, T.GR[j] - T.GR[i]) / ul;   // a bend on a hill twists, and a dip curves, faster than the ground's 8 m squares can follow: sink the verge just enough there (measured). A crest needs none: the squares' chords pass under it
-    for (let b = Math.max(0, cj - r); b <= Math.min(nz - 1, cj + r); b++) for (let a = Math.max(0, ci - r); a <= Math.min(nx - 1, ci + r); a++) {
-      const dx = x0 + a * c - T.X[i], dz = z0 + b * c - T.Z[i], d2 = dx * dx + dz * dz; if (d2 >= R1 * R1) continue;
-      const k = b * nx + a; if (only && !only[k]) continue; if (d2 < D[k]) D[k] = d2;
-      // Measured from this stretch: across it, and past its ends. The run-off is level across the road only, so further
-      // along a hill (lower road ahead) never drags the verge down: grass meets the tarmac edge on every grade.
-      const al = dx * tx + dz * tz, ov = Math.max(0, -al, al - ul), lat = Math.abs(dx * tz - dz * tx), road = lerp(T.E[i], T.E[j], clamp(al / ul, 0, 1)) - sink;
-      const run = RUN[dx * T.NX[i] + dz * T.NZ[i] > 0 ? 0 : 1][i];   // everything built beside the road (kerbs, a trap and its tyre wall, the pit lane) stands on the level shelf, one square of the grid past its edge
-      const ovc = Math.max(0, ov - lat * Math.max(Math.abs(T.K[i]), Math.abs(T.K[j])) * ul);   // on a bend's outside the stretches fan apart: a spot between two is past both their ends but beside the road all the same
-      { const cp = road + (ovc + Math.max(0, lat - hw - Math.max(10, run))) * 0.5; if (d2 < R0 * R0 || lat < hw + run + 6) { if (cp < CAP[k]) { CAP[k] = cp; CI[k] = i; } } else CUT[k] = Math.min(CUT[k], cp); }   // a wide trap's shelf reaches past R0
-      if (SPN[i] && SPN[j]) { const uc = Math.min(road - 3.45, (isFinite(UC[i] + UC[j]) ? lerp(UC[i], UC[j], clamp(al / ul, 0, 1)) : Math.min(UC[i], UC[j]))); if (ovc < 0.5 && lat < deckW) { if (uc < CAP[k]) { CAP[k] = uc; CI[k] = i; } } else CUT[k] = Math.min(CUT[k], uc + Math.max(0, Math.hypot(ov, lat) - deckW) * 0.5); }   // past the deck's edge that clearance climbs back to the hill at 1 in 2, as a cutting does, instead of stepping   // the last stretch onto an abutment stands on its bank, as the first one off it does   // a span stands on pillars over the land as it is, 2 m clear of the deck's underside; the road below cuts its own way through
-      else { const em = road - Math.max(0, Math.hypot(ov, lat) - hw - run) * 0.5; if (em > EMB[k]) { EMB[k] = em; EI[k] = i; } } } };   // elsewhere the road stands on earth graded up to it, 1 in 2 down to the land   // elsewhere the road stands on earth graded up to it, 1 in 2 down to the land
+    const Ei = T.E[i], dE = T.E[j] - Ei, bend = Math.max(Math.abs(T.K[i]), Math.abs(T.K[j])), NXi = T.NX[i], NZi = T.NZ[i], runL = RUN0[i], runR = RUN1[i];
+    const spn = SPN[i] && SPN[j], UCi = UC[i], dUC = UC[j] - UCi, ucSlope = isFinite(UCi + UC[j]), ucFlat = Math.min(UCi, UC[j]);   // ucFlat: the clearance where an end has none of its own
+    const a0 = Math.max(0, ci - r), a1 = Math.min(nx - 1, ci + r);
+    for (let b = Math.max(0, cj - r), b1 = Math.min(nz - 1, cj + r); b <= b1; b++) { const dz = z0 + b * c - Zi, dzq = dz * dz; if (dzq >= R1q) continue;
+      for (let a = a0, k = b * nx + a0; a <= a1; a++, k++) {
+        const dx = x0 + a * c - Xi, d2 = dx * dx + dzq; if (d2 >= R1q) continue;
+        if (only && !only[k]) continue; if (d2 < D[k]) D[k] = d2;
+        // Measured from this stretch: across it, and past its ends. The run-off is level across the road only, so further
+        // along a hill (lower road ahead) never drags the verge down: grass meets the tarmac edge on every grade.
+        const al = dx * tx + dz * tz, ov = Math.max(0, -al, al - ul), lat = Math.abs(dx * tz - dz * tx), t = al / ul, tc = t < 0 ? 0 : t > 1 ? 1 : t, road = Ei + dE * tc - sink;
+        const run = dx * NXi + dz * NZi > 0 ? runL : runR;   // everything built beside the road (kerbs, a trap and its tyre wall, the pit lane) stands on the level shelf, one square of the grid past its edge
+        const ovc = Math.max(0, ov - lat * bend * ul);   // on a bend's outside the stretches fan apart: a spot between two is past both their ends but beside the road all the same
+        { const cp = road + (ovc + Math.max(0, lat - hw - Math.max(10, run))) * 0.5; if (d2 < R0q || lat < hw + run + 6) { if (cp < CAP[k]) { CAP[k] = cp; CI[k] = i; } } else CUT[k] = Math.min(CUT[k], cp); }   // a wide trap's shelf reaches past R0
+        if (spn) { const uc = Math.min(road - 3.45, ucSlope ? UCi + dUC * tc : ucFlat); if (ovc < 0.5 && lat < deckW) { if (uc < CAP[k]) { CAP[k] = uc; CI[k] = i; } } else CUT[k] = Math.min(CUT[k], uc + Math.max(0, Math.hypot(ov, lat) - deckW) * 0.5); }   // past the deck's edge that clearance climbs back to the hill at 1 in 2, as a cutting does, instead of stepping. A span stands on pillars over the land as it is, 2 m clear of the deck's underside; the road below cuts its own way through
+        else if (road - Math.max(0, Math.max(ov, lat) - hw - run) * 0.5 > EMB[k]) { const em = road - Math.max(0, Math.hypot(ov, lat) - hw - run) * 0.5; if (em > EMB[k]) { EMB[k] = em; EI[k] = i; } } } } };   // elsewhere the road stands on earth graded up to it, 1 in 2 down to the land. The first test is the same bank measured the cheap way (never lower), so the square root is taken only where it could win
   const under = () => { const [lk, ld] = T.spanRoad; UC = new Float64Array(T.M);   // the ground under a deck over a road: a spill-through slope, down at 1 in 2 to the road below's verge, never a trench along the deck
     for (let i = 0; i < T.M; i++) UC[i] = T.span[i] === 1 && lk[i] >= 0 ? Math.min(T.E[i] - 3.45, T.E[lk[i]] - VERGE + 0.5 * Math.max(0, ld[i] - W / 2 - 3)) : Infinity; };
   spansOf(T); SPN = T.span.map(v => v === 1); under();
