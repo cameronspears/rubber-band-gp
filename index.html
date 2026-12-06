@@ -2600,7 +2600,7 @@ function buildTrack(B, line = true) {   // line: false skips the racing line, fo
       let n = 1, turn = 0, tight = false; while (n < M && wide(w(i + n)) === sg) n++;
       for (let k = 0; k < n; k++) { turn += Math.abs(Kr[w(i + k)]) * ds; if (bend(w(i + k))) tight = true; }
       if (tight || turn < 10 * Math.PI / 180) continue;
-      for (let k = n >> 2; k < n - (n >> 2); k++) kerb[w(i + k)] |= side(sg);          // the inside, round its middle half
+      for (let k = 0; k < n; k++) kerb[w(i + k)] |= side(sg);                           // the inside, all along it: the line holds the inside of a sweeper from end to end (round its middle half only, a quarter of that was bare)
       for (let k = n >> 1; k < n + 10; k++) kerb[w(i + k)] |= side(-sg); } }           // the outside, from its middle to 40 m past its exit: a fast corner's exit runs out further
   // Run-off on the outside of every corner, as deep as its speed asks (FIA Appendix O 7.8: "principally on the exterior
   // of the corners", typically 30 to 100 m by approach and cornering speed). The FIA sizes it with its own simulation
