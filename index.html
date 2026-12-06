@@ -2827,7 +2827,7 @@ function retainOf(T) {
 // car park; adding one rebuilds.
 const SITE_PAD = 600, SITE_C = 20, SITE_REACH = 400, SITE_BLEND = 25;
 function groundOf(T) { for (const _ of groundSteps(T)); }
-function* groundSteps(T, last) {   // groundOf in slices of 64 road samples, so the landing can spread it over frames. last: the first pass of the grade a trap fit is redoing
+function* groundSteps(T) {   // groundOf in slices of 64 road samples, so the landing can spread it over frames
   // A gravel trap and the tyre wall 4 m behind it (buildScenery's barriers, smoothed over 13 samples) stand on the level
   // shelf, so a car that runs out of gravel meets the wall at its own height: the widest trap within 6 samples, each side.
   const trap = Float32Array.from({ length: T.M }, (_, i) => { let w = 0; for (let k = -6; k <= 6; k++) { const j = ((i + k) % T.M + T.M) % T.M; if (T.GS[j] === T.GS[i]) w = Math.max(w, T.GW[j]); } return w; });
@@ -2841,7 +2841,7 @@ function* groundSteps(T, last) {   // groundOf in slices of 64 road samples, so 
   for (let i = 0; i < T.M; i++) { x0 = Math.min(x0, T.X[i]); x1 = Math.max(x1, T.X[i]); z0 = Math.min(z0, T.Z[i]); z1 = Math.max(z1, T.Z[i]); }
   for (const p of pads) { x0 = Math.min(x0, p[0] - p[2] - p[4]); x1 = Math.max(x1, p[0] + p[2] + p[4]); z0 = Math.min(z0, p[1] - p[2] - p[4]); z1 = Math.max(z1, p[1] + p[2] + p[4]); }
   x0 -= R1 + c; z0 -= R1 + c; const nx = Math.ceil((x1 + R1 + c - x0) / c) + 1, nz = Math.ceil((z1 + R1 + c - z0) / c) + 1, r = Math.ceil(R1 / c);
-  const key = [x0, z0, nx, nz, R1, T.reach ? T.reach.map(r => r.reduce((a, b) => a + b, 0)).join() : 0].join(); if (T.gAcc && T.gAcc.key === key) { yield* groundPass(T, T.gAcc, nat, pads); return; }   // the sea or a pad changed: only the last pass depends on them. A new reach (the pit lane, the tunnel) changes the shelf, so it starts again: reusing the first pass left the hillside standing up to 3 m over the pit lane
+  const key = [x0, z0, nx, nz, T.reach ? T.reach.map(r => r.reduce((a, b) => a + b, 0)).join() : 0].join(); if (T.gAcc && T.gAcc.key === key) { yield* groundPass(T, T.gAcc, nat, pads); return; }   // the sea or a pad changed: only the last pass depends on them. A new reach (the pit lane, the tunnel) changes the shelf, so it starts again: reusing the first pass left the hillside standing up to 3 m over the pit lane
   const n = nx * nz, D = new Float32Array(n).fill(R1 * R1), CAP = new Float64Array(n).fill(Infinity), EMB = new Float64Array(n).fill(-Infinity), CUT = new Float64Array(n).fill(Infinity), EI = new Int32Array(n), CI = new Int32Array(n);   // CUT: a cutting's slope past CAP's reach, up until it meets the hill; EI: the road whose bank set EMB
   const deckW = hw + 10;   // the deck is hw + 2.2 across: level 8 m past it, one square of the drawn ground, so its slope stays out from under
   let SPN, UC;   // UC: how high the ground may stand under each span sample over a road (Infinity elsewhere)
@@ -2876,14 +2876,15 @@ function* groundSteps(T, last) {   // groundOf in slices of 64 road samples, so 
     for (let b = Math.max(0, cj - r); b <= Math.min(nz - 1, cj + r); b++) { rows[2 * b] = Math.min(rows[2 * b], a0); rows[2 * b + 1] = Math.max(rows[2 * b + 1], a1);
       for (let a = a0; a <= a1; a++) { const k = b * nx + a; if (!only[k]) { only[k] = 1; D[k] = R1 * R1; CAP[k] = CUT[k] = Infinity; EMB[k] = -Infinity; EI[k] = CI[k] = 0; } } } };
   spansOf(T); SPN = T.span.map(v => v === 1); under();
-  // The first pass. After a trap fit (below) the grid is the same and only a few stretches' shelves and spans differ: the
-  // last grade's first pass is kept, and only the squares those stretches reach are worked out again, from every stretch.
-  { let only = null, rows = null;
-    if (last && last.key === key) { [D, CAP, CUT, EMB, EI, CI].forEach((A, q) => A.set(last.A[q])); [only, rows] = fresh();
+  // The first pass. The ground is graded again and again on the same grid with only a few stretches' shelves and spans
+  // changed (a trap fit, below; the service road giving way, buildScenery): the last grade's first pass is kept
+  // (T.gFirst), and only the squares those stretches reach are worked out again, from every stretch.
+  { let only = null, rows = null; const last = T.gFirst, grid = [x0, z0, nx, nz, R1].join(), road = [T.E, T.GR, T.K];
+    if (last && last.grid === grid) { [D, CAP, CUT, EMB, EI, CI].forEach((A, q) => A.set(last.A[q])); [only, rows] = fresh();
       for (let i = 0, j = 1 % T.M; i < T.M; i++, j = (i + 1) % T.M) { const sp = SPN[i] && SPN[j];
-        if (RUN0[i] !== last.RUN[0][i] || RUN1[i] !== last.RUN[1][i] || sp !== (last.SPN[i] && last.SPN[j]) || sp && (UC[i] !== last.UC[i] || UC[j] !== last.UC[j])) redo(i, only, rows); } }
+        if (RUN0[i] !== last.RUN[0][i] || RUN1[i] !== last.RUN[1][i] || sp !== (last.SPN[i] && last.SPN[j]) || sp && (UC[i] !== last.UC[i] || UC[j] !== last.UC[j]) || road.some((A, q) => A[i] !== last.road[q][i] || A[j] !== last.road[q][j])) redo(i, only, rows); } }
     for (let i = 0; i < T.M; i++) { if ((i & 63) === 63) yield; put(i, only, rows); }
-    last = { key, RUN, SPN, UC, A: [D, CAP, CUT, EMB, EI, CI].map(A => A.slice()) }; }
+    T.gFirst = { grid, RUN, SPN, UC, road: road.map(A => A.slice()), A: [D, CAP, CUT, EMB, EI, CI].map(A => A.slice()) }; }
   // Bridge or bank, decided by whether the bank fits (as Galin et al. 2010 decide per sample): raised road whose bank
   // another road's cutting takes away stands on a span instead, over the land as it is. Then the ground again, but only
   // near what changed: every square within R1 of a stretch that became a span or lost its bank, from every stretch that reaches it.
@@ -2905,7 +2906,7 @@ function* groundSteps(T, last) {   // groundOf in slices of 64 road samples, so 
     for (let k = 0; k < n; k++) { const ex = EMB[k] - CAP[k], i = EI[k]; if (ex < 1 || !(T.GW[i] > 0) || Math.min(Math.abs(i - CI[k]), T.M - Math.abs(i - CI[k])) <= 12) continue;
       const x = x0 + (k % nx) * c, z = z0 + Math.floor(k / nx) * c; if (Math.sign((x - T.X[i]) * T.NX[i] + (z - T.Z[i]) * T.NZ[i]) !== T.GS[i]) continue;
       const g = Math.max(0, T.GW[i] - 2 * ex - 2); for (let q = -6; q <= 6; q++) { const j = (i + q + T.M) % T.M; if (T.GS[j] === T.GS[i] && T.GW[j] > 0) cut.set(j, Math.min(cut.get(j) ?? Infinity, g + 2 * Math.max(0, Math.abs(q) - 4))); } }
-    if (cut.size) { for (const [j, g] of cut) T.GW[j] = g < 4 ? 0 : Math.min(T.GW[j], g); T.trapFit = (T.trapFit || 0) + 1; T.gAcc = null; yield* groundSteps(T, last); return; } }
+    if (cut.size) { for (const [j, g] of cut) T.GW[j] = g < 4 ? 0 : Math.min(T.GW[j], g); T.trapFit = (T.trapFit || 0) + 1; T.gAcc = null; yield* groundSteps(T); return; } }
   const LO = new Float64Array(n), HI = new Float64Array(n);   // the limits, as one pair: a far cutting never digs under another road's bank, and where a bank and a cutting meet, the cutting wins (never land over a road)
   for (let k = 0; k < n; k++) { HI[k] = Math.min(CAP[k], Math.max(CUT[k], EMB[k])); LO[k] = Math.min(EMB[k], HI[k]); }
   T.dbg = { EMB, CAP, CUT, EI, CI };   // which stretch set each square's limits: for tools that ask why the ground is where it is
@@ -5425,13 +5426,14 @@ function* buildScenery(T, details) {   // yields between its biggest parts: a fr
   // roofs, cypresses and umbrella pines; the town carries on along the flat between the circuit and the hill.
   if (VN.hillside) {
     const E = V.ext + 2600, c = 40, n = Math.ceil(2 * E / c), pos = [], col = [], idx = [], cc = new THREE.Color();
-    for (let b = 0; b <= n; b++) for (let a = 0; a <= n; a++) { const x = V.cx - E + a * c, z = V.cz - E + b * c, h = hillH(x, z);
+    for (let b = 0; b <= n; b++) { if ((b & 3) === 3) yield;   // 0.4 s of work as one step froze the falling band: four rows a step
+     for (let a = 0; a <= n; a++) { const x = V.cx - E + a * c, z = V.cz - E + b * c, h = hillH(x, z);
       let g0 = T.groundAt(x, z); if (V.dist(x, z) < 400) for (let u = -c; u <= c; u += 10) for (let v = -c; v <= c; v += 10) g0 = Math.min(g0, T.groundAt(x + u, z + v));   // the lowest ground under the squares it corners: a flat 40 m face never spans a dip (a road under a bridge) above the land
       pos.push(x, g0 + h - 1.5, z);
       // Riviera hills: dark macchia scrub, mottled with dry grass, and grey limestone wherever it's steep and towards the tops.
       const sl = Math.hypot(hillH(x + 20, z) - hillH(x - 20, z), hillH(x, z + 20) - hillH(x, z - 20)) / 40, nz = Math.sin(x / 70 + z / 160) * Math.sin(z / 90 - x / 210);
       cc.setHex(0x4b5631).lerp(_hc.setHex(0x686b46), clamp(0.3 + 0.5 * nz, 0, 0.7)).lerp(_hc.setHex(0x8b8c88), clamp(smooth(0.45, 0.85, sl) * (0.5 + 0.5 * Math.sin(x / 37) * Math.sin(z / 41)) + 0.15 * smooth(250, 440, h), 0, 0.6)); col.push(cc.r, cc.g, cc.b);
-      if (a < n && b < n) { const p = b * (n + 1) + a; idx.push(p, p + n + 1, p + 1, p + 1, p + n + 1, p + n + 2); } }
+      if (a < n && b < n) { const p = b * (n + 1) + a; idx.push(p, p + n + 1, p + 1, p + 1, p + n + 1, p + n + 2); } } }
     const hg = new THREE.BufferGeometry(); hg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); hg.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); hg.setIndex(idx); hg.computeVertexNormals();
     const hill = new THREE.Mesh(hg, M.hills); hill.receiveShadow = true; g.add(hill);
     // Houses in terraces along the contours, as hill towns are built (Monaco, Menton, Positano; and as Emilien et al.
