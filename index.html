@@ -9401,6 +9401,6 @@ Promise.all([document.fonts.ready, NEAR.ready]).then(() => setTimeout(() => { co
     if (!shadersReady()) return setTimeout(step, 50);
     if (stage === 'draw') { scene.add(warm); drawFrame(); scene.remove(warm); stage = 'start'; return setTimeout(step, 30); }
     if (k === kids.length) return;
-    warm.clear(); for (let i = 0; i < 4 && k < kids.length; i++) warm.add(kids[k++]);
+    warm.clear(); for (let i = 0, n = phaseIs('pick', 'settings', 'featured', 'chase') ? 4 : kids.length; i < n && k < kids.length; i++) warm.add(kids[k++]);   // once the band is let go nothing is being clicked: the rest at once, so the circuit isn't kept waiting
     scene.add(warm); renderer.compile(scene, cam); scene.remove(warm); stage = 'draw'; setTimeout(step, 30); })(); }, 300));
 </script>
