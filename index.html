@@ -9193,7 +9193,10 @@ function rewindStep() {
 // ---------- Main loop ----------
 let last = performance.now(), carAcc = 0, lightsPlan = null, soundHinted = false;
 function frame(now) {
-  requestAnimationFrame(frame); skyTick(SKYV.q.perFrame); if (UPLOADS.length) renderer.initTexture(UPLOADS.shift());
+  // The sky-light bake is about 190 photographs of the circuit, 30 ms of the GPU each: two a frame while the circuit rises
+  // and while the cars sit on the grid, none while the camera flies in, and one every sixth frame once the race is on
+  // (two a frame held the fly-in at 15 fps for 2 s: measured, 14 to 34 frames of 67 ms and more).
+  requestAnimationFrame(frame); skyTick(phase === 'flyin' ? 0 : phase === 'racing' ? +(post.frame % 6 === 0) : SKYV.q.perFrame); if (UPLOADS.length) renderer.initTexture(UPLOADS.shift());
   const t0 = performance.now(), rawDt = now - last, dt = clamp(rawDt / 1000, 0, 0.05); last = Math.max(last, now); phaseT += dt;   // time never runs backwards (a frame stamped before the last would undo the springs and blow them up)
   if (msgTimer > 0) { msgTimer -= dt; if (msgTimer <= 0) $('#msg').className = ''; }
   if (awardTimer > 0) { awardTimer -= dt; if (awardTimer <= 0) $('#award').className = 'panel'; }
