@@ -4584,14 +4584,14 @@ function* buildScenery(T, details) {   // yields between its biggest parts: a fr
   // Barriers: tyre walls behind the gravel, sponsor boards everywhere else, never cutting across another part of the lap.
   // Tunnel. Circuits have one where a city is built over the road: Monaco's runs along the waterfront under a hotel's
   // deck, open to the sea between piers; Detroit's ran under a plaza. Purpose-built circuits don't (Yas Marina's is its
-  // pit exit), so only street venues get one. Where: of the flat runs (150 to 500 m) clear of bridges, gravel, the pits
+  // pit exit), so only street venues get one. Where: of the flat runs (150 to 375 m; Monaco's tunnel is about 360 m on OpenStreetMap) clear of bridges, gravel, the pits
   // and every other part of the lap, the one nearest the water in an ocean town, nearest the centre in a city (where
   // the blocks stand thickest), not simply the longest.
   // Flat means 5% at most, the EU's limit for new road tunnels (Directive 2004/54/EC): one up an 18% hillside read as a box left in a field.
   const lapGap = (a, b) => { const d = Math.abs(a - b); return Math.min(d, T.M - d); }, inTun = new Uint8Array(T.M);
   if (VN.tunnel) { let best = null;
     for (let i = 60; i < T.M - 90; i++) { let n = 0;
-      while (n < 128 && i + n < T.M - 60) { const j = i + n; if (T.L[j] > 0.15 || T.GW[j] > 0 || T.over[j] || Math.abs(T.K[j]) > 1 / 90 || Math.abs(T.GR[j]) > 0.05 || T.gap(T.X[j], T.Z[j], hw + 18, k => lapGap(j, k) > 14) < hw + 18) break; n++; }
+      while (n < 94 && i + n < T.M - 60) { const j = i + n; if (T.L[j] > 0.15 || T.GW[j] > 0 || T.over[j] || Math.abs(T.K[j]) > 1 / 90 || Math.abs(T.GR[j]) > 0.05 || T.gap(T.X[j], T.Z[j], hw + 18, k => lapGap(j, k) > 14) < hw + 18) break; n++; }
       if (n >= 38) { const m = i + (n >> 1), sc = VN.sea ? T.X[m] * sdx + T.Z[m] * sdz : -Math.hypot(T.X[m] - V.cx, T.Z[m] - V.cz); if (!best || sc > best[2]) best = [i, n, sc]; } i += n; }
     if (best) for (let k = 2; k < best[1] - 2; k++) inTun[best[0] + k] = 1;
   }
