@@ -4852,7 +4852,9 @@ function* buildScenery(T, details) {   // yields between its biggest parts: a fr
     // Distance boards as F1 circuits stand them: 150, 100 and 50 m before the corner, measured to where it begins (the
     // turn-in: back from the slowest point to the last sample still bending tighter than 250 m), not to its apex.
     const sg = T.GS[ap] || -Math.sign(T.K[ap]) || 1, b = bars[sg > 0 ? 1 : 0]; let turnIn = ap; for (let q = 0; q < 40 && Math.abs(T.K[wi(turnIn - 1)]) > 1 / 250; q++) turnIn = wi(turnIn - 1);
-    for (let d = 1; d <= 3; d++) { const i = wi(turnIn - Math.round(d * 50 / T.ds)), [x, z] = at(i, 0, sg * (hw + 5)); if (b.ok[i] && clearOf(x, z, hw + 4)) { const s = { x, z, yaw: Math.atan2(-T.TX[i], -T.TZ[i]), d }; signs.push(s); T.solid.push(Object.assign(hitCircle(x, z, 0.4, 0, 2.7), { sign: s })); } }
+    // Not within 40 m of a board already standing: two corners close together each stood their own, and you met two
+    // boards side by side. The bigger stop is placed first, so it keeps its boards.
+    for (let d = 1; d <= 3; d++) { const i = wi(turnIn - Math.round(d * 50 / T.ds)), [x, z] = at(i, 0, sg * (hw + 5)); if (b.ok[i] && clearOf(x, z, hw + 4) && !signs.some(o => (o.x - x) ** 2 + (o.z - z) ** 2 < 1600)) { const s = { x, z, yaw: Math.atan2(-T.TX[i], -T.TZ[i]), d }; signs.push(s); T.solid.push(Object.assign(hitCircle(x, z, 0.4, 0, 2.7), { sign: s })); } }
   }
   // The biggest stops get a grandstand round the outside where one fits, as every famous circuit has at its big
   // corners, or else a bank of standing fans; a TV camera tower watches each of the first ten from beyond the apex.
@@ -8157,10 +8159,14 @@ function setSound(v, m) {
   if (audio) audio.master.gain.setTargetAtTime(soundGain(), audio.ac.currentTime, 0.02);   // eased, so dragging never clicks
   syncOpts();
 }
+// On an iPhone or iPad, sound made by the page is silenced by the ring/silent switch unless the page says it is the kind
+// of sound you asked to hear ("playback": Safari 16.4 on, and every iOS browser is Safari underneath). And the audio can
+// be left suspended or interrupted (a call, the app switcher), so every tap or key wakes it (below), not only the first.
 function initAudio() {
-  if (audio) { if (audio.ac.state === 'suspended') audio.ac.resume(); return; }
+  if (audio) { if (audio.ac.state !== 'running') audio.ac.resume().catch(() => {}); return; }
   try {
-    const ac = new (window.AudioContext || window.webkitAudioContext)();
+    if (navigator.audioSession) navigator.audioSession.type = 'playback';
+    const ac = new (window.AudioContext || window.webkitAudioContext)(); if (ac.state !== 'running') ac.resume().catch(() => {});
     const master = ac.createGain(); master.gain.value = soundGain(); master.connect(ac.destination);
     audio = { ac, master, engine: null, basic: null, cars: new Float32Array(88), px: new Float32Array(24), last: null, cheer: 0.15 };
     // Backup engine (plain oscillator) in case the host blocks the audio-thread synth.
@@ -8175,6 +8181,7 @@ function initAudio() {
     }
   } catch (e) { audio = null; }
 }
+for (const ev of ['touchend', 'click', 'keydown']) addEventListener(ev, () => { if (audio && audio.ac.state !== 'running') audio.ac.resume().catch(() => {}); }, { passive: true });
 // What your engine echoes off: the nearest wall, barrier or building each side (distance, and how much it reflects:
 // tyres soak sound up, low walls catch less of it), and the underside of a deck overhead.
 function soundEnv(T, c) {
