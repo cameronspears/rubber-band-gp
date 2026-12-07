@@ -1410,12 +1410,7 @@ The frame bench's back-to-back timings read about half of what a frame costs whe
 - **The resolution governor could not see late frames.** It took the median of 30 frame times, and on a 60 Hz screen a frame is shown on the next refresh or the one after: with one in five late the median still read 16.7 ms, so it held full size at 50 fps. It now takes the mean. In a model of a 60 Hz screen, a scene that costs 20 ms at full size went from 50 to 56 fps and one that costs 24 ms from 42 to 57 fps, at a lower render scale.
 - **Shaders compile four at a time on the start screen.** Chrome compiles them in its GPU process one after another, and the first thing the page asks it waits for all of them: started together, they froze the start screen for 4.5 to 6.2 s. The longest freeze after start-up is now about 0.5 s. Once the band is let go, the rest compile at once.
 
-- **The car's reflections are redrawn every other frame**, one side at a time: 7 to 14% of the frame, and no pixel of a still picture differs.
-- **The last gear: every other frame is made from the one before.** When neither a smaller picture nor anything else holds 60, the scene is drawn 30 times a second and each frame between is the last finished picture with every pixel moved to where it is now, by its depth for the world and by its car's own motion on a car, as VR headsets do ([Asynchronous Spacewarp](https://developers.meta.com/horizon/blog/asynchronous-spacewarp/)). The physics, the camera and your steering still run every frame. Live at 60 Hz on a quiet M4, the game left to itself, seconds 4 to 20 of a race, old build then new: parkland 49 to 60.0 fps, forest 32 to 60.0, desert 38 to 60.0, alpine 46 to 60.0, city 33 to 60.0 (none late in the last 10 s), seaside 27 to 56-59. A made frame differs from the real one for that moment in 4 to 19% of pixels (showing the last frame again: 16 to 37%), mostly fence posts passing close by. Every 45 s the game tries a second of drawing every frame and stays there if it holds.
-- Tried and left out: dropping multisampling (8 to 16% faster, but car outlines turn jagged in motion); redrawing the water's mirror every other frame (nothing); a smaller picture (7 to 11% at the floor: pixels are no longer the cost).
-- The circuit's maths (the drop, the racing line, the ground) runs on a worker thread, with the same circuits to the last digit.
-
-Not measured on a phone.
+Not measured on an idle Mac, and not on a phone.
 
 ### Fans who watch the race
 
