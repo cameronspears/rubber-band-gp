@@ -1922,6 +1922,7 @@ function reflPass() {
   const W = Math.max(1, post.rt.width >> 1), H = Math.max(1, post.rt.height >> 1), c = REFL.cam, y = T.refl;
   if (!REFL.rt) REFL.rt = new THREE.WebGLRenderTarget(W, H, { type: THREE.HalfFloatType });
   else if (REFL.rt.width !== W || REFL.rt.height !== H) REFL.rt.setSize(W, H);
+  if (REFL.u.tRefl.value === REFL.rt.texture && !(post.frame & 1)) return;   // every other frame (the ones the car's reflection isn't drawn on): the mirror is read through the camera it was drawn from, so it stays where it belongs on the water
   cam.updateMatrixWorld(); cam.getWorldDirection(_rd); _ru.set(0, 1, 0).applyQuaternion(cam.quaternion);
   c.position.set(cam.position.x, 2 * y - cam.position.y, cam.position.z); c.up.set(_ru.x, -_ru.y, _ru.z); c.lookAt(_rd.set(c.position.x + _rd.x, c.position.y - _rd.y, c.position.z + _rd.z)); c.updateMatrixWorld();
   c.projectionMatrix.copy(cam.projectionMatrix); c.projectionMatrixInverse.copy(cam.projectionMatrixInverse);
@@ -1930,6 +1931,8 @@ function reflPass() {
   REFL.u.tRefl.value = REFL.rt.texture;
 }
 function drawFrame() {
+  if (race) for (const c of race.cars) { const m = c === car ? carMesh : c.mesh, ud = m && m.userData; if (!ud || !ud.wheels) continue;   // wheels by distance: half a car's triangles are its wheels
+    const far = +(cam.position.distanceToSquared(m.position) > 2025); if (ud.far !== far) { ud.far = far; for (const w of ud.wheels) w.wm.geometry = w.wm.userData.lod[far]; } }
   bakeClouds(); updateGrass(); updateNear(); updateProbe(); reflPass(); TOD.u.uSunPen.value.w = post.frame % 64;
   const W = post.rt.width, H = post.rt.height, P = cam.projectionMatrix.elements, [jx, jy] = post.jit[post.frame % 8];
   P[8] += 2 * jx / W; P[9] += 2 * jy / H;   // sub-pixel nudge for the temporal pass (undone right after)
@@ -2000,7 +2003,7 @@ function governRes(dt, cpu, now) {   // dt: ms since the last frame, cpu: ms thi
   else if (gov.step === 'up' && med > gov.med * 1.07) { pr = gov.from; settle(); }   // that notch up cost frames: back off
   else if (gov.mode === 'capped') { pr *= 1.06; step = 'up'; }
   else if (gov.mode === 'free' && slow && !cpuBound) {
-    if (pr > gov.min) { pr *= clamp(Math.sqrt(BUDGET / med), 0.8, 0.95); step = 'down'; }   // shed in proportion (cost goes with pr squared)
+    if (pr > gov.min) { pr = med > BUDGET * 1.2 ? gov.min : pr * clamp(Math.sqrt(BUDGET / med), 0.8, 0.95); step = 'down'; }   // shed in proportion (cost goes with pr squared)
     else if (now > gov.hold) { gov.mode = 'capped'; gov.hold = now + 60000; }   // slow at the floor: maybe it was never the pixels
   } else if (gov.mode === 'free' && !slow && ++gov.calm >= 4 && now > gov.hold) { pr *= 1.06; step = 'up'; }
   pr = clamp(Math.round(pr * 20) / 20, gov.min, gov.max);
@@ -5986,9 +5989,9 @@ function treadTex(kind) {
   return { map, data: cv(k => [clamp(Hg[k], 0, 1) * 255, clamp(R[k], 0, 1) * 255, 0]) };
 }
 const wheelGeo = new Map();
-function makeWheelGeo(w) {
-  if (wheelGeo.has(w)) return wheelGeo.get(w);
-  const R = CARDIM.r, h = w / 2, lathe = (pts, n = 48) => new THREE.LatheGeometry(pts.map(([r, y]) => new THREE.Vector2(r, y)), n).rotateX(Math.PI / 2);
+function makeWheelGeo(w, far = false) {   // far: a third of the segments round, for a car over 45 m away, where a wheel is a dozen pixels tall (drawFrame swaps them)
+  const key = far ? -w : w; if (wheelGeo.has(key)) return wheelGeo.get(key);
+  const R = CARDIM.r, h = w / 2, lathe = (pts, n = 48) => new THREE.LatheGeometry(pts.map(([r, y]) => new THREE.Vector2(r, y)), far ? n / 3 | 0 : n).rotateX(Math.PI / 2);
   // Sidewall: rim bead out to the shoulder, bulging ~2 cm.
   const side = []; for (let i = 0; i <= 10; i++) { const t = i / 10; side.push([lerp(RIM_R + 0.012, 0.325, t), h - 0.012 + 0.018 * t + 0.02 * Math.sin(Math.PI * t)]); }   // ends exactly where the shoulder starts: no slit
   // Shoulder and tread, one rounded arc each side of a flat crown.
@@ -6007,7 +6010,7 @@ function makeWheelGeo(w) {
   for (let j = 1; j < crown.length; j++) arc.push(arc[j - 1] + Math.hypot(crown[j][0] - crown[j - 1][0], crown[j][1] - crown[j - 1][1]));
   for (let i = 0; i < tu.count; i++) tu.setY(i, arc[Math.round(tu.getY(i) * (crown.length - 1))] / arc[arc.length - 1]);
   const parts = [[crownG, 'tyre'], [sv(sideOut, false), 'sidewall'], [sv(sideIn, true), 'sidewall'], [lip, 'rim', true], [cover, 'cover', true], [nut, 'rim', true]];
-  const b = bake(parts); wheelGeo.set(w, b); return b;
+  const b = bake(parts); wheelGeo.set(key, b); return b;
 }
 // Suspension, laid out like a 2024 car's: per corner an upper and a lower wishbone, a pushrod (front) or pullrod (rear)
 // to the springs inside the chassis, and a track rod (front, it steers) or toe link (rear), six members as the rules
@@ -6485,7 +6488,7 @@ function makeCar(color, ghost) {
   // in the frame, on the road, and the suspension's skinned arms join the two.
   const frame = new THREE.Group(), wheels = [], bones = [new THREE.Bone()]; body.add(bones[0]);
   for (const [x, z, front] of [[CARDIM.front, CARDIM.trackF, 1], [CARDIM.front, -CARDIM.trackF, 1], [CARDIM.rear, CARDIM.trackR, 0], [CARDIM.rear, -CARDIM.trackR, 0]]) {
-    const pivot = new THREE.Group(), wm = mesh(makeWheelGeo(front ? CARDIM.tyreF : CARDIM.tyreR)); pivot.position.set(x, CARDIM.r, z); pivot.add(wm); frame.add(pivot); wheels.push({ pivot, wm, front });
+    const pivot = new THREE.Group(), tw = front ? CARDIM.tyreF : CARDIM.tyreR, wm = mesh(makeWheelGeo(tw)); wm.userData.lod = [wm.geometry, makeWheelGeo(tw, true).geo]; pivot.position.set(x, CARDIM.r, z); pivot.add(wm); frame.add(pivot); wheels.push({ pivot, wm, front });
     const bone = new THREE.Bone(); pivot.add(bone); bones.push(bone);
   }
   const susp = new THREE.SkinnedMesh(suspGeo.geo, ghost ? ghostMat : suspGeo.keys.map(k => mats[k])); susp.castShadow = !ghost; body.add(susp);
@@ -8322,6 +8325,7 @@ const cards = { pick: '#pickCard', settings: '#settingsCard', featured: '#featCa
 const FOCUS = { pick: '#dropBtn', settings: '#settingsCard .opt', featured: '#featList [aria-current="true"]', chase: '#chaseList button', track: '#raceBtn', paused: '#resumeBtn', setup: '#setupSkip', results: '#raceAgainBtn', replay: '#replayBackBtn' };
 function setPhase(p) {
   phase = p; phaseT = 0; wake(); shadersReady();   // reports any shader that failed since
+  if (p === 'racing') { gov.mode = 'free'; gov.hold = 0; gov.step = 'hold'; }   // what the governor concluded on the grid (a still picture, the sky-light bake running) says nothing about the race
   for (const [k, sel] of Object.entries(cards)) $(sel).hidden = k !== p;
   $('#hud').hidden = !phaseIs('countdown', 'racing', 'paused');
   $('#lights').hidden = !phaseIs('countdown'); $('#strip').hidden = phaseIs('countdown');   // the start lights own the top of the screen
