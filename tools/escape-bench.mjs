@@ -43,7 +43,7 @@ for (const seed of seeds) {   // a fresh Chrome per track: a second track in the
     if (!await until(`typeof phase !== 'undefined' && phase === 'pick'`, 60000)) throw new Error('did not load');
     await sleep(800); await ev(`document.getElementById('dropBtn').click()`);
     if (!await until(`phase === 'track'`, 240000)) throw new Error('track never built');
-    const r = await ev(CHECK), left = r.fit ? r.fit[1] : 0;
+    const r = await ev(CHECK), left = r.fit ? r.fit[3] ?? r.fit[1] : 0;   // samples whose verge the shelf fit dug away (a bridge it lengthened is walled, and only listed)
     console.log(seed.padEnd(9), String(r.n).padStart(7), String(r.trees).padStart(6), String(r.pit).padStart(7), ' ', JSON.stringify((r.fit || []).slice(0, 2)).padEnd(8), r.runs.slice(0, 6).map(q => q.slice(0, 5).join(' ')).join(' | '));
     if (r.n || left || r.trees || r.pit > 0.1) bad++;
   } catch (e) { console.log(seed.padEnd(9), e.message); bad++; }

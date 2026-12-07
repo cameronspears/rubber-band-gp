@@ -3235,8 +3235,12 @@ function groundEdges(T, details, gravel) {
     wallAlong(T, i => edge(i) + sg * 0.2, 0.2, i => Math.min(foot(i), top(i)) - 0.3, i => top(i) + 1, wall);
     if (!T.street) { const pit = i => T.pitLane && T.pitLane(i) && Math.sign(T.pitLane(i)[0]) === sg, on = i => onGround(i) && !wall(i) && !pit(i);
       details.add(vergeMesh(T, edge, top, sg, on)); } }
-  { const aw = approachWalls(T), o = hw + 2.2, need = (i, s) => !!aw[i] && aw[i][s] > 0;   // approach walls (approachWalls): 40 cm of concrete under each edge of the deck, from its slab's foot into the ground
-    for (const s of [0, 1]) { const sg = s ? 1 : -1; details.add(new THREE.Mesh(sweep(T, i => { const y1 = T.E[i] - 1.4, y0 = y1 - aw[i][s] - 0.6; return [[sg * o, y0], [sg * o, y1], [sg * (o - 0.4), y1], [sg * (o - 0.4), y0]]; }, i => need(i, s)), mats.concrete)); } }
+  // Walls under a deck built as a block (not on girders) wherever there is air under its edge, 40 cm of concrete from its
+  // slab's foot into the ground: behind an abutment (approachWalls), and where the scenery's grading lengthened a bridge
+  // after it was built (over s-1990's pit lane, 12 m of slab stood on nothing). No deck's edge hangs.
+  { const o = hw + 2.2, air = (i, sg) => { if (!(T.L[i] > DECK) || T.gird[i]) return 0; let a = 0; for (const q of [o, o - 2.5, o - 5]) a = Math.max(a, T.E[i] - 1.45 - T.groundAt(T.X[i] + T.NX[i] * sg * q, T.Z[i] + T.NZ[i] * sg * q)); return a > 0.05 ? a : 0; };
+    for (const sg of [-1, 1]) { const A = Float32Array.from({ length: T.M }, (_, i) => air(i, sg)), need = i => A[i] > 0 || A[(i + 1) % T.M] > 0 && T.L[i] > DECK && !T.gird[i] || A[(i - 1 + T.M) % T.M] > 0 && T.L[i] > DECK && !T.gird[i];   // and a sample either side: a wall runs from sample to sample
+      details.add(new THREE.Mesh(sweep(T, i => { const y1 = T.E[i] - 1.4, y0 = y1 - A[i] - 0.6; return [[sg * o, y0], [sg * o, y1], [sg * (o - 0.4), y1], [sg * (o - 0.4), y0]]; }, need), mats.concrete)); } }
   // Retaining walls where no bank fits (retainOf), built as walls are: a stem with one even top line (never one that
   // wanders with the ground), a coping that oversails it, a buttress every 8 m, a steel guard rail along the top tier, and the ground behind carried level
   // to just under the coping in the ground's own grass (the graded step it replaces lies hidden under that). Over
@@ -3572,6 +3576,7 @@ function* buildTrackMeshes(T) {   // a step (yield) before the scenery, the bigg
   spansOf(T);   // the ground (groundOf, which works out the spans) is built lazily: it may not have been asked for yet
   const para = i => T.L[i] > DECK, o1 = hw + 1.6, wr = i => (i + T.M) % T.M, open = T.L.map((l, i) => l > DECK && (T.span[i] === 1 || T.E[i] - 1.45 - T.groundAt(T.X[i], T.Z[i]) > 0.8));   // on a span, or on piers with air under it
   const gird = i => para(i) && (open[i] || open[wr(i - 1)] || open[wr(i + 1)]);   // a sample either side, tucked into the abutment or the bank
+  T.gird = Uint8Array.from({ length: T.M }, (_, i) => gird(i) ? 1 : 0);   // how each raised sample is built (groundEdges walls what stands as a block over air)
   for (const sg of [-1, 1]) {
     const prof = i => { const e = T.E[i], bot = e - (gird(i) ? 0.55 : 1.45);   // on a span the slab's edge beam, with a drip under it
       return [[o1, e + 0.04], [o1 + 0.18, e + 0.33], [o1 + 0.26, e + 1.07], [o1 + 0.56, e + 1.07], [o1 + 0.6, e + 1.0], [o1 + 0.6, bot], [o1, bot], [o1, e - 0.3]].map(([o, y]) => [sg * o, y]); };
@@ -4651,7 +4656,7 @@ function* buildScenery(T, details) {   // yields between its biggest parts: a fr
   // road on the ground into a "bridge" with a trench under it and no parapet on l-2829, or narrowed a trap already
   // laid), the service road gives way there, as a trap does (trap fit), and the ground is graded again.
   T.R1 = T.gAcc.R1;   // graded as far out as when the road was built: a wider reach moved every bank's limits, and bridges with them, all round the lap
-  { const dip = () => Float32Array.from({ length: 2 * T.M }, (_, q) => { const i = q >> 1, sg = q & 1 ? 1 : -1; let d = 0; if (T.L[i] > DECK || T.span[i] === 1) return 0; for (const o of [hw + 2, hw + 5, hw + 8]) { const [x, z] = at(i, 0, sg * o); d = Math.max(d, T.E[i] - T.groundAt(x, z)); } return d; });   // how far the verge lies under the road, each side (a deck has none: the ground under a bridge may move)
+  { const dip = () => Float32Array.from({ length: 2 * T.M }, (_, q) => { const i = q >> 1, sg = q & 1 ? 1 : -1; let d = 0; if (T.L[i] > DECK || T.span[i] === 1) return 0; { const b = bars[sg > 0 ? 1 : 0], lim = b.ok[i] ? b.o[i] - 1 : hw + 9; for (const o of [hw + 2, hw + 5, hw + 8]) { if (o > lim) continue; const [x, z] = at(i, 0, sg * o); d = Math.max(d, T.E[i] - T.groundAt(x, z)); } } return d; });   // how far the verge lies under the road, each side (a deck has none: the ground under a bridge may move; and only inside the barrier, where a car can be)
     const was = { span: T.span.slice(), L: T.L.slice(), GW: T.GW.slice(), base: T.spanBase.map(a => a.slice()), fit: T.trapFit, dip: dip() };
     // What gives way, in order: the service road and the paddock near the trouble (rounds 0 and 1: a trap narrowing there
     // counts as trouble, so the gravel stays); then, if a road still changed, traps may narrow as well (round 2 on:
@@ -4660,7 +4665,7 @@ function* buildScenery(T, details) {   // yields between its biggest parts: a fr
     // Rollercoaster lost a third of its gravel and Technical more than half.
     for (let round = 0; ; round++) { const last = round >= 2; T.trapFirst = last; if (last) T.trapFit = 0; yield* groundSteps(T);
       const bad = [], now = dip(); for (let i = 0; i < T.M; i++) if ((T.span[i] === 1) !== (was.span[i] === 1) || !last && T.GW[i] !== was.GW[i] || [0, 1].some(k => now[2 * i + k] > 0.6 && now[2 * i + k] > was.dip[2 * i + k] + 0.3)) bad.push(i);   // or its verge dug away: the shelf of a lower road beside it, grown by its service road, made a ditch inside the barrier
-      T.shelfFit = [round, bad.length, bad.slice(0, 8).map(i => [i, (T.span[i] === 1) !== (was.span[i] === 1) ? 'span' : 'verge'])];   // rounds it took, road samples left changed (0 unless nothing gave way), and the first few: which, and how
+      T.shelfFit = [round, bad.length, bad.slice(0, 8).map(i => [i, (T.span[i] === 1) !== (was.span[i] === 1) ? 'span' : 'verge']), bad.filter(i => (T.span[i] === 1) === (was.span[i] === 1)).length];   // rounds it took, road samples left changed (0 unless nothing gave way), the first few (which, and how), and how many of them are a verge dug away (the rest: a bridge that grew, which groundEdges walls)
       if (!bad.length || round === 3) { T.regravel = T.GW.some((g, i) => g !== was.GW[i]); break; }
       for (let i = 0; i < T.M; i++) { T.L[i] = was.L[i]; T.GW[i] = was.GW[i]; } T.spanBase.forEach((a, k) => a.set(was.base[k])); T.trapFit = was.fit; spansOf(T, []); T.gAcc = null;
       const by = new Uint8Array(T.M); for (const i of bad) T.gap(T.X[i], T.Z[i], [60, 150, 400][round], j => { by[j] = 1; return false; });   // every stretch near (60 m, then further), whichever part of the lap: it is the shelf of the road beside that takes a bank's room
@@ -4668,8 +4673,9 @@ function* buildScenery(T, details) {   // yields between its biggest parts: a fr
       for (let j = 0; j < T.M; j++) if (by[j]) { for (const ro of svc) { ro[j] = 0; ro.on[j] = 0; } if (padk[0][j] || padk[1][j]) { padk[0].fill(0); padk[1].fill(0); }   // the paddock's ground fits whole or not at all: given up a stretch at a time, it took the pit lane's with it
         if (round) for (const k of [0, 1]) shelf0[k][j] = Math.min(shelf0[k][j], Math.max(edge, (k ? -1 : 1) === ps ? laneReach(j) : 0)); }   // second time round, whatever else reached out there (the tunnel's shelf) too. Never the pit lane's: without it the hill lay over the lane (42 places on s-1990), worse than anything this loop mends
       for (const ro of svc) for (let i = 0; i < T.M; i++) if (ro.on[i] && !ro[wi(i + 1)]) ro.on[i] = 0;   // a stretch needs both its ends
-      withSvc(); } }
-  if (T.regravel) mkBars().forEach((nb, s) => Object.assign(bars[s], nb));   // a trap narrowed: its barrier moves in with it, to where the ground is still level (it stood at the old line, past a drop)
+      withSvc(); }
+    if (T.regravel) { mkBars().forEach((nb, s) => Object.assign(bars[s], nb));   // a trap narrowed: its barrier moves in with it, to where the ground is still level (it stood at the old line, past a drop)
+      const now = dip(); let left = 0; for (let i = 0; i < T.M; i++) if ((T.span[i] === 1) === (was.span[i] === 1) && [0, 1].some(k => now[2 * i + k] > 0.6 && now[2 * i + k] > was.dip[2 * i + k] + 0.3)) left++; T.shelfFit[3] = left; } }   // and what is left dug away is counted inside the barrier as it now stands
   svc.forEach((ro, s) => { const sg = s ? 1 : -1; for (const h of [0, 0.5]) details.add(new THREE.Mesh(strip(T, i => ro[i] ? [sg * (ro[i] + SVC.w * h), sg * (ro[i] + SVC.w * (h + 0.5))].sort((p, q) => p - q) : null, 0.06, 14, i => ro.on[i], (x, z) => T.groundAt(x, z)), mats.tarmac)); });   // draped on the ground in two halves, so it follows the land where the shelf gives way to a slope
   // Where it ends (a bridge, the pits, another part of the lap in the way) it ends as a service road does, not as a strip
   // that just stops: a turning head on its outer side (SVC.head m of asphalt for a recovery truck to turn in, where the
