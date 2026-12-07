@@ -23,7 +23,7 @@ const CHECK = `(() => { const T = track, hw = W / 2, DK = typeof DECK === 'numbe
       const es = [['road', hw, hw, 1, ROAD_Y]];   // kind, offset at i and j, which way is open ground (1: away from the road), height over the road line
       if (kb) es.push(['kerb', hw + 1.5, hw + 1.5, 1, 0.09]);
       if (trap) { if (!kb) es.push(['gravel', hw + 1.5, hw + 1.5, -1, 0.03]); es.push(['gravel', hw + 1.5 + T.GW[i], hw + 1.5 + T.GW[j], 1, 0.03]); }
-      if (pit) es.push(['pit', hw + 5.6, hw + 5.6, -1, 0.05], ['pit', hw + 19.5, hw + 19.5, 1, 0.05]);
+      if (pit) { const a = T.pitLane(i).map(Math.abs), b = T.pitLane(j).map(Math.abs); es.push(['pit', a[0], b[0], -1, 0.05], ['pit', a[1], b[1], 1, 0.05]); }   // the lane's own edges: its entry and exit taper from the road's edge (5.6 to 19.5 m out is only the lane by the wall)
       for (const [kind, oi, oj, way, yo] of es) {
         const ax = T.X[i] + T.NX[i] * sg * oi, az = T.Z[i] + T.NZ[i] * sg * oi, bx = T.X[j] + T.NX[j] * sg * oj, bz = T.Z[j] + T.NZ[j] * sg * oj, al = Math.hypot(bx - ax, bz - az);
         let ux = -(bz - az) / al, uz = (bx - ax) / al; if ((ux * T.NX[i] + uz * T.NZ[i]) * sg * way < 0) { ux = -ux; uz = -uz; }
