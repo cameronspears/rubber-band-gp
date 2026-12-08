@@ -684,7 +684,7 @@ scene.add(sky);   // paint and latex reflect this sky (weatherLook bakes it into
 // for every metre between the caster and the ground: crisp where a tyre meets the road, about 14 cm under a 15 m
 // grandstand's roof line (Fernando 2005, "Percentage-Closer Soft Shadows"). three.js blurs every edge by the same
 // 2 texels (15 cm round the car). Here each pixel first looks towards the sun for what shades it and how far above it
-// that is (12 taps), then blurs by that much (16 taps), never under 3/4 of a texel. The taps turn every frame, and the
+// that is (12 taps), then blurs by that much (8 taps, each blended from the four texels round it), never under 3/4 of a texel. The taps turn every frame, and the
 // temporal pass averages them. Materials without uSunPen (x = 0) keep three.js's own filter.
 THREE.ShaderChunk.shadowmap_pars_fragment = THREE.ShaderChunk.shadowmap_pars_fragment
   .replace('float texture2DCompare(', `uniform vec4 uSunPen;   // x: shadow depth range (m), y: texels per metre, z: widest blur searched (texels), w: frame
@@ -695,11 +695,16 @@ THREE.ShaderChunk.shadowmap_pars_fragment = THREE.ShaderChunk.shadowmap_pars_fra
 				vec2 tex = 1. / shadowMapSize; float a = 6.2831853 * fract(52.9829189 * fract(dot(gl_FragCoord.xy + 5.588 * uSunPen.w, vec2(.06711056, .00583715))));
 				mat2 R = mat2(cos(a), sin(a), -sin(a), cos(a)); float nb = 0., zb = 0.;
 				for (int i = 0; i < 12; i++) { float z = unpackRGBAToDepth(texture2D(shadowMap, shadowCoord.xy + R * vogel(i, 12.) * uSunPen.z * tex)); if (z < shadowCoord.z) { zb += z; nb += 1.; } }
-				if (nb > 0.) { float r = clamp((shadowCoord.z - zb / nb) * uSunPen.x * .00925 * uSunPen.y * .5, .75, uSunPen.z); shadow = 0.;
-					for (int i = 0; i < 16; i++) shadow += texture2DCompare(shadowMap, shadowCoord.xy + R * vogel(i, 16.) * r * tex, shadowCoord.z);
-					shadow /= 16.; }
+				if (nb > 11.5) shadow = 0.;   // every look towards the sun is blocked: deep shade, no edge to filter
+				else if (nb > 0.) { float r = clamp((shadowCoord.z - zb / nb) * uSunPen.x * .00925 * uSunPen.y * .5, .75, uSunPen.z); shadow = 0.;
+					for (int i = 0; i < 8; i++) shadow += shadowLerp(shadowMap, shadowMapSize, shadowCoord.xy + R * vogel(i, 8.) * r * tex, shadowCoord.z); shadow /= 8.; }
 			} else {`)
-  .replace('#elif defined( SHADOWMAP_TYPE_VSM )', '}\n#elif defined( SHADOWMAP_TYPE_VSM )');
+  .replace('#elif defined( SHADOWMAP_TYPE_VSM )', '}\n#elif defined( SHADOWMAP_TYPE_VSM )')
+  // Each of those taps is lit or not by the map's nearest texel, and a texel is 8 cm: a shadow's outline came out in 8 cm
+  // steps. shadowLerp asks the four texels round the point and blends their answers, so the outline runs smooth between them.
+  .replace('float getShadow(', `float shadowLerp(sampler2D m, vec2 size, vec2 uv, float z) { vec2 p = uv * size - .5, f = fract(p), b = (floor(p) + .5) / size, t = 1. / size;
+		return mix(mix(texture2DCompare(m, b, z), texture2DCompare(m, b + vec2(t.x, 0.), z), f.x), mix(texture2DCompare(m, b + vec2(0., t.y), z), texture2DCompare(m, b + t, z), f.x), f.y); }
+	float getShadow(`);
 // Two-sided surfaces take sun shadows too. Before each shadow test a surface is nudged 1.5 texels along its normal, out
 // of its own shadow. three.js nudges along the stored normal, so a two-sided wall lit on its back face was pushed
 // away from the sun, into itself, and shaded in stripes. That is why concrete (bridge pillars, decks, parapets), walls,
@@ -719,7 +724,7 @@ const PROBE = { live: { value: 0 }, state: 'off' };
 const LIGHT = { fill: { value: new THREE.Vector3(0.62, 0.55, 0.48) }, exposure: 0.42, flat: { value: 0 } };
 const bounce = new THREE.HemisphereLight(0x000000, 0x9aa66a, 1); scene.add(bounce);   // sunlit grass and tarmac: albedo ~0.12 x 2.9 sun+sky (at the day's sun; weatherLook scales it)
 const sun = new THREE.DirectionalLight(0xffdebc, 5.6); sun.castShadow = true; sun.layers.enable(1); bounce.layers.enable(1);   // the harbour's mirror (REFL) sees by them too   // 4500 K blackbody (the time of day sets it)
-sun.shadow.mapSize.setScalar(LOW ? 1024 : 2048);
+sun.shadow.mapSize.setScalar(LOW ? 1024 : 4096);   // 4096: 3.9 cm a texel over the 160 m box. At 2048 a car's shadow was a soft lump; a separate fine map for the cars alone was sharper still, but the owner preferred this, where every shadow gains
 scene.add(sun, sun.target);
 // The shadow box follows whatever the camera is looking at, sized to it, and snaps to whole texels so edges don't crawl.
 const sunRight = new THREE.Vector3().crossVectors(SUN_DIR, new THREE.Vector3(0, 1, 0)).normalize(), sunUp = new THREE.Vector3().crossVectors(sunRight, SUN_DIR);
