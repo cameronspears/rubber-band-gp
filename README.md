@@ -4,15 +4,15 @@
 
 **[Play it in your browser](https://cameronspears.github.io/rubber-band-gp/)**
 
-![A blue latex band lying on grass in two loops, twisting from flat to on-edge](docs/landed.jpg)
+![Chase view of a green F1 car in a pack of rivals, braking into a corner under snowy mountains, with the circuit's map on a trackside board](docs/race.jpg)
 
 Hold up an exercise band, let go, and watch it fall. However it lands becomes a Formula 1 circuit, complete with kerbs, gravel traps, grandstands and a bridge wherever the band crossed itself. Then you race it.
 
 Every drop is different. Every drop is a real physics simulation. Nothing about the track is designed by hand.
 
-| The drop | The circuit | The race |
+| The drop | Where it lands | The circuit |
 |---|---|---|
-| ![The band falling through the air](docs/fall.jpg) | ![The finished circuit seen from above, a figure-eight with a bridge](docs/circuit.jpg) | ![Chase view of the F1 car heading for a bridge, with braking chevrons ahead](docs/race.jpg) |
+| ![A green latex band tumbling as it hits the ground](docs/fall.jpg) | ![The band at rest on the hills, looping back over itself](docs/landed.jpg) | ![The finished circuit from above, the band's exact shape with a bridge where it crossed itself](docs/circuit.jpg) |
 
 ## Play it
 
@@ -41,7 +41,7 @@ Every band is new, so a lap time on its own means nothing. Instead the game work
 
 Pick Solo (a time trial against a ghost), Club or Pro rivals in **Settings**. Race at dawn, day, sunset or night, in the dry or the rain, in one of six settings: parkland, pine forest, desert, alpine valley, and two street circuits (an ocean town and a city).
 
-![The same circuit at dawn, day, sunset and night](docs/time-of-day.jpg)
+![The same street circuit's starting grid at dawn, day, sunset and night](docs/time-of-day.jpg)
 
 ## Controls
 
