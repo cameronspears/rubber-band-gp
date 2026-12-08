@@ -18,7 +18,7 @@ Seven rivals stand between you and the limit, from Lars Pimm (16% off) to Marta 
 
 Race at **dawn**, in the **day**, at **sunset** or at **night**. Pick it on the track screen, next to the weather. It changes how the race looks, never the lap times or medals, and the game remembers it.
 
-![The same circuit at dawn, day, sunset and night](time-of-day.jpg)
+![The same circuit at dawn, day, sunset and night](time-of-day-2026-12.jpg)
 
 Each one is a fixed look, tuned once, like the time presets in Forza Horizon and Gran Turismo 7:
 - **Dawn**: a low sun under a real photographed sky, lilac with pink high cloud, and mist lying in the valleys.
