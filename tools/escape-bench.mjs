@@ -47,6 +47,6 @@ for (const seed of seeds) {   // a fresh Chrome per track: a second track in the
     console.log(seed.padEnd(9), String(r.n).padStart(7), String(r.trees).padStart(6), String(r.pit).padStart(7), ' ', JSON.stringify((r.fit || []).slice(0, 2)).padEnd(8), r.runs.slice(0, 6).map(q => q.slice(0, 5).join(' ')).join(' | '));
     if (r.n || left || r.trees || r.pit > 0.1) bad++;
   } catch (e) { console.log(seed.padEnd(9), e.message); bad++; }
-  chrome?.close(); await sleep(500);
+  await chrome?.close(); await sleep(500);
 }
 console.log(bad ? `${bad} track(s) failed` : 'all clear'); process.exit(bad ? 1 : 0);

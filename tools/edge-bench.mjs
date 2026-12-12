@@ -50,4 +50,4 @@ for (const seed of seeds) {
   console.log(seed.padEnd(9), String(r.edges).padStart(5), String(total).padStart(5), String(r.poke).padStart(5), String(r.sunk).padStart(5), total ? JSON.stringify(kinds) : '');
   if (total || r.poke || r.sunk) bad++;
 }
-console.log(bad ? `${bad} track(s) failed` : 'all clear'); process.exit(bad ? 1 : 0);
+console.log(bad ? `${bad} track(s) failed` : 'all clear'); await close(); process.exit(bad ? 1 : 0);

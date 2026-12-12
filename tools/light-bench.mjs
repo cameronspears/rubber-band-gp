@@ -53,7 +53,7 @@ const { send, ev, until, close } = await launch({ port: 9334, tag: 'lb-', why: d
   flags: [`--window-size=${CW + 40},${CH + 200}`, '--no-first-run', '--no-default-browser-check', '--disable-background-timer-throttling',
     '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows', '--enable-unsafe-webgpu'],
   onEvent: m => { if (m.method === 'Runtime.consoleAPICalled' && m.params.type === 'error') console.log('  console error:', m.params.args.map(a => a.value ?? a.description).join(' ').slice(0, 400)); } });
-const quit = code => { close(); server.close(); process.exit(code); };
+const quit = async code => { server.close(); await close(); process.exit(code); };
 process.on('uncaughtException', e => { console.error(e); quit(1); });
 await send('Runtime.enable');
 await send('Emulation.setDeviceMetricsOverride', { width: CW, height: CH, deviceScaleFactor: 1, mobile: false });

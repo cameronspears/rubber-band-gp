@@ -22,7 +22,7 @@
   const unlit = m => m && m.isMeshBasicMaterial && !m.transparent && !(m.alphaTest > 0) && !m.map && !m.alphaMap && m.visible;   // flat colour, no light: the reference draws it as self-lit
   const of = o => (Array.isArray(o.material) ? o.material : [o.material]).every(m => ok(m) || unlit(m));
   const meshes = [], hidden = [], skipped = {};
-  scene.traverseVisible(o => { if (!o.isMesh || o.isSky) return;
+  scene.traverseVisible(o => { if (!o.isMesh || o.isSky || !o.layers.test(cam.layers)) return;
     if (of(o)) meshes.push(o); else { hidden.push(o); const m = Array.isArray(o.material) ? o.material[0] : o.material, k = (m && (m.name || m.type)) + (o.isInstancedMesh ? ' x' + o.count : ''); skipped[k] = (skipped[k] || 0) + 1; } });
   const mats = new Set(); meshes.forEach(o => (Array.isArray(o.material) ? o.material : [o.material]).forEach(m => mats.add(m)));
   for (const m of mats) if (!unlit(m)) m.userData.flat.value.set(...albedoOf(m), m.roughness);   // the game's own average colour
@@ -50,7 +50,7 @@
     tris += ((g.index ? g.index.count : g.attributes.position.count) / 3) * (o.isInstancedMesh ? o.count : 1);
   }
   // Sun: three r147 (legacy lights) multiplies light intensity by pi, r187 doesn't.
-  const sunL = new T.DirectionalLight(new T.Color(sun.color.r, sun.color.g, sun.color.b), sun.intensity * Math.PI);
+  const sunL = new T.DirectionalLight(new T.Color(sun.color.r, sun.color.g, sun.color.b), sun.intensity);
   sunL.position.copy(SUN_DIR); ref.add(sunL, sunL.target);
 
   // Sky as an equirectangular image: the game's own sky shader, unwrapped. Background as drawn; lighting scaled by
