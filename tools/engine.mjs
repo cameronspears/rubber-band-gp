@@ -29,3 +29,8 @@ export const three = src => { const module = { exports: {} }; new Function('modu
 export const selfThree = () => { globalThis.self = globalThis; new Function(libThree())(); return globalThis.THREE; };
 // The engine: the code run on THREE, giving back the names asked for.
 export const run = (THREE, code, names) => new Function('THREE', code + '\nreturn { ' + names + ' };')(THREE);
+
+// Older game files kept this ramp inside readInput. Use it as the benchmark baseline.
+export function legacyKeyboard(s, key, dt, rate = !key ? 7 : Math.sign(s) === key ? 7 : 9) {
+  return s + Math.max(-rate * dt, Math.min(rate * dt, key - s));
+}

@@ -11,8 +11,9 @@
 // R n: n times a robot sat stuck (beached in gravel), faced the wrong way or wandered off for 3 s and pressed R to get
 // back on track, as a player would.
 // ! n: n runs never finished 3 laps in 400 s. A spin is the car more than 45° from where it's going above 30 km/h.
-import { game, cdnThree, three, run } from './engine.mjs';
-const E = run(three(await cdnThree()), game(process.argv[2]).race(), `simulate, SIZES, newCarState, carStep, speedProfile, makeRace, raceStep, locate, RPM_MIN, W, MU, CP, STEER, clamp, angDiff`);
+import { game, legacyKeyboard, selfThree, run } from './engine.mjs';
+const E = run(selfThree(), game(process.argv[2]).race(), `simulate, SIZES, newCarState, carStep, speedProfile, makeRace, raceStep, locate, RPM_MIN, W, MU, CP, STEER, clamp, angDiff, keySteer: typeof keySteer === "function" ? keySteer : null`);
+E.keySteer ??= legacyKeyboard;
 const { W, MU, CP, STEER, clamp } = E, DT = 1 / 240, KMH = 3.6;
 const beta = c => Math.atan2(c.vy, Math.max(Math.abs(c.vx), 0.1));
 const fmt = (x, d = 1) => isFinite(x) ? x.toFixed(d) : '  -';
@@ -92,8 +93,8 @@ function drive(T, P, V, aids) {
       sq = thr > 0 ? Math.min(thr, sq + DT * 2) : 0; thr = sq * clamp(1 - 8 * (Math.abs(b) - 0.04), 0.2, 1);
     }
     if (P.keys) {
-      const want = Math.abs(steer) < 0.15 ? 0 : Math.sign(steer), rate = want === 0 ? 7 : Math.sign(want) !== Math.sign(ks) ? 9 : (STEER.key || 4.5);
-      ks += clamp(want - ks, -rate * DT, rate * DT); steer = ks;
+      const want = Math.abs(steer) < 0.15 ? 0 : Math.sign(steer);
+      ks = E.keySteer(ks, want, DT); steer = ks;
       thr = thr > 0.02 ? ((t * 5) % 1 < thr ? 1 : 0) : 0;   // a learned thumb taps; an unlearned one holds (thr is 1 then)
       brk = brk > 0.02 ? ((t * 5) % 1 < brk ? 1 : 0) : 0;
     }

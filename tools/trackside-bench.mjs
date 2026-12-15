@@ -12,9 +12,8 @@
 //
 //   node tools/trackside-bench.mjs            measure index.html
 //   node tools/trackside-bench.mjs old.html   measure another version
-import { game, libThree, run } from './engine.mjs';
-const module = { exports: {} }; globalThis.THREE = module.exports; new Function('module', 'exports', libThree())(module, module.exports);
-const E = run(module.exports, game(process.argv[2]).track(), 'simulate, SIZES, W, runoffNeed: typeof runoffNeed === "function" ? runoffNeed : null, kerbSide: typeof kerbSide === "function" ? kerbSide : null');
+import { game, selfThree, run } from './engine.mjs';
+const E = run(selfThree(), game(process.argv[2]).track(), 'simulate, SIZES, W, runoffNeed: typeof runoffNeed === "function" ? runoffNeed : null, kerbSide: typeof kerbSide === "function" ? kerbSide : null');
 const hw = E.W / 2, need = v => Math.min(100, Math.max(30, v * v * Math.sin(20 * Math.PI / 180) / (2 * 0.7 * 9.81)));
 let n = 0, len = 0, meet30 = 0, meetNeed = 0, none = 0, fastN = 0, fastNone = 0, short = 0, kerbAll = 0, kerbWrong = 0, edgeUse = 0, edgeKerb = 0, fastUse = 0, fastKerb = 0, depthSum = 0, needSum = 0, street = 0;
 for (const size of 'sml') for (let seed = 1; seed <= 15; seed++) {
@@ -42,7 +41,7 @@ for (const size of 'sml') for (let seed = 1; seed <= 15; seed++) {
 const pc = (a, b) => (100 * a / Math.max(1, b)).toFixed(0) + '%';
 console.log(`${n} open-ground circuits (${street} street circuits skipped), ${(len / 1000).toFixed(0)} km
 Run-off on the outside of corners (bends under 600 m radius, over 80 km/h), by length of corner:
-  at least the FIA's 30 m:                ${pc(meet30, short)}
+  at least 30 m (typical range starts here): ${pc(meet30, short)}
   at least what its speed needs:          ${pc(meetNeed, short)}
   average depth vs average need:          ${(depthSum / short).toFixed(1)} m vs ${(needSum / short).toFixed(1)} m
   no run-off at all (grass, 9 m to wall): ${pc(none, short)}

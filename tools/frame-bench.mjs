@@ -15,12 +15,15 @@
 //   frame takes when each one is shown (Chrome's own trace: its GPU thread waits on the card). For what a player gets,
 //   run with FB_FLAGS="--disable-frame-rate-limit --disable-gpu-vsync" and read live and full: frames shown, cap off.
 //   FB_EVAL=file.js runs that expression in the race and prints its value, in place of the measurements.
+//   FB_MINUTES=30 keeps all eight cars racing with the game's AI. Leave Chrome at normal refresh.
 // Window: 1470 x 920 CSS pixels at 2x, a MacBook Air 13" screen with the menu bar and browser tabs taken off.
 import { rmSync } from 'node:fs';
 import { launch, sleep } from './chrome.mjs';
 const args = process.argv.slice(2), URL0 = args[0] && args[0].startsWith('http') ? args.shift() : 'http://localhost:8765';
 const EXTRA = process.env.FB_EVAL ? (await import('node:fs')).readFileSync(process.env.FB_EVAL, 'utf8') : '', PROFILE = args.includes('--profile');
 const DROP = args.includes('--drop'), FULL = args.includes('--full');
+const minutes = Number(process.env.FB_MINUTES ?? 0);
+if (!Number.isInteger(minutes) || minutes < 0 || (minutes && (DROP || PROFILE || EXTRA))) throw Error('Use FB_MINUTES with a whole number of minutes and a normal race.');
 if (FULL && !DROP) throw Error('--full requires --drop. Race runs already measure both resolutions.');
 const seeds = args.filter(a => !['--profile', '--drop', '--full'].includes(a));
 if (!seeds.length) seeds.push('m-204');
@@ -39,7 +42,50 @@ const stats = d => {
 };
 const f1 = x => x.toFixed(1);
 const pacing = s => `${f1(s.fps)} fps  median ${f1(s.med)} ms  p95 ${f1(s.p95)} ms  p99 ${s.p99.toFixed(2)} ms  ${s.under}/${s.frames} under 16.67 ms  ${s.long} over 25 ms`;
+// A straight throttle run soon ends up against the wall. Use the same steering,
+// braking and collision code as the field. Keep player camera, sound and HUD.
+function endurance(minutes) {
+  if (race.cars.length < 3) throw Error('Endurance needs a grid of rivals');
+  const driver = { ...race.cars[2].drv, r: rng(142), cool: 1, off: car.lat - track.LO[car.idx], side: 0 };
+  newLap(track, driver);
+  race.laps = Math.max(100, Math.ceil(minutes * 60 * 110 / track.len) + 3);
+  for (const c of race.cars) {
+    const times = new Float32Array((race.laps + 3) * track.M);
+    times.set(c.passT); c.passT = times;
+  }
+  const step = raceStep;
+  raceStep = (r, i, dt) => {
+    car.drv = driver;
+    try { step(r, i, dt); } finally { car.drv = null; }
+  };
+  const start = performance.now(), begin = car.dist, samples = [];
+  let prev, minute = 1, times = [], outputs = {}, widths = 0;
+  function tick(t) {
+    // Count the delay if the dedicated browser loses focus. Don't discard a slow frame.
+    if (phase === 'paused' && !document.hidden && !setup) {
+      console.warn('Endurance race resumed after pause at', Math.round((t - start) / 1000), 's');
+      setPhase('racing');
+    }
+    if (prev) {
+      times.push(t - prev);
+      const ratio = renderer.getPixelRatio();
+      outputs[ratio] = (outputs[ratio] || 0) + 1;
+      widths += post.rt.width;
+    }
+    prev = t;
+    if (t - start >= minute * 60000) {
+      samples.push({ minute: minute++, times, metres: Math.round(car.dist - begin), width: Math.round(widths / times.length), outputs, lap: car.lapN });
+      times = []; outputs = {}; widths = 0;
+    }
+    if (minute <= minutes) requestAnimationFrame(tick);
+    else raceStep = step;
+  }
+  requestAnimationFrame(tick);
+  return samples;
+}
 await send('Runtime.enable');
+// A background focus change would pause the race during an unattended run.
+if (minutes) await send('Emulation.setFocusEmulationEnabled', { enabled: true });
 if (DROP) await send('Page.enable');
 // Pass costs by elimination: GPU timers can't be trusted in Chrome on Apple silicon, and a readPixels only waits for
 // work the read depends on. So time a batch of whole frames ending in a read of the screen, then again with one pass removed.
@@ -150,13 +196,42 @@ for (const seed of seeds) {
   }
   await sleep(1500);
   await until(`typeof phase !== 'undefined' && phase === 'pick'`, 30000);
-  await sleep(1500);
+  // Measure during the existing wait, before the circuit or cars can affect pacing.
+  // A steady 30 Hz here can be Chrome Energy Saver, even with the charger connected.
+  const [menu] = await Promise.all([sampleRaf(1.25), sleep(1500)]);
+  if (menu.length) {
+    const pace = stats(menu);
+    const capped = Math.abs(pace.fps - 30) < 1 && pace.p95 < 36;
+    console.log(`  menu  ${f1(pace.fps)} fps${capped ? '  Check Chrome Energy Saver and display refresh rate.' : ''}`);
+  }
   await ev(`document.getElementById('dropBtn').click()`);
   await until(`phase === 'track'`, 120000); await sleep(500);
-  await ev(`document.getElementById('raceBtn').click()`);
+  // Match shot-bench so each run starts with the same drivers and reaction times.
+  await ev(`(() => {
+    const build = makeRace;
+    makeRace = (t, field, player) => build(t, field, player, seed);
+    try { document.getElementById('raceBtn').click(); } finally { makeRace = build; }
+  })()`);
   await until(`phase === 'racing'`, 30000);
-  await key('rawKeyDown', 'ArrowUp', 'ArrowUp'); await sleep(4000);
+  if (!minutes) { await key('rawKeyDown', 'ArrowUp', 'ArrowUp'); await sleep(4000); }
   const info = await ev(`({ venue: track.venue, css: [innerWidth, innerHeight], dpr: devicePixelRatio, scene: [post.rt.width, post.rt.height], gpu: (() => { const g = renderer.getContext(), e = g.getExtension('WEBGL_debug_renderer_info'); return e ? g.getParameter(e.UNMASKED_RENDERER_WEBGL) : '?'; })() })`);
+  if (minutes) {
+    console.log(`${seed} ${info.venue}  ${info.css.join('x')}@${info.dpr}x  ${info.gpu}`);
+    await ev(`window.fbDrive = (${endurance})(${minutes}); true`);
+    const all = [];
+    let distance = 0;
+    for (let i = 0; i < minutes; i++) {
+      await until('window.fbDrive.length || !phaseIs("racing", "paused")', 90000);
+      const row = await ev('window.fbDrive.shift()');
+      if (!row) throw Error('Race stopped during endurance run in ' + await ev('phase'));
+      if (row.metres - distance < 100) throw Error(`Driver stalled on ${seed} in minute ${row.minute}`);
+      distance = row.metres;
+      all.push(...row.times);
+      console.log(`  minute ${row.minute}  lap ${row.lap}  ${row.metres} m  mean width ${row.width}  output frames ${JSON.stringify(row.outputs)}  ${pacing(stats(row.times))}`);
+    }
+    console.log(`  total  ${pacing(stats(all))}  WebGL error ${await ev('renderer.getContext().getError()')}`);
+    continue;
+  }
   if (PROFILE) {
     await send('Profiler.enable'); await send('Profiler.setSamplingInterval', { interval: 200 }); await send('Profiler.start'); await ev(`(() => { const g = renderer.getContext(), px = new Uint8Array(4); for (let i = 0; i < 150; i++) { drawFrame(); g.readPixels(0, 0, 1, 1, g.RGBA, g.UNSIGNED_BYTE, px); } })()`);
     const { profile } = (await send('Profiler.stop')).result, self = new Map(), byId = new Map(profile.nodes.map(n => [n.id, n]));

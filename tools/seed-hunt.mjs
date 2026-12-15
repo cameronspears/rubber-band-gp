@@ -25,7 +25,7 @@ const engineCode = () => game(GAME, s => s.replace(/(\/\/ Featured tracks:.*\n)*
 const engine = (threeSrc, code) => run(three(threeSrc), code, 'simulate, trackOK, racingLine, angDiff, SIZES, DS');
 
 // Everything the picker needs from one drop.
-function measure(E, size, seed, map) { const T = E.simulate(seed, E.SIZES[size]); return { code: size + '-' + seed, size, ok: E.trackOK(T), ...stats(T, map) }; }
+function measure(E, size, seed, map) { const T = E.simulate(seed, E.SIZES[size]); return { code: size + '-' + seed, size, refit: T.refit, ok: E.trackOK(T), ...stats(T, map) }; }
 function stats(T, map) {
   const M = T.M, w = i => (i % M + M) % M, kmh = v => v * 3.6;
   let lap = 0; for (let i = 0; i < M; i++) lap += Math.hypot(T.LX[w(i + 1)] - T.LX[i], T.LZ[w(i + 1)] - T.LZ[i]) / Math.max(5, T.VT[i]);
@@ -127,7 +127,7 @@ function maps(path) {
   for (let k = 0; k <= n; k++) { const q = S[(start + k) % n]; if (q[2] > 3 && k < n) run.push(q); else if (run.length) { run.unshift(S[(start + k - run.length - 1 + n) % n]); run.push(q); up += d(rdp(run)); run = []; } }
   return { map, up };
 }
-const entry = p => { const { map, up } = maps(p.path); return `  { code: '${p.code}', title: '${p.title}', note: '${p.note}', map: '${map}', up: '${up}' },`; };
+const entry = p => { const { map, up } = maps(p.path); return `  { code: '${p.code}',${p.refit ? ' refit: true,' : ''} title: '${p.title}', note: '${p.note}', map: '${map}', up: '${up}' },`; };
 
 // Run measure() over many bands on every core.
 async function measureAll(threeSrc, code, jobs) {

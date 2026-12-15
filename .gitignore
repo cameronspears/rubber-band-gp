@@ -1,4 +1,5 @@
 .claude/
 .DS_Store
+evidence/
 tools/light-bench-out/
 tools/.seed-cache.json
