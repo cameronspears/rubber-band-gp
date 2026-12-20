@@ -9,6 +9,12 @@ import { readFileSync, writeFileSync } from 'node:fs';
 // age and grid size. The renderer runs just before each live sample.
 // node tools/storm-drive.mjs grid <file.png> renders the menu photograph.
 const grid=process.argv[2]==='grid', match=process.env.MATCH;
+// MATCH=/path/prefix node tools/storm-drive.mjs replay [night|day|sunset]
+// Exercise Watch Replay itself, including the handoff from the opening shot.
+const replayCheck=process.argv[2]==='replay';
+const hour=replayCheck ? process.argv[3] || 'night' : 'night';
+if(replayCheck && (!match || !['night','day','sunset'].includes(hour))) throw Error('Choose a MATCH prefix and night, day or sunset');
+const wet=hour==='night', course=wet?'s-25-storm':hour==='day'?'s-25':'m-204';
 if(grid && !process.argv[3]) throw Error('Choose a PNG output path');
 // LAP=1 extends a live log or fixed-clock comparison to the finish line.
 const lap=process.env.LAP==='1';
@@ -43,9 +49,9 @@ try {
     if (${!!match||grid}) {let seed=123456; Math.random=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);}
     localStorage.setItem('rbgp-line','false');
     localStorage.setItem('rbgp-aids','"some"');
-    localStorage.setItem('rbgp-tod','"night"');
+    localStorage.setItem('rbgp-tod','"${hour}"');
   `});
-  await send('Page.navigate',{url:'http://127.0.0.1:'+server.address().port+'/#s-25-storm'});
+  await send('Page.navigate',{url:'http://127.0.0.1:'+server.address().port+'/#'+course});
   await until("typeof phase!=='undefined' && phase==='pick'",40000);
   await ev("document.getElementById('dropBtn').click()");
   await until("phase==='track'",120000);
@@ -57,7 +63,7 @@ try {
   await until("phase==='countdown'",60000);
   const info=await ev(`({venue:track.venue,seed,weather,tod:TOD.name,showLine,aids,grid:race.cars.length,start:race.cars.indexOf(car)+1,viewport:[innerWidth,innerHeight,devicePixelRatio],gpu:(g=>g.getParameter(g.getExtension('WEBGL_debug_renderer_info').UNMASKED_RENDERER_WEBGL))(renderer.getContext())})`);
   console.log(info);
-  if(info.grid!==8||info.start!==8||info.showLine||info.weather!=='storm'||info.tod!=='night'||info.venue!=='city') throw Error('Wrong scene');
+  if(info.grid!==8||info.start!==8||info.showLine||info.weather!==(wet?'storm':'dry')||info.tod!==hour||info.venue!==(hour==='sunset'?'parkland':'city')) throw Error('Wrong scene');
   if(grid){
     // Freeze the grid, then let the real reflections and temporal filter settle.
     await ev('window.requestAnimationFrame=()=>0;true');
@@ -169,11 +175,33 @@ try {
         last=0; worldTime.value=0; post.frame=0; carAcc=1e-7;
         window.toDistance=metres=>{
           for(let i=0;i<2500 && car.dist<metres;i++) frame(last+1000/120);
-          if(car.dist<metres||!rainMesh.visible||race.cars.length!==8) throw Error('Missed scene');
+          if(car.dist<metres||rainMesh.visible!==${wet}||race.cars.length!==8) throw Error('Missed scene');
           return [car.dist,post.frame,post.rt.width,canvas.width,spray.mesh.geometry.instanceCount,canvas.toDataURL()];
         }
       })()`);
-      if(lap){
+      if(replayCheck){
+        await ev(`(()=>{
+          toDistance(218);
+          window.raceState=()=>JSON.stringify(race.cars.map(c=>REC_KEYS.map(k=>c[k])));
+          window.finishState=raceState();
+          startReplay();
+        })()`);
+        const shots=[];
+        for(let i=0;i<180;i++){
+          const [state,jpeg]=await ev(`(()=>{
+            for(let j=0;j<4;j++) frame(last+1000/120);
+            if(phase!=='replay'||!Number.isFinite(cam.position.x)||race.cars.length!==8) throw Error('Replay failed');
+            return [[replay.t,TV.shot.kind,car.wet,spray.mesh.geometry.instanceCount,rainMesh.visible],
+              canvas.toDataURL('image/jpeg',.97)];
+          })()`);
+          shots.push(state);
+          writeFileSync(match+'-'+i+'.jpg',Buffer.from(jpeg.split(',')[1],'base64'));
+        }
+        if(!await ev('(()=>{endReplay();return phase==="results" && finishState===raceState()})()')) throw Error('Replay changed race state');
+        if(shots[0][1]!=='lead'||!shots.every(row=>row[4]===wet)||
+           shots.some(row=>row[2]>0 && row[3]>0)!==wet) throw Error('Incorrect replay camera or weather');
+        writeFileSync(match+'-shots.json',JSON.stringify(shots));
+      } else if(lap){
         // Evenly spaced samples along the lap, plus close trackside views.
         // Save the exact car poses to verify the comparison, never for timings.
         const route=await ev(`(()=>{
