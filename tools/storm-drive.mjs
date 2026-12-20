@@ -4,7 +4,7 @@ import { createServer } from 'node:http';
 import { readFileSync, writeFileSync } from 'node:fs';
 // Add CLIP=1 to MATCH for a 30 fps corner replay and the poses of all eight cars.
 // MATCH=/path/prefix saves four fixed-clock PNGs. LOG=/path/file.json captures
-// live intervals only. Rows contain callback time, race time, metres, scene width,
+// live intervals only. Rows contain draw return time, race time, metres, scene width,
 // visible rain, spray count, render number, output scale, rAF stamp, callback
 // age and grid size. The renderer runs just before each live sample.
 // node tools/storm-drive.mjs grid <file.png> renders the menu photograph.
@@ -295,15 +295,19 @@ try {
   if(!capture && !match && !grid){
     const sample=await ev(`new Promise((resolve,reject)=>{
       const frames=[];
-      function tick(t){
-        if(${native} && renderer.failure)return reject(Error(renderer.failure));
+      // Time the game directly. A second animation loop keeps running when
+      // WebGPU waits and can sample the next browser tick instead of this draw.
+      const draw=drawFrame;
+      drawFrame=()=>{
+        try { draw(); }
+        catch(error) { drawFrame=draw; reject(error); throw error; }
+        const now=performance.now();
+        if(${native} && renderer.failure){drawFrame=draw;return reject(Error(renderer.failure));}
         if(phase==='racing' && post.frame!==frames.at(-1)?.[6]){
-          frames.push([performance.now(),race.t,car.dist,post.rt.width,rainMesh.visible,spray.mesh.geometry.instanceCount,post.frame,renderer.getPixelRatio(),t,performance.now()-last, race.cars.length${native?",renderer.frames":webgpu?",raceGPU?.frames":""}]);
-          if(car.dist>=${lap?'track.len':profile?155:320}||race.t>${lap?240:20}) return resolve(frames);
+          frames.push([now,race.t,car.dist,post.rt.width,rainMesh.visible,spray.mesh.geometry.instanceCount,post.frame,renderer.getPixelRatio(),last,now-last,race.cars.length${native?",renderer.frames":webgpu?",raceGPU?.frames":""}]);
+          if(car.dist>=${lap?'track.len':profile?155:320}||race.t>${lap?240:20}) { drawFrame=draw; resolve(frames); }
         }
-        requestAnimationFrame(tick)
-      }
-      requestAnimationFrame(tick)
+      };
     })`);
     if((webgpu || native) && sample.some((f,i)=>!f[11] || (i && f[11]!==sample[i-1][11]+1))) throw Error('WebGPU dropped a frame '+errors.join(' '));
     if(lap && sample.at(-1)[2]<await ev('track.len')) throw Error('Lap not complete');
