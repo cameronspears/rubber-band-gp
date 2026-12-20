@@ -1382,3 +1382,13 @@ In Chrome on an M4 Mac, we ran the same city corner three times per version at 1
 After the change, with the frame limit off, we missed the 8.33 ms target for 120 fps on 1,227 of 2,137 frames. With normal browser settings, the median time between frames was still 16.7 ms. These intervals measure when the browser ran the game, not when the display showed each frame.
 
 [Read every frame time](turn-one.csv) or [inspect the test](../tools/storm-drive.mjs).
+
+### The title picture
+
+The [camera tool](../tools/storm-drive.mjs) stops the cars on the wet city grid at night. It places the camera low in front of the car, brightens the exposure and renders 24 frames so the reflections settle. It saves the last frame at 3840 × 2160. The menu uses a still image.
+
+To capture it on a Mac with Chrome and Node 23, run this from the project folder. Choose a new filename to avoid overwriting an earlier shot.
+
+```sh
+node tools/storm-drive.mjs grid grid.png
+```

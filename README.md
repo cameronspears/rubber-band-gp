@@ -30,6 +30,8 @@ cd rubber-band-gp && python3 -m http.server 8000
 
 Then open <http://localhost:8000>.
 
+The game rendered the [4K title picture](textures/grid-storm.webp) on the starting grid of S-25. [Recreate the shot](docs/how-its-made.md#the-title-picture).
+
 ## Race modes
 
 Choose **Standard race** to race all seven rivals to the finish. In **Knockout**, finish in the top five, then the top two, then win the duel.
