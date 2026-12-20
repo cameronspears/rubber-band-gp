@@ -3,7 +3,8 @@
 <title>Rubber Band GP</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible+Mono:wght@500;700&family=Atkinson+Hyperlegible+Next:wght@400;600;800&display=swap">
+<link rel="preload" href="textures/grid-dawn.jpg" as="image">
+<link rel="stylesheet" media="print" onload="this.media='all'" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible+Mono:wght@500;700&family=Atkinson+Hyperlegible+Next:wght@400;600;800&display=swap">
 <style>
 /* Layout: full-screen 3D scene, HUD pinned to corners, one card for menus. Single dark HUD look by choice. */
 :root {
@@ -34,8 +35,9 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .card h1 { margin: 0; font-size: 36px; line-height: 44px; letter-spacing: -.02em; font-weight: 800; text-wrap: balance; }
 .card h2 { margin: 0; font-size: 24px; line-height: 32px; letter-spacing: -.01em; font-weight: 800; text-wrap: balance; }
 .card p { margin: 0; color: var(--ink-muted); text-wrap: pretty; }
+#pickCard .raceMode:focus-visible, .card .btn.primary:focus-visible { outline-color: var(--ink); outline-offset: 3px; }
 /* Settings rows, as Forza's value selectors and the F1 games' menus: one row per setting, up and down move between
-   rows, left and right change the value at once, A or a click steps to the next. The pips say how many there are. */
+   rows, left and right change the value at once, A or a click steps to the next. */
 .opts { display: grid; background: #05070a; border: 1px solid var(--border); border-radius: var(--r-md); overflow: hidden; }
 .opt { display: grid; grid-template-columns: minmax(0, 1fr) 40px minmax(13ch, auto) 40px; align-items: center; min-height: 56px; padding: 0 4px 0 16px; border-top: 1px solid var(--border); cursor: pointer; transition: background-color 100ms; }
 .opt:first-child { border-top: 0; }
@@ -50,10 +52,8 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .opt .arr.end { visibility: hidden; }
 body.touch .opt { grid-template-columns: minmax(0, 1fr) 44px minmax(11ch, auto) 44px; }   /* thumb-sized arrows */
 @media (max-width: 400px) { body .opt, body.touch .opt { grid-template-columns: 44px minmax(0, 1fr) 44px; padding: 8px 4px; } .opt .lab { grid-column: 1 / -1; padding-left: 12px; } }   /* a phone: the label on its own line, so it never runs under the arrows */   /* nothing further this way */
-.pips { display: flex; gap: 4px; } .pips i { width: 6px; height: 6px; border-radius: 50%; background: var(--border-strong); } .pips i.on { background: var(--ink); }
-.pips.bar { width: 72px; height: 4px; border-radius: 2px; background: var(--border-strong); overflow: hidden; } .pips.bar i { width: auto; height: 100%; border-radius: 0; background: var(--ink); }
+.pips.bar { width: 72px; height: 4px; border-radius: 2px; background: var(--border-strong); overflow: hidden; } .pips.bar i { display: block; height: 100%; border-radius: 0; background: var(--ink); }
 .col { display: grid; gap: 16px; align-content: start; min-width: 0; }
-@media (min-width: 880px) { .card.wide { width: min(840px, calc(100vw - 48px)); grid-template-columns: 1fr 1fr; column-gap: 32px; } }   /* the circuit on the left, the race on the right, as GT7's race screen */
 /* Button hints, in your controller's own names, as every console racer shows them: the foot of whichever card is open */
 #hints { grid-column: 1 / -1; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px 16px; padding-top: 12px; border-top: 1px solid var(--border); font-size: 14px; line-height: 24px; color: var(--ink-muted); pointer-events: none; }
 #hints span { display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; }
@@ -71,14 +71,6 @@ body.touch .opt { grid-template-columns: minmax(0, 1fr) 44px minmax(11ch, auto) 
 .stats dd { margin: 0; font-family: var(--mono); font-size: 21px; line-height: 28px; font-variant-numeric: tabular-nums; }
 .code { font-family: var(--mono); font-size: 14px; line-height: 20px; color: var(--ink-muted); }
 .code b { color: var(--ink); font-weight: 500; }
-.status { display: flex; align-items: center; gap: 12px; color: var(--ink); }
-.spinner { width: 16px; height: 16px; border-radius: 50%; border: 2px solid var(--border-strong); border-top-color: var(--accent); animation: spin .8s linear infinite; }
-@keyframes spin { to { transform: rotate(360deg); } }
-.raceMode { display: grid; gap: 4px; padding: 12px 16px; border: 1px solid var(--border); border-radius: var(--r-md); background: #05070a; text-align: left; color: var(--ink); width: 100%; box-sizing: border-box; font: inherit; }
-button.raceMode { min-height: 48px; } button.raceMode:hover { background: #22272d; }
-.raceMode .who { display: flex; align-items: center; gap: 8px; font-weight: 600; }
-.raceMode .sub { font-size: 14px; line-height: 20px; color: var(--ink-muted); text-wrap: pretty; }
-
 /* Leave the middle of the screen clear for the road. */
 #hud { position: fixed; inset: 0; pointer-events: none; z-index: 3; --gut: 16px; }
 #radio { position: absolute; left: max(var(--gut), env(safe-area-inset-left, 0px)); bottom: max(174px, env(safe-area-inset-bottom, 0px)); width: min(320px, 40vw); padding: 10px 14px; border-left: 4px solid var(--team); line-height: 1.3; font-size: 16px; }
@@ -146,7 +138,8 @@ body.box-paddles #tach path.on:nth-child(n+8), body.box-clutch #tach path.on:nth
 #msg.show { opacity: 1; }
 #msg.warn { color: var(--danger); }
 #pauseBtn { pointer-events: auto; position: absolute; right: max(16px, env(safe-area-inset-right, 0px)); top: max(var(--gut), env(safe-area-inset-top)); width: 44px; height: 44px; border-radius: var(--r-md); background: var(--panel); border: 1px solid var(--border-strong); display: grid; place-items: center; }
-#help { font-size:13px; line-height:22px; color:var(--ink-muted); }
+#help { display: grid; grid-template-columns: repeat(auto-fit,minmax(136px,1fr)); gap: 6px 12px; font-size:13px; line-height:22px; color:var(--ink-muted); }
+#help span:first-child, #help span:has(kbd:nth-of-type(3)) { grid-column: 1/-1; }
 #help kbd { font-family: var(--mono); background: #262b31; border: 1px solid var(--border-strong); border-radius: 3px; padding: 0 4px; }
 
 .meter { height: 8px; background: #05070a; border: 1px solid var(--border); border-radius: var(--r-sm); overflow: hidden; }
@@ -198,52 +191,154 @@ body.touch #help { display: none; }
   #strip:not(.knockout) #hudDelta {display:none}
   body.touch #map { width:74px; height:74px; }
 }
-@media (prefers-reduced-motion: reduce) { .spinner { animation-duration: 3s; } .btn, #msg, #help, #tach path, .opt { transition: none; } }
-/* The opening still is the actual coast grid at dawn. Keep the car clear of
-   the menu down to tablet width, then stack the controls below the photo. */
+@media (prefers-reduced-motion: reduce) { .btn, #msg, #help, #tach path, .opt { transition: none; } }
+/* The grid stays in place from first paint through race selection. */
 #pickCard {
-  inset: 0; width: 100%; height: 100%; max-height: none; padding: 0; gap: 0; grid-template-columns: minmax(0,1fr);
-  background: #090c12; isolation: isolate; grid-template-rows: 1fr auto;
+  --gutter: max(5vw,env(safe-area-inset-left),24px);
+  inset: 0; width: 100%; height: 100%; max-height: none; padding: 0; gap: 0;
+  grid-template: 1fr auto / minmax(0,1fr); isolation: isolate; background: var(--panel-solid);
 }
 #pickCard::before {
   content: ""; position: fixed; inset: 0; z-index: -1;
-  background: linear-gradient(90deg,#060910fa 0%,#060910dd 20%,#06091044 45%,transparent 72%),
-    linear-gradient(0deg,#080b12 0%,#080b12a0 13%,transparent 46%), url(textures/grid-dawn.jpg) 63% center/cover;
+  background: linear-gradient(90deg,var(--panel-solid),transparent 62%),
+    linear-gradient(0deg,var(--panel-solid),transparent 36%),url(textures/grid-dawn.jpg) 62% center/cover;
 }
-#lobby { padding: clamp(20px,5vh,64px) 0 clamp(16px,4vh,52px) max(5vw,env(safe-area-inset-left)); align-self: center; width: clamp(342px,29vw,480px); }
-#pickTitle { width: max-content; text-shadow: 0 3px 15px #0007; text-transform: uppercase; font-size: clamp(68px,min(7.3vw,11vh),128px); letter-spacing: -.075em; line-height: .82; font-weight: 1000; transform: skew(-11deg); font-family: system-ui,sans-serif; margin-left: .1em; }
+#lobby { align-self: center; padding: 32px 0 32px var(--gutter); width: clamp(324px,27vw,424px); }
+#pickTitle {
+  width: max-content; margin-left: .1em; text-transform: uppercase; font: 1000 clamp(64px,min(7.4vw,11vh),128px)/.86 system-ui,sans-serif;
+  letter-spacing: -.063em; transform: skew(-10deg); text-shadow: var(--shadow);
+}
 #pickTitle span { color: var(--accent); }
-#lobby p { color: #e5e8ed; margin: 18px 0 clamp(20px,4vh,52px); font-size: 16px; }
-#lobby .stack { gap: 8px; }
-#lobby .raceMode { padding: 10px 16px; border-radius: 6px; background: #0c111bee; border-color: #ffffff38; }
-#lobby .raceMode:hover { background: #262b34; border-color: var(--ink); }
-#lobby .who { font-size: 18px; }
-#lobby .sub { color: #c5ccd8; }
-#lobby #knockoutBtn { background: var(--accent); color: var(--on-accent); border-color: transparent; padding-block: 14px; }
-#lobby #knockoutBtn:hover { background: #ffab6b; }
-#lobby #knockoutBtn .who { font-size: 23px; font-weight: 800; letter-spacing: -.025em; }
-#knockoutBtn .who::after { content: ""; margin-left: auto; width: 24px; height: 18px; transform: skew(-23deg); background: repeating-linear-gradient(90deg,currentColor 0 5px,transparent 5px 9px); }
-#lobby #knockoutBtn .sub { color: var(--on-accent); font-weight: 600; }
-#pickCard #knockoutBtn:focus-visible { outline-color: white; outline-offset: 3px; }
-#bandBar { min-width: 0; display: flex; align-items: center; flex-wrap: wrap; gap: 12px 24px; padding: 18px max(5vw,env(safe-area-inset-right)) max(20px,env(safe-area-inset-bottom)) max(5vw,env(safe-area-inset-left)); border-top: 1px solid #ffffff38; background: #090c12ed; }
-#bandBar .opt { min-height: 48px; grid-template-columns: auto 36px auto 36px; gap: 4px; }
-#bandBar .opt .lab { grid-column: auto; font-size: 14px; color: var(--ink-muted); padding: 0 6px; }
-#bandBar .opt .val { min-width: 80px; }
+#lobby p { margin: 20px 0 clamp(20px,5vh,52px); color: var(--ink); text-shadow: var(--shadow); }
+#lobby .stack, #startup { min-height: 160px; }
+#startup { display: flex; gap: 16px; align-items: center; font-weight: 600; }
+#startup svg { width: 72px; stroke: var(--accent); fill: none; stroke-width: 3; stroke-linecap: round; }
+@media(prefers-reduced-motion:no-preference) {
+  #startup path { stroke-dasharray: 32 68; animation: lap 1.6s linear infinite; }
+  @keyframes lap { to { stroke-dashoffset: -100; } }
+}
+#pickCard[aria-busy=true] .stack { display: none; }
+#pickCard[aria-busy=true] #bandBar { visibility: hidden; }
+.raceMode {
+  display: grid; grid-template-columns: 1fr auto; align-content: center; padding: 10px 20px; text-align: left;
+  border-radius: var(--r-sm); background: var(--panel); border: 1px solid var(--border-strong);
+}
+.raceMode::after { content: ""; grid-area: 1/2/3; align-self: center; width: 9px; height: 9px; border: solid currentColor; border-width: 2px 2px 0 0; transform: rotate(45deg); }
+.raceMode .who { font-size: 21px; font-weight: 800; letter-spacing: -.02em; }
+.raceMode .sub { font-size: 14px; line-height: 20px; color: var(--ink-muted); }
+#knockoutBtn { background: var(--accent); color: var(--on-accent); border-color: transparent; }
+#knockoutBtn .sub { color: inherit; }
+.raceMode:hover, .btn.primary:hover { filter: brightness(1.12); }
+#bandBar {
+  display: flex; align-items: center; gap: 24px; margin-inline: var(--gutter);
+  border-top: 1px solid var(--border-strong); padding-block: 16px max(16px,env(safe-area-inset-bottom));
+}
+#bandBar .opts { border: none; }
+#bandBar .opt { grid-template-columns: auto 44px auto 44px; min-height: 44px; padding: 0; }
+#bandBar .opt .lab { grid-column: auto; color: var(--ink-muted); font-size: 14px; }
+#bandBar .val { min-width: 80px; }
 #bandBar .code { margin-right: auto; overflow-wrap: anywhere; }
-#bandBar .actions { gap: 8px; }
-#bandBar .btn { padding-inline: 14px; font-size: 15px; }
-#pickCard #hints { padding: 8px 5vw; background: #090c12; }
-#resultsCard, #trackCard, #pauseCard, #dropCard { border-top: 3px solid var(--accent); }
+#bandBar .actions { flex-wrap: nowrap; gap: 0; }
+#bandBar .btn { border: none; padding: 0 16px; gap: 8px; white-space: nowrap; }
+#bandBar svg { width: 18px; height: 18px; stroke: var(--accent); stroke-width: 1.8; fill: none; stroke-linejoin: round; stroke-linecap: round; }
+#pickCard #hints { padding: 8px var(--gutter); background: var(--panel-solid); }
+.card.panel { background: var(--panel-solid); border: none; border-radius: var(--r-md); }
+.card .opts { border-width: 1px 0; border-radius: 0; background: transparent; }
+.card .opt { padding-left: 0; min-height: 48px; }
+.card .opt:focus-visible, body.pad .card .opt.is-focus { box-shadow: inset 3px 0 var(--accent); padding-left: 8px; }
+#bandBar .opt:focus-visible { box-shadow: inset 0 0 0 2px var(--accent); padding-left: 0; }
+.stack:has(> .setupBtn:only-child[hidden]) { display: none; }
+.card .btn { border-radius: var(--r-sm); }
+.card .btn:not(.primary) { border-color: var(--border); }
+.card .eyebrow { color: var(--accent); }
+#trackCard { gap: 12px; }
+#showSetup { display: none; }
+@media(max-width: 600px), (max-height: 540px) {
+  #trackCard:has(#showSetup[aria-expanded=true]) :is(.stats,.code),
+  #setupLabel, #showSetup[aria-expanded=false] + #raceOptions { display: none; }
+  #showSetup { display: flex; justify-content: space-between; padding-inline: 12px; }
+  #showSetup::after { content: ""; width: 8px; height: 8px; border: solid var(--accent); border-width: 0 2px 2px 0; transform: rotate(45deg); }
+  #showSetup[aria-expanded=true]::after { transform: rotate(225deg); }
+}
+#trackCard .col { gap: 12px; }
+#trackCard .stats { grid-template-columns: auto auto auto auto; gap: 6px; }
+.stats dt { letter-spacing: .03em; }
+.stats dd { font-size: 17px; }
+#dropCard {
+  inset: auto 0 0; width: 100%; padding: 80px max(5vw,env(safe-area-inset-right)) max(5vh,env(safe-area-inset-bottom)) max(5vw,env(safe-area-inset-left));
+  background: linear-gradient(transparent,var(--panel) 45%,var(--panel-solid)); grid-template-columns: 1fr auto; gap: 8px 24px;
+}
+#dropName { font-size: clamp(24px,3vw,48px); line-height: 1.1; }
+#dropMode, #dropName, #dropStatus { grid-column: 1; }
+#dropStatus { font: 500 14px/20px var(--mono); color: var(--ink-muted); }
+#dropTip { grid-area: 1/2/4; align-self: center; text-align: right; line-height: 28px; }
+#dropTip b { color: var(--ink); }
+#dropTip .lift { color: var(--t-yellow); }
+#dropTip .brake { color: var(--danger); }
+@media(max-width: 980px) {
+  #bandBar { gap: 12px; flex-wrap: wrap; }
+  #bandBar .btn { padding: 0 8px; font-size: 14px; }
+}
+@media(max-width: 760px), (max-aspect-ratio: 1/1) {
+  #pickCard { --gutter: max(16px,5vw); --photo: min(112vw,52vh); grid-template-rows: 1fr auto; }
+  #pickCard::before {
+    position: absolute; inset: 0 0 auto; height: var(--photo);
+    background: linear-gradient(0deg,var(--panel-solid),transparent 34%),linear-gradient(120deg,var(--panel-solid),transparent 58%),url(textures/grid-dawn.jpg) 62% center/cover;
+  }
+  #lobby { display: grid; grid-template-rows: 1fr auto auto; align-self: stretch; padding: max(20px,env(safe-area-inset-top)) var(--gutter) clamp(16px,4vh,40px); width: auto; }
+  #pickTitle { font-size: clamp(34px,10.5vw,68px); align-self: start; min-height: 0; transform-origin: left top; }
+  #lobby p { margin: 0 0 16px; font-size: 15px; }
+  #lobby .stack, #startup { min-height: 136px; }
+  .raceMode .sub { text-wrap: balance; }
+  .raceMode { padding: 8px 14px; }
+  .raceMode .who { font-size: 18px; }
+  #bandBar { display: grid; grid-template-columns: auto 1fr; gap: 8px; padding-block: 8px max(8px,env(safe-area-inset-bottom)); }
+  #bandBar .code { margin: 0; text-align: right; font-size: 12px; }
+  #bandBar .actions { grid-column: 1/-1; justify-content: space-between; }
+  #bandBar .btn { display: flex; flex-direction: column; gap: 4px; font-size: 13px; line-height: 18px; padding: 4px; }
+  #bandBar .opt { grid-template-columns: 44px auto 44px; }
+  #bandBar .opt .lab { display: none; }
+  #dropCard { grid-template-columns: auto; gap: 4px; }
+  #dropTip { grid-area: auto; text-align: left; font-size: 14px; line-height: 22px; margin-top: 8px; }
+}
+@media(max-width: 760px) and (max-height: 680px) {
+  #pickCard { --photo: min(82vw,43vh); align-content: start; }
+  #lobby { padding-block: 16px 12px; }
+  #lobby p { margin-bottom: 8px; }
+}
+@media(max-width: 480px) {
+  .card.panel { padding: 16px; gap: 12px; }
+  .card.panel .opt { grid-template-columns: 1fr 44px 90px 44px; padding: 0; }
+  .card.panel .opt .lab { grid-column: auto; padding-left: 4px; font-size: 14px; }
+  .card.panel .val { font-size: 14px; }
+  .card.panel .val small { font-size: 11px; }
+  .card.panel .opt .lab { line-height: 18px; }
+  .card.panel .btn { padding-inline: 8px; }
+  .stats dd { font-size: 14px; }
+  .stats dt { font-size: 11px; }
+  #trackCard .code { font-size: 12px; }
+}
+@media(max-height: 540px) and (orientation: landscape) {
+  #pickCard { grid-template: auto / 1fr minmax(190px,30vw); align-content: stretch; }
+  #pickCard::before { height: 100%; background: linear-gradient(90deg,var(--panel-solid),transparent 70%),url(textures/grid-dawn.jpg) center/cover; }
+  #lobby { display: block; align-self: center; padding: 12px 4vw; width: min(320px,48vw); }
+  #pickTitle { min-height: 0; font-size: 32px; }
+  #pickTitle br, #lobby .sub, #bandBar .opt .lab { display: none; }
+  #lobby p { font-size: 14px; margin: 12px 0; }
+  #lobby .stack, #startup { min-height: 104px; }
+  #bandBar { display: flex; flex-direction: column; justify-content: center; margin: 0; background: var(--panel); border: 0; gap: 4px; }
+  #bandBar .opt { grid-template-columns: 44px auto 44px; }
+  #bandBar .code { margin: 0; }
+  #bandBar .actions { flex-direction: column; }
+  #bandBar .btn { flex-direction: row; gap: 8px; min-height: 44px; justify-content: start; }
+  #dropCard { grid-template-columns: 1fr auto; }
+  #dropTip { grid-area: 1/2/4; text-align: right; }
+}
 #resultsTitle { font-size: 30px; line-height: 1.08; font-weight: 800; }
 #resultsTrack, #dropMode { color: var(--accent); }
 #resultsCard .actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 #resultsCard .btn { padding-inline: 6px; }
 #raceAgainBtn { grid-column: 1 / -1; grid-row:1; }
-#dropTip { max-width: 34ch; font-size: 15px; }
-#dropTip b { color: var(--ink); }
-#dropTip .lift { color: var(--t-yellow); }
-#dropTip .brake { color: var(--danger); }
-#dropCard { gap: 8px; }
 #flanks { position:absolute; left:50%; bottom:18%; width:clamp(90px,20vw,310px); transform:translateX(-50%); font:700 13px var(--mono); }
 @media(max-height:560px) {
   #resultsCard:not([hidden]) ~ #msg { display:none; }
@@ -256,61 +351,21 @@ body.touch #help { display: none; }
 #leftCar::before, #rightCar::after { content:""; display:inline-block; width:7px; height:7px; border:solid currentColor; border-width:0 2px 2px 0; }
 #leftCar::before { transform:rotate(135deg); margin-right:3px; }
 #rightCar::after { transform:rotate(-45deg); margin-left:3px; }
-@media(max-width: 1040px) {
-  #bandBar { gap: 8px 14px; padding-block: 12px; }
-  #bandBar .btn { padding-inline: 9px; }
-}
-@media(max-width: 760px), (max-aspect-ratio: 1/1) {
-  #pickCard::before { position: absolute; bottom: auto; height: min(68vw,39vh); background: linear-gradient(0deg,#090c12,transparent 40%), linear-gradient(90deg,#080b12bb,transparent 54%),url(textures/grid-dawn.jpg) 75% 55%/cover; }
-  #lobby { padding: max(22px,env(safe-area-inset-top)) 5vw 12px; width: auto; align-self: start; }
-  #pickTitle { font-size: clamp(37px,8vw,60px); height: calc(min(68vw,39vh) - 64px); min-height: 70px; }
-  #lobby p { font-size: 14px; margin: 0 0 12px; }
-  #lobby .raceMode, #lobby #knockoutBtn { padding: 8px 12px; }
-  #lobby .who { font-size: 16px; }
-#lobby #knockoutBtn .who { font-size:20px; }
-  #bandBar { gap: 8px; }
-  #bandBar .opt { gap: 0; grid-template-columns: auto 34px auto 34px; }
-  #bandBar .opt .val { min-width: 64px; }
-  #bandBar .opt .lab { font-size: 12px; }
-  #bandBar .code { font-size: 12px; }
-  #bandBar .actions { width: 100%; display: grid; grid-template-columns: 1fr 1fr; }
-  #bandBar .btn { min-height: 42px; }
-}
-@media (max-width: 360px) and (max-height: 720px) {
-  #lobby { padding-block: 14px 8px; }
-  #lobby .stack { gap: 6px; }
-  #bandBar .opt .lab { display:none; }
-  #bandBar .opt { grid-template-columns: 40px auto 40px; }
-  #lobby .raceMode { padding-block: 6px; }
-  #bandBar { padding-block: 8px; }
-}
-@media(max-height: 540px) and (min-aspect-ratio: 1/1) {
-  #pickCard { grid-template-columns: minmax(0,1fr) minmax(175px,28vw); grid-template-rows: 1fr; }
-  #pickCard::before { position: fixed; height: 100%; }
-  #bandBar { padding: 12px; background: #090c12cf; flex-direction: column; justify-content: center; border: 0; }
-  #bandBar .actions { display: grid; width: 100%; grid-template-columns: 1fr; }
-  #bandBar .opt { grid-template-columns: 36px auto 36px; gap: 0; }
-  #bandBar .opt .lab { display: none; }
-  #bandBar .code { margin: 0; text-align: center; }
-  #bandBar .btn { min-height: 40px; }
-  #lobby { padding: 20px 4vw; width: min(360px,57vw); }
-  #pickTitle { font-size: 34px; height: auto; min-height: 0; }
-  #pickTitle br { display: none; }
-  #lobby p { margin: 8px 0 12px; }
-  #lobby .raceMode, #lobby #knockoutBtn { padding: 6px 12px; gap: 0; }
-  #lobby .sub { display:none; }
-}
 </style>
 
 <canvas id="c" aria-label="3D view of the rubber band and racetrack"></canvas>
 
-<section class="card" id="pickCard" aria-labelledby="pickTitle">
+<section class="card" id="pickCard" aria-busy="true" aria-labelledby="pickTitle">
   <div id="lobby">
     <h1 id="pickTitle">Rubber <br>Band <span>GP</span></h1>
     <p>Drop a band. Race the track it makes.</p>
+    <div id="startup" role="status">
+      <svg viewBox="0 0 66 42" aria-hidden="true"><path id="loopPath" pathLength="100" d="M4 28Q1 20 14 14L44 4Q63 -1 62 11T48 21Q38 19 32 30T14 38Q6 36 4 28Z"/><use href="#loopPath" opacity=".25"/></svg>
+      <span>Loading the grid…</span>
+    </div>
     <div class="stack">
-      <button class="raceMode" id="knockoutBtn"><span class="who">Knockout</span><span class="sub">Make the top five, then the top two. Win the duel.</span></button>
-      <button class="raceMode" id="dropBtn"><span class="who">Standard race</span><span class="sub">Eight cars. First to the chequered flag wins.</span></button>
+      <button class="raceMode" id="knockoutBtn"><span class="who">Knockout</span><span class="sub">Top five advance. Two reach the duel.</span></button>
+      <button class="raceMode" id="dropBtn"><span class="who">Standard race</span><span class="sub">Beat seven rivals to the finish.</span></button>
     </div>
   </div>
   <div id="bandBar">
@@ -322,9 +377,9 @@ body.touch #help { display: none; }
     </div>
     <div class="code">Band <b id="pickCode"></b></div>
     <div class="actions">
-      <button class="btn" id="featBtn">Featured tracks</button>
-      <button class="btn" id="rerollBtn">New band</button>
-      <button class="btn" id="settingsBtn">Settings</button>
+      <button class="btn" id="featBtn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 15Q1 11 6 9L16 4Q23 2 22 8T16 12Q13 11 11 16T5 20Q2 19 2 15Z"/></svg>Featured tracks</button>
+      <button class="btn" id="rerollBtn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11a8 8 0 1 1 2 7 M4 4v7h7"/></svg>New band</button>
+      <button class="btn" id="settingsBtn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h4m4 0h10M3 17h10m4 0h4M7 7a2 2 0 1 0 4 0a2 2 0 1 0 -4 0M13 17a2 2 0 1 0 4 0a2 2 0 1 0 -4 0"/></svg>Settings</button>
     </div>
   </div>
 </section>
@@ -337,28 +392,29 @@ body.touch #help { display: none; }
 </section>
 
 
-<section class="card panel" id="dropCard" hidden>
+<section class="card" id="dropCard" hidden>
   <div class="eyebrow" id="dropMode"></div>
   <h2 id="dropName"></h2>
   <p id="dropTip"></p>
-  <div class="status"><div class="spinner" aria-hidden="true"></div><span id="dropStatus">Falling…</span></div>
+  <span role="status" id="dropStatus">Dropping the band…</span>
 </section>
 
-<section class="card panel wide" id="trackCard" aria-labelledby="trackName" hidden>
+<section class="card panel" id="trackCard" aria-labelledby="trackName" hidden>
   <div class="col">
   <div class="eyebrow" id="trackKind">Your circuit</div>
   <h2 id="trackName"></h2>
   <dl class="stats">
     <div><dt>Length</dt><dd id="stLen"></dd></div>
     <div><dt>Corners</dt><dd id="stTurns"></dd></div>
-    <div><dt>Longest straight</dt><dd id="stStraight"></dd></div>
+    <div><dt>Straight</dt><dd id="stStraight"></dd></div>
     <div><dt>Laps</dt><dd id="stLaps"></dd></div>
   </dl>
   <div class="code">Best lap <b id="stBest">none yet</b> · Band <b id="trackCode"></b></div>
   </div>
   <div class="col">
   <div class="eyebrow" id="setupLabel">Race setup</div>
-  <div class="opts" role="group" aria-labelledby="setupLabel">
+  <button class="btn" id="showSetup" aria-controls="raceOptions" aria-expanded="false">Race setup</button>
+  <div class="opts" id="raceOptions" role="group" aria-labelledby="setupLabel">
     <div class="opt" data-opt="field" data-label="Rivals"></div>
     <div class="opt" data-opt="wx" data-label="Weather"></div>
     <div class="opt" data-opt="tod" data-label="Time of day"></div>
@@ -493,6 +549,14 @@ body.touch #help { display: none; }
   <div class="grp"><div class="col"><button id="tRew" aria-label="Rewind (hold)"><svg width="26" height="26" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 6 4 12l7 6zM20 6l-7 6 7 6z" fill="currentColor"/></svg></button></div><div class="col"><button id="tDown" class="sh" aria-label="Shift down">−</button><button id="tBrake">Brake</button></div><div class="col"><button id="tUp" class="sh" aria-label="Shift up">+</button><button id="tGas">Gas</button></div></div>
 </div>
 
+<script>
+function startupError() {
+  const status = document.querySelector('#startup');
+  status.innerHTML = 'The game couldn’t start. <button class="btn">Retry</button>';
+  status.querySelector('button').onclick = () => location.reload();
+}
+window.addEventListener('error', startupError);
+</script>
 <script src="lib/three.min.js"></script>
 <script src="lib/helmet.js"></script>
 <script>
@@ -10229,7 +10293,7 @@ function moveFocus(dir) {
   if (to) focusOn(to);
 }
 // ---------- Settings rows ----------
-// A setting is a row: its label, ‹ value ›, and pips for how many values there are. The race settings are the hidden
+// A setting is a row: its label, ‹ value ›, a level bar for volume. The race settings are the hidden
 // buttons of each .seg (their handlers do the setting); other rows say how to read and set themselves.
 const segOpt = sel => { const bs = () => [...$(sel).children]; return { n: () => bs().length, get: () => bs().findIndex(b => b.getAttribute('aria-pressed') === 'true'), set: i => bs()[i].click(), text: i => [bs()[i].querySelector('b').textContent, bs()[i].querySelector('span').textContent], wrap: true }; };
 const RUMBLES = ['full', 'soft', 'off'];
@@ -10256,7 +10320,7 @@ function syncOpts() {
       el.innerHTML = `<span class="lab">${el.dataset.label}</span><span class="arr" data-d="-1"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3 5 8l5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span class="val"></span><span class="arr" data-d="1"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="m6 3 5 5-5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>`;
       el.addEventListener('click', e => { const a = e.target.closest('.arr'); stepOpt(el, a ? +a.dataset.d : 1, !a); });
     }
-    const pips = n > 5 ? `<span class="pips bar"><i style="width:${(i / (n - 1) * 100).toFixed(0)}%"></i></span>` : `<span class="pips">${Array.from({ length: n }, (_, k) => `<i${k === i ? ' class="on"' : ''}></i>`).join('')}</span>`;
+    const pips = n > 5 ? `<span class="pips bar"><i style="width:${(i / (n - 1) * 100).toFixed(0)}%"></i></span>` : '';
     el.querySelector('.val').innerHTML = `<b>${main}</b>${sub ? `<small>${sub}</small>` : ''}${pips}`;
     el.setAttribute('aria-valuemin', 0); el.setAttribute('aria-valuemax', n - 1); el.setAttribute('aria-valuenow', i); el.setAttribute('aria-valuetext', main + (sub ? ', ' + sub : ''));
     el.querySelector('.arr[data-d="-1"]').classList.toggle('end', !o.wrap && i === 0); el.querySelector('.arr[data-d="1"]').classList.toggle('end', !o.wrap && i === n - 1);
@@ -10281,10 +10345,11 @@ function setDevice(d, style) {
 function syncHelp() {
   const d = device, g = GLYPH[padStyle], k = s => '<kbd>' + s + '</kbd>';
   const manual = gearbox !== 'auto', clutch = gearbox === 'clutch';
-  $('#help').innerHTML = d !== 'pad' ? (manual ? `${k('E')} ${k('Q')} shift up, down · ` + (clutch ? `hold ${k('Shift')} clutch · ` : '') : '') + KEY_HELP
+  const controls = d !== 'pad' ? (manual ? `${k('E')} ${k('Q')} shift up, down · ` + (clutch ? `hold ${k('Shift')} clutch · ` : '') : '') + KEY_HELP
     : !g ? 'Wheel and pedals drive · your pause button pauses' + (padBinds.rewind ? ' · hold your rewind button to rewind' : '') + (manual ? (padBinds.up ? ' · your paddles shift' : ' · set up your controller to pick shift paddles') : '')
     : `${k(g.rt)} gas · ${k(g.lt)} brake · ` + (manual ? `${k(g.rb)} ${k(g.lb)} shift up, down · ` + (clutch ? `hold ${k(g.a)} clutch · ` : '') : '') +
       `hold ${k(g.y)} rewind · ${k(g.x)} back on track · ${manual ? k('D-pad up') : k(g.lb)} braking line · ${manual ? k(g.view) : k(g.rb)} camera · ${k(g.menu)} pause`;
+  $('#help').innerHTML = controls.split(' · ').map(item => '<span>' + item + '</span>').join('');
 }
 const KEY_HELP = $('#help').innerHTML;
 
@@ -11125,6 +11190,7 @@ function setPhase(p) {
     if (race?.radio) race.radio.until = 0;
   }
   phase = p; phaseT = 0; wake(); if (p !== 'dropping') shadersReady();   // Check shader logs outside the release gesture.
+  if (p === 'track') $('#showSetup').setAttribute('aria-expanded', 'false');
   if (p === 'pick') gov.hz = 60;
   if (p === 'racing') { gov.mirrorUntil=0; gov.mode = 'free'; gov.hold = gov.calm = gov.cpu = gov.lag = gov.dts.length = 0; gov.wait = 15000; gov.step = 'hold'; }   // what the governor concluded on the grid (a still picture, the sky-light bake running) says nothing about the race
   for (const [k, sel] of Object.entries(cards)) $(sel).hidden = k !== p;
@@ -11235,7 +11301,7 @@ function drop(format = 'free') {
   $('#dropTip').innerHTML = (keys ? '<b>↑</b> Gas &nbsp; <b>← →</b> Steer &nbsp; <b>↓</b> Brake<br>' : '') +
     (showLine ? 'Lift on <b class="lift">yellow</b>. Brake on <b class="brake">red</b>.' : 'Brake before the corner. Accelerate on the way out.');
   prep.k = 0; simAcc = 0;
-  $('#dropStatus').textContent = 'Falling…'; setPhase('dropping');
+  $('#dropStatus').textContent = 'Dropping the band…'; setPhase('dropping');
 }
 // The circuit is built before the band lands: the drop was run ahead (prep), so where it lands is known from the moment
 // the band hangs on the start screen. Its maths comes from the builder's thread; its meshes are made here in small steps
@@ -12329,7 +12395,8 @@ function frame(now) {
         simAcc -= 1 / 120; steps++;
       }
       if (steps) drawBand(band);
-      if (band.t > 0.6 && prevTime <= 0.6) $('#dropStatus').textContent = 'Settling…';
+      if (band.settled && steps) $('#dropStatus').textContent = 'Building the circuit…';
+      else if (band.t > 0.6 && prevTime <= 0.6) $('#dropStatus').textContent = 'Settling…';
       const c = bandCenter(band, true); overview.x += (c.x - overview.x) * dt; overview.z += (c.z - overview.z) * dt; overview.ext += (c.ext - overview.ext) * dt; overview.y += (c.y - overview.y) * Math.min(1, dt * 4); overview.span += (c.span - overview.span) * Math.min(1, dt * 4);
       applyPose(overviewPose(dt), follow(dt, 5));
       if (!firstDrop) stepLand(band.settled ? LAND_MS.landed : clamp(rawDt * .2, 3, 12));   // the last step moves on to the reveal
@@ -12719,6 +12786,10 @@ $('#rerollBtn').addEventListener('click', () => newBand(randomSeed()));
 $('#knockoutBtn').addEventListener('click', () => drop('knockout'));
 $('#dropBtn').addEventListener('click', () => drop());
 $('#againBtn').addEventListener('click', () => { newBand(randomSeed()); drop(); });
+$('#showSetup').addEventListener('click', ({currentTarget}) => {
+  currentTarget.setAttribute('aria-expanded', String(currentTarget.getAttribute('aria-expanded') !== 'true'));
+  currentTarget.scrollIntoView({block:'nearest'});
+});
 $('#raceBtn').addEventListener('click', () => startRace());
 $('#resumeBtn').addEventListener('click', () => setPhase('racing'));
 $('#restartBtn').addEventListener('click', () => { flyFrom = null; startRace(); setPhase('countdown'); });
@@ -12749,6 +12820,9 @@ $('#setupCancel').addEventListener('click', () => endSetup(false));
 document.addEventListener('visibilitychange', () => { if (document.hidden && phase === 'racing') setPhase('paused'); });
 if (initialBand) { setSize(initialBand[1]); weather = initialBand[3] || 'dry'; }
 newBand(ahead.seed);
+window.removeEventListener('error', startupError);
+$('#startup').hidden = true;
+$('#pickCard').removeAttribute('aria-busy');
 requestAnimationFrame(frame);
 // Compile one material per frame, in the same linear target as the game. Compiling for the
 // screen makes different programs, and a warm-up draw also advances the visible frame's history.
