@@ -697,14 +697,17 @@ renderer.setClearAlpha(1);
     }
     return false;
   }
-  const vectors = gl.uniform4fv.bind(gl), matrices = gl.uniformMatrix4fv.bind(gl);
-  gl.uniform4fv = function(loc, data) {
-    if (!loc || arguments.length !== 2 || !(data instanceof Float32Array)) {
-      if (loc) last.delete(loc);
-      return vectors(...arguments);
-    }
-    if (changed(loc, data)) vectors(loc, data);
-  };
+  const matrices = gl.uniformMatrix4fv.bind(gl);
+  for (const name of ['uniform3fv','uniform4fv']) {
+    const vectors = gl[name].bind(gl);
+    gl[name] = function(loc, data) {
+      if (!loc || arguments.length !== 2 || !(data instanceof Float32Array) || data.length<=4) {
+        if (loc) last.delete(loc);
+        return vectors(...arguments);
+      }
+      if (changed(loc, data)) vectors(loc, data);
+    };
+  }
   gl.uniformMatrix4fv = function(loc, transpose, data) {
     if (!loc || transpose || arguments.length !== 3 || !(data instanceof Float32Array)) {
       if (loc) last.delete(loc);
@@ -1025,26 +1028,27 @@ sun.shadow.mapSize.setScalar(LOW ? 1024 : 4096);   // 4096: 3.9 cm a texel over 
   depthTexture.minFilter = depthTexture.magFilter = THREE.LinearFilter;
   sun.shadow.map = new THREE.WebGLRenderTarget(x, y, { format: THREE.RedFormat, depthTexture });
 }
-// Only cars cast at night. When they fit in 80 m, use a quarter of the
-// shadow pixels at the exact same 3.9 cm spacing. Keep both targets so
-// overtaking, camera changes and rewinds don't trigger allocations.
+// The night map contains the cars alone. Fit their projected bounds in
+// light space. Retain the full map's texel pitch and grid alignment.
 const fullShadow = sun.shadow.map;
 const packShadow = LOW ? null : fullShadow.clone();
-if (packShadow) packShadow.setSize(2048,2048);
+const packRadius = 32.5;
+if (packShadow) packShadow.setSize(1664,1664);
 function fitPackShadow(cars) {
-  let x0=Infinity, x1=-Infinity, z0=Infinity, z1=-Infinity;
+  let l=Infinity, r=-Infinity, b=Infinity, t=-Infinity;
+  const p = new THREE.Vector3();
   for (const c of cars) {
-    x0=Math.min(x0,c.x); x1=Math.max(x1,c.x);
-    z0=Math.min(z0,c.z); z1=Math.max(z1,c.z);
+    if (Math.abs(c.y-car.y)>10) return false;
+    p.set(c.x,c.y-car.y,c.z);
+    const u = p.dot(sunRight), v = p.dot(sunUp);
+    l=Math.min(l,u); r=Math.max(r,u);
+    b=Math.min(b,v); t=Math.max(t,v);
   }
-  const x=(x0+x1)*.5, z=(z0+z1)*.5;
-  // Leave room for wings and interpolation, even when the sun axes
-  // run diagonally across the pack. Hysteresis avoids switching at the edge.
-  const limit=sun.shadow.map===packShadow ? 35 : 32;
-  for (const c of cars) {
-    if (Math.abs(c.y-car.y)>10 || (c.x-x)**2+(c.z-z)**2>limit*limit) return false;
-  }
-  aimSun(x,z,40,60,car.y,packShadow);
+  // Allow 3.3 m for the wings, plus travel between poses, snapping and PCF.
+  const span = Math.max(r-l,t-b);
+  if (span > 2*(packRadius-(sun.shadow.map===packShadow ? 4.75 : 5.5))) return false;
+  const u=(l+r)*.5, v=(b+t)*.5 / SUN_DIR.y;
+  aimSun(u*sunRight.x-v*sunRight.z,u*sunRight.z+v*sunRight.x,packRadius,60,car.y,packShadow);
   return true;
 }
 // r187 honours a shadow camera with additional layers. Layer 2 holds depth-only car meshes.
@@ -1803,7 +1807,7 @@ function lit(mat, key, frag, moving, rough) {   // moving: 1 the car body, 2 its
         + `iblIrradiance = mix(iblOpen, skyE, skyW) * (1. - .97 * tunM); radiance = radiance * (1. - .85 * tunM * ${LV}) + tunM * uLamp * .2 * ${LV}; irradiance = irradiance * (1. - .97 * tunM) + tunM * uLamp * .45 + uFlood * (fldE * uFloodC + localLight * vec3(1.36,1.39,1.44)) * (1. - tunM);   // one dial for sky fill; tunnel lamps; floodlight bounce\n#include <lights_fragment_end>`);
     // Subpixel lamps vanish from a filtered environment map. Resolve the nearest
     // fixtures analytically on curved bodywork, using their actual positions.
-    if (key === 'paint' || key === 'carbon' || key === 'wheel') {
+    if (key === 'paint' || key === 'carbon' || key === 'wheel' || key === 'helm') {
       sh.uniforms.uBodyWater = bodyWater;
       sh.uniforms.uCarLights = carLights;
       sh.fragmentShader = 'uniform float uBodyWater; uniform vec3 uCarLights[3];\n' + sh.fragmentShader.replace('#include <lights_physical_fragment>', `
@@ -1816,14 +1820,16 @@ function lit(mat, key, frag, moving, rough) {   // moving: 1 the car body, 2 its
         .replace('#include <opaque_fragment>', `
           vec3 skyRay = inverseTransformDirection(reflect(-geometryViewDir, geometryNormal), viewMatrix);
           float grazing = 1. - saturate(dot(geometryNormal, geometryViewDir));
-          float coat = .024 + .34 * pow4(grazing);
+          // A travelling highlight on the shoulder reads as curved rubber,
+          // but the recessed grooves remain matte.
+          float coat = .029 + ${key==='wheel' ? '.44' : '.39'} * pow4(grazing);
           float shine = filmGloss * (1. - tunM);
           // Broad sky reflection above the skyline. Keep the underside in shade.
           float horizon = smoothstep(-.12,.24,skyRay.y);
           vec3 rimLight = mix(vec3(.72,.87,1.), vec3(.42,.57,.8), uFlood);
-          vec3 sparkle = rimLight * horizon * (.48 + .58 * rainFilm) * mix(.28,1.,skyW);
+          vec3 sparkle = rimLight * horizon * (.57 + .76 * rainFilm) * mix(.28,1.,skyW);
           if (uFlood > .0 && shine > .0) {
-            float scatter = .004 + .078 * roughnessFactor * roughnessFactor;
+            float scatter = .003 + .094 * roughnessFactor * roughnessFactor;
             float glints = 0.;
             for (int k=0; k<3; ++k) {
               vec3 delta = uCarLights[k] - vWorld;
@@ -1831,7 +1837,7 @@ function lit(mat, key, frag, moving, rough) {   // moving: 1 the car body, 2 its
               float lobe = scatter / (scatter + 1. - min(1., dot(skyRay,delta * inv)));
               glints += lobe*lobe * min(1.,230.*inv*inv);
             }
-            sparkle += vec3(1.,.61,.32) * glints * (8. + 34.*rainFilm);
+            sparkle += vec3(1.,.63,.35) * glints * (10. + 49.*rainFilm);
             float strip = 1. - smoothstep(.0,.17,abs(skyRay.y-.67));
             sparkle += vec3(.73,.84,1.) * min(fldE,1.6) * (.35 + 2.8*rainFilm) * strip*strip;
           }
@@ -2362,7 +2368,7 @@ const TARMAC_GLSL = `vec2 P = vWorld.xz;
      diffuseColor.rgb *= 1. + .30 * (strip - .5) + .41 * roll;
      // Broom marks and longitudinal patches share the road's stationing.
      // Vary their sheen too, so the worn line moves with the sun.
-     float laneGrain = pave(vec2(14.*x,.85*tS)+11.)-.5;
+     float laneGrain = tNear>0. ? pave(vec2(14.*x,.85*tS)+11.)-.5 : 0.;
      float bond = smoothstep(.18,.8,age);
      diffuseColor.rgb *= 1. + laneGrain*.33*tNear + .21*(bond-.5);
      sealM = .43 * (1. - smoothstep(.009, .024 + tFw, joint)) * tNear * (.36 + age);
@@ -2406,7 +2412,7 @@ const TARMAC_GLSL = `vec2 P = vWorld.xz;
        float tyre = min(abs(vRoad.x - sx - .8), abs(vRoad.x - sx + .8));
        diffuseColor.rgb *= 1. - .32 * (1. - smoothstep(.1, .2 + tFw, tyre)) * smoothstep(.05, .2, ls) * (1. - smoothstep(.45 + .4 * sk, .9, ls)) * (.5 + .5 * pave(vec2(vRoad.x * 3., tS)));
      }
-     diffuseColor.rgb *= 1. - .36 * smoothstep(6.3, 7.8, abs(vRoad.x)) * pave(P / 1.3 + 2.);   // grime and rubber beside the kerbs
+     if (abs(vRoad.x)>6.3) diffuseColor.rgb *= 1. - .36 * smoothstep(6.3, 7.8, abs(vRoad.x)) * pave(P / 1.3 + 2.);   // grime and rubber beside the kerbs
      // The 30 cm past the white line, where no kerb is bolted on. No car runs there, so it stays dusty and pale, and
      // marbles (balls of shed rubber) collect, most of all on the outside of a bend. Its very edge is never a ruled
      // line: the roller can't compact the last few centimetres, so the lip crumbles, and soil and grass creep onto it
@@ -2440,10 +2446,18 @@ const TARMAC_GLSL = `vec2 P = vWorld.xz;
        vec3 soil = mix(vec3(.13, .1, .07), vec3(.07, .1, .035), smoothstep(.5, .7, n2)) * (.75 + .5 * pave(P * 9.));   // crumbs and soil, or grass reaching in
        diffuseColor.rgb = mix(diffuseColor.rgb, soil, lip); }
      if (uStreet > .5) {   // a street circuit keeps the public road's paint, worn through where the cars run
-       float wear = (.4 + .45 * pave(P / 3.1 + 11.)) * (1. - .75 * rubberM);
        float paint = (1. - smoothstep(.075, .075 + tFw, abs(vRoad.x))) * step(fract(tS / 9.), .34);   // dashed centre line, 3 m in every 9
-       for (int k = 0; k < 12; k++) paint = max(paint, step(abs(tS - uZebra[k]), 1.5) * step(abs(vRoad.x), 7.) * step(.5, fract(vRoad.x / 1.1)));   // zebra crossings
-       diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.86, .85, .8), paint * wear);
+       float stripeD = 1e5;
+       for (int k = 0; k < 12; k++) stripeD = min(stripeD, abs(tS-uZebra[k]));
+       float bars = (fract(vRoad.x/1.1-.25)-.5)*1.1;
+       float zebra = 1.-smoothstep(1.5,1.5+tFw,stripeD);
+       paint = max(paint,zebra*step(abs(vRoad.x),7.)*smoothstep(-tFw,tFw+.001,.275-abs(bars)));
+       if (paint>0.) {
+         // Abrasion exposes flecks of aggregate in the reflective paint.
+         float wear = (.4+.45*pave(P/3.1+11.))*(1.-.75*rubberM);
+         float chips = smoothstep(.63,.84,pave(P*22.))*tNear;
+         diffuseColor.rgb = mix(diffuseColor.rgb,vec3(.86,.85,.8),paint*wear*(1.-.58*chips));
+       }
      }
    }
    // Pit and service strips use the same scan without the lap's black racing line.
@@ -2647,10 +2661,10 @@ const HILL_GLSL = `diffuseColor.rgb *= vColor.rgb; vec3 hN = normalize(cross(dFd
 const HILL_BUMP = `{ vec3 sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition), r1 = cross(sy, normal), r2 = cross(normal, sx); float det = dot(sx, r1);
    if (abs(det) > 1e-9) normal = normalize(abs(det) * normal - sign(det) * (hDH.x * r1 + hDH.y * r2)); }`;
 const HILL = { uSnow: { value: 1e9 } };
-const KERB_GLSL = `vec2 P = vWorld.xz; diffuseColor.rgb *= (1. + grit(P, 4.8, .07)) * mix(vec3(1.), vec3(.55, .55, .58), smoothstep(.55, .8, fbm(P / 2.6 + 1.)) * .7);
+const KERB_GLSL = `vec2 P = vWorld.xz; diffuseColor.rgb *= (1. + grit(P, 4.8, .07)) * mix(vec3(1.), vec3(.55, .55, .58), smoothstep(.55, .8, pave(P / 2.6 + 1.)) * .7);
    vec2 kq = vec2(vMapUv.x * 1.5, vMapUv.y * 2.); float kn = 1. - smoothstep(.04, .2, length(fwidth(P)));   // metres across, along
-   diffuseColor.rgb *= 1. - .55 * smoothstep(.5, .85, fbm(kq * vec2(5., .35) + 3.)) * (.4 + .6 * kn);            // black streaks where tyres ride over
-   diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.36, .33, .28), .25 * smoothstep(.45, .8, fbm(P / 3.1 + 8.)));   // dust and gravel thrown on
+   diffuseColor.rgb *= 1. - .55 * smoothstep(.5, .85, pave(kq * vec2(5., .35) + 3.)) * (.4 + .6 * kn);            // black streaks where tyres ride over
+   diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.36, .33, .28), .25 * smoothstep(.45, .8, pave(P / 3.1 + 8.)));   // dust and gravel thrown on
    // Aggregate shows through paint along the wheel path on rural kerbs too.
    float scar = smoothstep(.48,.75,pave(kq*vec2(17.,4.))) * kn;
    float black = smoothstep(.49,.76,pave(kq*vec2(3.7,.18)));
@@ -2663,7 +2677,8 @@ const KERB_GLSL = `vec2 P = vWorld.xz; diffuseColor.rgb *= (1. + grit(P, 4.8, .0
      float exposed = (1.-smoothstep(.015,.085,lip+.16*(chip-.5))) * kn;
      float seam = (1.-smoothstep(.01,.04,joint)) * kn;
      diffuseColor.rgb = mix(diffuseColor.rgb,vec3(.24,.23,.22),exposed*.85);
-     diffuseColor.rgb *= (1.-.52*seam) * (1.-.19*uCover);
+     // Water darkens the open joints most where the edge has spalled.
+     diffuseColor.rgb *= (1.-(.52+.17*uCover*chip)*seam) * (1.-.19*uCover);
    }`;
 // Hedges and distant woods stay cheap (20 faces, ~30k of them) but drop the facets: normals point out from the middle,
 // and a broken leafy pattern in world space breaks the surface up like foliage.
@@ -2877,17 +2892,24 @@ post.aoMat = new THREE.ShaderMaterial({
       float R = max(6., w * .02), occ = 0.;
       vec2 ruv = min(vec2(.15), R / w / pInv * .5);
       float rot = 6.2832 * fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715)))), jit = fract(rot * 1.618);
+      // Pair opposite horizons at each radius. Both depths are independent
+      // reads, and the four directions share the five squared step lengths.
+      vec4 steps = (vec4(0.,1.,2.,3.) + jit) / 5. + .04;
+      steps *= steps;
+      float last = (4. + jit) / 5. + .04;
+      float invR2 = 1. / (R*R);
       for (int i = 0; i < 4; i++) {
         float a = rot + float(i) * .7854; vec2 dir = vec2(cos(a), sin(a)) * ruv;
-        for (int side = 0; side < 2; side++) {
-          float h = 0.;
-          for (int k = 0; k < 5; k++) {
-            float f = (float(k) + jit) / 5. + .04; f *= f;   // taps bunch up close in: tyres and kerbs stay crisp
-            vec3 v = viewPos(vUv + dir * f * (side == 0 ? 1. : -1.)) - p; float l2 = dot(v, v);
-            h = max(h, (dot(v, n) * inversesqrt(l2 + 1e-6) - .05) * max(0., 1. - l2 / (R * R)));
-          }
-          occ += h;
+        vec2 horizon = vec2(0.);
+        for (int k = 0; k < 5; k++) {
+          vec2 offset = dir * (k == 4 ? last*last : steps[min(k,3)]);
+          vec3 fwd = viewPos(vUv + offset) - p;
+          vec3 back = viewPos(vUv - offset) - p;
+          vec2 l2 = vec2(dot(fwd,fwd),dot(back,back));
+          vec2 height = vec2(dot(fwd,n),dot(back,n)) * inversesqrt(l2 + 1e-6) - .05;
+          horizon = max(horizon,height*max(vec2(0.),1.-l2*invR2));
         }
+        occ += horizon.x + horizon.y;
       }
       gl_FragColor = vec4(vec3(1. - occ / 8.), 1.);
     }`,
@@ -2908,10 +2930,10 @@ function relativeMotion(delta, centre, previous, now) {
 }
 post.taaMat = new THREE.ShaderMaterial({
   uniforms: { tColor: { value: post.rt.texture }, tHist: { value: null }, tDepth: { value: post.rt.depthTexture }, logF: { value: DEPTH_K }, pInv: { value: new THREE.Vector2(1, 1) }, dRes: { value: new THREE.Vector2(1, 1) },
-    res: { value: new THREE.Vector2(1, 1) }, prevVP: { value: new THREE.Matrix4() }, carDelta: { value: new THREE.Matrix4() }, carPos: { value: new THREE.Vector3(1e9, 0, 0) }, rivDelta: { value: Array.from({ length: OTHER_CARS }, () => new THREE.Matrix4()) }, rivPos: { value: Array.from({ length: OTHER_CARS }, () => new THREE.Vector3(1e9, 0, 0)) }, reset: { value: 1 }, jitN: { value: new THREE.Vector2() }, scale: { value: 1 } },
+    res: { value: new THREE.Vector2(1, 1) }, prevVP: { value: new THREE.Matrix4() }, carDelta: { value: new THREE.Matrix4() }, carPos: { value: new THREE.Vector3(1e9, 0, 0) }, rivDelta: { value: Array.from({ length: OTHER_CARS }, () => new THREE.Matrix4()) }, rivPos: { value: Array.from({ length: OTHER_CARS }, () => new THREE.Vector3(1e9, 0, 0)) }, reset: { value: 1 }, jitN: { value: new THREE.Vector2() }, scale: { value: 1 }, gaussianNorm: { value: 1 } },
   vertexShader: QUAD_UV,
   fragmentShader: `precision highp float; varying vec2 vUv;
-    uniform sampler2D tColor, tHist; uniform vec2 res; uniform mat4 prevVP, carDelta, rivDelta[${OTHER_CARS}]; uniform vec3 carPos, rivPos[${OTHER_CARS}]; uniform float reset, scale; ${DEPTH_GLSL}
+    uniform sampler2D tColor, tHist; uniform vec2 res; uniform mat4 prevVP, carDelta, rivDelta[${OTHER_CARS}]; uniform vec3 carPos, rivPos[${OTHER_CARS}]; uniform float reset, scale, gaussianNorm; ${DEPTH_GLSL}
     ${MOTION_GLSL}
     vec3 tm(vec3 c) { return c / (1. + max(c.r, max(c.g, c.b))); }          // Karis: bounded, so bright specks weigh less
     vec3 itm(vec3 c) { return c / max(1e-4, 1. - max(c.r, max(c.g, c.b))); }
@@ -2940,6 +2962,14 @@ post.taaMat = new THREE.ShaderMaterial({
       bool known;
       vec4 q = prevVP * vec4(previousPoint(P,car,distance(P,carPos)<4.,known),1.);
       vec2 puv = q.xy / q.w * .5 + .5;
+      // A cut or newly exposed border has zero history weight. Return the
+      // same current sample, bypassing all five cubic and eight variance taps.
+      if (reset > .5 || any(lessThan(puv,vec2(0.))) || any(greaterThan(puv,vec2(1.)))) {
+        vec3 fresh = up ? textureLod(tColor, (qi+jp)/dRes, 0.).rgb : src.rgb;
+        vec3 restored = itm(rgb(yc(tm(fresh))));
+        gl_FragColor = vec4(all(lessThan(restored,vec3(1e5))) ? restored : src.rgb,src.a);
+        return;
+      }
       vec3 hh = hist(puv), h = yc(tm(all(lessThan(hh, vec3(1e5))) ? hh : src.rgb));
       vec3 cur = yc(tm(src.rgb)), m1 = vec3(0.), m2 = vec3(0.);
       for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
@@ -2953,14 +2983,12 @@ post.taaMat = new THREE.ShaderMaterial({
       vec3 mu = m1 / 9., sd = sqrt(abs(m2 / 9. - mu * mu));
       vec3 d = h - mu, e = sd * 1.25 + 1e-4; float sc = max(abs(d.x) / e.x, max(abs(d.y) / e.y, abs(d.z) / e.z)); if (sc > 1.) h = mu + d / sc;   // variance clip
       float moving = clamp(length((vUv - puv) * res) / 16., 0., 1.);
-      float a = reset > .5 || puv.x < 0. || puv.y < 0. || puv.x > 1. || puv.y > 1. ? 1. : car > .5 && !known ? .5 : mix(.1, .3, moving);   // a car we can't follow keeps half its history
+      float a = car > .5 && !known ? .5 : mix(.1, .3, moving);   // a car we can't follow keeps half its history
       if (up) { vec2 dd = (qi - ti + jp) / scale;   // where this frame's sample fell, in output pixels from this pixel's centre
-        if (a > .999) cur = yc(tm(texture2D(tColor, (qi + jp) / dRes).rgb));   // no history: a smooth upscale, not blocks
-        else {   // still: trust near samples and let history do the rest. Moving: history is resampled every frame and
-          // softens, so give this frame the same average weight it gets at full resolution (divide by the mean
-          // Gaussian weight over a coarse texel), still favouring near samples. 300 km/h at 0.67: 8% softer than full, was 24-31%.
-          float rr = .5 / scale, Eg = sqrt(3.1416 / 2.29) * tanh(1.202 * sqrt(2.29) * rr) / (2. * rr), g = exp(-2.29 * dot(dd, dd)), m = smoothstep(.5, 2.5, length((vUv - puv) * res));   // sub-pixel drift keeps full accumulation
-          a = mix(a * max(.15, g), min(1., a * g / (Eg * Eg)), m); } }
+        // Favour close samples at rest. Compensate for the mean weight in motion.
+        float g = exp(-2.29 * dot(dd, dd)), m = smoothstep(.5,2.5,length((vUv-puv)*res));
+        a = mix(a * max(.15,g), min(1.,a*g*gaussianNorm), m);
+      }
       vec3 outc = itm(rgb(mix(h, cur, a)));
       gl_FragColor = vec4(all(lessThan(outc, vec3(1e5))) ? outc : src.rgb, src.a);   // the sharpening filter can divide by almost nothing: a bad result is replaced, never kept
     }`,
@@ -3026,7 +3054,12 @@ post.mat = new THREE.ShaderMaterial({
     ${GRAIN}
     uniform vec4 disk[48];
     ${MOTION_GLSL}
-    vec4 tex0(vec2 u) { return texture2D(tColor, u); }
+    vec4 tex0(vec2 u) { return textureLod(tColor, u, 0.); }
+    vec4 streakTap(vec2 at, float car) {
+      vec4 t = tex0(at);
+      float w = 1. - abs(clamp(t.a - 1., 0., 1.) - car);
+      return vec4(t.rgb*w, w);
+    }
     vec2 toUv(mat4 vp, vec3 p) { vec4 q = vp * vec4(p, 1.); return q.xy / q.w * .5 + .5; }
     // Khronos PBR Neutral: colours below the shoulder come out as they went in, highlights roll off gently.
     vec3 neutral(vec3 c) {
@@ -3046,12 +3079,16 @@ post.mat = new THREE.ShaderMaterial({
       return max(vec3(yc) + (c - yc) * (1. + (grade.z - 1.) * (1. - .5 * sky) * smoothstep(.08, .3, ch)), 0.);
     }
     // Depth-aware 5-tap cross upsample of the half-size AO, so it never bleeds across a silhouette (44% fewer fetches than 3x3).
-    float ao(vec2 uv, float w0) {
+    float ao(vec2 uv, float w0, float rawDepth) {
       vec2 o = 2. / dRes;
       float s = texture2D(tAO, uv).r, n = 1.;
       vec2 offs[4]; offs[0] = vec2(-o.x, -o.y); offs[1] = vec2(o.x, -o.y); offs[2] = vec2(-o.x, o.y); offs[3] = vec2(o.x, o.y);
       for (int i = 0; i < 4; i++) {
-        float k = 1. / (1. + 40. * abs(viewW(uv + offs[i]) - w0) / w0);
+        ${REVZ ? `
+        // With reversed Z, distance is near/depth. Cancel near in the ratio.
+        float other = max(1e-30,textureLod(tDepth,uv+offs[i],0.).r);
+        float k = other / (other + 40.*abs(max(1e-30,rawDepth)-other));` :
+        'float k = 1. / (1. + 40. * abs(viewW(uv + offs[i]) - w0) / w0);'}
         s += texture2D(tAO, uv + offs[i]).r * k; n += k;
       }
       return s / n;
@@ -3064,7 +3101,7 @@ post.mat = new THREE.ShaderMaterial({
         vec2 d = (screen - .5) * vec2(res.x / res.y, 1.), cn = vec2(res.x / res.y, 1.) * .5;
         uv = .5 + (screen - .5) * (1. + barrel * dot(d, d)) / (1. + barrel * dot(cn, cn));
       }
-      vec4 src = tex0(uv); vec3 c = src.rgb; float w0 = viewW(uv);
+      vec4 src = tex0(uv); vec3 c = src.rgb; float rawDepth = texture2D(tDepth, uv).r, w0 = dW(rawDepth);
       float rimSpeed = smoothstep(.18,.75,length((uv-.5)*vec2(res.x/res.y,1.)));
       // Sharpen while upscaling to the screen: robust contrast-adaptive sharpening (AMD FSR 1's RCAS) on the four
       // neighbours one history pixel away, in a bounded tone space. It sharpens flat detail the most and backs off at
@@ -3119,12 +3156,20 @@ post.mat = new THREE.ShaderMaterial({
           if ((trim.x > 0. || coastRace > .5) && vpx <= 6. && car <= .5) nt = vpx > 3. ? 6. : 4.;
           // Fewer taps on subpixel steps. Keep the centre sample's share at 1/13.
           if (nt < 12.) { n = nt / 12.; acc *= n; }
-          for (int i = 0; i < 24; i++) {
-            if (float(i) >= nt) break;
-            vec4 t = tex0(uv - vel * ((float(i) + j) / nt - .5));
-            float w = 1. - abs(clamp(t.a - 1., 0., 1.) - car);   // car and world each smear only into themselves
-            acc += t.rgb * w; n += w;
+          // Lens taps lie on an evenly spaced line. Calculate the start
+          // and stride just once and issue four independent samples together.
+          vec2 strideUV = vel / nt, origin = uv + .5*vel - j*strideUV;
+          vec4 streak = vec4(acc,n);
+          for (int i=0;i<24;i+=4) {
+            if (float(i)>=nt) break;
+            vec2 at = origin-float(i)*strideUV;
+            streak += streakTap(at,car);
+            streak += streakTap(at-strideUV,car);
+            if (nt==6. && i==4) break;
+            streak += streakTap(at-2.*strideUV,car);
+            streak += streakTap(at-3.*strideUV,car);
           }
+          acc = streak.rgb; n = streak.a;
           c = mix(c, acc / n, smoothstep(1., 3., vpx));   // eases in: a hard on/off drew a seam that slid along the road
         }
       }
@@ -3145,7 +3190,7 @@ post.mat = new THREE.ShaderMaterial({
         else { ${lensGather(false)} }
         if (n > .5) c = mix(c, acc / n, smoothstep(.25, 1.25, coc));
       }
-      if (share < .999 && w0 < 12000.) c *= 1. - (1. - share) * (1. - ao(uv, w0));   // occlude only the sky-fill share; skip sky pixels
+      if (share < .999 && w0 < 12000.) c *= 1. - (1. - share) * (1. - ao(uv, w0, rawDepth));   // occlude only the sky-fill share; skip sky pixels
       // Lens glare: every real lens spreads a few percent of the light in a wide soft halo, so the sun-lit sky
       // bleeds over the treeline and bright paint glows a little. Sampled from 1/8-res tGlare (lod 0.5/2.0/3.5 = full-res 3.5/5.0/6.5).
       vec3 glare = textureLod(tGlare, uv, .5).rgb * .2 + textureLod(tGlare, uv, 2.).rgb * .3 + textureLod(tGlare, uv, 3.5).rgb * .5;
@@ -3280,7 +3325,7 @@ function renderRaceScene() {
     const m = c === car ? carMesh : c.mesh;
     if (!m || !m.visible) continue;
     m.updateMatrixWorld();
-    if (sun.shadow.map === packShadow) {
+    if (sun.shadow.map === packShadow || !TOD.t.night) {
       addCaster(m.userData.shell);
       addCaster(m.userData.head);
       for (const { wm } of m.userData.wheels) addCaster(wm);
@@ -3396,6 +3441,7 @@ function drawFrame() {
     const body = carMesh.userData.body;
     body.updateWorldMatrix(true, false);
     WATER.vp.value.copy(previousVP).multiply(post.carPrev).multiply(post.inv.copy(body.matrixWorld).invert());
+    reflectionBounds();
     WATER.history.value = 1;
     if (TOD.t.night && track.roadLamps) roadLamps(track);
   }
@@ -3548,6 +3594,9 @@ function sizePost(w, h, keepHistory = false) {
     post.glareMat.uniforms.texel.value.set(1 / OW, 1 / OH);
   }
   post.taaMat.uniforms.res.value.set(OW, OH); post.taaMat.uniforms.dRes.value.set(IW, IH); post.taaMat.uniforms.scale.value = IW / OW;
+  // Inverse mean Gaussian weight across a coarse texel, constant until resize.
+  const rr = .5 * OW / IW, eg = Math.sqrt(Math.PI / 2.29) * Math.tanh(1.202 * Math.sqrt(2.29) * rr) / (2 * rr);
+  post.taaMat.uniforms.gaussianNorm.value = 1 / (eg * eg);
   post.mat.uniforms.res.value.set(OW, OH); post.mat.uniforms.dRes.value.set(IW, IH); post.aoMat.uniforms.dRes.value.set(hw, hh);
 }
 
@@ -8883,6 +8932,14 @@ function buildBody(far, loftSection = loft) {
     P.push([rod([2.52,.149,.94],[2.34,.32,.94],.009),'ti',true]);
     for (const [x,y] of [[2.59,.24],[2.93,.129],[2.68,.115]]) P.push([rod([x,y,.998],[x,y,1.003],.009),'ti',true]);
     P.push([new THREE.TorusGeometry(.046,.004,4,18).rotateY(Math.PI/2).translate(-2.372,.44,0),'ti']);
+    // Turn the floor edge up above its shadow, with short fences where
+    // the flow first meets the sidepod. These share the carbon draw.
+    const lip = plate([[.8,.063],[.61,.119],[.28,.094],[-.03,.075],[-.77,.081],[-1.05,.105],[-1.05,.06]],.012);
+    P.push([lip.translate(0,0,.789),'carbon',true]);
+    for (const z of [.52,.65]) {
+      const vane = plate([[1.03,.068],[.98,.158],[.78,.192],[.51,.07]],.009);
+      P.push([vane.rotateY(.19).translate(0,0,z+.17),'carbon',true]);
+    }
   }
   // Rear wing at the 0.95 m limit: mainplane, DRS flap, rounded endplates, beam wing and a swan-neck pylon.
   P.push([wing(0.32, 0.024, 1.0, 0.16).translate(-2.09, 0.8, 0), 'carbon'], [wing(0.2, 0.014, 1.0, 0.5).translate(-2.39, 0.855, 0), 'carbon']);
@@ -9054,11 +9111,15 @@ function treadTex(kind) {
   for (let y = 0; y < H; y++) {
     const v = (y+.5)/H, edge = Math.min(v,1-v);
     const scuff = .5*Math.sin(34*v)+.3*Math.sin(93*v)+.2*Math.sin(170*v);
+    const polish = rnd()-.5;
     const shoulder = 1-smooth(.03,.2,edge);
     for (let x=0; x<W; x++) {
       const i=y*W+x, grain = rnd()-.5;
-      A[i] += 6*scuff + 13*grain - 9*shoulder;
-      R[i] = .46 + .076*scuff + .055*grain - .14*shoulder;
+      // Narrow streaks are moulded into the texture once. Their broad
+      // variation across the tread survives both wheel spin and mipmapping.
+      const scrub = polish*(.75+.25*Math.sin(.02454*x+30*v));
+      A[i] += 6*scuff + 13*grain + 10*scrub - 9*shoulder;
+      R[i] = .46 + .076*scuff + .055*grain + .08*scrub - .14*shoulder;
     }
   }
   const dot = (x, y, r, a, h, ro) => { for (let dy = -Math.ceil(r); dy <= r; dy++) for (let dx = -Math.ceil(r); dx <= r; dx++) { if (dx * dx + dy * dy > r * r) continue; const yy = Math.round(y + dy); if (yy < 0 || yy >= H) continue;
@@ -9093,12 +9154,19 @@ function makeWheelGeo(w, far = false) {   // far: a third of the segments round,
     for (let i = 0; i < p.count; i += 3) { const u = [0, 1, 2].map(k => uv.getX(i + k)), hi = Math.max(...u); if (hi - Math.min(...u) > 0.5) u.forEach((v, k) => { if (v < 0.5) uv.setX(i + k, v + 1); }); }   // no smear across the seam
     return g; };
   const lip = lathe([[RIM_R + 0.015, h - 0.013], [RIM_R + 0.013, h - 0.004], [RIM_R + 0.003, h - 0.004], [RIM_R - 0.004, h - 0.03]], 48);   // bead, over the lip, down to the cover: one outward-facing skin
-  const cover = lathe([[RIM_R - 0.004, h - 0.03], [0.16, h - 0.036], [0.07, h - 0.042], [0.0001, h - 0.042]], 48);
+  // Rolled lip, dished cover and a recessed boss around the wheel nut.
+  const cover = lathe([[RIM_R-.004,h-.03],[.204,h-.034],[.192,h-.031],
+    [.17,h-.031],[.084,h-.047],[.072,h-.04],[.057,h-.04],[.051,h-.052],[.0001,h-.052]],48);
   const nut = new THREE.CylinderGeometry(0.045, 0.05, 0.03, 6).rotateX(Math.PI / 2).translate(0, 0, h - 0.03);
   const crownG = lathe(crown, 64), tu = crownG.attributes.uv, arc = [0];   // tread v by distance along the profile, so the flat crown gets its share and the shoulders don't stretch
   for (let j = 1; j < crown.length; j++) arc.push(arc[j - 1] + Math.hypot(crown[j][0] - crown[j - 1][0], crown[j][1] - crown[j - 1][1]));
   for (let i = 0; i < tu.count; i++) tu.setY(i, arc[Math.round(tu.getY(i) * (crown.length - 1))] / arc[arc.length - 1]);
   const parts = [[crownG, 'tyre'], [sv(sideOut, false), 'sidewall'], [sv(sideIn, true), 'sidewall'], [lip, 'rim', true], [cover, 'cover', true], [nut, 'rim', true]];
+  // A small turned bevel and dark socket catch light independently of the cover.
+  if (!far) {
+    parts.push([lathe([[.056,h-.044],[.056,h-.038],[.053,h-.038]],24),'rim',true],
+      [lathe([[.03,h-.016],[.029,h-.014],[.0001,h-.014]],18),'cover',true]);
+  }
   const b = bake(parts);
   if (!far) {
     // The sun samples every 3.1 cm at best. Keep the tyre's rounded silhouette
@@ -9570,7 +9638,7 @@ const CARBON_GLSL = `
   vec2 wv = weave(o, on, normalize(vObjV), px);
   vec3 col = diffuseColor.rgb * wv.x;
   float floorMask = (1.-smoothstep(.08,.13,o.y)) * step(o.x,1.45);
-  // Abrasion along the outer floor edge and the lip of each front flap.
+  // Abrasion along the outer floor edge.
   float lip = 1.-smoothstep(.004,.014+px,abs(abs(o.z)-.789));
   col *= 1. + floorMask*(lip*.9-.21);
   // The title sponsor on the rear wing: across the mainplane's top for cameras above, on the flap's trailing face for the one behind.
@@ -9614,8 +9682,10 @@ function livery(mat, U, carbon) {
       `)
       .replace('#include <clearcoat_normal_fragment_maps>', '#include <clearcoat_normal_fragment_maps>\n#ifdef USE_CLEARCOAT\n clearcoatNormal = normal;\n#endif')
       .replace('#include <opaque_fragment>', `
+        // The sidepod shades the flat floor from the reflected sky.
+        ${carbon ? 'outgoingLight *= 1.-floorMask*(.74-.38*smoothstep(.61,.8,abs(o.z)));' : ''}
         float beadLight = max(0.,.31*dew.z - dew.y + .38*dew.x) * (1.-tunM);
-        outgoingLight = outgoingLight*(1.-.38*dew.z) + vec3(.75,.88,1.)*beadLight*beadLight*(.12 + .48*fldE);
+        outgoingLight = outgoingLight*(1.-.38*dew.z) + vec3(.75,.88,1.)*beadLight*beadLight*(.18 + .67*fldE);
         #include <opaque_fragment>`)
       .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\n' + (carbon ? '' : 'material.clearcoat *= mix(pCoatK, 1., .8 * rainFilm); material.clearcoatRoughness = clamp(mix(pCoat, .075, rainFilm) + geometryRoughness, .0525, 1.);'))
       .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\n' + (carbon ? '' : 'metalnessFactor = pMetal;')); };
@@ -12602,7 +12672,8 @@ const rainMesh = (() => {
         vec3 vel = vec3(uWind.x, -${RAIN.fall.toFixed(1)}, uWind.y), p = seed.xyz * ${RAIN.box.toFixed(1)} + vel * uTime;
         p = uCam + mod(p - uCam + ${(RAIN.box / 2).toFixed(1)}, ${RAIN.box.toFixed(1)}) - ${(RAIN.box / 2).toFixed(1)};   // the box of rain travels with the camera
         float tail = step(1.5, seed.w);
-        float glint = mix(1., (.36 + lampAt(p)) * (1.25 - .91 * tail) * (.85 + 1.1 * seed.y), uFlood);
+        float glint = uFlood > 0. ? mix(1., (.36 + lampAt(p)) * (1.25 - .91 * tail) * (.85 + 1.1 * seed.y), uFlood)
+          : (.81 + .38*seed.y) * (1.22-.44*tail);
         p -= (vel - uVel) * ${RAIN.shutter.toFixed(4)} * tail;   // a streak: where the drop was, seen from the moving camera, while the shutter was open
         float d = distance(p, uCam);
         vA = glint * step(fract(seed.w), uAmt) * smoothstep(1., 3., d) * (1. - smoothstep(${(RAIN.box * 0.3).toFixed(1)}, ${(RAIN.box / 2).toFixed(1)}, d));
@@ -12641,6 +12712,44 @@ const airMesh = (() => {
 // Spray: every car on a wet track throws water off its tyres, more the faster it goes and the deeper the water.
 // Each wisp is a soft camera-facing card that swells and fades as the mist spreads.
 const SPRAY = { n: LOW ? 600 : 1500, life: 1.1 };
+// Both scales of turbulence move together. Bake them side by side in
+// one texture instead of sampling two locations for every layer of spray.
+// 8 cells across the tile for mist, 72 for drops, three octaves each.
+// At 32 repeats the finest octave still has two texels per cell.
+function wakeTexture() {
+  const n = 576, bytes = new Uint8Array(n*n*4), r = rng(238);
+  const field = new Float32Array(n*n);
+  for (const channel of [0,1]) {
+    field.fill(0);
+    for (const [pitch,weight] of [[1,.55],[2,.30],[4,.15]]) {
+      const cells = pitch * (channel ? 72 : 8);
+      const grid = Float32Array.from({length:cells*cells}, () => r());
+      for (let y=0; y<n; y++) {
+        const v = (y+.5)*cells/n, j = Math.floor(v), fy = smooth(0,1,v-j);
+        const a = j*cells, b = ((j+1)%cells)*cells;
+        for (let x=0; x<n; x++) {
+          const u = (x+.5)*cells/n, i = Math.floor(u), next = (i+1)%cells;
+          const fx = smooth(0,1,u-i);
+          field[y*n+x] += weight*lerp(lerp(grid[a+i],grid[a+next],fx),lerp(grid[b+i],grid[b+next],fx),fy);
+        }
+      }
+    }
+    for (let i=0; i<field.length; i++) {
+      const t = field[i];
+      if (channel) bytes[4*i+2] = 255*smooth(.7,.93,t);
+      else {
+        bytes[4*i] = 255*t;
+        bytes[4*i+1] = 255*smooth(.22,.72,t);
+        bytes[4*i+3] = 255;
+      }
+    }
+  }
+  const tex = new THREE.DataTexture(bytes,n,n);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.magFilter = tex.minFilter = THREE.LinearFilter;
+  tex.needsUpdate = true;
+  return tex;
+}
 const spray = (() => {
   // Spray is zero outside the radius-.5 disc. An enclosing octagon
   // keeps the full disc while avoiding the transparent corners of each quad.
@@ -12652,39 +12761,44 @@ const spray = (() => {
   g.instanceCount = 0;
   g.setAttribute('inst', new THREE.InstancedBufferAttribute(new Float32Array(SPRAY.n * 4), 4)); g.setAttribute('alpha', new THREE.InstancedBufferAttribute(new Float32Array(SPRAY.n*2), 2));
   const m = new THREE.ShaderMaterial({
-    uniforms: { ...OVER, ...FLOOD.u, uFlood: TOD.u.uFlood, tWake: CLOUD.tex },
-    vertexShader: WX_LIGHT + `attribute vec4 inst; attribute vec2 alpha;
-      varying vec2 vSeed;
+    uniforms: { ...OVER, ...FLOOD.u, uFlood: TOD.u.uFlood, uSunDir:TOD.u.uSunDir, tWake: { value: wakeTexture() } },
+    vertexShader: WX_LIGHT + `uniform vec3 uSunDir; attribute vec4 inst; attribute vec2 alpha;
+      varying vec3 vWake;
       varying float vA, vW; varying vec2 vQ; varying vec3 vMist;
       void main() {
         vec4 mv = viewMatrix * vec4(inst.xyz, 1.);
         vW = -mv.z;
-        // At night the entire jet fades to zero within 35 cm.
-        if (uFlood == 1. && vW <= .35) { gl_Position = vec4(2.,2.,2.,1.); return; }
+        // The entire jet fades to zero within 35 cm.
+        if (vW <= .35 || alpha.x == 0.) { gl_Position = vec4(2.,2.,2.,1.); return; }
         // Tyre jets spread sideways before they billow up. Shrink the actual
         // cards to match and soften the wake when the camera crosses a plume.
         float billow = smoothstep(.6, 3.5, inst.w);
         vec2 extent = mix(vec2(1.), vec2(.96, .62 + .22 * billow), uFlood);
         mv.xy += position.xy * extent * inst.w;
-        vSeed = fract(alpha.y*vec2(.75488,.56984));
+        vec2 seed = fract(alpha.y*vec2(.75488,.56984));
+        // Shear each plume independently. Keep its texture attached to its original slot.
+        vec2 uv = position.xy * vec2(.043,.062)*32.;
+        vWake.xy = seed + vec2(uv.x + (seed.y-.5)*.46*uv.y, uv.y);
+        vWake.z = smoothstep(2.,5.,vW)*(1.-smoothstep(6.,18.,vW));
         vA = alpha.x * (.96-.31*billow) * smoothstep(.35,3.1,vW);
         vQ = position.xy;
-        float light = lampAt(inst.xyz);
-        vec3 night = vec3(.105, .138, .194) + vec3(.43, .405, .37) * light;
-        vMist = mix(vec3(.75, .77, .8), night * (1. + .32 * vQ.y), uFlood);
+        float light = uFlood > 0. ? lampAt(inst.xyz) : 0.;
+        // Backlit droplets scatter more light towards the camera. Use
+        // the actual sun direction and let nearby lamps warm the mist.
+        vec3 night = vec3(.115,.163,.225) + vec3(.51,.445,.37)*light;
+        float forward = max(0.,dot(normalize(inst.xyz-cameraPosition),uSunDir));
+        vec3 day = vec3(.69,.735,.8) + vec3(.34,.30,.25)*forward*forward;
+        vMist = mix(day,night,uFlood) * (1. + .33*vQ.y);
         gl_Position = projectionMatrix * mv;
       }`,
-    fragmentShader: OVER_GLSL + `uniform sampler2D tWake; varying vec2 vSeed; varying float vA; varying vec2 vQ; varying vec3 vMist;
+    fragmentShader: OVER_GLSL + `uniform sampler2D tWake; varying vec3 vWake; varying float vA; varying vec2 vQ; varying vec3 vMist;
       void main() {
+        float visibility = behind();
+        if (visibility<=0.) { gl_FragColor=vec4(0.); return; }
         float falloff = 1. - smoothstep(0., .25, dot(vQ, vQ));
-        // Two scales of turbulence ride each jet. Keep the bright, coarse
-        // droplets low, where the tyre first ejects them into the light.
-        vec2 uv = vSeed+vQ*vec2(.043,.062);
-        float mist = texture2D(tWake,uv).g;
-        float drops = texture2D(tWake,uv*9.).g;
-        float shards = smoothstep(.7,.93,drops)*smoothstep(2.,5.,vW)*(1.-smoothstep(6.,18.,vW));
-        float density = smoothstep(.22,.72,mist);
-        gl_FragColor = vec4(vMist*(.8+.39*mist+shards*1.14), vA * falloff * behind() * (.29+1.24*density+.78*shards));
+        vec3 jet = textureLod(tWake,vWake.xy,0.).rgb;
+        float shards = jet.b * vWake.z;
+        gl_FragColor = vec4(vMist*(.8+.39*jet.r+shards*1.14), vA * falloff * visibility * (.29+1.24*jet.g+.78*shards));
       }`,
     depthTest: false, depthWrite: false, transparent: true,
   });
@@ -12780,6 +12894,36 @@ function roadLamps(T) {
     b[4*i] = x/d; b[4*i+1] = z/d; b[4*i+2] = 1/d; b[4*i+3] = lamp[1];
   }
 }
+// The road trace accepts only car-tagged pixels from the last resolve.
+// Project a padded box around each previous pose once. A ray that misses
+// their entire screen rectangle cannot contribute a car reflection.
+const roadRect = { value: new THREE.Vector4() }, roadMVP = new THREE.Matrix4();
+function reflectionBounds() {
+  const bounds = roadRect.value;
+  let l=1, r=-1, b=1, t=-1;
+  for (const c of race.cars) {
+    const pose = c === car ? post.carPrev : c.mesh?.userData.prev;
+    if (!pose) return bounds.set(-1,-1,1,1);
+    const m = roadMVP.multiplyMatrices(previousVP,pose).elements;
+    let x0=1, y0=1, x1=-1, y1=-1, behind=0;
+    for (let i=0; i<8; i++) {
+      // Includes tyre steer, suspension travel and the camera above the halo.
+      const x=i&1 ? 3.24 : -2.74, y=i&2 ? 1.39 : -.37, z=i&4 ? 1.28 : -1.28;
+      const w=m[3]*x + m[7]*y + m[11]*z + m[15];
+      if (w<=.01) { behind++; continue; }
+      const u=(m[0]*x + m[4]*y + m[8]*z + m[12])/w;
+      const v=(m[1]*x + m[5]*y + m[9]*z + m[13])/w;
+      x0=Math.min(x0,u); x1=Math.max(x1,u);
+      y0=Math.min(y0,v); y1=Math.max(y1,v);
+    }
+    if (behind===8) continue;
+    if (behind) return bounds.set(-1,-1,1,1);
+    l=Math.min(l,x0); r=Math.max(r,x1); b=Math.min(b,y0); t=Math.max(t,y1);
+  }
+  // Pad for subpixel jitter and bilinear sampling during a resolution change.
+  const pad=6/Math.max(1,Math.min(post.rt.height,post.rt.width));
+  bounds.set(l-pad,b-pad,r+pad,t+pad);
+}
 function wetTarmac(mat) {
   const before = mat.onBeforeCompile;
   mat.defines = { ...(mat.defines || {}), USE_UV: '' };
@@ -12789,16 +12933,20 @@ function wetTarmac(mat) {
     sh.uniforms.uRoadBeams = roadBeams;
     sh.uniforms.tRoadView = post.mat.uniforms.tColor;
     sh.uniforms.tRoadDepth = post.aoMat.uniforms.tLin;
-    sh.uniforms.roadVP = WATER.vp;
+    sh.uniforms.roadVP = WATER.vp; sh.uniforms.uRoadRect = roadRect;
     // The depth pass runs after the road, so its last result still belongs
     // to the same camera as the resolved colour. Trace through that pair.
     sh.fragmentShader = `uniform sampler2D tWater, tRoadView;
       uniform highp sampler2D tRoadDepth;
       uniform float uWaterV, uWet, uHistory;
-      uniform mat4 roadVP, uRoadBeams;
+      uniform mat4 roadVP, uRoadBeams; uniform vec4 uRoadRect;
       vec3 roadReflection(vec3 base, vec3 p, vec3 dir, float film) {
         vec4 start = roadVP * vec4(p, 1.), stepRay = roadVP * vec4(dir, 0.);
         if (stepRay.w < .1 || start.w < .5) return base;
+        // With positive w the entire projected segment is between its endpoints.
+        vec4 endRay = start + stepRay * 8.;
+        vec2 a = start.xy / start.w, b = endRay.xy / endRay.w;
+        if (any(lessThan(max(a,b),uRoadRect.xy)) || any(greaterThan(min(a,b),uRoadRect.zw))) return base;
         float t = .12, lo = 0.;
         for (int i = 0; i < 7; i++) {
           vec4 q = start + stepRay * t;
@@ -12841,7 +12989,8 @@ function wetTarmac(mat) {
         diffuseColor.rgb *= mix(1., .55, sqrt(wS)) * mix(1., .75, pud);                     // wet asphalt is about half as bright
         roughnessFactor = mix(roughnessFactor, mix(.32, .04, pud), wS);
         // Millimetres of water bury the aggregate but follow the longer roller waves.
-        vec2 waves = vec2(pave(vWorld.xz*5.3),pave(vWorld.zx*7.7+31.))-.5;
+        vec2 waves = vec2(0.);
+        if (pud*tNear > 0.) waves = vec2(pave(vWorld.xz*5.3),pave(vWorld.zx*7.7+31.))-.5;
         vec3 ripple = mat3(viewMatrix)*vec3(waves.x,0.,waves.y);
         normal = normalize(mix(normal, nonPerturbedNormal, max(pud, wS * .6)) + ripple*.059*pud*tNear);
         film = pud * uHistory;
@@ -12857,20 +13006,20 @@ function wetTarmac(mat) {
           vec2 rel = vWorld.xz - cameraPosition.xz;
           float h = max(.1,cameraPosition.y-vWorld.y);
           float grain = textureLod(tCloud,vec2(vRoad.x*5.6,tS*8.)/256.,0.).g - .5;
-          float spread = .09 + .031*length(rel);
+          float rangeM = length(rel), invSpread = 1./(.09 + .031*rangeM);
           float glint = 0.;
           for (int j=0; j<4; j++) {
             vec4 beam = uRoadBeams[j];
             float along = dot(rel,beam.xy);
             float across = dot(rel,vec2(beam.y,-beam.x));
             float dy = along*beam.z*(beam.w-vWorld.y+h)-h;
-            vec2 q = vec2(across/spread+1.62*grain,.26*dy/spread);
+            vec2 q = vec2(across,.26*dy)*invSpread + vec2(1.62*grain,0.);
             float lobe = 1./(1.+dot(q,q));
             glint += lobe*lobe * smoothstep(1.,5.,along) * smoothstep(.006,.016,beam.z);
           }
           float sparkle = clamp(1.+grain*2.1+(mixTone-1.)*2.,.12,2.);
           totalEmissiveRadiance += mix(vec3(1.,.48,.16),vec3(1.,.72,.39),smoothstep(.78,1.22,fldE))
-            * (glint*3.55*film*sparkle*fldE*(1.-tunM)*(1.-smoothstep(25.,56.,length(rel))));
+            * (glint*4.1*film*sparkle*fldE*(1.-tunM)*(1.-smoothstep(25.,56.,rangeM)));
         }
       }
       #include <lights_fragment_end>`);

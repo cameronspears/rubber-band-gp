@@ -12,7 +12,8 @@ const grid=process.argv[2]==='grid', match=process.env.MATCH;
 // MATCH=/path/prefix node tools/storm-drive.mjs replay [night|day|sunset]
 // Exercise Watch Replay itself, including the handoff from the opening shot.
 const replayCheck=process.argv[2]==='replay';
-const hour=replayCheck ? process.argv[3] || 'night' : 'night';
+// Use day or sunset for a live dry run. The default remains the city storm.
+const hour=replayCheck ? process.argv[3] || 'night' : ['day','sunset'].includes(process.argv[2]) ? process.argv[2] : 'night';
 if(replayCheck && (!match || !['night','day','sunset'].includes(hour))) throw Error('Choose a MATCH prefix and night, day or sunset');
 const wet=hour==='night', course=wet?'s-25-storm':hour==='day'?'s-25':'m-204';
 if(grid && !process.argv[3]) throw Error('Choose a PNG output path');
@@ -242,8 +243,8 @@ try {
         for(let i=0;i<600;i++){
           const [state,jpeg]=await ev(`(()=>{
             for(let j=0;j<4;j++) frame(last+1000/120);
-            if(!rainMesh.visible || !spray.mesh.geometry.instanceCount || race.cars.length!==8)
-              throw Error('Missing storm or car');
+            if(rainMesh.visible!==${wet} || !!spray.mesh.geometry.instanceCount!==${wet} || race.cars.length!==8)
+              throw Error('Incorrect weather or missing car');
             return [[race.t,car.dist,...race.cars.map(c=>[c.x,c.y,c.z,c.h,c.vx,c.vy])],
               canvas.toDataURL('image/jpeg',.96)];
           })()`);
@@ -287,7 +288,7 @@ try {
       const quantile=p=>+ms[Math.ceil(ms.length*p)-1].toFixed(3);
       if(a.some((f,i)=>i && f[6]!==a[i-1][6]+1)) throw Error('Missed rendered frame');
       const misses=ms.filter(t=>t>1000/120).length;
-      if(a.some(f=>f[10]!==8)||!a.some(f=>f[4])||!a.some(f=>f[5])) throw Error('Missing grid, rain or spray');
+      if(a.some(f=>f[10]!==8)||a.some(f=>f[4]!==wet)||a.some(f=>f[5]>0)!==wet) throw Error('Missing grid, rain or spray');
       console.log({frames:ms.length,misses,p50:quantile(.5),p95:quantile(.95),p99:quantile(.99),worst:quantile(1),rain:a.filter(f=>f[4]).length,spray:Math.max(...a.map(f=>f[5])),width:[...new Set(a.map(f=>f[3]))],output:[...new Set(a.map(f=>f[7]))]});
     }
   }
