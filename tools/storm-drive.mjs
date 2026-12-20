@@ -15,10 +15,10 @@ const lap=process.env.LAP==='1';
 const capture=process.argv[2]==='capture', profile=process.argv[2]==='profile';
 const server=createServer((req,res)=>{
   const path=new URL(req.url,'http://localhost').pathname;
-  if(path!=='/' && !/^\/(lib|textures)\/[\w./-]+$/.test(path)) return res.writeHead(404).end();
+  if(path!=='/' && !/^\/(lib|textures|fonts)\/[\w./-]+$/.test(path)) return res.writeHead(404).end();
   try {
     const data=readFileSync(path==='/' ? process.env.GAME || 'index.html' : '.'+path);
-    res.setHeader('Content-Type',path==='/'?'text/html':path.endsWith('.js')?'application/javascript':'application/octet-stream');
+    res.setHeader('Content-Type',path==='/'?'text/html':path.endsWith('.woff2')?'font/woff2':path.endsWith('.js')?'application/javascript':'application/octet-stream');
     res.end(data);
   } catch { res.writeHead(404).end(); }
 });

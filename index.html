@@ -5,8 +5,12 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="preload" href="textures/grid-storm.webp" as="image" media="(width > 760px)">
 <link rel="preload" href="textures/grid-storm-small.webp" as="image" media="(width <= 760px)">
-<link rel="stylesheet" media="print" onload="this.media='all'" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible+Mono:wght@500;700&family=Atkinson+Hyperlegible+Next:wght@400;600;800&display=swap">
+<link rel="stylesheet" media="print" onload="this.media='all'" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible+Next:wght@400;600;800&display=swap">
+<link rel="preload" href="fonts/SpearsSans.woff2" as="font" type="font/woff2" crossorigin>
 <style>
+@font-face { font-family: "Spears Sans"; font-weight: 400 700; font-display: swap; src: url(fonts/SpearsSans.woff2) format("woff2"); }
+@font-face { font-family: "Spears Sans"; font-style: italic; font-weight: 400 700; font-display: swap; src: url(fonts/SpearsSans-Italic.woff2) format("woff2"); }
+
 /* Layout: full-screen 3D scene, HUD pinned to corners, one card for menus. Single dark HUD look by choice. */
 :root {
   --panel: rgba(13, 15, 18, .84);
@@ -16,8 +20,7 @@
   --accent: #ff8f3f; --on-accent: #170d09;
   --focus: #66b6ff;
   --t-purple: #cf9bff; --t-green: #63e394; --t-yellow: #ffd54a; --danger: #ff7a7a;
-  --font: "Atkinson Hyperlegible Next", system-ui, -apple-system, sans-serif;
-  --mono: "Atkinson Hyperlegible Mono", ui-monospace, Menlo, monospace;
+  --font: "Spears Sans", system-ui, -apple-system, sans-serif;
   --r-sm: 4px; --r-md: 8px; --r-lg: 12px;
   --shadow: 0 2px 4px rgba(0,0,0,.2), 0 12px 32px rgba(0,0,0,.28);
   color-scheme: dark;
@@ -26,7 +29,7 @@
 html, body { height: 100%; margin: 0; overflow: hidden; background: #b9cfe2; color: var(--ink); font-family: var(--font); font-size: 16px; line-height: 24px; -webkit-user-select: none; user-select: none; }
 #c { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
 .panel { background: var(--panel); border: 1px solid var(--border); border-radius: var(--r-lg); box-shadow: var(--shadow); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
-.num { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+.num { font-family: var(--font); font-variant-numeric: tabular-nums; }
 button { font: inherit; color: inherit; cursor: pointer; }
 :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 
@@ -47,7 +50,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .opt .lab { font-weight: 600; }
 .opt .val { display: grid; justify-items: center; gap: 2px; text-align: center; line-height: 20px; }
 .opt .val b { font-weight: 600; }
-.opt .val small { font-family: var(--mono); font-size: 12px; line-height: 16px; color: var(--ink-muted); }
+.opt .val small { font-family: var(--font); font-size: 12px; line-height: 16px; color: var(--ink-muted); }
 .opt .arr { height: 44px; display: grid; place-items: center; color: var(--ink-muted); border-radius: 6px; }
 .opt .arr:hover { background: #2e343b; color: var(--ink); }
 .opt .arr.end { visibility: hidden; }
@@ -58,7 +61,7 @@ body.touch .opt { grid-template-columns: minmax(0, 1fr) 44px minmax(11ch, auto) 
 /* Button hints, in your controller's own names, as every console racer shows them: the foot of whichever card is open */
 #hints { grid-column: 1 / -1; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px 16px; padding-top: 12px; border-top: 1px solid var(--border); font-size: 14px; line-height: 24px; color: var(--ink-muted); pointer-events: none; }
 #hints span { display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; }
-#hints kbd { color: var(--ink); font-family: var(--mono); font-size: 12px; min-width: 24px; height: 24px; box-sizing: border-box; padding: 0 6px; display: inline-grid; place-items: center; background: #262b31; border: 1px solid var(--border-strong); border-radius: var(--r-sm); }
+#hints kbd { color: var(--ink); font-family: var(--font); font-size: 12px; min-width: 24px; height: 24px; box-sizing: border-box; padding: 0 6px; display: inline-grid; place-items: center; background: #262b31; border: 1px solid var(--border-strong); border-radius: var(--r-sm); }
 .stack { display: grid; gap: 8px; }   /* a vertical list of buttons: up and down walk it */
 .actions { display: flex; gap: 12px; flex-wrap: wrap; }
 .btn { min-height: 48px; padding: 0 20px; border-radius: var(--r-md); font-weight: 600; border: 1px solid var(--border-strong); background: transparent; flex: 1 1 auto; display: inline-flex; align-items: center; justify-content: center; gap: 8px; transition: background-color 100ms, transform 100ms; }
@@ -69,17 +72,17 @@ body.touch .opt { grid-template-columns: minmax(0, 1fr) 44px minmax(11ch, auto) 
 .stats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 16px; margin: 0; }
 .stats div { display: grid; }
 .stats dt { font-size: 12px; line-height: 16px; letter-spacing: .08em; text-transform: uppercase; color: var(--ink-muted); font-weight: 600; }
-.stats dd { margin: 0; font-family: var(--mono); font-size: 21px; line-height: 28px; font-variant-numeric: tabular-nums; }
-.code { font-family: var(--mono); font-size: 14px; line-height: 20px; color: var(--ink-muted); }
+.stats dd { margin: 0; font-family: var(--font); font-size: 21px; line-height: 28px; font-variant-numeric: tabular-nums; }
+.code { font-family: var(--font); font-size: 14px; line-height: 20px; color: var(--ink-muted); }
 .code b { color: var(--ink); font-weight: 500; }
 /* Leave the middle of the screen clear for the road. */
 #hud { position: fixed; inset: 0; pointer-events: none; z-index: 3; --gut: 16px; }
 #radio { position: absolute; left: max(var(--gut), env(safe-area-inset-left, 0px)); bottom: max(174px, env(safe-area-inset-bottom, 0px)); width: min(320px, 40vw); padding: 10px 14px; border-left: 4px solid var(--team); line-height: 1.3; font-size: 16px; }
 #radio .channel { display: flex; align-items: baseline; gap: 10px; margin-bottom: 4px; font-size: 14px; }
-#radio .channel span { font: 600 11px var(--mono); text-transform: uppercase; letter-spacing: .08em; color: var(--ink-muted); }
+#radio .channel span { font: 600 11px var(--font); text-transform: uppercase; letter-spacing: .08em; color: var(--ink-muted); }
 body.touch #radio { bottom: auto; top: 112px; }
 @media (max-height: 475px) { #radio { display:none; } }
-.results tr { font-family:var(--mono); font-variant-numeric:tabular-nums; }
+.results tr { font-family:var(--font); font-variant-numeric:tabular-nums; }
 .results i { display:block; width:4px; height:14px; border-radius:2px; }
 .results { width: 100%; border-collapse: collapse; font-size: 14px; line-height: 20px; }
 .results th { font-family: var(--font); font-size: 12px; line-height: 16px; letter-spacing: .08em; text-transform: uppercase; color: var(--ink-muted); font-weight: 600; text-align: left; padding: 0 4px 4px; }
@@ -98,22 +101,22 @@ body.touch #radio { bottom: auto; top: 112px; }
 .feat .rd { stroke: var(--ink); } .feat .gap { stroke: #05070a; stroke-width: 4; } .feat .up { stroke: var(--accent); }
 .feat b { display: block; font-weight: 600; }
 .feat .note { display: block; font-size: 14px; line-height: 20px; color: var(--ink-muted); text-wrap: pretty; }
-.feat .tag { display: block; font-family: var(--mono); font-size: 12px; line-height: 16px; color: var(--ink-muted); }
+.feat .tag { display: block; font-family: var(--font); font-size: 12px; line-height: 16px; color: var(--ink-muted); }
 #strip {
   position:absolute; left:max(var(--gut),env(safe-area-inset-left)); top:max(var(--gut),env(safe-area-inset-top));
   display:grid; grid-template-columns:auto auto; align-items:center; gap:2px 14px;
   background:#0a1019e8; border-left:4px solid var(--accent); border-radius:6px; padding:9px 15px 9px 12px;
 }
 #posBox { grid-area:1 / 1 / 3 / 2; padding-right:14px; border-right:1px solid #ffffff38; white-space:nowrap; }
-#hudPos { font:italic 900 35px/42px var(--font); letter-spacing:-.055em; }
+#hudPos { font:italic 700 35px/42px var(--font); font-kerning:none; display:inline-block; min-width:1.23em; letter-spacing:-.055em; }
 #hudOf { font-size:14px; color:var(--ink-muted); margin-left:3px; }
 #hudLap { font-weight:700; font-size:17px; line-height:21px; }
-#hudTime { font:600 15px/19px var(--mono); color:#ced6e0; }
+#hudTime { font:600 15px/19px var(--font); color:#ced6e0; }
 #strip.knockout #hudTime { font-size:17px; color:var(--ink); }
 #strip.urgent #hudTime { color:var(--accent); }
 #strip.risk { border-color:var(--danger); }
 #strip.risk #hudPos { color:var(--danger); }
-#hudDelta { grid-column:3; grid-row:1/3; font:600 15px var(--mono); padding-left:3px; }
+#hudDelta { grid-column:3; grid-row:1/3; font:600 15px var(--font); padding-left:3px; }
 #hudDelta.idle { display:none; }
 #hudWx { grid-column:1/-1; font-size:13px; color:var(--ink-muted); }
 .d-pos { color:var(--danger); } .d-neg { color:var(--t-green); } .d-best { color:var(--t-purple); }
@@ -133,7 +136,7 @@ body.box-paddles #tach path.on:nth-child(n+8), body.box-clutch #tach path.on:nth
 .gear { position: relative; margin-top: -16px; font-size: 40px; line-height: 48px; font-weight: 700; color: var(--accent); text-align: center; min-width: 1.4ch; letter-spacing: -.03em; }
 .gear.free { color: var(--ink-muted); }   /* clutch in: the engine is off the road */
 .spd { position: absolute; left: 0; right: 0; bottom: 20px; display: flex; justify-content: center; align-items: baseline; gap: 4px; }
-.spd b { font-size: 24px; line-height: 32px; font-weight: 700; }
+.spd b { min-width: 3ch; text-align: right; font-size: 24px; line-height: 32px; font-weight: 700; }
 .spd span { color: var(--ink-muted); font-size: 12px; line-height: 16px; }
 #msg { position: fixed; z-index: 6; pointer-events: none; left: 50%; top: calc(max(16px, env(safe-area-inset-top, 0px)) + 8px); transform: translateX(-50%); padding: 8px 16px; border-radius: var(--r-md); background: var(--panel); font-weight: 600; text-align: center; opacity: 0; transition: opacity 200ms; white-space: nowrap; }
 #msg.show { opacity: 1; }
@@ -141,7 +144,7 @@ body.box-paddles #tach path.on:nth-child(n+8), body.box-clutch #tach path.on:nth
 #pauseBtn { pointer-events: auto; position: absolute; right: max(16px, env(safe-area-inset-right, 0px)); top: max(var(--gut), env(safe-area-inset-top)); width: 44px; height: 44px; border-radius: var(--r-md); background: var(--panel); border: 1px solid var(--border-strong); display: grid; place-items: center; }
 #help { display: grid; grid-template-columns: repeat(auto-fit,minmax(136px,1fr)); gap: 6px 12px; font-size:13px; line-height:22px; color:var(--ink-muted); }
 #help span:first-child, #help span:has(kbd:nth-of-type(3)) { grid-column: 1/-1; }
-#help kbd { font-family: var(--mono); background: #262b31; border: 1px solid var(--border-strong); border-radius: 3px; padding: 0 4px; }
+#help kbd { font-family: var(--font); background: #262b31; border: 1px solid var(--border-strong); border-radius: 3px; padding: 0 4px; }
 
 .meter { height: 8px; background: #05070a; border: 1px solid var(--border); border-radius: var(--r-sm); overflow: hidden; }
 .meter i { display: block; height: 100%; width: 0; background: var(--accent); }
@@ -207,7 +210,7 @@ body.touch #help { display: none; }
 }
 #lobby { align-self: center; padding: 32px 0 32px var(--gutter); width: clamp(324px,27vw,424px); }
 #pickTitle {
-  width: max-content; margin-left: .1em; text-transform: uppercase; font: 1000 clamp(64px,min(7.4vw,11vh),128px)/.86 system-ui,sans-serif;
+  width: max-content; margin-left: .1em; text-transform: uppercase; font: 700 clamp(64px,min(7.4vw,11vh),128px)/.88 var(--font); -webkit-text-stroke: .045em;
   letter-spacing: -.063em; transform: skew(-10deg); text-shadow: var(--shadow);
 }
 #pickTitle span { color: var(--accent); }
@@ -272,7 +275,7 @@ body.touch #help { display: none; }
 }
 #dropName { font-size: clamp(24px,3vw,48px); line-height: 1.1; }
 #dropMode, #dropName, #dropStatus { grid-column: 1; }
-#dropStatus { font: 500 14px/20px var(--mono); color: var(--ink-muted); }
+#dropStatus { font: 500 14px/20px var(--font); color: var(--ink-muted); }
 #dropTip { grid-area: 1/2/4; align-self: center; text-align: right; line-height: 28px; }
 #dropTip b { color: var(--ink); }
 #dropTip .lift { color: var(--t-yellow); }
@@ -352,7 +355,7 @@ body.touch #help { display: none; }
 #resultsCard .actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 #resultsCard .btn { padding-inline: 6px; }
 #raceAgainBtn { grid-column: 1 / -1; grid-row:1; }
-#flanks { position:absolute; left:50%; bottom:18%; width:clamp(90px,20vw,310px); transform:translateX(-50%); font:700 13px var(--mono); }
+#flanks { position:absolute; left:50%; bottom:18%; width:clamp(90px,20vw,310px); transform:translateX(-50%); font:700 13px var(--font); }
 @media(max-height:560px) {
   #resultsCard:not([hidden]) ~ #msg { display:none; }
 }
@@ -364,6 +367,8 @@ body.touch #help { display: none; }
 #leftCar::before, #rightCar::after { content:""; display:inline-block; width:7px; height:7px; border:solid currentColor; border-width:0 2px 2px 0; }
 #leftCar::before { transform:rotate(135deg); margin-right:3px; }
 #rightCar::after { transform:rotate(-45deg); margin-left:3px; }
+/* Apply after the font shorthands so times and places stay aligned. */
+#hud, #hudTime, #hudDelta, #hudPos, #flanks, .card .code, #resultsTitle { font-variant-numeric: tabular-nums; }
 </style>
 
 <canvas id="c" aria-label="3D view of the rubber band and racetrack"></canvas>
@@ -928,6 +933,7 @@ vec2 cloudUV(vec2 deck) { return deck / 1100. + vec2(uTime * .010, uTime * .004)
 const AIR_GLSL = `// A low aerosol layer adds forward scatter near the sun. Above it,
  // the thinner blue air still veils the long view to the mountains.
 vec3 airLight(vec3 ray, vec3 horizon, vec3 sunDir, float clearSky) {
+  if (clearSky == 0.) return horizon;
   float facing = max(dot(ray,sunDir),0.);
   float phase = .026 / max(.018, 1.035 - facing);
   float warm = 1. - smoothstep(.06,.58,sunDir.y);
@@ -1146,7 +1152,9 @@ float skyVolume(vec3 n, out vec3 E) { E = vec3(0.); if (uSkyWin.z == 0.) return 
   float h = (p.y - texture2D(tSkyBase, uv).r) / (uSkyGrid.x * uSkyGrid.y), w = smoothstep(0., .03, edge) * (1. - smoothstep(.85, 1., h)) * uSkyFade;   // uSkyFade: a fresh bake fades in
   if (w <= 0.) return 0.;
   E = skyIrr(tSkyA, tSkyB, tSkyC, vec3(uv, clamp(h, .5 / uSkyGrid.y, 1. - .5 / uSkyGrid.y)), n, uSunK); return w; }
-float tunnelAt() { vec2 t = (vWorld.xz - uTunWin.xy) * uTunWin.zw;
+float tunnelAt() {
+  if (vWorld.y >= 8.2) return 0.;   // above the mask's upper fade limit
+  vec2 t = (vWorld.xz - uTunWin.xy) * uTunWin.zw;
   return t.x > 0. && t.y > 0. && t.x < 1. && t.y < 1. ? texture2D(tTun, t).r * (1. - smoothstep(7.6, 8.2, vWorld.y)) : 0.; }   // the ceiling (7.2 m) is in, the roof (8.6 m) out
 // Hill shadows (TERR): the height the sun's ray from here has to clear (H, above uTerrMid) to miss every hill
 // towards the sun, and how far off that hill is (t, km). The sun is a disc 0.53° across, so a hill's shadow edge is
@@ -1173,7 +1181,9 @@ float terrSun() { if (uTerrWin.z == 0.) return 1.;
   vec2 s = texture2D(tTerr, t).rg; return smoothstep(-.5, .5, (vWorld.y - uTerrMid - s.x) / max(.3, s.y * 9.25)); }
 float cloudShadeOnly();
 float cloudShade() { return terrSun() * cloudShadeOnly(); }
-float cloudShadeOnly() { vec2 deck = vWorld.xz + uSunSlope.xy * (${CLOUD_H}. - vWorld.y);   // up the sun ray to the deck
+float cloudShadeOnly() {
+  if (uSunSlope.z == 0.) return 1.;   // overhead lamps shine below the cloud deck
+  vec2 deck = vWorld.xz + uSunSlope.xy * (${CLOUD_H}. - vWorld.y);   // up the sun ray to the deck
   return 1. - .58 * uSunSlope.z * smoothstep(.5 - .5 * uCover, .72 - .4 * uCover, cloudField(cloudUV(deck))); }   // floodlights sit under the clouds (z = 0)
 // Floodlights at night (uFlood): the light the circuit's lamps put here (FLOOD, about 1 on the racing line), fading
 // out above the lamps' own height, so a tower's upper floors stay dark while the pavement under it is lit.
@@ -1469,7 +1479,7 @@ function* skyBake(T) {
   const bakeBounds = new THREE.Sphere(ctr, R);
   // Keep repeated props instanced for the sky photographs. Merge unique surfaces
   // in world space and keep the flat base separate for the first lighting pass.
-  const dcamLayers = new THREE.Layers(), solid = [], flat = []; scene.traverseVisible(o => { if (!o.isMesh || o.isSky || !o.layers.test(dcamLayers) || [].concat(o.material).some(m => m.transparent || !m.visible)) return;
+  const dcamLayers = new THREE.Layers(), solid = [], flat = []; scene.traverseVisible(o => { if (!o.isMesh || o.isSky || o.parent === hillMesh || (o !== hillMesh && !o.layers.test(dcamLayers)) || [].concat(o.material).some(m => m.transparent || !m.visible)) return;
     const g = o.geometry; if (!g.boundingBox) g.computeBoundingBox(); const b = o.userData.bakeBounds || g.boundingBox;
     (!o.isInstancedMesh && b.max.y - b.min.y < 1 && Math.min(b.max.x - b.min.x, b.max.z - b.min.z) > 2 * R ? flat : solid).push(o); });
   const mw = new Map([...solid, ...flat].map(o => [o, o.matrixWorld.clone()]));   // where everything stands now: the reveal moves the scenery while the merge runs over frames
@@ -1772,7 +1782,12 @@ function lit(mat, key, frag, moving, rough) {   // moving: 1 the car body, 2 its
       #endif
       vWorld = (modelMatrix * wp).xyz;`);
     sh.fragmentShader = WORLD_GLSL + sh.fragmentShader.replace('#include <lights_fragment_begin>',
-      'float tunM = tunnelAt(), fldE = floodAt();\n' + THREE.ShaderChunk.lights_fragment_begin.split('RE_Direct( directLight').join('directLight.color *= cloudShade() * mix(1., .03 + fldE, uFlood) * (1. - tunM); RE_Direct( directLight'))
+      'float tunM = tunnelAt(), fldE = floodAt();\n' + THREE.ShaderChunk.lights_fragment_begin
+        // Directional shadows multiply only direct light. The tunnel
+        // mask already makes that light zero inside a closed tunnel.
+        .replace('directLight.visible && receiveShadow ) ? getShadow( directionalShadowMap',
+                 'directLight.visible && receiveShadow && tunM < 1. ) ? getShadow( directionalShadowMap')
+        .split('RE_Direct( directLight').join('directLight.color *= cloudShade() * mix(1., .03 + fldE, uFlood) * (1. - tunM); RE_Direct( directLight'))
       .replace('#include <lights_fragment_end>', 'vec3 skyE, iblOpen = iblIrradiance * uFill; float skyW = skyVolume(inverseTransformDirection(geometryNormal, viewMatrix), skyE);\n'
         // Where the track's sky light is baked it replaces both the open-sky fill and the hemisphere light's grass bounce,
         // and dims sky reflections by as much as the sky is hidden.
@@ -2062,7 +2077,46 @@ const plainGeo = new THREE.PlaneGeometry(120000, 120000).rotateX(-Math.PI / 2).t
 const ground = new THREE.Mesh(plainGeo, groundMat); ground.receiveShadow = true; scene.add(ground);
 const hillMesh = new THREE.Mesh(new THREE.BufferGeometry(), groundMat); hillMesh.receiveShadow = true; hillMesh.frustumCulled = false; scene.add(hillMesh);
 function setLand(land) { showLand(landGeo(land).next().value, land); }
-function showLand(g, land) { if (land && hillMesh.userData.land === land.key) { g && g.dispose(); return; } hillMesh.geometry.dispose(); hillMesh.geometry = g; hillMesh.userData.land = land && land.key; LAND_U.uGrade.value = 1;  TERR.bake(); }
+// The lighting bakes read one continuous grid. Draw the same triangles in blocks
+// so the driver and each probe face can skip the ground behind them. Share
+// positions and normals, including edge vertices, across all blocks.
+function tileLand(g) {
+  for (const mesh of hillMesh.children) mesh.geometry.dispose();
+  hillMesh.clear();
+  hillMesh.layers.enable(0);
+  if (!g.index || g.index.count < 6*96*96) return;
+  const source = g.index.array, nx = source[1], nz = g.attributes.position.count / nx;
+  const xyz = g.attributes.position.array, nat = g.attributes.aNat.array;
+  hillMesh.layers.disable(0);
+  for (let z = 0; z < nz-1; z += 64) for (let x = 0; x < nx-1; x += 64) {
+    const w = Math.min(64,nx-1-x), h = Math.min(64,nz-1-z);
+    const indices = new source.constructor(w*h*6), tile = new THREE.BufferGeometry();
+    for (let row = 0; row < h; row++) {
+      const start = ((z+row)*(nx-1)+x)*6;
+      indices.set(source.subarray(start,start+w*6),row*w*6);
+    }
+    for (const name in g.attributes) tile.setAttribute(name,g.attributes[name]);
+    tile.setIndex(new THREE.BufferAttribute(indices,1));
+    // Include both ends of the reveal. Each row runs west to east.
+    let lo = Infinity, hi = -Infinity;
+    for (let row = 0; row <= h; row++) {
+      const start = (z+row)*nx+x;
+      for (let k = start; k <= start+w; k++) {
+        lo = Math.min(lo,xyz[3*k+1],nat[k]);
+        hi = Math.max(hi,xyz[3*k+1],nat[k]);
+      }
+    }
+    const i = 3*(z*nx+x), j = 3*((z+h)*nx+x+w);
+    tile.boundingBox = new THREE.Box3(new THREE.Vector3(xyz[i],lo,xyz[i+2]),new THREE.Vector3(xyz[j],hi,xyz[j+2])).expandByScalar(.02);
+    tile.boundingSphere = tile.boundingBox.getBoundingSphere(new THREE.Sphere());
+    const mesh = new THREE.Mesh(tile,groundMat);
+    mesh.receiveShadow = true;
+    mesh.matrixAutoUpdate = false;
+    mesh.intersectsFrustum = view => view.intersectsBox(tile.boundingBox);
+    hillMesh.add(mesh);
+  }
+}
+function showLand(g, land) { if (land && hillMesh.userData.land === land.key) { g && g.dispose(); return; } hillMesh.geometry.dispose(); hillMesh.geometry = g; tileLand(g); hillMesh.userData.land = land && land.key; LAND_U.uGrade.value = 1;  TERR.bake(); }
 // Hills cast shadows. The sun's shadow map covers 80 m round the car, and the land never went into it, so a hill lit
 // the valley behind it as if it weren't there. At dawn the sun is 4° up: a 40 m hill should throw a shadow 570 m long,
 // and that raking light across a valley is most of what a low sun looks like. Done once per land and sun, on the GPU:
@@ -2720,7 +2774,7 @@ const PHOTO = { look: [0.60, 1.10, 1.40], wb: 0.18 };
 const post = { dof: 1, dir: new THREE.Vector3(), blur: false, lastPos: new THREE.Vector3(), frame: 0, carPrev: new THREE.Matrix4(), inv: new THREE.Matrix4(), lastSpin: 0,
   lens: null, shutter: 0.5, blurCap: 56, barrel: 0, rush: 0, cut: false };
 // 2x MSAA: with the temporal pass resolving edges, 4x measured the same shimmer for 1 ms more (1920x1080, M4).
-post.rt = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: LOW ? 0 : 2, depthTexture: new THREE.DepthTexture(1, 1, THREE.FloatType) });
+post.rt = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: LOW ? 0 : 2, storeMultisampledDepthBuffer: !!context.getExtension('WEBGL_multisampled_render_to_texture'), depthTexture: new THREE.DepthTexture(1, 1, THREE.FloatType) });
 // Temporal anti-aliasing history: two targets swapped every frame. Glare runs on a 1/8-res target instead of generating 11 full-res HalfFloat mip levels every frame.
 post.taa = [0, 1].map(() => new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, depthBuffer: false, generateMipmaps: false, minFilter: THREE.LinearFilter }));
 post.glare = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, depthBuffer: false, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter });
@@ -2750,6 +2804,19 @@ post.linQuad = new THREE.FullScreenQuad(new THREE.ShaderMaterial({
   fragmentShader: 'precision highp float; uniform sampler2D tDepth; uniform float logF; ' + DW_GLSL + 'void main() { gl_FragColor = vec4(dW(texelFetch(tDepth, min(ivec2(gl_FragCoord.xy) * 2, textureSize(tDepth, 0) - 1), 0).r)); }',
   depthTest: false, depthWrite: false,
 }));
+// Both full-screen passes need last frame's position. Only pixels tagged
+// as cars need a model transform. Test from the last rival back to preserve
+// the original winner when two cars are inside the same four-metre radius.
+const MOTION_GLSL = `vec3 previousPoint(vec3 p, float car, bool mine, out bool known) {
+  known = true;
+  if (car <= .5) return p;
+  if (mine) return (carDelta * vec4(p,1.)).xyz;
+  for (int i=${OTHER_CARS}-1; i>=0; --i) {
+    if (distance(p,rivPos[i]) < 4.) return (rivDelta[i] * vec4(p,1.)).xyz;
+  }
+  known = false;
+  return p;
+}`;
 const DEPTH_GLSL = `uniform sampler2D tDepth; uniform float logF; uniform vec2 pInv, dRes, jitN;   // jitN: this frame's sub-pixel nudge (NDC)
     ${DW_GLSL}float viewW(vec2 uv) { return dW(texture2D(tDepth, uv).r); }   // depth -> view distance
     vec3 viewPos(vec2 uv, float w) { uv = (floor(uv * dRes) + .5) / dRes; return vec3((uv * 2. - 1. - jitN) * pInv * w, -w); }   // texel centre, so flat ground stays flat; minus the nudge, so motion vectors carry none of it`;
@@ -2759,7 +2826,11 @@ post.aoMat = new THREE.ShaderMaterial({
   uniforms: { dRes: { value: new THREE.Vector2(1, 1) }, tLin: { value: post.lin.texture }, pInv: { value: new THREE.Vector2(1, 1) } },
   vertexShader: QUAD_UV,
   fragmentShader: `precision highp float; varying vec2 vUv; uniform sampler2D tLin; uniform vec2 pInv, dRes;   // dRes: the half-size grid
-    vec3 viewPos(vec2 uv) { uv = (floor(uv * dRes) + .5) / dRes; float w = texture2D(tLin, uv).r; return vec3((uv * 2. - 1.) * pInv * w, -w); }
+    vec3 viewPos(vec2 uv) {
+      vec2 cell = floor(uv * dRes);
+      float w = texelFetch(tLin,clamp(ivec2(cell),ivec2(0),ivec2(dRes)-1),0).r;
+      return vec3(((cell+.5) / dRes * 2. - 1.) * pInv * w, -w);
+    }
     void main() {
       vec3 p = viewPos(vUv); float w = -p.z;
       if (w > 20000.) { gl_FragColor = vec4(1.); return; }
@@ -2806,6 +2877,7 @@ post.taaMat = new THREE.ShaderMaterial({
   vertexShader: QUAD_UV,
   fragmentShader: `precision highp float; varying vec2 vUv;
     uniform sampler2D tColor, tHist; uniform vec2 res; uniform mat4 prevVP, carDelta, rivDelta[${OTHER_CARS}]; uniform vec3 carPos, rivPos[${OTHER_CARS}]; uniform float reset, scale; ${DEPTH_GLSL}
+    ${MOTION_GLSL}
     vec3 tm(vec3 c) { return c / (1. + max(c.r, max(c.g, c.b))); }          // Karis: bounded, so bright specks weigh less
     vec3 itm(vec3 c) { return c / max(1e-4, 1. - max(c.r, max(c.g, c.b))); }
     vec3 yc(vec3 c) { return vec3(.25 * c.r + .5 * c.g + .25 * c.b, .5 * c.r - .5 * c.b, -.25 * c.r + .5 * c.g - .25 * c.b); }
@@ -2823,22 +2895,27 @@ post.taaMat = new THREE.ShaderMaterial({
       // weighted by how near it fell (a Gaussian on the distance in output pixels), and let history fill in the rest:
       // over 8 nudges every output pixel gets samples of its own. At scale 1 this is plain TAA.
       bool up = scale < .999; vec2 qi = vUv * dRes, jp = jitN * dRes * .5, ti = floor(qi + jp) + .5, cuv = up ? ti / dRes : vUv;
-      vec4 src = texture2D(tColor, cuv); if (!all(lessThan(src.rgb, vec3(1e5)))) src.rgb = vec3(0.);   // a bad pixel never enters the history
+      // The nine scene samples are texel centres. Fetch those exact taps
+      // directly, still filtering history and the no-history upscale.
+      ivec2 texel = ivec2(floor(up ? ti : qi)), hi = ivec2(dRes)-1;
+      vec4 src = texelFetch(tColor,clamp(texel,ivec2(0),hi),0); if (!all(lessThan(src.rgb, vec3(1e5)))) src.rgb = vec3(0.);   // a bad pixel never enters the history
+      // Issue history reads before the independent 3x3 moments.
+      float car = clamp(src.a - 1., 0., 1.), w0 = viewW(cuv);
+      vec3 P = up ? vec3((vUv * 2. - 1.) * pInv * w0, -w0) : viewPos(vUv, w0);
+      bool known;
+      vec4 q = prevVP * vec4(previousPoint(P,car,distance(P,carPos)<4.,known),1.);
+      vec2 puv = q.xy / q.w * .5 + .5;
+      vec3 hh = hist(puv), h = yc(tm(all(lessThan(hh, vec3(1e5))) ? hh : src.rgb));
       vec3 cur = yc(tm(src.rgb)), m1 = vec3(0.), m2 = vec3(0.);
       for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
         vec3 s = cur;
         if (x != 0 || y != 0) {
-          vec3 t9 = texture2D(tColor, cuv + vec2(float(x), float(y)) / dRes).rgb;
+          vec3 t9 = texelFetch(tColor,clamp(texel+ivec2(x,y),ivec2(0),hi),0).rgb;
           s = yc(tm(all(lessThan(t9, vec3(1e5))) ? t9 : vec3(0.)));
         }
         m1 += s; m2 += s * s;
       }
       vec3 mu = m1 / 9., sd = sqrt(abs(m2 / 9. - mu * mu));
-      float car = clamp(src.a - 1., 0., 1.), w0 = viewW(cuv);
-      vec3 P = up ? vec3((vUv * 2. - 1.) * pInv * w0, -w0) : viewPos(vUv, w0); mat4 D = carDelta; bool known = distance(P, carPos) < 4.;
-      if (car > .5 && !known) for (int i = 0; i < ${OTHER_CARS}; i++) if (distance(P, rivPos[i]) < 4.) { D = rivDelta[i]; known = true; }   // which car this pixel is on, and how it moved
-      vec4 q = prevVP * vec4(car > .5 && known ? (D * vec4(P, 1.)).xyz : P, 1.); vec2 puv = q.xy / q.w * .5 + .5;
-      vec3 hh = hist(puv), h = yc(tm(all(lessThan(hh, vec3(1e5))) ? hh : src.rgb));   // nor, if one got in, survives in it
       vec3 d = h - mu, e = sd * 1.25 + 1e-4; float sc = max(abs(d.x) / e.x, max(abs(d.y) / e.y, abs(d.z) / e.z)); if (sc > 1.) h = mu + d / sc;   // variance clip
       float moving = clamp(length((vUv - puv) * res) / 16., 0., 1.);
       float a = reset > .5 || puv.x < 0. || puv.y < 0. || puv.x > 1. || puv.y > 1. ? 1. : car > .5 && !known ? .5 : mix(.1, .3, moving);   // a car we can't follow keeps half its history
@@ -2913,6 +2990,7 @@ post.mat = new THREE.ShaderMaterial({
     ${film ? 'uniform vec2 filmSize, trim;' : 'const vec2 filmSize = vec2(1.), trim = vec2(0.);'}
     ${GRAIN}
     uniform vec4 disk[48];
+    ${MOTION_GLSL}
     vec4 tex0(vec2 u) { return texture2D(tColor, u); }
     vec2 toUv(mat4 vp, vec3 p) { vec4 q = vp * vec4(p, 1.); return q.xy / q.w * .5 + .5; }
     // Khronos PBR Neutral: colours below the shoulder come out as they went in, highlights roll off gently.
@@ -2982,9 +3060,9 @@ post.mat = new THREE.ShaderMaterial({
       vec2 vel = vec2(0.); float j = fract(52.9829189 * fract(dot(trim.x == 0. ? p : floor(screen * filmSize) + .5, vec2(.06711056, .00583715))));
       if (shutter > 0.) {
         vec3 P = viewPos(uv, w0);
-        bool mine = distance(P, carPos) < 4., known = mine; mat4 D = carDelta;
-        if (car > .5 && !mine) for (int i = 0; i < ${OTHER_CARS}; i++) if (distance(P, rivPos[i]) < 4.) { D = rivDelta[i]; known = true; }
-        vel = (uv - toUv(prevVP, car > .5 ? (D * vec4(P, 1.)).xyz : P)) * shutter * (car > .5 && !known ? 0. : 1.);
+        bool mine = distance(P, carPos) < 4., known;
+        vec3 old = previousPoint(P,car,mine,known);
+        vel = (uv - toUv(prevVP, old)) * shutter * (known ? 1. : 0.);
         // At speed the world's streaks stretch towards the edges of the frame, up to 3x at the rim flat out, as Burnout
         // and NFS do: the middle (and the car) stays crisp, the periphery, where people read their speed, rushes.
         // Blur everywhere would cost speed: strong full-frame blur lowered it in Holm 2017.
@@ -3131,14 +3209,43 @@ function reflPass() {
 // axle and LOD for the main camera only. Each wheel keeps its own caster so an off-camera
 // car still casts the same shadow. Ghost cars and the player's motion vectors stay independent.
 const wheelBatches = new Map(), wheelView = new THREE.Frustum(), wheelVP = new THREE.Matrix4(), batched = [];
+// All cars inside the compact shadow camera share their opaque depth
+// materials. Group by geometry (including body LOD), retaining its draw
+// groups for single-sided lamps. The skinned suspension stays independent.
+const shadowBatches = new Map(), packedCasters = [];
+function addCaster(mesh) {
+  if (!mesh.visible) return;
+  const caster = mesh.userData.caster || mesh;
+  if (!caster.castShadow || !caster.visible) return;
+  let group = shadowBatches.get(caster.geometry);
+  if (!group) {
+    group = new THREE.InstancedMesh(caster.geometry, caster.material, 4 * (OTHER_CARS + 1));
+    group.layers.set(CAR_SHADOW_LAYER);
+    group.castShadow = true;
+    group.frustumCulled = false;
+    group.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    group.count = 0;
+    scene.add(group);
+    shadowBatches.set(caster.geometry, group);
+  }
+  group.setMatrixAt(group.count++, caster.matrixWorld);
+  caster.castShadow = false;
+  packedCasters.push(caster);
+}
 function renderRaceScene() {
   if (!race || race.cars.length < 2) return renderer.render(scene, cam);
   cam.updateMatrixWorld();
   wheelView.setFromProjectionMatrix(wheelVP.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse));
   for (const c of race.cars) {
-    const m = c.mesh;
-    if (c === car || !m || !m.visible) continue;
+    const m = c === car ? carMesh : c.mesh;
+    if (!m || !m.visible) continue;
     m.updateMatrixWorld();
+    if (sun.shadow.map === packShadow) {
+      addCaster(m.userData.shell);
+      addCaster(m.userData.head);
+      for (const { wm } of m.userData.wheels) addCaster(wm);
+    }
+    if (c === car) continue;
     for (const { wm } of m.userData.wheels) {
       if (!wm.visible || !wm.userData.caster || !wheelView.intersectsObject(wm)) continue;
       let batch = wheelBatches.get(wm.geometry);
@@ -3152,8 +3259,12 @@ function renderRaceScene() {
     }
   }
   for (const batch of wheelBatches.values()) if (batch.count) { batch.visible = true; batch.instanceMatrix.needsUpdate = true; }
+  for (const batch of shadowBatches.values()) if (batch.count) { batch.visible = true; batch.instanceMatrix.needsUpdate = true; }
   try { renderer.render(scene, cam); }
   finally {
+    for (const caster of packedCasters) caster.castShadow = true;
+    packedCasters.length = 0;
+    for (const batch of shadowBatches.values()) { batch.visible = false; batch.count = 0; }
     for (const wm of batched) wm.layers.enable(0);
     batched.length = 0;
     for (const batch of wheelBatches.values()) { batch.visible = false; batch.count = 0; }
@@ -6712,7 +6823,7 @@ function props(geo, mat, L, out, shadow = true) {
   if (!geo.boundingSphere) geo.computeBoundingSphere();
   const spectators = mat.crowd;
   const tris = (geo.index ? geo.index.count : geo.attributes.position.count) / 3, reach = geo.boundingSphere.radius + geo.boundingSphere.center.length(), all = []; for (let o = 0; o < L.length; o += 8) all.push(o);
-  const limit = spectators ? 320 : TILE.tris / tris;
+  const limit = spectators ? 320 : (fixed && geo === PROP.box ? 6400 : TILE.tris) / tris;
   const minSpan = spectators ? 48 : TILE.min;   // cull a stand of fans independently of its neighbours
   const tile = offs => {
     let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity; for (const o of offs) { x0 = Math.min(x0, L[o]); x1 = Math.max(x1, L[o]); z0 = Math.min(z0, L[o + 2]); z1 = Math.max(z1, L[o + 2]); }
@@ -6757,6 +6868,7 @@ function props(geo, mat, L, out, shadow = true) {
       im.intersectsFrustum = tileInView;
     }
     bounds.radius = radius + .001;
+    im.matrixAutoUpdate = false;
     im.userData.tile = 2 * reach * big;   // the biggest thing in it, across (updateProbe)
     if (spectators) im.crowd = mat.crowd;
     im.castShadow = shadow; im.receiveShadow = true; if (mat.userData.depth) im.customDepthMaterial = mat.userData.depth; out.add(im);
@@ -11716,7 +11828,7 @@ function gateSign(keep) {
   }
   for (const x of [44,804]) for(let j=0;j<4;j++) for(let i=0;i<11;i++)
     if ((i+j)%2===0) g.fillRect(x+i*16,11+j*16,16,16);
-  g.font='italic 900 64px system-ui'; g.textAlign='center'; g.textBaseline='middle';
+  g.font='italic 700 64px "Spears Sans"'; g.textAlign='center'; g.textBaseline='middle';
   g.fillText(keep===1 ? 'FINISH' : 'TOP '+keep+' ADVANCE',512,42,545);
   const map = new THREE.CanvasTexture(canvas);
   map.colorSpace = THREE.SRGBColorSpace;
@@ -11827,7 +11939,7 @@ function coolDown() {
 }
 function finishRace() {
   const pos = standings(race).indexOf(car) + 1;
-  $('#resultsTrack').textContent = track.name + ' · ' + race.laps + ' laps · ' + FIELD_NAME[race.field];
+  $('#resultsTrack').textContent = track.name + ' · ' + race.laps + (race.laps === 1 ? ' lap · ' : ' laps · ') + FIELD_NAME[race.field];
   $('#resultsTitle').textContent = pos === 1 ? 'You won' : 'You finished P' + pos;
   const won = pos === 1 && WINS.indexOf(race.field) > WINS.indexOf((store.get(lapKey()) || {}).win);   // only a step up counts: a first win, or a first win against a faster field
   if (won) keep({ win: race.field });
@@ -12375,7 +12487,14 @@ const airMesh = (() => {
 // Each wisp is a soft camera-facing card that swells and fades as the mist spreads.
 const SPRAY = { n: LOW ? 600 : 1500, life: 1.1 };
 const spray = (() => {
-  const g = new THREE.InstancedBufferGeometry(); g.copy(new THREE.PlaneGeometry(1, 1)); g.instanceCount = 0;
+  // Spray is zero outside the radius-.5 disc. An enclosing octagon
+  // keeps the full disc while avoiding the transparent corners of each quad.
+  const g = new THREE.InstancedBufferGeometry(), b = Math.SQRT1_2 - .5;
+  g.setAttribute('position', new THREE.Float32BufferAttribute([
+    -.5,-b,0, -b,-.5,0, b,-.5,0, .5,-b,0, .5,b,0, b,.5,0, -b,.5,0, -.5,b,0
+  ],3));
+  g.setIndex([0,1,2, 0,2,3, 0,3,4, 0,4,5, 0,5,6, 0,6,7]);
+  g.instanceCount = 0;
   g.setAttribute('inst', new THREE.InstancedBufferAttribute(new Float32Array(SPRAY.n * 4), 4)); g.setAttribute('alpha', new THREE.InstancedBufferAttribute(new Float32Array(SPRAY.n), 1));
   const m = new THREE.ShaderMaterial({
     uniforms: { ...OVER, ...FLOOD.u, uFlood: TOD.u.uFlood },
@@ -12384,6 +12503,8 @@ const spray = (() => {
       void main() {
         vec4 mv = viewMatrix * vec4(inst.xyz, 1.);
         vW = -mv.z;
+        // At night the entire jet fades to zero within 35 cm.
+        if (uFlood == 1. && vW <= .35) { gl_Position = vec4(2.,2.,2.,1.); return; }
         // Tyre jets spread sideways before they billow up. Shrink the actual
         // cards to match and soften the wake when the camera crosses a plume.
         float billow = smoothstep(.6, 3.5, inst.w);
@@ -12514,6 +12635,7 @@ function wetTarmac(mat) {
             }
             edge = min(uv, 1. - uv);
             float weight = smoothstep(-.65, -.08, gap) * smoothstep(0., .065, min(edge.x, edge.y));
+            if (weight == 0.) return base;
             vec4 hitCar = textureLod(tRoadView, uv, 0.);
             // Only bodywork and wheels carry a motion tag above one.
             weight *= smoothstep(1., 2., hitCar.a) * (1. - smoothstep(4., 8., t));
@@ -12529,7 +12651,9 @@ function wetTarmac(mat) {
       if (uWet > 0.) {
         float wW = texture2D(tWater, vec2(vUv.x, vUv.y * uWaterV)).r * 4.;                  // mm of water, texture included
         float wS = clamp(wW / .7, 0., 1.), wF = max(0., wW - .7);                           // damp share, film above the texture
-        float pud = smoothstep(.1, .7, wF + (fbm(vWorld.xz / 2.7) - .5) * .7);               // a film gathers in the surface's low spots first
+        // Noise moves the film threshold by at most .35 mm. At full
+        // saturation every possible value yields exactly the same mirror.
+        float pud = wF > 1.05 ? 1. : smoothstep(.1, .7, wF + (fbm(vWorld.xz / 2.7) - .5) * .7);               // a film gathers in the surface's low spots first
         diffuseColor.rgb *= mix(1., .55, sqrt(wS)) * mix(1., .75, pud);                     // wet asphalt is about half as bright
         roughnessFactor = mix(roughnessFactor, mix(.32, .04, pud), wS);
         normal = normalize(mix(normal, nonPerturbedNormal, max(pud, wS * .6)));              // water fills the grain: a flat mirror
