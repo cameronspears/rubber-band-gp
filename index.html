@@ -3,7 +3,8 @@
 <title>Rubber Band GP</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="preload" href="textures/grid-dawn.jpg" as="image">
+<link rel="preload" href="textures/grid-storm.webp" as="image" media="(width > 760px)">
+<link rel="preload" href="textures/grid-storm-small.webp" as="image" media="(width <= 760px)">
 <link rel="stylesheet" media="print" onload="this.media='all'" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible+Mono:wght@500;700&family=Atkinson+Hyperlegible+Next:wght@400;600;800&display=swap">
 <style>
 /* Layout: full-screen 3D scene, HUD pinned to corners, one card for menus. Single dark HUD look by choice. */
@@ -194,6 +195,7 @@ body.touch #help { display: none; }
 @media (prefers-reduced-motion: reduce) { .btn, #msg, #help, #tach path, .opt { transition: none; } }
 /* The grid stays in place from first paint through race selection. */
 #pickCard {
+  --grid-photo: url(textures/grid-storm.webp);
   --gutter: max(5vw,env(safe-area-inset-left),24px);
   inset: 0; width: 100%; height: 100%; max-height: none; padding: 0; gap: 0;
   grid-template: 1fr auto / minmax(0,1fr); isolation: isolate; background: var(--panel-solid);
@@ -201,7 +203,7 @@ body.touch #help { display: none; }
 #pickCard::before {
   content: ""; position: fixed; inset: 0; z-index: -1;
   background: linear-gradient(90deg,var(--panel-solid),transparent 62%),
-    linear-gradient(0deg,var(--panel-solid),transparent 36%),url(textures/grid-dawn.jpg) 62% center/cover;
+    linear-gradient(0deg,var(--panel-solid),transparent 36%),var(--grid-photo) 59% center/cover;
 }
 #lobby { align-self: center; padding: 32px 0 32px var(--gutter); width: clamp(324px,27vw,424px); }
 #pickTitle {
@@ -279,11 +281,22 @@ body.touch #help { display: none; }
   #bandBar { gap: 12px; flex-wrap: wrap; }
   #bandBar .btn { padding: 0 8px; font-size: 14px; }
 }
+@media(min-width: 761px) and (1/1 < aspect-ratio < 8/5) {
+  #pickCard::before {
+    background: linear-gradient(90deg,var(--panel-solid),transparent 62%),
+      linear-gradient(var(--panel-solid),transparent 18%,transparent 70%,var(--panel-solid)),
+      var(--grid-photo) center / 100% auto no-repeat;
+    height: 56.25vw; top: calc(50% - 28.125vw);
+  }
+}
+@media(max-width: 760px) { #pickCard { --grid-photo: url(textures/grid-storm-small.webp); } }
 @media(max-width: 760px), (max-aspect-ratio: 1/1) {
   #pickCard { --gutter: max(16px,5vw); --photo: min(112vw,52vh); grid-template-rows: 1fr auto; }
   #pickCard::before {
     position: absolute; inset: 0 0 auto; height: var(--photo);
-    background: linear-gradient(0deg,var(--panel-solid),transparent 34%),linear-gradient(120deg,var(--panel-solid),transparent 58%),url(textures/grid-dawn.jpg) 62% center/cover;
+    background: linear-gradient(0deg,var(--panel-solid),transparent 24%),
+      linear-gradient(var(--panel-solid) max(0%,calc(100% - 84vw)),transparent 58%),
+      linear-gradient(120deg,var(--panel-solid),transparent 44%),var(--grid-photo) 90% bottom / 150% auto no-repeat;
   }
   #lobby { display: grid; grid-template-rows: 1fr auto auto; align-self: stretch; padding: max(20px,env(safe-area-inset-top)) var(--gutter) clamp(16px,4vh,40px); width: auto; }
   #pickTitle { font-size: clamp(34px,10.5vw,68px); align-self: start; min-height: 0; transform-origin: left top; }
@@ -320,7 +333,7 @@ body.touch #help { display: none; }
 }
 @media(max-height: 540px) and (orientation: landscape) {
   #pickCard { grid-template: auto / 1fr minmax(190px,30vw); align-content: stretch; }
-  #pickCard::before { height: 100%; background: linear-gradient(90deg,var(--panel-solid),transparent 70%),url(textures/grid-dawn.jpg) center/cover; }
+  #pickCard::before { height: 100%; background: linear-gradient(90deg,var(--panel-solid),transparent 70%),var(--grid-photo) center/cover; }
   #lobby { display: block; align-self: center; padding: 12px 4vw; width: min(320px,48vw); }
   #pickTitle { min-height: 0; font-size: 32px; }
   #pickTitle br, #lobby .sub, #bandBar .opt .lab { display: none; }

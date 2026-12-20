@@ -6,7 +6,9 @@ import { readFileSync, writeFileSync } from 'node:fs';
 // live intervals only. Rows contain callback time, race time, metres, scene width,
 // visible rain, spray count, render number, output scale, rAF stamp, callback
 // age and grid size. The renderer runs just before each live sample.
-const match=process.env.MATCH;
+// node tools/storm-drive.mjs grid <file.png> renders the menu photograph.
+const grid=process.argv[2]==='grid', match=process.env.MATCH;
+if(grid && !process.argv[3]) throw Error('Choose a PNG output path');
 const capture=process.argv[2]==='capture', profile=process.argv[2]==='profile';
 const server=createServer((req,res)=>{
   const path=new URL(req.url,'http://localhost').pathname;
@@ -24,8 +26,12 @@ try {
   const {send,ev,until}=browser;
   await send('Emulation.setFocusEmulationEnabled',{enabled:true});
   await send("Page.enable");
+  if(grid){
+    await send('Emulation.setDeviceMetricsOverride',{width:3840,height:2160,deviceScaleFactor:1,mobile:false});
+    await send('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'reduce'}]});
+  }
   await send('Page.addScriptToEvaluateOnNewDocument',{source:`
-    if (${!!match}) {let seed=123456; Math.random=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);}
+    if (${!!match||grid}) {let seed=123456; Math.random=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);}
     localStorage.setItem('rbgp-line','false');
     localStorage.setItem('rbgp-aids','"some"');
     localStorage.setItem('rbgp-tod','"night"');
@@ -43,7 +49,37 @@ try {
   const info=await ev(`({venue:track.venue,seed,weather,tod:TOD.name,showLine,aids,grid:race.cars.length,start:race.cars.indexOf(car)+1,viewport:[innerWidth,innerHeight,devicePixelRatio],gpu:(g=>g.getParameter(g.getExtension('WEBGL_debug_renderer_info').UNMASKED_RENDERER_WEBGL))(renderer.getContext())})`);
   console.log(info);
   if(info.grid!==8||info.start!==8||info.showLine||info.weather!=='storm'||info.tod!=='night'||info.venue!=='city') throw Error('Wrong scene');
-  if(capture){
+  if(grid){
+    // Freeze the grid, then let the real reflections and temporal filter settle.
+    await ev('window.requestAnimationFrame=()=>0;true');
+    await new Promise(resolve=>setTimeout(resolve,600));
+    const png=await ev(`(()=>{
+      if(SKYV.job) skyTick(Infinity);
+      SKYV.u.uSkyFade.value=1;
+      gov.min=gov.max=gov.pr=1;
+      resize();
+      const m=carMesh.userData.body.matrixWorld;
+      const at=(x,y,z)=>new THREE.Vector3(x,y,z).applyMatrix4(m);
+      cam.up.set(0,1,0);
+      cam.position.copy(at(7.4,.73,-3.4));
+      camLook.copy(at(0,.6,0));
+      cam.lookAt(camLook);
+      cam.fov=31;
+      cam.updateProjectionMatrix();
+      cam.rotateY(Math.atan(.45/cam.projectionMatrix.elements[0]));
+      cam.updateMatrixWorld(true);
+      post.lens={f:.043,N:2.2,s:7.3};
+      post.blur=false;
+      weatherLook(.5);
+      post.mat.uniforms.exposure.value*=2.9;
+      post.cut=post.taaReset=true;
+      for(let i=0;i<24;i++) drawFrame();
+      if(post.rt.width!==3840 || post.rt.height!==2160 || renderer.getContext().isContextLost())
+        throw Error('Could not draw the full 4K frame');
+      return renderer.domElement.toDataURL('image/png').split(',')[1];
+    })()`);
+    writeFileSync(process.argv[3],Buffer.from(png,'base64'));
+  } else if(capture){
     // Pause only the animation clock at lights out. Real arrow events go through readInput.
     await ev(`(()=>{
       const raf=requestAnimationFrame;
@@ -93,7 +129,7 @@ try {
     writeFileSync(process.env.LOG||'evidence/drive.json',JSON.stringify(log));
     if(log.at(-1).d<320 || log.at(-1).impact || Math.max(...log.map(f=>Math.abs(f.lat)))>8 || Math.max(...log.map(f=>f.slip))<5) throw Error('Slide recovery failed');
   }
-  if(!capture){
+  if(!capture && !grid){
     await ev(`(()=>{
       const d={...race.cars[2].drv,r:rng(142),cool:1,off:car.lat-track.LO[car.idx],side:0};
       newLap(track,d);
@@ -136,7 +172,7 @@ try {
       }
     }
   }
-  if(!capture && !match){
+  if(!capture && !match && !grid){
     const sample=await ev(`new Promise(resolve=>{
       const frames=[];
       function tick(t){
