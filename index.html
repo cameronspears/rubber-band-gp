@@ -3049,7 +3049,7 @@ post.mat = new THREE.ShaderMaterial({
     wc: { value: [0, 1, 2, 3].map(() => new THREE.Vector3()) }, wa: { value: [0, 1, 2, 3].map(() => new THREE.Vector3()) } },
   vertexShader: QUAD_UV,
   fragmentShader: `precision highp float;
-    uniform sampler2D tColor, tGlare, tAO; uniform vec2 res; uniform float coastRace, sharp, background, exposure, shutter, spin, seed, focus, aperture, cocMax, blurCap, barrel, rush, wb; uniform vec3 grade; uniform mat4 prevVP, carDelta, curVP, rivDelta[${OTHER_CARS}]; uniform vec3 carPos, rivPos[${OTHER_CARS}], wc[4], wa[4]; varying vec2 vUv; ${DEPTH_GLSL}
+    uniform sampler2D tColor, tGlare, tAO; uniform vec2 res; uniform float gpuFilm, coastRace, sharp, background, exposure, shutter, spin, seed, focus, aperture, cocMax, blurCap, barrel, rush, wb; uniform vec3 grade; uniform mat4 prevVP, carDelta, curVP, rivDelta[${OTHER_CARS}]; uniform vec3 carPos, rivPos[${OTHER_CARS}], wc[4], wa[4]; varying vec2 vUv; ${DEPTH_GLSL}
     ${film ? 'uniform vec2 filmSize, trim;' : 'const vec2 filmSize = vec2(1.), trim = vec2(0.);'}
     ${GRAIN}
     uniform vec4 disk[48];
@@ -3207,11 +3207,12 @@ post.mat = new THREE.ShaderMaterial({
       c = mix(c,vec3(1.),.81*smoothstep(1.08,5.4,peak));
       vec2 v = (uv - .5) * vec2(res.x / res.y, 1.); c *= 1. - (.22 + .25 * rush) * smoothstep(.45 - .15 * rush, 1.15, length(v));   // natural lens falloff, closing in at speed so the eye goes down the road
       c = mix(c * 12.92, 1.055 * pow(c, vec3(1. / 2.4)) - .055, step(.0031308, c));   // linear -> sRGB
-      if (trim.x == 0.) c = grain(c);
+      if (trim.x == 0. && gpuFilm == 0.) c = grain(c);
       gl_FragColor = vec4(c, 1.);
     }`,
   depthTest: false, depthWrite: false,
 });
+post.mat.uniforms.gpuFilm = {value:0};
 post.quad = new THREE.FullScreenQuad(post.mat);
 post.mat.uniforms.rivDelta = post.taaMat.uniforms.rivDelta; post.mat.uniforms.rivPos = post.taaMat.uniforms.rivPos;   // one copy of every rival's motion, read by both passes
 // The harbour's mirror (see REFL): the game camera reflected in the water's plane, a proper rotation (so faces keep
@@ -3394,6 +3395,21 @@ function updateSpectators() {
     im.customDepthMaterial = im.material.userData.depth;
   }
 }
+// Opt in with ?webgpu before the track hash. A device failure returns the
+// entire finish to the original path, including the weather and film grain.
+let raceGPU = null;
+function gpuFailure(error) {
+  console.error('WebGPU finish:', error.message || error);
+  raceGPU?.view.remove();
+  raceGPU = null;
+}
+if (new URLSearchParams(location.search).has('webgpu')) {
+  const script=document.createElement('script');
+  script.src='lib/race-gpu.js';
+  script.onload=()=>createRaceGPU(gpuFailure).then(g=>raceGPU=g).catch(gpuFailure);
+  script.onerror=()=>gpuFailure('Could not load race-gpu.js');
+  document.head.append(script);
+}
 function drawFrame() {
   // Keep the smaller canvas until we leave the racing camera.
   const ratio = renderer.getPixelRatio();
@@ -3511,9 +3527,22 @@ function drawFrame() {
     trim.value.set(Math.round(.10 * x), Math.round(.07 * y));
     film.setSize(x - 2 * trim.value.x, y - 2 * trim.value.y);
   } else if (film) trim.value.set(0, 0);
+  const nativeFinish = raceGPU && !selective && (phase==='racing' || phase==='replay');
+  U.gpuFilm.value = nativeFinish ? 1 : 0;
   renderer.setRenderTarget(selective ? film : null); post.quad.render(renderer);
   if (selective) { renderer.setRenderTarget(null); finishFilm.render(renderer); }
-  drawWeather();
+  if (nativeFinish) {
+    try { raceGPU.draw(); }
+    catch (error) {
+      gpuFailure(error);
+      U.gpuFilm.value=0;
+      post.quad.render(renderer);
+      drawWeather();
+    }
+  } else {
+    if (raceGPU) raceGPU.view.hidden=true;
+    drawWeather();
+  }
   post.lastPos.copy(cam.position);
 }
 // gov.mode, one owner (governRes), each mode ends on its own:

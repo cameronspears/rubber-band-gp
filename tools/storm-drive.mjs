@@ -8,6 +8,8 @@ import { readFileSync, writeFileSync } from 'node:fs';
 // visible rain, spray count, render number, output scale, rAF stamp, callback
 // age and grid size. The renderer runs just before each live sample.
 // node tools/storm-drive.mjs grid <file.png> renders the menu photograph.
+// WEBGPU=1 requires a hardware WebGPU finish and fails on fallback.
+const webgpu=process.env.WEBGPU==='1';
 const grid=process.argv[2]==='grid', match=process.env.MATCH;
 // MATCH=/path/prefix node tools/storm-drive.mjs replay [night|day|sunset]
 // Exercise Watch Replay itself, including the handoff from the opening shot.
@@ -52,7 +54,7 @@ try {
     localStorage.setItem('rbgp-aids','"some"');
     localStorage.setItem('rbgp-tod','"${hour}"');
   `});
-  await send('Page.navigate',{url:'http://127.0.0.1:'+server.address().port+'/#'+course});
+  await send('Page.navigate',{url:'http://127.0.0.1:'+server.address().port+(webgpu?'/?webgpu#':'/#')+course});
   await until("typeof phase!=='undefined' && phase==='pick'",40000);
   await ev("document.getElementById('dropBtn').click()");
   await until("phase==='track'",120000);
@@ -64,6 +66,10 @@ try {
   await until("phase==='countdown'",60000);
   const info=await ev(`({venue:track.venue,seed,weather,tod:TOD.name,showLine,aids,grid:race.cars.length,start:race.cars.indexOf(car)+1,viewport:[innerWidth,innerHeight,devicePixelRatio],gpu:(g=>g.getParameter(g.getExtension('WEBGL_debug_renderer_info').UNMASKED_RENDERER_WEBGL))(renderer.getContext())})`);
   console.log(info);
+  if(webgpu){
+    if(!await ev('!!raceGPU')) throw Error('WebGPU unavailable '+errors.join(' '));
+    console.log('WebGPU',await ev('raceGPU.adapter'));
+  }
   if(info.grid!==8||info.start!==8||info.showLine||info.weather!==(wet?'storm':'dry')||info.tod!==hour||info.venue!==(hour==='sunset'?'parkland':'city')) throw Error('Wrong scene');
   if(grid){
     // Freeze the grid, then let the real reflections and temporal filter settle.
@@ -174,10 +180,15 @@ try {
         Math.random=rng(25);
         gov.pr=gov.min; gov.hz=120; gov.hold=Infinity; resize();
         last=0; worldTime.value=0; post.frame=0; carAcc=1e-7;
+        window.raceView=()=>{
+          if(!${webgpu}) return canvas;
+          if(!raceGPU || raceGPU.view.hidden) throw Error("WebGPU inactive");
+          return raceGPU.view;
+        };
         window.toDistance=metres=>{
           for(let i=0;i<2500 && car.dist<metres;i++) frame(last+1000/120);
           if(car.dist<metres||rainMesh.visible!==${wet}||race.cars.length!==8) throw Error('Missed scene');
-          return [car.dist,post.frame,post.rt.width,canvas.width,spray.mesh.geometry.instanceCount,canvas.toDataURL()];
+          return [car.dist,post.frame,post.rt.width,canvas.width,spray.mesh.geometry.instanceCount,raceView().toDataURL()];
         }
       })()`);
       if(replayCheck){
@@ -193,7 +204,7 @@ try {
             for(let j=0;j<4;j++) frame(last+1000/120);
             if(phase!=='replay'||!Number.isFinite(cam.position.x)||race.cars.length!==8) throw Error('Replay failed');
             return [[replay.t,TV.shot.kind,car.wet,spray.mesh.geometry.instanceCount,rainMesh.visible],
-              canvas.toDataURL('image/jpeg',.97)];
+              raceView().toDataURL('image/jpeg',.97)];
           })()`);
           shots.push(state);
           writeFileSync(match+'-'+i+'.jpg',Buffer.from(jpeg.split(',')[1],'base64'));
@@ -210,7 +221,7 @@ try {
             for(let j=0;j<1200 && car.dist<track.len*fraction;j++) frame(last+1000/30);
             if(car.dist<track.len*fraction || race.cars.length!==8) throw Error('Missed lap sample');
             const pose=[car.dist,car.vx,car.idx,...race.cars.map(c=>[c.x,c.z,c.h])];
-            const view=canvas.toDataURL('image/jpeg',.96);
+            const view=raceView().toDataURL('image/jpeg',.96);
             if(!side) return [pose,view];
             const pos=cam.position.clone(),rot=cam.quaternion.clone(),fov=cam.fov;
             const t=track,i=(car.idx+Math.round(10/t.ds))%t.M;
@@ -221,7 +232,7 @@ try {
             cam.fov=47;cam.updateProjectionMatrix();cam.updateMatrixWorld(true);
             post.cut=post.taaReset=true;post.blur=false;
             for(let k=0;k<8;k++)drawFrame();
-            const detail=canvas.toDataURL('image/jpeg',.96);
+            const detail=raceView().toDataURL('image/jpeg',.96);
             cam.position.copy(pos);cam.quaternion.copy(rot);cam.fov=fov;
             cam.updateProjectionMatrix();cam.updateMatrixWorld(true);post.cut=post.taaReset=true;
             return [pose,view,detail];
@@ -246,7 +257,7 @@ try {
             if(rainMesh.visible!==${wet} || !!spray.mesh.geometry.instanceCount!==${wet} || race.cars.length!==8)
               throw Error('Incorrect weather or missing car');
             return [[race.t,car.dist,...race.cars.map(c=>[c.x,c.y,c.z,c.h,c.vx,c.vy])],
-              canvas.toDataURL('image/jpeg',.96)];
+              raceView().toDataURL('image/jpeg',.96)];
           })()`);
           poses.push(state);
           writeFileSync(match+'-'+i+'.jpg',Buffer.from(jpeg.split(',')[1],'base64'));
@@ -268,13 +279,14 @@ try {
       const frames=[];
       function tick(t){
         if(phase==='racing' && post.frame!==frames.at(-1)?.[6]){
-          frames.push([performance.now(),race.t,car.dist,post.rt.width,rainMesh.visible,spray.mesh.geometry.instanceCount,post.frame,renderer.getPixelRatio(),t,performance.now()-last, race.cars.length]);
+          frames.push([performance.now(),race.t,car.dist,post.rt.width,rainMesh.visible,spray.mesh.geometry.instanceCount,post.frame,renderer.getPixelRatio(),t,performance.now()-last, race.cars.length${webgpu?",raceGPU?.frames":""}]);
           if(car.dist>=${lap?'track.len':profile?155:320}||race.t>${lap?240:20}) return resolve(frames);
         }
         requestAnimationFrame(tick)
       }
       requestAnimationFrame(tick)
     })`);
+    if(webgpu && sample.some((f,i)=>!f[11] || (i && f[11]!==sample[i-1][11]+1))) throw Error('WebGPU dropped a frame '+errors.join(' '));
     if(lap && sample.at(-1)[2]<await ev('track.len')) throw Error('Lap not complete');
     if(profile) {
       const bench=readFileSync(new URL('./frame-bench.mjs',import.meta.url),'utf8');
