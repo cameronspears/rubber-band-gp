@@ -1381,6 +1381,16 @@ The median gap between browser updates fell from 9.7 to 9.0 ms. The slow frames 
 
 [Read the city measurements](city-frames.csv), [compare the earlier lighting test](turn-one.csv) or [inspect the test](../tools/storm-drive.mjs).
 
+#### Earlier lighting test
+
+The game now stops resending lighting and position data that the graphics chip already has. We kept all eight cars, rain, spray, reflections and shadows.
+
+In Chrome on an M4 Mac, we ran the same city corner three times per version at 1470 × 836 and 2× resolution. We measured the time between frames from 80 to 280 metres after the start on S-25. With the frame limit off, 95% of frames took at most 19.9 ms before the change and 17.4 ms after. The slowest took 30.8 ms before and 27.2 ms after.
+
+After the change, with the frame limit off, we missed the 8.33 ms target for 120 fps on 1,227 of 2,137 frames. With normal browser settings, the median time between frames was still 16.7 ms. These intervals measure when the browser ran the game, not when the display showed each frame.
+
+[Read every frame time](turn-one.csv) or [inspect the test](../tools/storm-drive.mjs).
+
 ### The title picture
 
 The [camera tool](../tools/storm-drive.mjs) stops the cars on the wet city grid at night. It places the camera low in front of the car, brightens the exposure and renders 24 frames so the reflections settle. It saves the last frame at 3840 × 2160. The menu uses a still image.
