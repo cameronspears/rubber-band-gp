@@ -10,7 +10,7 @@ Every band is new, so a lap time on its own means nothing. What does mean someth
 
 Seven rivals stand between you and the limit, from Lars Pimm (16% off) to Marta Snell (1.5% off). Beat a rival's pace on 3 different bands to pass them. The track screen shows the next rival's time on that band, and in Solo their ghost races you. Following the braking line perfectly gets you past the first two. After that you have to brake later than the line. Clean laps only, and rewound laps don't count. Your pace on the start screen is the average of your 5 best bands.
 
-**How hard the rivals are.** Pick Solo (a time trial against a ghost), Club (easy) or Pro (the fastest) under **Rivals**, in **Settings** on the start screen or on the track screen before you race. Settings also holds driving aids and the gearbox, so everything you set once is in one place.
+**Rivals.** Choose Club for an easier race or Pro for faster opponents. Open **Settings** on the start screen or **Race setup** after a standard drop. You can also change the gearbox and driving aids there.
 
 **Today's band** is the same track for everyone each day. Set a clean lap and share your result: a row of squares showing which rivals you beat, with no spoilers.
 

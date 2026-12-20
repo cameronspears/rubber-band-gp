@@ -36,6 +36,8 @@ Choose **Standard race** to race all seven rivals to the finish. In **Knockout**
 
 The game now skips duplicate lighting and position updates. [See the frame times for eight cars in a night storm](docs/how-its-made.md#turn-one-in-a-storm).
 
+On a phone, tap **Race setup** after the band lands to change the weather, time of day or driving aids. Tap it again to see the track stats.
+
 ## The chase
 
 Every band is new, so a lap time on its own means nothing. Instead the game works out the fastest the car could go round each band, in that weather. How far your lap is off that limit is your **pace**, and it reads the same on every band.
