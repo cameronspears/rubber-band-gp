@@ -845,7 +845,7 @@ const lampHalo = new THREE.ShaderMaterial({
       #include <logdepthbuf_fragment>
       float r=dot(radial,radial);
       float v=max(0.,1.-r);
-      gl_FragColor=vec4(vec3(.76,.88,1.) * (.032+.06*cover) * falloff * v*v/(.028+r),0.);
+      gl_FragColor=vec4(mix(vec3(.76,.88,1.),vec3(1.55,.76,.29),cover) * (.032+.085*cover) * falloff * v*v/(.028+r),0.);
     }`
 });
 function lightHalos(heads,group) {
@@ -1017,6 +1017,28 @@ sun.shadow.mapSize.setScalar(LOW ? 1024 : 4096);   // 4096: 3.9 cm a texel over 
   depthTexture.minFilter = depthTexture.magFilter = THREE.LinearFilter;
   sun.shadow.map = new THREE.WebGLRenderTarget(x, y, { format: THREE.RedFormat, depthTexture });
 }
+// Only cars cast at night. When they fit in 80 m, use a quarter of the
+// shadow pixels at the exact same 3.9 cm spacing. Keep both targets so
+// overtaking, camera changes and rewinds don't trigger allocations.
+const fullShadow = sun.shadow.map;
+const packShadow = LOW ? null : fullShadow.clone();
+if (packShadow) packShadow.setSize(2048,2048);
+function fitPackShadow(cars) {
+  let x0=Infinity, x1=-Infinity, z0=Infinity, z1=-Infinity;
+  for (const c of cars) {
+    x0=Math.min(x0,c.x); x1=Math.max(x1,c.x);
+    z0=Math.min(z0,c.z); z1=Math.max(z1,c.z);
+  }
+  const x=(x0+x1)*.5, z=(z0+z1)*.5;
+  // Leave room for wings and interpolation, even when the sun axes
+  // run diagonally across the pack. Hysteresis avoids switching at the edge.
+  const limit=sun.shadow.map===packShadow ? 35 : 32;
+  for (const c of cars) {
+    if (Math.abs(c.y-car.y)>10 || (c.x-x)**2+(c.z-z)**2>limit*limit) return false;
+  }
+  aimSun(x,z,40,60,car.y,packShadow);
+  return true;
+}
 // r187 honours a shadow camera with additional layers. Layer 2 holds depth-only car meshes.
 const CAR_SHADOW_LAYER = 2;
 sun.shadow.camera.layers.enable(CAR_SHADOW_LAYER);
@@ -1027,8 +1049,13 @@ let sunR = 0;
 // The light sits just above the tallest caster (h), so the depth range is tight and the bias stays a few centimetres:
 // shadows start right at the foot of whatever casts them instead of floating a metre or two away.
 let sunH = 0;
-function aimSun(x, z, r, h = 60, y = 0) {
-  r = 64 * 1.25 ** Math.ceil(Math.log(Math.max(64, r) / 64) / Math.log(1.25));   // quantised, so the texel grid holds still
+function aimSun(x, z, r, h = 60, y = 0, target = fullShadow) {
+  if (sun.shadow.map !== target) {
+    sun.shadow.map = target;
+    sun.shadow.mapSize.setScalar(target.width);
+    sunR = 0;
+  }
+  if (target === fullShadow) r = 64 * 1.25 ** Math.ceil(Math.log(Math.max(64, r) / 64) / Math.log(1.25));   // quantised, so the texel grid holds still
   h = 60 * 2 ** Math.ceil(Math.log2(Math.max(60, h) / 60));
   const c = sun.shadow.camera, texel = 2 * r / sun.shadow.mapSize.x, dist = h / SUN_DIR.y + r;
   if (r !== sunR || h !== sunH) { sunR = r; sunH = h; c.left = c.bottom = -r; c.right = c.top = r; c.near = 1; c.far = dist + 1.5 * r; c.updateProjectionMatrix(); sun.shadow.normalBias = texel * 1.5; sun.shadow.bias = -0.04 / (c.far - c.near); TOD.u.uSunPen.value.set(c.far - c.near, 1 / texel, clamp(0.9 / texel, 1.5, 12), 0); }
@@ -1755,6 +1782,27 @@ function lit(mat, key, frag, moving, rough) {   // moving: 1 the car body, 2 its
         + 'if (tunM > 0.) for (int i = 0; i < 24; i++) { vec4 lp = uLampP[i]; if (lp.w <= 0.) continue; vec3 Lw = lp.xyz - vWorld; float d2 = max(dot(Lw, Lw), .5); vec3 l = Lw * inversesqrt(d2);\n'
         + '  IncidentLight il; il.direction = normalize((viewMatrix * vec4(l, 0.)).xyz); il.color = uLamp * (lp.w * tunM * 7. * (.25 + .75 * clamp(l.y, 0., 1.)) / d2); il.visible = true; RE_Direct(il, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight); }\n'
         + `iblIrradiance = mix(iblOpen, skyE, skyW) * (1. - .97 * tunM); radiance = radiance * (1. - .85 * tunM * ${LV}) + tunM * uLamp * .2 * ${LV}; irradiance = irradiance * (1. - .97 * tunM) + tunM * uLamp * .45 + uFlood * (fldE * uFloodC + localLight * vec3(1.36,1.39,1.44)) * (1. - tunM);   // one dial for sky fill; tunnel lamps; floodlight bounce\n#include <lights_fragment_end>`);
+    // A wet surface reflects the overhead strip of floodlights even between
+    // probe updates. Use the same light map as the road. Keep tread grooves
+    // matte and let the damp tyre shoulders and body catch the strongest glints.
+    if (key === 'paint' || key === 'carbon' || key === 'wheel') {
+      sh.fragmentShader = sh.fragmentShader.replace('#include <lights_physical_fragment>', `
+        float rainFilm = uCover * uFlood;
+        float filmGloss = 1. - smoothstep(.65, .85, roughnessFactor);
+        roughnessFactor *= 1. - .48 * rainFilm * filmGloss;
+        #include <lights_physical_fragment>`)
+        .replace('#include <opaque_fragment>', `
+          if (rainFilm > .01) {
+            vec3 skyRay = inverseTransformDirection(reflect(-geometryViewDir, geometryNormal), viewMatrix);
+            float grazing = 1. - saturate(dot(geometryNormal, geometryViewDir));
+            float strip = 1. - smoothstep(.0, .23, abs(skyRay.y - .67));
+            float coat = .036 + .33 * pow4(grazing);
+            float energy = rainFilm * filmGloss * (1. - tunM) * min(fldE, 1.6);
+            outgoingLight += vec3(.73,.84,1.) * energy * coat *
+              (smoothstep(-.15, .45, skyRay.y) + 3.5 * strip * strip);
+          }
+          #include <opaque_fragment>`);
+    }
     // Opaque surfaces tell the finishing pass how much of their light is sky fill (alpha = 1 - share), so ambient
     // occlusion darkens only that part: a sunlit wall stays sunlit right down to its foot, its shady side does not.
     if (!mat.transparent) sh.fragmentShader = sh.fragmentShader.replace('#include <opaque_fragment>', `float skyShare = dot(reflectedLight.indirectDiffuse + reflectedLight.indirectSpecular, vec3(.2126, .7152, .0722)) / max(1e-5, dot(outgoingLight, vec3(.2126, .7152, .0722)));
@@ -1763,6 +1811,10 @@ function lit(mat, key, frag, moving, rough) {   // moving: 1 the car body, 2 its
     // mip chain: nothing leaves a lit surface brighter than 40 (a sunlit white wall is about 3) or as not-a-number.
     // (A comparison, not x == x: compilers may fold that to true, and a NaN fails every comparison.)
     sh.fragmentShader = sh.fragmentShader.replace('#include <dithering_fragment>', 'gl_FragColor.rgb = all(lessThan(gl_FragColor.rgb, vec3(1e5))) ? min(gl_FragColor.rgb, vec3(40.)) : vec3(0.);\n#include <dithering_fragment>');
+    if (key === 'kerb' || key === 'line' || key === 'tarmac') {
+      sh.uniforms.uCity = STREET_U.city;
+      sh.fragmentShader = 'uniform float uCity;\n' + sh.fragmentShader;
+    }
     if (frag) sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\n' + frag);
     if (rough) sh.fragmentShader = sh.fragmentShader.replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n' + rough);
     if (mat.fog) sh.fragmentShader = sh.fragmentShader.replace('#include <fog_fragment>', '#include <fog_fragment>\n gl_FragColor.rgb = mix(gl_FragColor.rgb, airLight(normalize(vWorld-cameraPosition), uHaze, uSunDir, (1.-uCover)*(1.-uFlood)), hazeAmt(cameraPosition, vWorld));');
@@ -1970,7 +2022,13 @@ const groundMat = lit(new THREE.MeshStandardMaterial({ color: new THREE.Color(0x
        urb = uUrban * (1. - park) * (1. - wetM);
        vec2 sl = fract(P / .6), sj = fwidth(P / .6); float joint = (1. - smoothstep(.0, 1., min(min(sl.x, 1. - sl.x) / max(sj.x, 1e-3), min(sl.y, 1. - sl.y) / max(sj.y, 1e-3)) * .5)) * (1. - smoothstep(.15, .5, max(sj.x, sj.y)));
        vec3 slab = vec3(.3, .285, .26) * (.9 + .2 * hashp(floor(P / .6))) * (1. - .35 * joint) * (.85 + .3 * fbm(P / 7.));
-       vec3 asph = vec3(.16, .155, .152) * (.85 + .3 * fbm(P / 30.)) * (1. + grit(P, 16., .1));
+       // The street shoulder is patched asphalt up to the wall, with a
+       // darker wet band at the wall foot. Keep the paving lighter behind it.
+       float shoulder = 1. - smoothstep(10.9,12.3,dT);
+       float wallDirt = smoothstep(9.3,11.45,dT)*shoulder;
+       vec3 asph = vec3(.16,.155,.152) * (.82+.25*m2+.16*tuft) * (1.+grit(P,16.,.1));
+       asph *= (1.-.44*wallDirt)*(1.-.48*uCover);
+       slab *= 1.-.27*uCover;
        urbC = mix(asph, slab, step(12.3, dT) * (1. - step(19.5, dT)) + step(19.5, dT) * smoothstep(.45, .55, fbm(P / 60.)) * .8);
        // Where the city is laid out (the plan: R road, G lawn, B square, A gravel), its own ground: a binary mask filtered
        // bilinearly then cut at half, so its edges come out as straight lines although the texels are 2 m.
@@ -1982,7 +2040,8 @@ const groundMat = lit(new THREE.MeshStandardMaterial({ color: new THREE.Color(0x
          urbC = mix(mix(mix(slab, asph, pe.r), flag, pe.b), grav, pe.a); park = max(pe.g, 0.); }
        urb = uUrban * (1. - park) * (1. - wetM); }
      diffuseColor.rgb = mix(mix(mix(diffuseColor.rgb, sand, sd), urbC, urb), sea, wetM);
-     sFade *= (1. - wetM) * (1. - urb); }`, false, `roughnessFactor = mix(roughnessFactor, .05 + .17 * smoothstep(.4, 5., fw), wetM);`);
+     sFade *= (1. - wetM) * (1. - urb); }`, false, `roughnessFactor = mix(roughnessFactor, .36+.19*wd, uUrban*uCover*(1.-smoothstep(12.,19.,mdT)));
+     roughnessFactor = mix(roughnessFactor, .05 + .17 * smoothstep(.4, 5., fw), wetM);`);
 { const b = groundMat.onBeforeCompile; groundMat.onBeforeCompile = sh => { b(sh); Object.assign(sh.uniforms, GROUND, REFL.u);
   sh.fragmentShader = 'uniform float uSand, uSea, uUrban; uniform sampler2D tDist, tPlan; uniform vec4 uPlanWin; uniform vec4 uDistWin, uSeaDir, uHarb; uniform vec2 uSeaC; float wetM; vec2 ripG;\nuniform sampler2D tRefl; uniform mat4 uReflMat; uniform float uRefl;\n' + sh.fragmentShader
     .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n if (wetM > 0.) normal = normalize(mix(normal, normalize((viewMatrix * vec4(-ripG.x, 1., -ripG.y, 0.)).xyz), wetM));')
@@ -2238,6 +2297,15 @@ const TARMAC_GLSL = `vec2 P = vWorld.xz;
      float streak = pave(vec2(path*14. + drift, tS*.13));
      float pickup = smoothstep(1.55,3.25,trackD)*smoothstep(3.8,6.2,abs(x));
      rubberM = clamp(rubberM*(.88+.36*stress) + stress*tyres*(streak-.32)*.55,0.,1.);
+     // Long repair passes meet at saw cuts. Braking loads darken the two
+     // tyre paths most heavily where the car turns in.
+     if (uCity > .5) {
+       float bay = tS/74. + .17*floor(x*.25);
+       float repairTone = hashp(vec2(floor(bay),floor(x*.25)));
+       float jointS = abs(fract(bay+.5)-.5)*74.;
+       diffuseColor.rgb *= .81+.29*repairTone - .22*tNear*(1.-smoothstep(.025,.05+tFw,jointS));
+       rubberM = min(1.,rubberM + stress*tyres*(.11+.23*streak));
+     }
      diffuseColor.rgb *= 1. - .49*rubberM;
      diffuseColor.rgb *= 1. + (.24+.36*stress)*tyres*(streak-.5)*(1.-smoothstep(.18,.6,tFw));
      if (pickup*stress>.01 && tFw<.13) {
@@ -2265,7 +2333,27 @@ const TARMAC_GLSL = `vec2 P = vWorld.xz;
      // line: the roller can't compact the last few centimetres, so the lip crumbles, and soil and grass creep onto it
      // (a ragged edge 4-30 cm deep).
      float eD = 8. - abs(vRoad.x), noK = 1. - smoothstep(1.2, 1.8, vRoad.z);
-     if (eD < .45 && noK > 0.) { float n1 = pave(vec2(tS * 1.4, vRoad.x > 0. ? 3. : 9.)), n2 = pave(P * 3.1 + 5.), near = 1. - smoothstep(.1, .45, eD);
+     // Marina Bay retains public-road ironwork. Stagger the drains on the
+     // two shoulders and keep the covers inside the lane, away from the paint.
+     if (uCity > .5) {
+       float x = vRoad.x, ax = abs(x);
+       float edge = smoothstep(6.8,7.9,ax);
+       diffuseColor.rgb *= 1. - edge*(.14+.24*age);
+       if (eD < .32 && tFw < .22) {
+         float drain = abs(fract(tS/24.+.19*sign(x))-.5)*24.;
+         float grate = (1.-smoothstep(.52,.56+tFw,drain))*(1.-smoothstep(.10,.12+tFw,abs(eD-.15)));
+         float slot = mix(.45,step(.42,fract(tS*12.)),1.-smoothstep(.014,.055,tFw));
+         diffuseColor.rgb *= 1. - grate*(.31+.57*slot)*tNear;
+       }
+       if (abs(ax-4.9)<.6 && tFw<.2) {
+         float r = length(vec2(ax-4.9,mod(tS+sign(x)*17.,86.)-43.));
+         float lid = (1.-smoothstep(.35,.37+tFw,r))*tNear;
+         float rim = 1.-smoothstep(.012,.024+tFw,abs(r-.31));
+         diffuseColor.rgb = mix(diffuseColor.rgb,vec3(.081,.086,.088)*(.74+age-.86*rim),lid);
+         sealM = max(sealM,lid*.56);
+       }
+     }
+     if (eD < .45 && noK > 0. && uCity < .5) { float n1 = pave(vec2(tS * 1.4, vRoad.x > 0. ? 3. : 9.)), n2 = pave(P * 3.1 + 5.), near = 1. - smoothstep(.1, .45, eD);
        diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.12, 1.09, 1.03), near * noK * (.5 + .5 * pave(P / 2.2)));   // dust
        float mb = step(.82, hashp(floor(P * 22.))) * (1. - smoothstep(.02, .08, tFw)) * (.4 + .6 * smoothstep(0., .02, -vRoad.x * vRoad.y)) * smoothstep(.45, .6, pave(P / 6. + 3.));
        diffuseColor.rgb *= 1. - .6 * mb * near * noK;   // marbles
@@ -2279,6 +2367,8 @@ const TARMAC_GLSL = `vec2 P = vWorld.xz;
        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.86, .85, .8), paint * wear);
      }
    }
+   // Pit and service strips use the same scan without the lap's black racing line.
+   else if (uCity > .5) diffuseColor.rgb *= vec3(.84,.84,.82) * (.83+.31*age);
    float crk = abs(pave(P / 2.3 + 17.) - .5), crkM = crk / max(1e-5, length(vec2(dFdx(crk), dFdy(crk))) / max(tFw, 1e-5));   // metres to the crack line
    sealM = max(sealM, (1. - smoothstep(.012, .012 + 1.5 * tFw, crkM)) * smoothstep(.6, .7, pave(P / 19. + 2.)) * tNear);
    diffuseColor.rgb *= 1. - .5 * sealM;
@@ -2481,7 +2571,16 @@ const HILL = { uSnow: { value: 1e9 } };
 const KERB_GLSL = `vec2 P = vWorld.xz; diffuseColor.rgb *= (1. + grit(P, 4.8, .07)) * mix(vec3(1.), vec3(.55, .55, .58), smoothstep(.55, .8, fbm(P / 2.6 + 1.)) * .7);
    vec2 kq = vec2(vMapUv.x * 1.5, vMapUv.y * 2.); float kn = 1. - smoothstep(.04, .2, length(fwidth(P)));   // metres across, along
    diffuseColor.rgb *= 1. - .55 * smoothstep(.5, .85, fbm(kq * vec2(5., .35) + 3.)) * (.4 + .6 * kn);            // black streaks where tyres ride over
-   diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.36, .33, .28), .25 * smoothstep(.45, .8, fbm(P / 3.1 + 8.)));   // dust and gravel thrown on`;
+   diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.36, .33, .28), .25 * smoothstep(.45, .8, fbm(P / 3.1 + 8.)));   // dust and gravel thrown on
+   if (uCity > .5) {
+     float lip = min(kq.x,1.5-kq.x);
+     float joint = abs(fract(vMapUv.y+.5)-.5)*2.;
+     float chip = pave(P*4.5);
+     float exposed = (1.-smoothstep(.015,.085,lip+.16*(chip-.5))) * kn;
+     float seam = (1.-smoothstep(.01,.04,joint)) * kn;
+     diffuseColor.rgb = mix(diffuseColor.rgb,vec3(.24,.23,.22),exposed*.85);
+     diffuseColor.rgb *= (1.-.52*seam) * (1.-.19*uCover);
+   }`;
 // Hedges and distant woods stay cheap (20 faces, ~30k of them) but drop the facets: normals point out from the middle,
 // and a broken leafy pattern in world space breaks the surface up like foliage.
 const BUSH_GLSL = `vec2 Bq = vWorld.xz + vWorld.y * .7; diffuseColor.rgb *= .78 + .5 * fbm(Bq / 2.2) + grit(Bq, 1.6, .35);`;
@@ -2557,6 +2656,11 @@ const ADS_GLSL = `float am = vMapUv.x * 32., av = vMapUv.y, amw = fwidth(am), ad
    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.05), (1. - smoothstep(.006, .006 + amw, er)) * adNear);   // its hole, the tie through it
    float hm = av * .75; adH = (.004 * cos(hm / .75 * 4. * 6.2832) + .003 * sin(3.1416 * fract(am / .5)) * smoothstep(.2, .02, hem)) * adNear;
    if (av < 0.) { vec2 cq = vec2(am, vWorld.y); adH = 0.; diffuseColor.rgb = vec3(.56, .55, .52) * (.8 + .3 * fbm(cq * 1.7)) * (1. + grit(cq, 9., .1)); diffuseColor.rgb *= 1. - .5 * (1. - smoothstep(.01, .02 + amw, min(fract(am / 2.5) * 2.5, 2.5 - fract(am / 2.5) * 2.5))); }   // concrete blocks, 2.5 m each
+   if (av < 0.) {
+     float joint = abs(fract(am / 2.5 + .5) - .5) * 2.5;
+     float slot = max(abs(joint - .72) - .12, abs(hm + .218) - .042);
+     diffuseColor.rgb *= mix(.55, 1., smoothstep(-.25, -.14, hm)) * (.23 + .77 * smoothstep(-amw, amw + .002, slot));
+   }
 `;
 // Relief from a height in metres (Mikkelsen's surface-gradient bump, as three's bumpmap): for ADS_GLSL's cloth.
 const ADS_NORMAL = `{ vec3 bx = dFdx(-vViewPosition), by = dFdy(-vViewPosition), r1 = cross(by, normal), r2 = cross(normal, bx); float det = dot(bx, r1) * faceDirection;
@@ -2570,7 +2674,10 @@ const FENCE_GLSL = `#define PT(x, w) (floor(x) * (w) + clamp(fract(x) - 1. + (w)
    vec2 fp = vec2(vMapUv.x * .66, vMapUv.y); float d1 = (fp.x + fp.y) * 14.142, d2 = (fp.x - fp.y) * 14.142, cy = fp.y * 2.;
    float c1 = PULSE(d1, .08, fwidth(d1)), c2 = PULSE(d2, .08, fwidth(d2)), mesh = 1. - (1. - c1) * (1. - c2), cab = PULSE(cy, .02, fwidth(cy));
    diffuseColor.rgb = mix(vec3(.6, .62, .64) * (.85 + .3 * fbm(fp * vec2(.4, 1.5))), vec3(.3, .31, .33), cab / max(.001, max(mesh * .9, cab))) * mix(.55, 1., smoothstep(.05, .7, fp.y));
-   diffuseColor.a = max(mesh * .9, cab);`;
+   // Heavier tension ropes over the wall and under the return arm.
+   float band = min(abs(fp.y - 1.07), abs(fp.y - 5.96));
+   float widthY = max(.001,fwidth(fp.y)); float rope = (1. - smoothstep(.012, .012 + widthY, band)) * min(1.,.024 / widthY);
+   diffuseColor.a = max(max(mesh * .9, cab), rope * .86);`;
 const contactTex = canvasTex(64, 4, (g, w, h) => { const gr = g.createLinearGradient(0, 0, w, 0); gr.addColorStop(0, '#fff'); gr.addColorStop(0.3, '#999'); gr.addColorStop(1, '#000'); g.fillStyle = gr; g.fillRect(0, 0, w, h); });
 // Painted run-off on the modern circuits (PAINT_VENUES: parkland, desert), after Paul Ricard, where it was laid instead
 // of gravel traps: so it goes where the traps go (outside each corner, as deep as the bend asks, never onto other road),
@@ -3139,6 +3246,7 @@ function drawFrame() {
     body.updateWorldMatrix(true, false);
     WATER.vp.value.copy(previousVP).multiply(post.carPrev).multiply(post.inv.copy(body.matrixWorld).invert());
     WATER.history.value = 1;
+    if (TOD.t.night && track.roadLamps) roadLamps(track);
   }
   renderer.setRenderTarget(post.rt); renderRaceScene();
   WATER.history.value = 0;
@@ -3154,7 +3262,7 @@ function drawFrame() {
   renderer.setRenderTarget(post.ao); post.aoQuad.render(renderer);
   // Motion blur needs last frame's camera. A cut (new camera, respawn, rewind) is not motion: skip that frame.
   const U = post.mat.uniforms, moved = cam.position.distanceTo(post.lastPos);
-  U.coastRace.value = GROUND.uSea.value && adaptiveRace() && gov.pr === gov.min ? 1 : 0;
+  U.coastRace.value = (GROUND.uSea.value || WATER.on.value) && adaptiveRace() && gov.pr === gov.min ? 1 : 0;
   U.prevVP.value.multiplyMatrices(previousVP, cam.matrixWorld);
   const cut = post.cut || moved > 8; post.cut = false;   // 345 km/h at 20 fps is under 5 m a frame; a camera change is more
   U.shutter.value = post.blur && !cut ? post.shutter : 0; U.blurCap.value = post.blurCap; U.barrel.value = post.barrel; U.rush.value = post.rush;
@@ -4654,6 +4762,28 @@ function strip(T, offs, yOff, vScale, inc, yAt) {   // yAt(x, z): drape it on th
   }
   return geoFrom(pos, uv);
 }
+// City kerb mouldings. Keep both seams and the collision profile fixed. The
+// concrete rises 24 mm from the inner bevel, tapering at each end of the run.
+function kerbStrip(T, side) {
+  const active = i => kerbSide(T, i, side);
+  const inside = side * W / 2;
+  if (T.venue !== 'city') return strip(T, () => side > 0 ? [inside, inside + 1.5] : [inside - 1.5, inside], .09, 2, active);
+  const pos = [], uv = [], widths = [0, .18, 1.28, 1.5];
+  function vertex(k, column, dist) {
+    const t = widths[side > 0 ? column : 3 - column], offset = inside + side*t;
+    const raised = t > 0 && t < 1.5 && active(k) && active((k+T.M-1)%T.M);
+    pos.push(T.X[k]+offset*T.NX[k], T.E[k]+.09+(raised ? .024 : 0), T.Z[k]+offset*T.NZ[k]);
+    uv.push(side > 0 ? t/1.5 : 1-t/1.5, dist/2);
+  }
+  for (let i=0;i<T.M;i++) if (active(i)) {
+    const j=(i+1)%T.M, start=T.s[i], end=start+T.ds;
+    for (let col=0;col<3;col++) {
+      vertex(i,col,start); vertex(i,col+1,start); vertex(j,col,end);
+      vertex(i,col+1,start); vertex(j,col+1,end); vertex(j,col,end);
+    }
+  }
+  return geoFrom(pos,uv);
+}
 // A strip's sides and ends, down into the ground, so no edge ever shows daylight under it: on a level shoulder a few
 // centimetres of earth, like a real road's edge. offs as strip(); top(k, o) the strip's height there. Each face reaches
 // 30 cm under the lowest ground along it (sampled every half metre or so: the ground is the same triangles the mesh is).
@@ -4820,7 +4950,7 @@ function pierMesh(T) {
 }
 // The racing surface's own coordinates for the tarmac shader (aRoad, see TARMAC_GLSL). Strips without it (bridge
 // shoulders) read 0 and get plain tarmac.
-const STREET_U = { grid: { value: 0 }, on: { value: 0 }, z: { value: new Float32Array(12).fill(-1e5) } };   // street circuits: the public road's markings (TARMAC_GLSL)
+const STREET_U = { city: { value: 0 }, grid: { value: 0 }, on: { value: 0 }, z: { value: new Float32Array(12).fill(-1e5) } };   // street circuits: the public road's markings (TARMAC_GLSL)
 function roadVarying(mat) {
   const before = mat.onBeforeCompile;
   mat.onBeforeCompile = sh => { before(sh);
@@ -4835,8 +4965,8 @@ const mats = {
   // Circuit paint (FIA 3503) is gritty so it grips like the asphalt: matte, the stones showing through it, scuffed grey by
   // tyres and dusted. In daylight it is only 2-3 times as bright as the asphalt beside it, not paper white.
   line: std({ color: 0xd2d0ca, roughness: 0.8, side: THREE.DoubleSide, shadowSide: THREE.FrontSide }, 'line', `vec2 P = vWorld.xz; float lFw = length(fwidth(P));
-    diffuseColor.rgb *= (.86 + .14 * fbm(P / 1.7)) * (1. + grit(P, 30., .14)) * mix(1., .62, smoothstep(.6, .8, fbm(P * 2.3 + 4.)) * (1. - smoothstep(.05, .3, lFw)));`),
-  kerb: std({ map: kerbTex, roughness: 0.55, side: THREE.DoubleSide, shadowSide: THREE.FrontSide }, 'kerb', KERB_GLSL),
+    diffuseColor.rgb *= (.86 + .14 * fbm(P / 1.7)) * (1. + grit(P, 30., .14)) * mix(1., .62, smoothstep(.6, .8, fbm(P * 2.3 + 4.)) * (1. - smoothstep(.05, .3, lFw))); diffuseColor.rgb *= 1.-.16*uCity*uCover;`, `roughnessFactor *= 1.-.52*uCity*uCover;`),
+  kerb: std({ map: kerbTex, roughness: 0.55, side: THREE.DoubleSide, shadowSide: THREE.FrontSide }, 'kerb', KERB_GLSL, `roughnessFactor *= 1.-.48*uCity*uCover;`),
   runoff: gravelVarying(std({ color: 0xffffff, roughness: 0.75, side: THREE.DoubleSide, shadowSide: THREE.FrontSide }, 'runoff', RUNOFF_GLSL)),
   gravel: gravelVarying(scanned(std({ map: gravelTex, roughness: 1, side: THREE.DoubleSide, shadowSide: THREE.FrontSide }, 'gravel', GRAVEL_GLSL), 'gravel_floor', 2.25, { bump: 1 })),
   concrete: std({ color: 0xb8b4ac, side: THREE.DoubleSide }, 'concrete', CONCRETE_GLSL),
@@ -5051,8 +5181,7 @@ function* buildTrackMeshes(T) {   // a step (yield) before the scenery, the bigg
   const lineR = new THREE.Mesh(strip(T, () => [hw - 0.6, hw - 0.3], 0.08, 10), mats.line);
   revealMeshes = [tarmac, lineL, lineR];
   const details = new THREE.Group();
-  details.add(new THREE.Mesh(strip(T, () => [hw, hw + 1.5], 0.09, 2, i => kerbSide(T, i, 1)), mats.kerb));
-  details.add(new THREE.Mesh(strip(T, () => [-hw - 1.5, -hw], 0.09, 2, i => kerbSide(T, i, -1)), mats.kerb));
+  for (const side of [1,-1]) details.add(new THREE.Mesh(kerbStrip(T,side),mats.kerb));
   // Gravel traps (painted run-off on PAINT_VENUES), in 7 bands across so each lies on the ground where a bank or a bend lifts it above the road's level.
   const gravel = [];
   // Painted run-off is asphalt, and asphalt run-off meets the track (Paul Ricard, Yas Marina): where its side has no kerb,
@@ -5958,6 +6087,16 @@ const YACHT = (() => {
       return { hull, sup: join(P), Lr: L }; })() };
 })();
 const PROP = {
+  // Short aluminium lighting truss for a street circuit. Local -Z faces the track.
+  rack: (() => {
+    const box = (x,y,z,w,h,d) => new THREE.BoxGeometry(w,h,d).translate(x,y,z);
+    const rail = [box(0,.32,-.62,4.8,.085,.11), box(0,-.32,-.62,4.8,.085,.11),
+      box(0,.32,-.3,.24,.14,.8), box(0,-.32,-.3,.24,.14,.8)];
+    for (let i=0;i<8;i++) rail.push(new THREE.BoxGeometry(.062,.88,.06)
+      .rotateZ((i%2 ? 1 : -1)*Math.atan2(.6,.64)).translate(.6*i-2.1,0,-.62));
+    for (const x of [-1.84,0,1.84]) rail.push(box(x,0,-.8,1.02,.74,.32));
+    return merge(rail);
+  })(),
   box: new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0),
   car: merge([new THREE.BoxGeometry(4.3, 0.7, 1.8).translate(0, 0.55, 0), new THREE.BoxGeometry(2.2, 0.55, 1.6).translate(-0.3, 1.17, 0)]),
   tent: new THREE.SphereGeometry(1, 7, 3, 0, TAU, 0, Math.PI / 2),
@@ -6228,6 +6367,29 @@ const FACADE_GLSL = `vec2 F = vFac.xy; float roof = vFac.z, sd = vSeed, top = vF
     }
     #endif
   }
+  // Floodlit street circuits. Shop interiors share a colour temperature
+  // along each frontage. The transom and display lighting sit behind the glass.
+  if (uStreet > .5 && uRiviera < .5 && uFlood > .5 && roof < .5) {
+    if (STYLE == 2) {
+      vec3 lamp = sd < .72 ? vec3(1.,.53,.23) : vec3(.56,.78,1.);
+      if (shop > .5) {
+        float bar = fpulse(cg.y-.675,.044,fwc.y) * aa;
+        float door = fpulse(cg.x+.02,.04,fwc.x) * aa;
+        facEm = (facEm + lamp * (.21 + 1.8 * bar) * glassAmt * trans) * (1. - door);
+      }
+      // Warm pools on the masonry above the awnings. Leave the rooms dark
+      // where the occupants drew their curtains.
+      float fall = max(0., 1. - abs(F.y-3.7) * .135);
+      float bay = abs(f.x-.5);
+      facEm += col * (1. - glassAmt) * lamp * (.045 + .6 * fall*fall * (.3 + 2.4*bay*bay));
+    }
+    if (STYLE == 0 && top > 40. && sd > .58) {
+      // A few high rises have a lit coping. Fade at subpixel thickness.
+      float fw = max(.05, fwc.y * fh);
+      float trim = clamp((.42 - abs(top-F.y-.58))/fw + .5,0.,1.) * min(1.,.84/fw);
+      facEm += (sd < .78 ? vec3(.45,.75,1.) : vec3(1.,.6,.27)) * trim * 1.5;
+    }
+  }
   if (uRiviera > .5 && (STYLE == 1 || STYLE == 3) && uFlood > .5 && roof < .5) {
     // Warm spill from the apartments and pavement, falling away on the upper floors.
     facEm += col * vec3(.075,.051,.033)*exp(-F.y/13.);
@@ -6319,8 +6481,8 @@ function facadeMat(style) {
         vec3 isc = vec3(1.); vSeed = .5;
       #endif
       vFac = vec4(abs(normal.x) > .5 ? uv.x * isc.z : uv.x * isc.x, uv.y * isc.y, abs(normal.y) > .5 ? 1. : 0., isc.y);`);
-    Object.assign(sh.uniforms, FAC_SCAN); sh.uniforms.uRiviera=GROUND.uSea;
-    sh.fragmentShader = 'varying vec4 vFac; varying float vSeed; uniform sampler2D tFacA, tFacN; uniform float uFacScan, uRiviera; vec3 facN, facEm; float facAO = 1., facSun = 1.;\n' + sh.fragmentShader
+    Object.assign(sh.uniforms, FAC_SCAN); sh.uniforms.uRiviera=GROUND.uSea; sh.uniforms.uStreet=GROUND.uUrban;
+    sh.fragmentShader = 'varying vec4 vFac; varying float vSeed; uniform sampler2D tFacA, tFacN; uniform float uFacScan, uRiviera, uStreet; vec3 facN, facEm; float facAO = 1., facSun = 1.;\n' + sh.fragmentShader
       .replace('void main() {', FACADE_FN + 'void main() {')
       .replace('#include <color_fragment>', '#include <color_fragment>\n facN = vec3(0.);\n' + FACADE_GLSL.replace(/STYLE/g, style))   // after the instance colour: it's the wall's
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n if (dot(facN, facN) > .5) normal = normalize((viewMatrix * vec4(facN, 0.)).xyz);')
@@ -6439,7 +6601,7 @@ function sceneryMats() {
     for (let k = 0; k < 4; k++) { g.fillStyle = k % 2 ? '#f2f2f2' : '#d42a24'; g.fillRect(k * 64 + 1, 4, 62, 48); g.fillStyle = 'rgba(0,0,0,.35)'; for (const y of [10, 46]) for (const x of [8, 56]) g.fillRect(k * 64 + x, y, 3, 3); }
     g.fillStyle = '#2a2b2f'; for (let x = 0; x < w; x += 16) { g.beginPath(); g.arc(x + 8, 60, 7, 0, TAU); g.fill(); } });
   const rows = canvasTex(64, 64, (g, w, h) => { g.fillStyle = '#ffffff'; g.fillRect(0, 0, w, h); g.fillStyle = '#cfcfcf'; for (let y = 0; y < h; y += 8) g.fillRect(0, y, w, 3); speckle(g, w, h, 300, ['#e4e4e4', '#f7f7f7'], 2); });
-  const digit = d => std({ map: canvasTex(128, 96, (g, w, h) => { g.fillStyle = '#f4f4f4'; g.fillRect(0, 0, w, h); g.strokeStyle = '#151a1f'; g.lineWidth = 8; g.strokeRect(4, 4, w - 8, h - 8); g.fillStyle = '#151a1f'; g.font = font(d.length > 2 ? 54 : 70); g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(d, w / 2, h / 2 + 4); }) });
+  const digit = d => std({ map: canvasTex(128, 96, (g, w, h) => { g.fillStyle = '#f4f4f4'; g.fillRect(0, 0, w, h); g.strokeStyle = '#151a1f'; g.lineWidth = 8; g.strokeRect(4, 4, w - 8, h - 8); g.fillStyle = '#151a1f'; g.font = font(d.length > 2 ? 54 : 70); g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(d, w / 2, h / 2 + 3, w - 21); }), roughness: .45 });
   const standing = fanGeo(false), seated = fanGeo(true), atlas = fanAtlas(standing,seated);
   const card = new THREE.PlaneGeometry();
   const upright = new THREE.BoxGeometry(.44,1.68,.25).translate(0,.84,0);
@@ -6494,6 +6656,11 @@ function sceneryMats() {
       for (let k = 0; k < 400; k++) { g.fillStyle = `rgba(${200 + Math.random() * 40 | 0},${195 + Math.random() * 35 | 0},${180 + Math.random() * 30 | 0},.5)`; g.fillRect((k % 12) * w / 12, y(1 + Math.floor(k / 12) * 0.2 + 0.2), w / 12, h * 0.2 / 7.2); }
       g.fillStyle = '#b3ac9b'; for (let x = 0; x <= w; x += w / 12) g.fillRect(x - 1, y(4.6), 2, y(1) - y(4.6)); for (let m = 1; m <= 4.6; m += 0.2) g.fillRect(0, y(m) - 1, w, 2);
       g.fillStyle = '#5f5c55'; g.fillRect(0, y(5), w, y(4.6) - y(5));
+      // Recessed conduit above the tile and a glazed blue course at eye height.
+      g.fillStyle = '#3c444b'; g.fillRect(0,y(5.23),w,8);
+      g.fillStyle = '#b6bfc4'; g.fillRect(0,y(5.23),w,2);
+      g.fillStyle = '#28516b'; g.fillRect(0,y(2.2),w,y(2)-y(2.2));
+      g.fillStyle = '#658ca0'; g.fillRect(0,y(2.2),w,3);
       const gr = g.createLinearGradient(0, y(2.4), 0, h); gr.addColorStop(0, 'rgba(40,36,30,0)'); gr.addColorStop(1, 'rgba(40,36,30,.55)'); g.fillStyle = gr; g.fillRect(0, y(2.4), w, h - y(2.4)); }), roughness: 0.35 }),   // one-sided, so it takes the sun's shadow cleanly at the portals
     // Two-rail steel barrier (Armco): two corrugated W-beams on posts, see-through between them.
     armco: std({ map: canvasTex(128, 64, (g, w, h) => { g.clearRect(0, 0, w, h);
@@ -6889,7 +7056,22 @@ function* buildScenery(T, details) {   // yields between its biggest parts: a fr
       box(i, 0, ps * (hw + 25.6), 8.2, 12.4, 0.5, 17, 0xd9d6cf);
       // Fix the vents, screened air handlers and parapets to the garage
       // roof plane. The trackside bank can slope beneath a single bay.
-      const plant = mark([L.paint, L.steel]);
+      const plant = mark([L.paint, L.steel, L.fan, L.iron]);
+      if (VN.city) {
+        // Pit suites overlook the working lane. All guests and rails stay
+        // inside the roof projection and ride with the existing garage.
+        bay(0,18.64,5.11,12,.18,2.3,0xc5c4be);
+        bay(0,17.58,5.29,11.94,1.04,.04,0x272e33,'iron');
+        bay(0,17.58,6.33,12,.075,.09,0x98a2a8,'steel');
+        for (const a of [-5.94,5.94]) bay(a,18.63,5.29,.06,1.1,2.1,0x41464b,'steel');
+        const visitors = rng(T.M*73+n);
+        for (const a of [-4,-1,2,4.5]) if (visitors() < .67) {
+          for (let k=0;k<2;k++) {
+            const [x,z] = at(i,a+k*.72,ps*(hw+18.04+visitors()*.28));
+            L.fan.push(x,5.29,z,face(i,ps)+visitors()*.6-.3,1,.94+.12*visitors(),1,visitors()<.45 ? team : 0xe7e6e1);
+          }
+        }
+      }
       for (const side of [17.28,33.9]) bay(0,side,8.7,12.38,.32,.16,0xa0a5a7,'steel');
       bay(0,28.5,8.7,12.35,.16,.75,0x777c81);
       if (n % 3 !== 1) {
@@ -7029,10 +7211,25 @@ function* buildScenery(T, details) {   // yields between its biggest parts: a fr
   // a stretch with no lamp within 36 m (no barrier there: a bridge, the pits, another part of the lap close by), a
   // pole goes wherever it fits nearer the road on either side, and failing that the lamps hang unseen overhead, as on
   // a bridge's gantry: no part of the lap is raced in the dark.
-  const FP = [], FH = [], lamps = [], lampAt = [];
+  const FP = [], FH = [], racks = [], lamps = [], lampAt = [];
   const pole = (i, sg, o) => { const [x, z] = at(i, 0, sg * o), [hx, hz] = at(i, 0, sg * (o - 0.8)), y = 16, yaw = yawAt(i);
+    // Singapore GP mounts projectors 10 m above the track. Keep the taller
+    // narrow lights where a bridge, tight verge or steep bank limits the rack.
+    if (T.street && !inTun[i] && !T.over[i] && T.L[i] < DECK && o > hw+3.9 &&
+        Math.abs(T.groundAt(x,z)-T.E[i]) < .6 && T.gap(x,z,hw+3.6,j=>lapGap(i,j)>8) >= hw+3.6) {
+      const top = T.groundAt(x,z)+10, [cx,cz] = at(i,0,sg*(o-1));
+      FP.push(x,0,z,yaw,.32,10.4,.32,0x717c88, x,0,z,yaw,.75,1.25,.75,0x545960);
+      racks.push(x,top,z,yaw+(sg>0 ? 0 : Math.PI),1,1,1,0x657280);
+      for (const k of [-1,0,1]) {
+        const [lx,lz]=at(i,k*1.84,sg*(o-1));
+        FH.push(lx,top-.3,lz,yaw,.86,.6,.13,k ? 0xffebce : 0xffcb92);
+      }
+      lamps.push([cx,top,cz,-sg*T.NX[i],-sg*T.NZ[i]]);
+      lampAt.push(i);
+      return;
+    }
     FP.push(x, 0, z, yaw, 0.4, y, 0.4, 0x8a9096, hx, y - 0.9, hz, yaw, 3.2, 0.25, 0.25, 0x5a6066);   // the pole and the bar the lamps hang from
-    for (const k of [-1, 0, 1]) { const [lx, lz] = at(i, k * 1.05, sg * (o - 1)); FH.push(lx, y - 0.45, lz, yaw, 0.85, 0.6, 0.3, 0xffffff); }
+    for (const k of [-1, 0, 1]) { const [lx, lz] = at(i, k * 1.05, sg * (o - 1)); FH.push(lx, T.groundAt(lx,lz) + y - 0.45, lz, yaw, 0.85, 0.6, 0.3, 0xffffff); }
     lamps.push([x, T.groundAt(x, z) + y, z, -sg * T.NX[i], -sg * T.NZ[i]]); lampAt.push(i); };
   const poleFits = (i, o) => { const [x, z] = at(i, 0, o); return clearOf(x, z, Math.abs(o) - 0.9); };
   bars.forEach((b, s) => { const sg = s ? 1 : -1;
@@ -7043,6 +7240,8 @@ function* buildScenery(T, details) {   // yields between its biggest parts: a fr
       for (const o of [hw + 6, hw + 4.5, hw + 3]) { for (const sg of [-1, 1]) if (!done && !inTun[i] && T.L[i] < DECK && poleFits(i, sg * o) && poleFits(wi(i + 2), sg * o) && poleFits(wi(i - 2), sg * o)) { pole(i, sg, o); done = true; } if (done) break; }
       if (!done) { lamps.push([T.X[i], T.E[i] + 12, T.Z[i], 0, 0]); lampAt.push(i); }
       mark(i); } }
+  // Keep pole positions for wet-road glints before the tunnel fixtures join the list.
+  T.roadLamps = lamps.slice();
   // Sponsor banners zip-tied over a steel guardrail (BANNER), as at most Grand Prix circuits: a double W-beam from 25 cm
   // to 1 m on posts every 2 m, open underneath; on street circuits, over concrete blocks down to the road. A whole
   // number of six-banner runs fits the lap, so no banner is cut in half at the line.
@@ -7076,6 +7275,18 @@ function* buildScenery(T, details) {   // yields between its biggest parts: a fr
       box(i, 0, sg * o, 0, 2.4, 2.5, 2.4, 0xf2f2f2); box(i, 0, sg * (o - 1.21), 1.15, 2, 0.75, 0.04, 0xffffff, 'glaze'); box(i, 0, sg * (o - 0.15), 2.5, 2.9, 0.18, 3.1, 0xf28a1a);
       box(i, 1.9, sg * (o - 1.4), 0, 0.08, 2.4, 0.08, 0x9aa0a6, 'steel'); box(i, 1.9, sg * (o - 1.45), 2.2, 0.62, 0.62, 0.1, 0x202226, 'steel');
       info.push({ i, along: 1.9, off: sg * (o - 1.5), y: 2.9, w: 0.62, h: 0.46, text: String(Math.floor((i - 20) / 35) + 1), cap: 'POST', kind: 0 });   // its number, over the light panel
+      // Window mullions, an approach-facing pane and a visor for the flag panel.
+      // Directly instance these trims so they never enter the collision list.
+      if (T.street) {
+        const trim = (list,a,d,y,w,h,t,col) => {
+          const [x,z] = at(i,a,sg*(o+d));
+          list.push(x,y,z,yawAt(i),w,h,t,col);
+        };
+        trim(L.glaze,-1.21,0,1.15,.04,.75,1.9,0xffffff);
+        for(const a of [-1,0,1]) trim(L.steel,a,-1.24,1.1,.065,.86,.07,0x38414d);
+        trim(L.steel,0,-1.24,1.07,2.17,.08,.18,0x465260);
+        trim(L.steel,1.9,-1.52,2.82,.73,.055,.34,0x252a30);
+      }
       // Its marshals, in orange overalls, watching from beside the hut (they turn to follow you but never cheer), and the
       // three 6 kg extinguishers every post must have (FIA Appendix H 2.3) in a row behind the hut. Their own random stream,
       // so nothing placed after them moves.
@@ -7146,6 +7357,12 @@ function* buildScenery(T, details) {   // yields between its biggest parts: a fr
         const [x, z] = at(i, 0, sg * (hw + 1.6)); L.lamp.push(x, roofY - 0.45, z, yawAt(i), 1.1, 0.3, 0.45, 0xffffff); lamps.push(x, T.E[i] + roofY - 0.5, z);   // a lamp every 4 m, each side; each one lights (TUN.lamps)
         L.steel.push(x, roofY - 0.15, z, yawAt(i), 4.05, 0.15, 0.3, 0x55595e);   // the cable tray the lamps hang from
         if (sg === open && i % 2 === 0) { const [px, pz] = at(i, 0, sg * (wo + 0.6)); L.paint.push(px, 0, pz, yawAt(i), 1.4, roofY, 1.6, 0xd8d2c4); }   // piers
+        if (VN.city && sg !== open && (i - T0) % 4 === 0) {
+          const [jx, jz] = at(i,0,sg*(wo-.035));
+          L.steel.push(jx,.96,jz,yawAt(i),.095,roofY-.96,.07,0x3a4044);
+          const [rx,rz] = at(i,0,sg*(wo-.19));
+          L.lamp.push(rx,.84,rz,yawAt(i),.22,.078,.075,0xff8628);
+        }
         // Safety fittings at the spacing the EU's tunnel directive (2004/54/EC) sets: an emergency exit sign every 25 m
         // on the walls, about 1.5 m up, and an emergency station (phone, extinguisher, a lit blue SOS sign) every 150 m.
         if (sg !== open && (i - T0) % 6 === 3) { const [ex, ez] = at(i, 0, sg * (wo - 0.06)); L.lamp.push(ex, 1.6, ez, yawAt(i), 0.6, 0.3, 0.06, 0x1fbf4f); }
@@ -7592,7 +7809,12 @@ function* buildScenery(T, details) {   // yields between its biggest parts: a fr
       }
       for (let i = 0; i < T.M; i += 1) { const b = bars[sg > 0 ? 1 : 0]; if (!b.ok[i] || r() > 0.55 * DENS) continue;   // fans on the pavement behind the fence
         for (let n = 0; n < 3; n++) { const o = b.o[i] + 1.2 + r() * 4, [x, z] = at(i, (r() - .5) * T.ds, sg * o); if (clearOf(x, z, o - 0.6)) person(x, 0, z, face(i, sg) + (r() - .5) * 0.7, 0.95 + r() * 0.1); } }
-      if (VN.city) for (let i = 4; i < T.M; i += 4) { const [x, z] = at(i, 0, sg * (hw + 10.5)); if (r() < 0.7 * DENS) put('broad', x, 0, z, r() * TAU, 0.5, 0.55 + r() * 0.15, 0.5, hsl(0.22 + r() * 0.05, 0.45, 0.25 + r() * 0.08)); }   // plane trees along the pavement
+      // Grates sit flush with the pavement beneath the existing plane trees.
+      if (VN.city) for (let i=4; i<T.M; i+=4) {
+        const [x,z]=at(i,0,sg*(hw+10.5));
+        if (r() < .7*DENS && put('broad', x, 0, z, r()*TAU, .5, .55+r()*.15, .5, hsl(.22+r()*.05,.45,.25+r()*.08)))
+          L.iron.push(x,.04,z,yawAt(i),1.65,.045,1.65,0x373c39);
+      }
       for (const [row, f0, f1] of [[0, VN.town ? 3 : 5, VN.town ? 7 : 11], [1, VN.town ? 4 : 7, VN.town ? 8 : 16]]) {   // the frontage, then the row behind
         for (let i = 0, run = 0, plots = 0; i < T.M;) {
           if (plots++ % 64 === 0) yield;
@@ -7712,7 +7934,7 @@ function* buildScenery(T, details) {   // yields between its biggest parts: a fr
   // Birds: gulls wheeling over a harbour town, pigeons circling the squares of a city, each flock on its own clock.
   if (T.street) { const n0 = L.bird.length; for (let k = 0; k < 14 && L.bird.length - n0 < 1600; k++) { const i = Math.floor(rd() * T.M), sg = rd() < 0.5 ? -1 : 1, [cx, cz] = at(i, 0, sg * (hw + 25 + rd() * 120)), cy = (VN.town ? 22 : 14) + rd() * 30, R = 18 + rd() * 30;
     for (let b = 0, nb = 6 + Math.floor(rd() * 14), pf = rd() * TAU; b < nb; b++) L.bird.push(cx + (rd() - .5) * 8, cy + (rd() - .5) * 6, cz + (rd() - .5) * 8, pf + (rd() - .5) * 0.7, R * (0.8 + rd() * 0.4), VN.town ? 0.6 : 0.35, 1, VN.town ? 0xf2f2ee : 0x6a6e72); } }
-  T.stage.push(() => { STREET_U.grid.value = T.len; STREET_U.on.value = T.street ? 1 : 0; STREET_U.z.value.fill(-1e5); zebras.forEach((v, k) => { STREET_U.z.value[k] = v; }); });
+  T.stage.push(() => { STREET_U.city.value = +(T.venue === 'city'); STREET_U.grid.value = T.len; STREET_U.on.value = T.street ? 1 : 0; STREET_U.z.value.fill(-1e5); zebras.forEach((v, k) => { STREET_U.z.value[k] = v; }); });
   yield;
   // Lots: a car park and a campsite on clear ground near the start.
   const lot = (w, l, fill) => { if (!VN.lots) return;
@@ -8274,7 +8496,9 @@ function* buildScenery(T, details) {   // yields between its biggest parts: a fr
     L.paint = big; yield;
     props(PROP.box, M.built, onGround(small), g, false); }   // anything under 0.6 m3 (benches, bins, single balconies, awnings) is thinner than a shadow-map texel: it casts none
   yield;
-  { const fl = new THREE.Group(); props(PROP.box, M.steel, onGround(FP), fl); props(PROP.box, FLOOD.head, onGround(FH), fl, false);
+  { const fl = new THREE.Group(); props(PROP.box, M.steel, onGround(FP), fl);
+    if (racks.length) props(PROP.rack, M.steel, racks, fl, false);
+    props(PROP.box, FLOOD.head, FH, fl, false);
     lightHalos(FH,fl);
     const strips = [];
     for (const {base,x,y,z,yaw,width} of fixtures) strips.push(x,base.g+y,z,yaw,width,.13,.34,0xffffff);
@@ -9162,7 +9386,7 @@ function livery(mat, U, carbon) {
     sh.vertexShader = 'varying vec3 vObj, vObjN, vObjV;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vObj = position; vObjN = normal; vObjV = (inverse(modelMatrix) * vec4(cameraPosition, 1.)).xyz - position;');
     sh.fragmentShader = LIVERY_HEAD + sh.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\n' + (carbon ? CARBON_GLSL : PAINT_GLSL))
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n roughnessFactor = pRough;')
-      .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\n' + (carbon ? '' : 'material.clearcoat *= pCoatK; material.clearcoatRoughness = clamp(pCoat + geometryRoughness, .0525, 1.);'))
+      .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\n' + (carbon ? '' : 'material.clearcoat *= mix(pCoatK, 1., .8 * rainFilm); material.clearcoatRoughness = clamp(mix(pCoat, .075, rainFilm) + geometryRoughness, .0525, 1.);'))
       .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\n' + (carbon ? '' : 'metalnessFactor = pMetal;')); };
   return mat;
 }
@@ -12090,18 +12314,31 @@ const wxScene = new THREE.Scene(), OVER = { tDepth: { value: null }, logF: { val
 const OVER_GLSL = `uniform sampler2D tDepth; uniform float logF; uniform vec2 uRes; varying float vW;
   ${DW_GLSL}float behind() { float sw = dW(texture2D(tDepth, gl_FragCoord.xy / uRes).r); return smoothstep(0., 1.5, sw - vW); }   // 0 when hidden, fading in a metre and a half in front
 `;
+// Weather overlays are composited after tone mapping. Sample the track's lamp map
+// at the drop or plume, once per vertex rather than at every overlapping pixel.
+const WX_LIGHT = `uniform sampler2D tFlood; uniform vec4 uFloodWin; uniform float uFlood;
+  float lampAt(vec3 p) {
+    vec2 uv = (p.xz - uFloodWin.xy) * uFloodWin.zw;
+    vec4 f = texture2D(tFlood, uv);
+    float above = f.g / max(.001, f.r) - p.y;
+    return min(1.45, f.r) * smoothstep(-2., 5., above);
+  }
+`;
 const rainMesh = (() => {
   const seed = new Float32Array(RAIN.n * 8), r = rng(7);
   for (let i = 0; i < RAIN.n; i++) { const s = [r(), r(), r(), r()]; for (let e = 0; e < 2; e++) seed.set([...s.slice(0, 3), s[3] + e * 2], i * 8 + e * 4); }   // w: share it shows at, +2 on the streak's tail
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(RAIN.n * 6), 3)); g.setAttribute('seed', new THREE.BufferAttribute(seed, 4));
   const m = new THREE.ShaderMaterial({
-    uniforms: { ...OVER, uTime: worldTime, uCam: { value: new THREE.Vector3() }, uVel: { value: new THREE.Vector3() }, uAmt: { value: 0 }, uWind: { value: new THREE.Vector2(1.5, 0.8) }, uLum: { value: 0.3 } },
-    vertexShader: `attribute vec4 seed; uniform vec3 uCam, uVel; uniform float uTime, uAmt; uniform vec2 uWind; varying float vA, vW;
+    uniforms: { ...OVER, ...FLOOD.u, uFlood: TOD.u.uFlood, uTime: worldTime, uCam: { value: new THREE.Vector3() }, uVel: { value: new THREE.Vector3() }, uAmt: { value: 0 }, uWind: { value: new THREE.Vector2(1.5, 0.8) }, uLum: { value: 0.3 } },
+    vertexShader: WX_LIGHT + `attribute vec4 seed; uniform vec3 uCam, uVel; uniform float uTime, uAmt; uniform vec2 uWind; varying float vA, vW;
       void main() {
         vec3 vel = vec3(uWind.x, -${RAIN.fall.toFixed(1)}, uWind.y), p = seed.xyz * ${RAIN.box.toFixed(1)} + vel * uTime;
         p = uCam + mod(p - uCam + ${(RAIN.box / 2).toFixed(1)}, ${RAIN.box.toFixed(1)}) - ${(RAIN.box / 2).toFixed(1)};   // the box of rain travels with the camera
-        p -= (vel - uVel) * ${RAIN.shutter.toFixed(4)} * step(1.5, seed.w);   // a streak: where the drop was, seen from the moving camera, while the shutter was open
-        float d = distance(p, uCam); vA = step(fract(seed.w), uAmt) * smoothstep(1., 3., d) * (1. - smoothstep(${(RAIN.box * 0.3).toFixed(1)}, ${(RAIN.box / 2).toFixed(1)}, d));
+        float tail = step(1.5, seed.w);
+        float glint = mix(1., (.36 + lampAt(p)) * (1.25 - .91 * tail) * (.85 + 1.1 * seed.y), uFlood);
+        p -= (vel - uVel) * ${RAIN.shutter.toFixed(4)} * tail;   // a streak: where the drop was, seen from the moving camera, while the shutter was open
+        float d = distance(p, uCam);
+        vA = glint * step(fract(seed.w), uAmt) * smoothstep(1., 3., d) * (1. - smoothstep(${(RAIN.box * 0.3).toFixed(1)}, ${(RAIN.box / 2).toFixed(1)}, d));
         vec4 mv = viewMatrix * vec4(p, 1.); vW = -mv.z; gl_Position = projectionMatrix * mv;
       }`,
     fragmentShader: OVER_GLSL + `uniform float uLum; varying float vA; void main() { gl_FragColor = vec4(vec3(.85, .9, 1.) * uLum * vA * behind(), 1.); }`,
@@ -12141,10 +12378,29 @@ const spray = (() => {
   const g = new THREE.InstancedBufferGeometry(); g.copy(new THREE.PlaneGeometry(1, 1)); g.instanceCount = 0;
   g.setAttribute('inst', new THREE.InstancedBufferAttribute(new Float32Array(SPRAY.n * 4), 4)); g.setAttribute('alpha', new THREE.InstancedBufferAttribute(new Float32Array(SPRAY.n), 1));
   const m = new THREE.ShaderMaterial({
-    uniforms: { ...OVER, uMist: { value: new THREE.Color(0.75, 0.77, 0.8) } },
-    vertexShader: `attribute vec4 inst; attribute float alpha; varying float vA, vW; varying vec2 vQ;
-      void main() { vec4 mv = viewMatrix * vec4(inst.xyz, 1.); mv.xy += position.xy * inst.w; vW = -mv.z; vA = alpha; vQ = position.xy; gl_Position = projectionMatrix * mv; }`,
-    fragmentShader: OVER_GLSL + `uniform vec3 uMist; varying float vA; varying vec2 vQ; void main() { gl_FragColor = vec4(uMist, vA * smoothstep(.25, 0., dot(vQ, vQ)) * behind()); }`,
+    uniforms: { ...OVER, ...FLOOD.u, uFlood: TOD.u.uFlood },
+    vertexShader: WX_LIGHT + `attribute vec4 inst; attribute float alpha;
+      varying float vA, vW; varying vec2 vQ; varying vec3 vMist;
+      void main() {
+        vec4 mv = viewMatrix * vec4(inst.xyz, 1.);
+        vW = -mv.z;
+        // Tyre jets spread sideways before they billow up. Shrink the actual
+        // cards to match and soften the wake when the camera crosses a plume.
+        float billow = smoothstep(.6, 3.5, inst.w);
+        vec2 extent = mix(vec2(1.), vec2(.96, .62 + .22 * billow), uFlood);
+        mv.xy += position.xy * extent * inst.w;
+        vA = alpha * mix(1., (.94 - .26 * billow) * smoothstep(.35, 2.2, vW), uFlood);
+        vQ = position.xy;
+        float light = lampAt(inst.xyz);
+        vec3 night = vec3(.105, .138, .194) + vec3(.43, .405, .37) * light;
+        vMist = mix(vec3(.75, .77, .8), night * (1. + .32 * vQ.y), uFlood);
+        gl_Position = projectionMatrix * mv;
+      }`,
+    fragmentShader: OVER_GLSL + `varying float vA; varying vec2 vQ; varying vec3 vMist;
+      void main() {
+        float falloff = 1. - smoothstep(0., .25, dot(vQ, vQ));
+        gl_FragColor = vec4(vMist, vA * falloff * behind());
+      }`,
     depthTest: false, depthWrite: false, transparent: true,
   });
   const p = new THREE.Mesh(g, m); p.frustumCulled = false; wxScene.add(p);
@@ -12199,12 +12455,33 @@ function waterTexture(T) {
   const d = WATER.tex.value.image.data; for (let c = 0; c < d.length; c++) d[c] = Math.min(255, wx.W[c] * 63.75);
   WATER.tex.value.needsUpdate = true; WATER.v.value = 14 / T.len; WATER.on.value = 1;   // tarmac strips run v = s / 14
 }
+// Project four lamps onto the asphalt. Each column holds the bearing, reciprocal
+// distance and height of a floodlight. Only the main camera uses these directions.
+const roadBeams = { value: new Float32Array(16) };
+const beamRanks = new Float32Array(4);
+function roadLamps(T) {
+  const b = roadBeams.value, p = cam.position, m = cam.matrixWorld.elements;
+  beamRanks.fill(0); b.fill(0);
+  for (const lamp of T.roadLamps) {
+    const x = lamp[0] - p.x, z = lamp[2] - p.z, depth = -x*m[8] - z*m[10];
+    if (depth < 3 || depth > 145) continue;
+    const d = Math.hypot(x,z), score = (depth/d - .52) / (20 + d);
+    if (score <= beamRanks[3]) continue;
+    let i = 3;
+    while (i && score > beamRanks[i-1]) {
+      beamRanks[i] = beamRanks[i-1]; b.copyWithin(4*i,4*i-4,4*i); i--;
+    }
+    beamRanks[i] = score;
+    b[4*i] = x/d; b[4*i+1] = z/d; b[4*i+2] = 1/d; b[4*i+3] = lamp[1];
+  }
+}
 function wetTarmac(mat) {
   const before = mat.onBeforeCompile;
   mat.defines = { ...(mat.defines || {}), USE_UV: '' };
   mat.onBeforeCompile = sh => {
     before(sh); sh.uniforms.tWater = WATER.tex; sh.uniforms.uWaterV = WATER.v; sh.uniforms.uWet = WATER.on;
     sh.uniforms.uHistory = WATER.history;
+    sh.uniforms.uRoadBeams = roadBeams;
     sh.uniforms.tRoadView = post.mat.uniforms.tColor;
     sh.uniforms.tRoadDepth = post.aoMat.uniforms.tLin;
     sh.uniforms.roadVP = WATER.vp;
@@ -12213,7 +12490,7 @@ function wetTarmac(mat) {
     sh.fragmentShader = `uniform sampler2D tWater, tRoadView;
       uniform highp sampler2D tRoadDepth;
       uniform float uWaterV, uWet, uHistory;
-      uniform mat4 roadVP;
+      uniform mat4 roadVP, uRoadBeams;
       vec3 roadReflection(vec3 base, vec3 p, vec3 dir, float film) {
         vec4 start = roadVP * vec4(p, 1.), stepRay = roadVP * vec4(dir, 0.);
         if (stepRay.w < .1 || start.w < .5) return base;
@@ -12262,6 +12539,28 @@ function wetTarmac(mat) {
       if (film > .02 && dot(vViewPosition, vViewPosition) < 3600.) {
         vec3 ray = inverseTransformDirection(reflect(-geometryViewDir, geometryNormal), viewMatrix);
         radiance = roadReflection(radiance, vWorld, ray, film * (1. - smoothstep(35., 60., length(vViewPosition))));
+        if (uFlood > 0. && tunM < 1.) {
+          // Mirror each lamp below the local road plane. A rough wet film scatters
+          // light farther along the view than across it. Break up the streaks with
+          // the road's own scan and the same world-space grain as the paving.
+          vec2 rel = vWorld.xz - cameraPosition.xz;
+          float h = max(.1,cameraPosition.y-vWorld.y);
+          float grain = textureLod(tCloud,vec2(vRoad.x*1.6,tS*6.)/256.,0.).g - .5;
+          float spread = .12 + .038*length(rel);
+          float glint = 0.;
+          for (int j=0; j<4; j++) {
+            vec4 beam = uRoadBeams[j];
+            float along = dot(rel,beam.xy);
+            float across = dot(rel,vec2(beam.y,-beam.x));
+            float dy = along*beam.z*(beam.w-vWorld.y+h)-h;
+            vec2 q = vec2(across/spread+grain,.33*dy/spread);
+            float lobe = 1./(1.+dot(q,q));
+            glint += lobe*lobe * smoothstep(1.,5.,along) * smoothstep(.006,.016,beam.z);
+          }
+          float sparkle = clamp(1.+grain*2.1+(mixTone-1.)*2.,.12,2.);
+          totalEmissiveRadiance += mix(vec3(1.,.48,.16),vec3(1.,.72,.39),smoothstep(.78,1.22,fldE))
+            * (glint*2.45*film*sparkle*fldE*(1.-tunM)*(1.-smoothstep(25.,56.,length(rel))));
+        }
       }
       #include <lights_fragment_end>`);
   };
@@ -12280,7 +12579,7 @@ function weatherLook(dt) {
   COVER.value = k; HAZE.value.lerpColors(HAZE_FAIR, HAZE_WET, k);
   const dim = 1 - 0.85 * k * (1 - T.night); sun.intensity = T.I * dim * Math.PI; SKYV.u.uSunK.value = dim; FLOOD.u.uFloodC.value.copy(sun.color).multiplyScalar(T.I * dim * 0.55);   // the sky light's bounced sunlight dims with the sun (not the floodlights)
   bounce.intensity = T.I * Math.PI * Math.max(0, SUN_DIR.y) / (5.6 * Math.sin(28 * Math.PI / 180)) * (1 - 0.9 * T.night) * (1 - 0.85 * k);   // grass bounce follows the sunlight on it (floodlights only light the circuit)
-  post.mat.uniforms.exposure.value = LIGHT.exposure * T.ev * (1 + 1.1 * k * (1 - T.night));   // open up for the hour, and about a stop under cloud
+  post.mat.uniforms.exposure.value = LIGHT.exposure * T.ev * (1 + k * (1.1 - .88 * T.night));   // open up for the hour, and about a stop under cloud
   if (Math.abs(k - look.baked) > 0.08 || (k === 0) !== (look.baked === 0)) {   // the sky the paint and puddles reflect
     look.baked = k; const pm = new THREE.PMREMGenerator(renderer), env = new THREE.Scene(); env.add(sky.clone());
     const old = scene.environment; scene.environment = pm.fromScene(env).texture; pm.dispose(); if (old) old.dispose(); bakeCarEnv();
@@ -12510,8 +12809,10 @@ function frame(now) {
   post.blur = phaseIs('racing', 'countdown', 'results', 'replay');
   post.dof = lerp(post.dof, close ? 0 : 1, phase === 'flyin' ? Math.min(1, phaseT / 1.5) : follow(dt, 4));   // focus pulls out to full scale for the race
   if (TUN.lamps) { const p = cam.position; close ? aimTunnelLamps((p.x + car.x) / 2, (p.z + car.z) / 2) : aimTunnelLamps(p.x, p.z); }   // the lamps between the camera and the car
-  if (close) aimSun(car.x + Math.cos(car.h) * 45, car.z + Math.sin(car.h) * 45, camMode === 2 ? 95 : 80, 60, car.y);
-  else { const lift = overview.y / Math.max(SUN_DIR.y, 0.47); aimSun(overview.x - SUN_DIR.x * lift, overview.z - SUN_DIR.z * lift, overview.ext * 1.25 + overview.span * 2 + 80, overview.y + overview.span, track ? track.gMid : 0); }   // centred on the band's shadow: watch them meet as it lands (a low sun throws it far off: the box stays on the circuit)
+  if (close) {
+    const packed = packShadow && TOD.t.night && camMode !== 2 && race && phaseIs('countdown','racing','paused') && fitPackShadow(race.cars);
+    if (!packed) aimSun(car.x + Math.cos(car.h) * 45, car.z + Math.sin(car.h) * 45, camMode === 2 ? 95 : 80, 60, car.y);
+  } else { const lift = overview.y / Math.max(SUN_DIR.y, 0.47); aimSun(overview.x - SUN_DIR.x * lift, overview.z - SUN_DIR.z * lift, overview.ext * 1.25 + overview.span * 2 + 80, overview.y + overview.span, track ? track.gMid : 0); }   // centred on the band's shadow: watch them meet as it lands (a low sun throws it far off: the box stays on the circuit)
   weatherLook(phase === 'paused' ? 0 : dt);
   // Eye adaptation, like a TV camera's auto exposure: opening up about 1.6 stops over a second in a tunnel, then
   // closing down faster at the exit, so the way out blazes white for a moment, as it does on a Monaco onboard.

@@ -2,6 +2,7 @@
 import { launch } from './chrome.mjs';
 import { createServer } from 'node:http';
 import { readFileSync, writeFileSync } from 'node:fs';
+// Add CLIP=1 to MATCH for a 30 fps corner replay and the poses of all eight cars.
 // MATCH=/path/prefix saves four fixed-clock PNGs. LOG=/path/file.json captures
 // live intervals only. Rows contain callback time, race time, metres, scene width,
 // visible rain, spray count, render number, output scale, rAF stamp, callback
@@ -9,6 +10,8 @@ import { readFileSync, writeFileSync } from 'node:fs';
 // node tools/storm-drive.mjs grid <file.png> renders the menu photograph.
 const grid=process.argv[2]==='grid', match=process.env.MATCH;
 if(grid && !process.argv[3]) throw Error('Choose a PNG output path');
+// LAP=1 extends a live log or fixed-clock comparison to the finish line.
+const lap=process.env.LAP==='1';
 const capture=process.argv[2]==='capture', profile=process.argv[2]==='profile';
 const server=createServer((req,res)=>{
   const path=new URL(req.url,'http://localhost').pathname;
@@ -22,8 +25,14 @@ const server=createServer((req,res)=>{
 await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
 let browser;
 try {
-  browser=await launch({tag:'storm-',flags:['--window-size=1470,1010','--no-first-run','--no-default-browser-check','--disable-background-timer-throttling','--disable-renderer-backgrounding','--disable-backgrounding-occluded-windows',...(process.env.FB_FLAGS||'').split(' ').filter(Boolean)]});
+  const errors=[];
+  function onEvent(m){
+    if(m.params?.type==='error'||m.method==='Runtime.exceptionThrown')
+      errors.push(JSON.stringify(m.params).slice(0,900));
+  }
+  browser=await launch({tag:'storm-',onEvent,flags:['--window-size=1470,1010','--no-first-run','--no-default-browser-check','--disable-background-timer-throttling','--disable-renderer-backgrounding','--disable-backgrounding-occluded-windows',...(process.env.FB_FLAGS||'').split(' ').filter(Boolean)]});
   const {send,ev,until}=browser;
+  await send('Runtime.enable');
   await send('Emulation.setFocusEmulationEnabled',{enabled:true});
   await send("Page.enable");
   if(grid){
@@ -164,7 +173,60 @@ try {
           return [car.dist,post.frame,post.rt.width,canvas.width,spray.mesh.geometry.instanceCount,canvas.toDataURL()];
         }
       })()`);
-      for (const metres of [0,105,180,260]) {
+      if(lap){
+        // Evenly spaced samples along the lap, plus close trackside views.
+        // Save the exact car poses to verify the comparison, never for timings.
+        const route=await ev(`(()=>{
+          window.inspectTrack=(fraction,side)=>{
+            for(let j=0;j<1200 && car.dist<track.len*fraction;j++) frame(last+1000/30);
+            if(car.dist<track.len*fraction || race.cars.length!==8) throw Error('Missed lap sample');
+            const pose=[car.dist,car.vx,car.idx,...race.cars.map(c=>[c.x,c.z,c.h])];
+            const view=canvas.toDataURL('image/jpeg',.96);
+            if(!side) return [pose,view];
+            const pos=cam.position.clone(),rot=cam.quaternion.clone(),fov=cam.fov;
+            const t=track,i=(car.idx+Math.round(10/t.ds))%t.M;
+            const edge=(i,x,h)=>new THREE.Vector3(t.X[i]+x*t.NX[i],t.E[i]+h,t.Z[i]+x*t.NZ[i]);
+            const j=(i+Math.round(9/t.ds))%t.M;
+            cam.position.copy(edge(i,side*4.7,1.15));
+            cam.lookAt(edge(j,side*9.3,1.05));
+            cam.fov=47;cam.updateProjectionMatrix();cam.updateMatrixWorld(true);
+            post.cut=post.taaReset=true;post.blur=false;
+            for(let k=0;k<8;k++)drawFrame();
+            const detail=canvas.toDataURL('image/jpeg',.96);
+            cam.position.copy(pos);cam.quaternion.copy(rot);cam.fov=fov;
+            cam.updateProjectionMatrix();cam.updateMatrixWorld(true);post.cut=post.taaReset=true;
+            return [pose,view,detail];
+          };
+          return {length:track.len,turns:track.turns,views:[]};
+        })()`);
+        for(let i=0;i<=40;i++){
+          const side=i%2 ? 0 : i%4 ? -1 : 1;
+          const [pose,view,detail]=await ev('inspectTrack('+(i/40)+','+side+')');
+          route.views.push(pose);
+          writeFileSync(match+'-lap-'+i+'.jpg',Buffer.from(view.split(',')[1],'base64'));
+          if(detail)writeFileSync(match+'-edge-'+i+'.jpg',Buffer.from(detail.split(',')[1],'base64'));
+        }
+        writeFileSync(match+'-course.json',JSON.stringify(route));
+        console.log('Lap',route.length,route.turns,route.views.length);
+      } else if(process.env.CLIP){
+        await ev('toDistance(80)[0]');
+        const poses=[];
+        for(let i=0;i<600;i++){
+          const [state,jpeg]=await ev(`(()=>{
+            for(let j=0;j<4;j++) frame(last+1000/120);
+            if(!rainMesh.visible || !spray.mesh.geometry.instanceCount || race.cars.length!==8)
+              throw Error('Missing storm or car');
+            return [[race.t,car.dist,...race.cars.map(c=>[c.x,c.y,c.z,c.h,c.vx,c.vy])],
+              canvas.toDataURL('image/jpeg',.96)];
+          })()`);
+          poses.push(state);
+          writeFileSync(match+'-'+i+'.jpg',Buffer.from(jpeg.split(',')[1],'base64'));
+          if(state[1]>=280) break;
+        }
+        if(poses.at(-1)[1]<280) throw Error('Replay ended early');
+        writeFileSync(match+'-poses.json',JSON.stringify(poses));
+        console.log('Replay frames',poses.length);
+      } else for (const metres of [0,105,180,260]) {
         const state=await ev('toDistance('+metres+')');
         const data=state.pop();
         console.log(metres, state);
@@ -178,12 +240,13 @@ try {
       function tick(t){
         if(phase==='racing' && post.frame!==frames.at(-1)?.[6]){
           frames.push([performance.now(),race.t,car.dist,post.rt.width,rainMesh.visible,spray.mesh.geometry.instanceCount,post.frame,renderer.getPixelRatio(),t,performance.now()-last, race.cars.length]);
-          if(car.dist>${profile?155:320}||race.t>20) return resolve(frames);
+          if(car.dist>=${lap?'track.len':profile?155:320}||race.t>${lap?240:20}) return resolve(frames);
         }
         requestAnimationFrame(tick)
       }
       requestAnimationFrame(tick)
     })`);
+    if(lap && sample.at(-1)[2]<await ev('track.len')) throw Error('Lap not complete');
     if(profile) {
       const bench=readFileSync(new URL('./frame-bench.mjs',import.meta.url),'utf8');
       const measure=bench.slice(bench.indexOf('function measurePasses('),bench.indexOf('// Install before navigation'));
@@ -200,4 +263,5 @@ try {
       console.log({frames:ms.length,misses,p50:quantile(.5),p95:quantile(.95),p99:quantile(.99),worst:quantile(1),rain:a.filter(f=>f[4]).length,spray:Math.max(...a.map(f=>f[5])),width:[...new Set(a.map(f=>f[3]))],output:[...new Set(a.map(f=>f[7]))]});
     }
   }
+  if(errors.length) throw Error(errors.join('\n'));
 } finally { await browser?.close(); server.close(); }
