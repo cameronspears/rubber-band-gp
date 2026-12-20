@@ -42,12 +42,15 @@ try {
     if(m.params?.type==='error'||m.method==='Runtime.exceptionThrown')
       errors.push(JSON.stringify(m.params).slice(0,900));
   }
-  browser=await launch({tag:'storm-',onEvent,flags:['--window-size=1470,1010','--no-first-run','--no-default-browser-check','--disable-background-timer-throttling','--disable-renderer-backgrounding','--disable-backgrounding-occluded-windows',...(process.env.FB_FLAGS||'').split(' ').filter(Boolean)]});
+  browser=await launch({tag:'storm-',onEvent,flags:['--headless=new','--enable-gpu','--window-size=1470,1010','--no-first-run','--no-default-browser-check','--disable-background-timer-throttling','--disable-renderer-backgrounding','--disable-backgrounding-occluded-windows',...(process.env.FB_FLAGS||'').split(' ').filter(Boolean)]});
   const {send,ev}=browser;
   const until=(expr,ms)=>browser.until(native?'(()=>{if(typeof renderer!=="undefined" && renderer.failure)throw Error(renderer.failure);return '+expr+'})()':expr,ms);
   await send('Runtime.enable');
   await send('Emulation.setFocusEmulationEnabled',{enabled:true});
   await send("Page.enable");
+  if(!grid){
+    await send('Emulation.setDeviceMetricsOverride',{width:1470,height:836,deviceScaleFactor:2,mobile:false});
+  }
   if(grid){
     await send('Emulation.setDeviceMetricsOverride',{width:3840,height:2160,deviceScaleFactor:1,mobile:false});
     await send('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'reduce'}]});

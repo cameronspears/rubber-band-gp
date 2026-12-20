@@ -9496,6 +9496,8 @@ const LIVERY = (() => {
       t.anisotropy = aniso;
       const publish = () => { u.value?.dispose(); u.value = t; };
       if (!t.image.close) return publish();
+      // Native textures upload on first use. Keep this bitmap live until then.
+      if (nativeMode) return publish;
       return () => {
         t.image.close(); publish();
         canvas.addEventListener('webglcontextrestored', () => { u.value = null; load(); }, { once: true });
