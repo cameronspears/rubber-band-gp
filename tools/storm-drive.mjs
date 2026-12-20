@@ -9,7 +9,10 @@ import { readFileSync, writeFileSync } from 'node:fs';
 // age and grid size. The renderer runs just before each live sample.
 // node tools/storm-drive.mjs grid <file.png> renders the menu photograph.
 // WEBGPU=1 requires a hardware WebGPU finish and fails on fallback.
+// NATIVE=1 blocks WebGL contexts and checks every native submission.
+const native=process.env.NATIVE==='1';
 const webgpu=process.env.WEBGPU==='1';
+if(native && webgpu) throw Error('Choose one renderer');
 const grid=process.argv[2]==='grid', match=process.env.MATCH;
 // MATCH=/path/prefix node tools/storm-drive.mjs replay [night|day|sunset]
 // Exercise Watch Replay itself, including the handoff from the opening shot.
@@ -40,7 +43,8 @@ try {
       errors.push(JSON.stringify(m.params).slice(0,900));
   }
   browser=await launch({tag:'storm-',onEvent,flags:['--window-size=1470,1010','--no-first-run','--no-default-browser-check','--disable-background-timer-throttling','--disable-renderer-backgrounding','--disable-backgrounding-occluded-windows',...(process.env.FB_FLAGS||'').split(' ').filter(Boolean)]});
-  const {send,ev,until}=browser;
+  const {send,ev}=browser;
+  const until=(expr,ms)=>browser.until(native?'(()=>{if(typeof renderer!=="undefined" && renderer.failure)throw Error(renderer.failure);return '+expr+'})()':expr,ms);
   await send('Runtime.enable');
   await send('Emulation.setFocusEmulationEnabled',{enabled:true});
   await send("Page.enable");
@@ -49,13 +53,24 @@ try {
     await send('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'reduce'}]});
   }
   await send('Page.addScriptToEvaluateOnNewDocument',{source:`
+    if (${native}) {
+      window.glAttempts=0;
+      for (const proto of [HTMLCanvasElement.prototype,OffscreenCanvas.prototype]){
+        const get=proto.getContext;
+        proto.getContext=function(kind,...args){
+          if(kind.includes('webgl')) { glAttempts++;throw Error('WebGL forbidden'); }
+          return get.call(this,kind,...args);
+        };
+      }
+    }
     if (${!!match||grid}) {let seed=123456; Math.random=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);}
     localStorage.setItem('rbgp-line','false');
     localStorage.setItem('rbgp-aids','"some"');
     localStorage.setItem('rbgp-tod','"${hour}"');
   `});
-  await send('Page.navigate',{url:'http://127.0.0.1:'+server.address().port+(webgpu?'/?webgpu#':'/#')+course});
+  await send('Page.navigate',{url:'http://127.0.0.1:'+server.address().port+(native?'/?native#':webgpu?'/?webgpu#':'/#')+course});
   await until("typeof phase!=='undefined' && phase==='pick'",40000);
+  if(native) await ev('renderer.ready.then(()=>true)');
   await ev("document.getElementById('dropBtn').click()");
   await until("phase==='track'",120000);
   await ev(`(()=>{
@@ -64,7 +79,7 @@ try {
     try { document.getElementById('raceBtn').click(); } finally { makeRace=build; }
   })()`);
   await until("phase==='countdown'",60000);
-  const info=await ev(`({venue:track.venue,seed,weather,tod:TOD.name,showLine,aids,grid:race.cars.length,start:race.cars.indexOf(car)+1,viewport:[innerWidth,innerHeight,devicePixelRatio],gpu:(g=>g.getParameter(g.getExtension('WEBGL_debug_renderer_info').UNMASKED_RENDERER_WEBGL))(renderer.getContext())})`);
+  const info=await ev(`({venue:track.venue,seed,weather,tod:TOD.name,showLine,aids,grid:race.cars.length,start:race.cars.indexOf(car)+1,viewport:[innerWidth,innerHeight,devicePixelRatio],gpu:window.glAttempts===0?renderer.adapter:(g=>g.getParameter(g.getExtension('WEBGL_debug_renderer_info').UNMASKED_RENDERER_WEBGL))(renderer.getContext())})`);
   console.log(info);
   if(webgpu){
     if(!await ev('!!raceGPU')) throw Error('WebGPU unavailable '+errors.join(' '));
@@ -275,18 +290,19 @@ try {
     }
   }
   if(!capture && !match && !grid){
-    const sample=await ev(`new Promise(resolve=>{
+    const sample=await ev(`new Promise((resolve,reject)=>{
       const frames=[];
       function tick(t){
+        if(${native} && renderer.failure)return reject(Error(renderer.failure));
         if(phase==='racing' && post.frame!==frames.at(-1)?.[6]){
-          frames.push([performance.now(),race.t,car.dist,post.rt.width,rainMesh.visible,spray.mesh.geometry.instanceCount,post.frame,renderer.getPixelRatio(),t,performance.now()-last, race.cars.length${webgpu?",raceGPU?.frames":""}]);
+          frames.push([performance.now(),race.t,car.dist,post.rt.width,rainMesh.visible,spray.mesh.geometry.instanceCount,post.frame,renderer.getPixelRatio(),t,performance.now()-last, race.cars.length${native?",renderer.frames":webgpu?",raceGPU?.frames":""}]);
           if(car.dist>=${lap?'track.len':profile?155:320}||race.t>${lap?240:20}) return resolve(frames);
         }
         requestAnimationFrame(tick)
       }
       requestAnimationFrame(tick)
     })`);
-    if(webgpu && sample.some((f,i)=>!f[11] || (i && f[11]!==sample[i-1][11]+1))) throw Error('WebGPU dropped a frame '+errors.join(' '));
+    if((webgpu || native) && sample.some((f,i)=>!f[11] || (i && f[11]!==sample[i-1][11]+1))) throw Error('WebGPU dropped a frame '+errors.join(' '));
     if(lap && sample.at(-1)[2]<await ev('track.len')) throw Error('Lap not complete');
     if(profile) {
       const bench=readFileSync(new URL('./frame-bench.mjs',import.meta.url),'utf8');
@@ -303,6 +319,11 @@ try {
       if(a.some(f=>f[10]!==8)||a.some(f=>f[4]!==wet)||a.some(f=>f[5]>0)!==wet) throw Error('Missing grid, rain or spray');
       console.log({frames:ms.length,misses,p50:quantile(.5),p95:quantile(.95),p99:quantile(.99),worst:quantile(1),rain:a.filter(f=>f[4]).length,spray:Math.max(...a.map(f=>f[5])),width:[...new Set(a.map(f=>f[3]))],output:[...new Set(a.map(f=>f[7]))]});
     }
+  }
+  if(native){
+    const status=await ev('({glAttempts,frames:renderer.frames,adapter:renderer.adapter,stats:renderer.stats})');
+    console.log(status);
+    if(status.glAttempts || !status.frames)throw Error('Not a native run');
   }
   if(errors.length) throw Error(errors.join('\n'));
 } finally { await browser?.close(); server.close(); }

@@ -676,14 +676,22 @@ THREE.ColorManagement.enabled = true;                            // hex colours 
 // logarithmic depth as before.
 // Only the finished image and weather overlays reach the canvas. Both read depth
 // from post.rt, so the native-size canvas needs no depth attachment of its own.
-const context = canvas.getContext('webgl2', { alpha: true, depth: false, antialias: false, powerPreference: 'high-performance' });
+const nativeMode = new URLSearchParams(location.search).has('native');
+function nativeSurface() {
+  let ratio=1;
+  return {domElement:canvas, shadowMap:{}, capabilities:{getMaxAnisotropy:()=>16},
+    getPixelRatio:()=>ratio, setPixelRatio(r){ratio=r;this.setSize(innerWidth,innerHeight)},
+    setSize(w,h){canvas.width=Math.floor(w*ratio);canvas.height=Math.floor(h*ratio)}
+  };
+}
+const context = nativeMode ? null : canvas.getContext('webgl2', { alpha: true, depth: false, antialias: false, powerPreference: 'high-performance' });
 const REVZ = !!context?.getExtension('EXT_clip_control');
-const renderer = new THREE.WebGLRenderer({ canvas, context, depth: false, logarithmicDepthBuffer: !REVZ, powerPreference: 'high-performance' });
-renderer.setClearAlpha(1);
+const renderer = nativeMode ? nativeSurface() : new THREE.WebGLRenderer({ canvas, context, depth: false, logarithmicDepthBuffer: !REVZ, powerPreference: 'high-performance' });
+if (!nativeMode) renderer.setClearAlpha(1);
 // Three compares individual uniforms but resends arrays on each change of
 // material. Lamps and shadow matrices are shared across the whole grid.
 // Cache a copy per program location because Three reuses the source buffers.
-{
+if (!nativeMode) {
   const gl = renderer.getContext();
   const last = new WeakMap();
   function changed(loc, data) {
@@ -720,9 +728,11 @@ renderer.setClearAlpha(1);
 // three.js asks each shader for its compile log the moment it is made, which waits for the compile to finish: up to
 // seconds on the start screen and half a second at lights out. Instead the browser compiles in parallel and the logs
 // are read once a program is ready (shadersReady, which also reports any that failed).
-renderer.debug.checkShaderErrors = false;
-const PSC = renderer.getContext().getExtension('KHR_parallel_shader_compile'), shaderSeen = new WeakSet();
+if (!nativeMode) renderer.debug.checkShaderErrors = false;
+const PSC = !nativeMode && renderer.getContext().getExtension('KHR_parallel_shader_compile'), shaderSeen = new WeakSet();
 function shadersReady() {
+  if (nativeMode) return true;
+
   const gl = renderer.getContext(); let ready = true;
   for (const p of renderer.info.programs) {
     if (shaderSeen.has(p) || !p.program) continue;
@@ -1450,7 +1460,9 @@ SKYV.gather = new THREE.FullScreenQuad(new THREE.ShaderMaterial({ glslVersion: T
 function clearSkyLight() { const j = SKYV.job; SKYV.job = null; if (j) j.return(); SKYV.rts.forEach(r => r.dispose()); SKYV.rts = []; SKYV.u.tSkyA.value = SKYV.u.tSkyB.value = SKYV.u.tSkyC.value = SKYV.u.tSkyBase.value = null; SKYV.u.uSkyWin.value.set(0, 0, 0, 0); }
 // The bake runs a few photographs a frame while the circuit is revealed (skyTick, from the frame loop), so the track
 // never freezes as it lands, and its light fades in once done. spread false bakes it all at once (tools, tests).
-function bakeSkyLight(T, spread) { clearSkyLight(); SKYV.u.uSkyFade.value = 0; SKYV.fade0 = 0; SKYV.job = skyBake(T); skyTick(spread ? 1 : Infinity); }
+function bakeSkyLight(T, spread) {
+  if (nativeMode) return;
+  clearSkyLight(); SKYV.u.uSkyFade.value = 0; SKYV.fade0 = 0; SKYV.job = skyBake(T); skyTick(spread ? 1 : Infinity); }
 function skyTick(n) {   // up to n steps of the bake: setup, then one photograph each
   const U = SKYV.u;
   if (!SKYV.job) { if (SKYV.fade0 && U.uSkyFade.value < 1) U.uSkyFade.value = Math.min(1, (performance.now() - SKYV.fade0) / 400); return; }
@@ -1895,6 +1907,8 @@ function bigTex(url, done, atlas = false) {
 // Give Three the WebGL defaults up front. Otherwise its first strip copy waits
 // for the GPU to report all five settings while the band is moving.
 function initUnpack() {
+  if (nativeMode) return;
+
   const gl = renderer.getContext();
   for (const key of [gl.UNPACK_ROW_LENGTH, gl.UNPACK_IMAGE_HEIGHT, gl.UNPACK_SKIP_PIXELS, gl.UNPACK_SKIP_ROWS, gl.UNPACK_SKIP_IMAGES])
     renderer.state.pixelStorei(key, 0);
@@ -1906,6 +1920,13 @@ canvas.addEventListener('webglcontextrestored', () => {
   if (UPLOADS[0]?.source) UPLOADS[0].y = 0;
 });
 function uploadImage() {
+  if (nativeMode) {
+    const {t,done,atlas}=UPLOADS.shift();
+    const publish=done(t);
+    if(atlas) publish();
+    decodeImages();
+    return;
+  }
   if (renderer.getContext().isContextLost()) return;
   const job = UPLOADS[0], { t, done, atlas } = job;
   if (atlas) {
@@ -1946,14 +1967,16 @@ function scanPair(name, colour, normal, ready, atlasAniso = 0) {
       slot.value = t;
       if (ready && colour.value && normal.value) ready.value = 1;
     };
+    if (atlasAniso && nativeMode) return publish;
     if (atlasAniso && t.image.close) return () => { release(); publish(); };
-    if (t.image.close) t.onUpdate = release;
+    if (!nativeMode && t.image.close) t.onUpdate = release;
     publish();
   }, !!atlasAniso);
   load(name, colour); load(name + '_n', normal);
 }
 function scanned(mat, name, tile, o = {}) {
   const U = { tDet: { value: null }, tNrm: { value: null }, uScan: { value: 0 } };
+  if(nativeMode) mat.userData.scan={U,tile};
   scanPair(name, U.tDet, U.tNrm, U.uScan);
   const L = tile * 256, det = o.det ?? 1, bump = o.bump ?? 1, shine = o.shine ?? 0;
   const before = mat.onBeforeCompile;
@@ -2185,6 +2208,8 @@ const portSun = {
 };
 canvas.addEventListener('webglcontextrestored',()=>{ if(track?.sunBounds) TERR.bake(); });
 const TERR = { N: LOW ? 512 : 1024, bake() {
+  if (nativeMode) return;
+
   const g = hillMesh.geometry, U = TOD.u; if (!g.attributes.position || SUN_DIR.y > 0.95) { U.uTerrWin.value.z = 0; return; }
   if (!g.boundingBox) g.computeBoundingBox();
   if (track?.sunBounds && !LOW) {
@@ -2824,7 +2849,7 @@ const PHOTO = { look: [0.71, 1.065, 1.18], wb: 0.146 };
 const post = { dof: 1, dir: new THREE.Vector3(), blur: false, lastPos: new THREE.Vector3(), frame: 0, carPrev: new THREE.Matrix4(), inv: new THREE.Matrix4(), lastSpin: 0,
   lens: null, shutter: 0.5, blurCap: 56, barrel: 0, rush: 0, cut: false };
 // 2x MSAA: with the temporal pass resolving edges, 4x measured the same shimmer for 1 ms more (1920x1080, M4).
-post.rt = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: LOW ? 0 : 2, storeMultisampledDepthBuffer: !!context.getExtension('WEBGL_multisampled_render_to_texture'), depthTexture: new THREE.DepthTexture(1, 1, THREE.FloatType) });
+post.rt = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: LOW ? 0 : 2, storeMultisampledDepthBuffer: !!context?.getExtension('WEBGL_multisampled_render_to_texture'), depthTexture: new THREE.DepthTexture(1, 1, THREE.FloatType) });
 // Temporal anti-aliasing history: two targets swapped every frame. Glare runs on a 1/8-res target instead of generating 11 full-res HalfFloat mip levels every frame.
 post.taa = [0, 1].map(() => new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, depthBuffer: false, generateMipmaps: false, minFilter: THREE.LinearFilter }));
 post.glare = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, depthBuffer: false, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter });
@@ -3403,7 +3428,7 @@ function gpuFailure(error) {
   raceGPU?.view.remove();
   raceGPU = null;
 }
-if (new URLSearchParams(location.search).has('webgpu')) {
+if (!nativeMode && new URLSearchParams(location.search).has('webgpu')) {
   const script=document.createElement('script');
   script.src='lib/race-gpu.js';
   script.onload=()=>createRaceGPU(gpuFailure).then(g=>raceGPU=g).catch(gpuFailure);
@@ -3445,6 +3470,11 @@ function drawFrame() {
     for (const { wm } of ud.wheels) {
       wm.geometry = wm.userData.lod[far];
     }
+  }
+  if (nativeMode) {
+    updateNear(); updateSpectators();
+    renderer.draw();
+    return;
   }
   bakeClouds(); updateGrass(); updateNear(); updateSpectators(); updateProbe(); reflPass(); TOD.u.uSunPen.value.w = post.frame % 64;
   const W = post.rt.width, H = post.rt.height, P = cam.projectionMatrix.elements, [jx, jy] = post.jit[post.frame % 8];
@@ -5886,6 +5916,7 @@ function fanMat(sit, crew = 0, walk = 0) {
 function fanAtlas(standing, seated) {
   const target = new THREE.WebGLRenderTarget(16*40,42*64,{ count: 2, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter });
   function bake() {
+    if (nativeMode) return;
     const src = new THREE.Scene(), material = new THREE.ShaderMaterial({
       glslVersion: THREE.GLSL3, side: THREE.DoubleSide,
       uniforms: { ...fanFaces, seatedBody: { value: 0 } },
@@ -9270,6 +9301,8 @@ const suspGeo = (() => {
 const CAR_ENV = { tex: null, mats: new Set(), ground: new THREE.Mesh(new THREE.CircleGeometry(40000, 48).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x46474a })) };   // asphalt under the car, not olive grass: dark parts stay grey
 CAR_ENV.ground.position.y = -2;
 function bakeCarEnv() {
+  if (nativeMode) return;
+
   const pm = new THREE.PMREMGenerator(renderer), env = new THREE.Scene(); env.add(sky.clone(), CAR_ENV.ground);
   const old = CAR_ENV.tex; CAR_ENV.tex = pm.fromScene(env, 0, 0.5, 100000).texture; pm.dispose();
   if (PROBE.state !== 'live') CAR_ENV.mats.forEach(m => { m.envMap = CAR_ENV.tex; }); if (old) old.dispose();
@@ -9286,7 +9319,7 @@ bakeCarEnv();
 // state, one owner (updateProbe): 'off' (no race on, or the camera is far from the car: cars show the sky bake),
 // 'filling' (a first full photo is being taken), 'live' (cars reflect it). Ends back at 'off' when the camera leaves.
 Object.assign(PROBE, { size: LOW ? 0 : 256, face: 0, at: new THREE.Vector3(), car: new THREE.Vector3() });
-if (PROBE.size) {
+if (!nativeMode && PROBE.size) {
   PROBE.cube = new THREE.WebGLCubeRenderTarget(PROBE.size, { type: THREE.HalfFloatType });
   PROBE.cam = new THREE.CubeCamera(0.3, 60000, PROBE.cube);   // the sky box is 50 km across
   PROBE.cam.children.forEach(c => { c.userData.revz = true; });
@@ -9734,6 +9767,7 @@ if (location.protocol !== 'file:') texLoader.load('textures/car-contact.png', ma
   if (!CAR_AO.mat) contactMaterial(map);
 });
 function bakeCarAO(g) {
+  if(nativeMode) return contactMaterial(texLoader.load("textures/car-contact.png"));
   const PX = 40, W = CAR_AO.LX * PX, H = CAR_AO.LZ * PX, s = new THREE.Scene();
   const mat = new THREE.ShaderMaterial({ side: THREE.DoubleSide, vertexShader: 'varying float vY; void main() { vec4 w = modelMatrix * vec4(position, 1.); vY = w.y; gl_Position = projectionMatrix * viewMatrix * w; }',
     fragmentShader: 'varying float vY; void main() { gl_FragColor = vec4(vec3(exp(-max(vY, 0.) / .25)), 1.); }' });
@@ -11885,6 +11919,8 @@ function stepLand(ms) {   // on the start screen (LAND_MS.idle), once this band'
 // Three uploads geometry before checking material visibility. Feed it the actual
 // venue buffers in batches without drawing or clearing the player's framebuffer.
 function* stageGeometry(group) {
+  if (nativeMode) return;
+
   const geometries = new Set(), textures = new Set(), hidden = new THREE.MeshBasicMaterial({ visible: false });
   group.traverseVisible(o => {
     if (!o.isMesh) return;
@@ -13070,7 +13106,7 @@ function weatherLook(dt) {
   const dim = 1 - 0.85 * k * (1 - T.night); sun.intensity = T.I * dim * Math.PI; SKYV.u.uSunK.value = dim; FLOOD.u.uFloodC.value.copy(sun.color).multiplyScalar(T.I * dim * 0.55);   // the sky light's bounced sunlight dims with the sun (not the floodlights)
   bounce.intensity = T.I * Math.PI * Math.max(0, SUN_DIR.y) / (5.6 * Math.sin(28 * Math.PI / 180)) * (1 - 0.9 * T.night) * (1 - 0.85 * k);   // grass bounce follows the sunlight on it (floodlights only light the circuit)
   post.mat.uniforms.exposure.value = LIGHT.exposure * T.ev * (1 + k * (1.1 - .88 * T.night));   // open up for the hour, and about a stop under cloud
-  if (Math.abs(k - look.baked) > 0.08 || (k === 0) !== (look.baked === 0)) {   // the sky the paint and puddles reflect
+  if (!nativeMode && (Math.abs(k - look.baked) > 0.08 || (k === 0) !== (look.baked === 0))) {   // the sky the paint and puddles reflect
     look.baked = k; const pm = new THREE.PMREMGenerator(renderer), env = new THREE.Scene(); env.add(sky.clone());
     const old = scene.environment; scene.environment = pm.fromScene(env).texture; pm.dispose(); if (old) old.dispose(); bakeCarEnv();
   }
@@ -13167,7 +13203,8 @@ function frame(now) {
   // The sky-light bake needs about 190 photographs of the circuit. Take two per frame
   // while on the grid, one during the reveal, none on the fly-in, and one every sixth frame during the race
   // (two a frame held the fly-in at 15 fps for 2 s: measured, 14 to 34 frames of 67 ms and more).
-  requestAnimationFrame(frame);
+  if(nativeMode) renderer.nextFrame(frame);
+  else requestAnimationFrame(frame);
   anticipateLoad(now, now - last);
   // Poll the previous frame's programs before sending more work to the GPU.
   const firstDrop = phase === 'dropping' && band.t === 0;
@@ -13624,13 +13661,23 @@ $('#setupCancel').addEventListener('click', () => endSetup(false));
 document.addEventListener('visibilitychange', () => { if (document.hidden && phase === 'racing') setPhase('paused'); });
 if (initialBand) { setSize(initialBand[1]); weather = initialBand[3] || 'dry'; }
 newBand(ahead.seed);
-window.removeEventListener('error', startupError);
-$('#startup').hidden = true;
-$('#pickCard').removeAttribute('aria-busy');
-requestAnimationFrame(frame);
+function startFrames(){
+  window.removeEventListener('error', startupError);
+  $('#startup').hidden = true;
+  $('#pickCard').removeAttribute('aria-busy');
+  requestAnimationFrame(frame);
+}
+if (nativeMode) {
+  renderer.ready=Promise.all(['race-gpu','native-weather','native-geometry','native-textures','native-car','native-city','native-road','native-post','native-scene'].map(name=>new Promise((resolve,reject)=>{
+    const script=document.createElement('script');
+    script.src='lib/'+name+'.js'; script.onload=resolve; script.onerror=()=>reject(Error(script.src));
+    document.head.append(script);
+  }))).then(()=>initNativeScene(renderer)).then(startFrames);
+  renderer.ready.catch(startupError);
+} else startFrames();
 // Compile one material per frame, in the same linear target as the game. Compiling for the
 // screen makes different programs, and a warm-up draw also advances the visible frame's history.
-Promise.all([document.fonts.ready, NEAR.ready]).then(() => {
+if (!nativeMode) Promise.all([document.fonts.ready, NEAR.ready]).then(() => {
   const M = sceneryMats(), queue = [GRASS.mesh];
   const tile = new THREE.InstancedMesh(PROP.box, SKYV.peel, 1);
   tile.setColorAt(0, _hc);
