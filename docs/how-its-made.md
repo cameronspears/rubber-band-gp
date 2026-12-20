@@ -1375,13 +1375,11 @@ All of it runs on the graphics card from your car's position, so it costs nothin
 
 ### Turn one in a storm
 
-The game now stops resending lighting and position data that the graphics chip already has. We kept all eight cars, rain, spray, reflections and shadows.
+We grouped the cars’ shadows and skipped terrain outside the camera’s view. We kept all eight cars, rain, spray and reflections. In Chrome on an M4 Mac, we drove from 80 to 280 metres on S-25 three times per version with the frame limit off.
 
-In Chrome on an M4 Mac, we ran the same city corner three times per version at 1470 × 836 and 2× resolution. We measured the time between frames from 80 to 280 metres after the start on S-25. With the frame limit off, 95% of frames took at most 19.9 ms before the change and 17.4 ms after. The slowest took 30.8 ms before and 27.2 ms after.
+The median gap between browser updates fell from 9.7 to 9.0 ms. The slow frames got worse. The 95th percentile rose from 15.7 to 16.6 ms. We missed the 8.33 ms target for 120 fps on 1,120 of 2,017 frames, down from 1,353 of 2,073.
 
-After the change, with the frame limit off, we missed the 8.33 ms target for 120 fps on 1,227 of 2,137 frames. With normal browser settings, the median time between frames was still 16.7 ms. These intervals measure when the browser ran the game, not when the display showed each frame.
-
-[Read every frame time](turn-one.csv) or [inspect the test](../tools/storm-drive.mjs).
+[Read the city measurements](city-frames.csv), [compare the earlier lighting test](turn-one.csv) or [inspect the test](../tools/storm-drive.mjs).
 
 ### The title picture
 

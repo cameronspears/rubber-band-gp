@@ -36,7 +36,7 @@ The game rendered the [4K title picture](textures/grid-storm.webp) on the starti
 
 Choose **Standard race** to race all seven rivals to the finish. In **Knockout**, finish in the top five, then the top two, then win the duel.
 
-The game now skips duplicate lighting and position updates. [See the frame times for eight cars in a night storm](docs/how-its-made.md#turn-one-in-a-storm).
+Streetlights now reflect in the wet city streets. The menus, race display and results use [Spears Sans](fonts/OFL.txt). [See the frame times for eight cars in a night storm](docs/how-its-made.md#turn-one-in-a-storm).
 
 On a phone, tap **Race setup** after the band lands to change the weather, time of day or driving aids. Tap it again to see the track stats.
 
@@ -106,7 +106,7 @@ index.html          The whole game: physics, track builder, car, rivals, sound, 
 docs/               README images and how-its-made.md, the full write-up
 tools/              Benches that measure the game (braking, handling, races, frame rate, sound, light) and the featured-track hunt
 textures/           Photo-scanned ground, road, gravel, bark and facades (CC0), and tree images
-lib/three.min.js    three.js r147, served with the game, no CDN
+lib/three.min.js    three.js r187, served with the game, no CDN
 lib/helmet.js       The driver's helmet shape (CC BY 4.0, see Credits)
 ```
 
