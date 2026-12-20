@@ -30,6 +30,12 @@ cd rubber-band-gp && python3 -m http.server 8000
 
 Then open <http://localhost:8000>.
 
+## Race modes
+
+Choose **Standard race** to race all seven rivals to the finish. In **Knockout**, finish in the top five, then the top two, then win the duel.
+
+The game now skips duplicate lighting and position updates. [See the frame times for eight cars in a night storm](docs/how-its-made.md#turn-one-in-a-storm).
+
 ## The chase
 
 Every band is new, so a lap time on its own means nothing. Instead the game works out the fastest the car could go round each band, in that weather. How far your lap is off that limit is your **pace**, and it reads the same on every band.
@@ -39,7 +45,7 @@ Every band is new, so a lap time on its own means nothing. Instead the game work
 - **Share any track.** Every track has a code like `m-204` in the page address. Send the link and your friend gets the exact same drop, circuit and physics.
 - **Featured tracks.** The start screen has 11 bands picked from 25,500 simulated drops, each shaped like a real F1 circuit and named after the one it's closest to.
 
-Pick Solo (a time trial against a ghost), Club or Pro rivals in **Settings**. Race at dawn, day, sunset or night, in the dry or the rain, in one of six settings: parkland, pine forest, desert, alpine valley, and two street circuits (an ocean town and a city).
+Choose Club or Pro rivals in **Race setup**. Race at dawn, day, sunset or night, in the dry or the rain, in one of six settings: parkland, pine forest, desert, alpine valley, and two street circuits (an ocean town and a city).
 
 ![The same street circuit's starting grid at dawn, day, sunset and night](docs/time-of-day-2026-12.jpg)
 

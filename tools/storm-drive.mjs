@@ -2,6 +2,11 @@
 import { launch } from './chrome.mjs';
 import { createServer } from 'node:http';
 import { readFileSync, writeFileSync } from 'node:fs';
+// MATCH=/path/prefix saves four fixed-clock PNGs. LOG=/path/file.json captures
+// live intervals only. Rows contain callback time, race time, metres, scene width,
+// visible rain, spray count, render number, output scale, rAF stamp, callback
+// age and grid size. The renderer runs just before each live sample.
+const match=process.env.MATCH;
 const capture=process.argv[2]==='capture', profile=process.argv[2]==='profile';
 const server=createServer((req,res)=>{
   const path=new URL(req.url,'http://localhost').pathname;
@@ -20,6 +25,7 @@ try {
   await send('Emulation.setFocusEmulationEnabled',{enabled:true});
   await send("Page.enable");
   await send('Page.addScriptToEvaluateOnNewDocument',{source:`
+    if (${!!match}) {let seed=123456; Math.random=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);}
     localStorage.setItem('rbgp-line','false');
     localStorage.setItem('rbgp-aids','"some"');
     localStorage.setItem('rbgp-tod','"night"');
@@ -88,15 +94,54 @@ try {
     if(log.at(-1).d<320 || log.at(-1).impact || Math.max(...log.map(f=>Math.abs(f.lat)))>8 || Math.max(...log.map(f=>f.slip))<5) throw Error('Slide recovery failed');
   }
   if(!capture){
-    const sample=await ev(`new Promise(resolve=>{
+    await ev(`(()=>{
       const d={...race.cars[2].drv,r:rng(142),cool:1,off:car.lat-track.LO[car.idx],side:0};
       newLap(track,d);
       const step=raceStep;
       raceStep=(r,i,dt)=>{ car.drv=d; try {return step(r,i,dt)} finally {car.drv=null} };
+    })()`);
+    if (match) {
+      // Only visual comparisons use a fixed render clock. Never collect timing here.
+      await ev(`(()=>{
+        const raf=requestAnimationFrame;
+        window.requestAnimationFrame=f=>raf(t=>{
+          if(f===frame && phase==='racing') window.hold=true; else f(t);
+        });
+      })()`);
+      await until('window.hold',40000);
+      await ev(`(()=>{
+        window.requestAnimationFrame=()=>0;
+        // Give spray its own random stream so shader compilation, audio and
+        // object creation cannot move the particles between renderer builds.
+        const sprayDraw=sprayStep, droplets=rng(25);
+        sprayStep=dt=>{
+          const saved=Math.random;
+          Math.random=droplets;
+          try {sprayDraw(dt)} finally {Math.random=saved}
+        };
+        Math.random=rng(25);
+        gov.pr=gov.min; gov.hz=120; gov.hold=Infinity; resize();
+        last=0; worldTime.value=0; post.frame=0; carAcc=1e-7;
+        window.toDistance=metres=>{
+          for(let i=0;i<2500 && car.dist<metres;i++) frame(last+1000/120);
+          if(car.dist<metres||!rainMesh.visible||race.cars.length!==8) throw Error('Missed scene');
+          return [car.dist,post.frame,post.rt.width,canvas.width,spray.mesh.geometry.instanceCount,canvas.toDataURL()];
+        }
+      })()`);
+      for (const metres of [0,105,180,260]) {
+        const state=await ev('toDistance('+metres+')');
+        const data=state.pop();
+        console.log(metres, state);
+        writeFileSync(match+'-'+metres+'.png',Buffer.from(data.split(',')[1],'base64'));
+      }
+    }
+  }
+  if(!capture && !match){
+    const sample=await ev(`new Promise(resolve=>{
       const frames=[];
       function tick(t){
-        if(phase==='racing'){
-          frames.push([performance.now(),race.t,car.dist,post.rt.width,rainMesh.visible,spray.mesh.geometry.instanceCount,post.frame,renderer.getPixelRatio()]);
+        if(phase==='racing' && post.frame!==frames.at(-1)?.[6]){
+          frames.push([performance.now(),race.t,car.dist,post.rt.width,rainMesh.visible,spray.mesh.geometry.instanceCount,post.frame,renderer.getPixelRatio(),t,performance.now()-last, race.cars.length]);
           if(car.dist>${profile?155:320}||race.t>20) return resolve(frames);
         }
         requestAnimationFrame(tick)
@@ -112,7 +157,11 @@ try {
     for(const a of [sample,sample.filter(f=>f[2]>=80&&f[2]<=280)]){
       if(a.length<2) throw Error('Turn one missed');
       const ms=a.slice(1).map((f,i)=>f[0]-a[i][0]).sort((a,b)=>a-b);
-      console.log({frames:ms.length,fps:1000*ms.length/(a.at(-1)[0]-a[0][0]),p95:ms[Math.floor(ms.length*.95)],underBudget:ms.filter(t=>t<=1000/120).length,rain:a.filter(f=>f[4]).length,spray:Math.max(...a.map(f=>f[5])),width:[...new Set(a.map(f=>f[3]))],output:[...new Set(a.map(f=>f[7]))]});
+      const quantile=p=>+ms[Math.ceil(ms.length*p)-1].toFixed(3);
+      if(a.some((f,i)=>i && f[6]!==a[i-1][6]+1)) throw Error('Missed rendered frame');
+      const misses=ms.filter(t=>t>1000/120).length;
+      if(a.some(f=>f[10]!==8)||!a.some(f=>f[4])||!a.some(f=>f[5])) throw Error('Missing grid, rain or spray');
+      console.log({frames:ms.length,misses,p50:quantile(.5),p95:quantile(.95),p99:quantile(.99),worst:quantile(1),rain:a.filter(f=>f[4]).length,spray:Math.max(...a.map(f=>f[5])),width:[...new Set(a.map(f=>f[3]))],output:[...new Set(a.map(f=>f[7]))]});
     }
   }
 } finally { await browser?.close(); server.close(); }

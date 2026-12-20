@@ -598,6 +598,40 @@ const context = canvas.getContext('webgl2', { alpha: true, depth: false, antiali
 const REVZ = !!context?.getExtension('EXT_clip_control');
 const renderer = new THREE.WebGLRenderer({ canvas, context, depth: false, logarithmicDepthBuffer: !REVZ, powerPreference: 'high-performance' });
 renderer.setClearAlpha(1);
+// Three compares individual uniforms but resends arrays on each change of
+// material. Lamps and shadow matrices are shared across the whole grid.
+// Cache a copy per program location because Three reuses the source buffers.
+{
+  const gl = renderer.getContext();
+  const last = new WeakMap();
+  function changed(loc, data) {
+    const prev = last.get(loc);
+    if (prev?.length !== data.length) {
+      last.set(loc, data.slice());
+      return true;
+    }
+    for (let i = 0; i < data.length; i++) {
+      if (!Object.is(prev[i], data[i])) { prev.set(data); return true; }
+    }
+    return false;
+  }
+  const vectors = gl.uniform4fv.bind(gl), matrices = gl.uniformMatrix4fv.bind(gl);
+  gl.uniform4fv = function(loc, data) {
+    if (!loc || arguments.length !== 2 || !(data instanceof Float32Array)) {
+      if (loc) last.delete(loc);
+      return vectors(...arguments);
+    }
+    if (changed(loc, data)) vectors(loc, data);
+  };
+  gl.uniformMatrix4fv = function(loc, transpose, data) {
+    if (!loc || transpose || arguments.length !== 3 || !(data instanceof Float32Array)) {
+      if (loc) last.delete(loc);
+      return matrices(...arguments);
+    }
+    if (changed(loc, data)) matrices(loc, false, data);
+  };
+}
+
 // three.js asks each shader for its compile log the moment it is made, which waits for the compile to finish: up to
 // seconds on the start screen and half a second at lights out. Instead the browser compiles in parallel and the logs
 // are read once a program is ready (shadersReady, which also reports any that failed).
