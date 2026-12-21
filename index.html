@@ -615,7 +615,7 @@ const GRID = { pole: 12, gap: 8, offset: 4.5, rows: 5 };
 const ROAD_Y = 0.06;     // tarmac sits this far above the ground; the car drives on it
 const SVC = { from: 5.5, w: 3.5, join: 160, head: 5 };   // the service road behind the barrier: its near edge off the barrier's face, its width, the longest break in the barrier it carries on across (m)
 const SHOULDER = 7.5;   // m of level ground past the last thing built beside the road: more than a ground square's diagonal (5 m grid), so every square an edge crosses is level and no edge hangs over a slope
-const VERGE = 0.02;      // the graded ground beside the road sits this far under the road line: the tarmac edge stands 8 cm proud, like a real verge
+const VERGE = 0.02;      // clearance below the road line for the coarse terrain grid. The shoulders meet the road at ROAD_Y
 const RB = 1.7;          // band width as a contact distance (units) -> min gap between track centrelines
 const BT = 5;            // band thickness (m): a real rubber band is a flat strap
 const BTU = BT / S;      // ... in band units
@@ -4873,17 +4873,15 @@ function strip(T, offs, yOff, vScale, inc, yAt) {   // yAt(x, z): drape it on th
   }
   return geoFrom(pos, uv);
 }
-// City kerb mouldings. Keep both seams and the collision profile fixed. The
-// concrete rises 24 mm from the inner bevel, tapering at each end of the run.
+// Bevel both edges down to the road. Taper the crown at each end of a run.
 function kerbStrip(T, side) {
   const active = i => kerbSide(T, i, side);
   const inside = side * W / 2;
-  if (T.venue !== 'city') return strip(T, () => side > 0 ? [inside, inside + 1.5] : [inside - 1.5, inside], .09, 2, active);
   const pos = [], uv = [], widths = [0, .18, 1.28, 1.5];
   function vertex(k, column, dist) {
     const t = widths[side > 0 ? column : 3 - column], offset = inside + side*t;
     const raised = t > 0 && t < 1.5 && active(k) && active((k+T.M-1)%T.M);
-    pos.push(T.X[k]+offset*T.NX[k], T.E[k]+.09+(raised ? .024 : 0), T.Z[k]+offset*T.NZ[k]);
+    pos.push(T.X[k]+offset*T.NX[k], T.E[k]+ROAD_Y+(raised ? (T.venue === 'city' ? .054 : .03) : 0), T.Z[k]+offset*T.NZ[k]);
     uv.push(side > 0 ? t/1.5 : 1-t/1.5, dist/2);
   }
   for (let i=0;i<T.M;i++) if (active(i)) {
@@ -4912,27 +4910,21 @@ function skirts(T, offs, top, inc) {
   }
   return geoFrom(pos);
 }
-// Where what's built beside the road meets the ground, once the ground is final. Gravel lies on the ground where a bank or
-// a bend lifts it; every road, kerb, trap and pit lane edge gets its side and ends down into the ground (skirts); and
-// where the ground falls away past the last of it, a retaining wall. Measured: no edge shows daylight under it (tools/edge-bench.mjs).
-function* groundEdges(T, details, gravel) {
-  const hw = W / 2, onGround = i => !(T.L[i] > DECK);   // on the ground, not a raised deck (bridges have their own sides)
-  for (const gm of gravel) { const P = gm.geometry.attributes.position; for (let k = 0; k < P.count; k++) P.setY(k, Math.max(P.getY(k), T.groundAt(P.getX(k), P.getZ(k)) + 0.03)); gm.geometry.computeVertexNormals(); }
+// Build the shoulders once, after the last grading pass fixes the trap widths.
+function* groundEdges(T, details) {
+  const hw = W / 2, onGround = i => !(T.L[i] > DECK);
   details.add(new THREE.Mesh(skirts(T, () => [-hw, hw], k => T.E[k] + ROAD_Y, onGround), mats.soil));
-  for (const sg of [-1, 1]) details.add(new THREE.Mesh(skirts(T, () => [sg * hw, sg * (hw + 1.5)], k => T.E[k] + 0.09, i => kerbSide(T, i, sg) && onGround(i)), mats.soil));
-  if (T.pitLane) details.add(new THREE.Mesh(skirts(T, T.pitLane, k => T.E[k] + 0.05), mats.soil));
-  const gravTop = (k, o) => Math.max(T.E[k] + 0.03, T.groundAt(T.X[k] + T.NX[k] * o, T.Z[k] + T.NZ[k] * o) + 0.03);   // as the trap's vertices were laid
-  details.add(new THREE.Mesh(skirts(T, i => T.GW[i] > 0 ? (T.GS[i] > 0 ? [hw + 1.5, hw + 1.5 + T.GW[i]] : [-hw - 1.5 - T.GW[i], -hw - 1.5]) : null, gravTop, onGround), mats.soil));
-  yield;
+  if (T.pitLane) details.add(new THREE.Mesh(skirts(T, T.pitPaved, k => T.E[k] + ROAD_Y), mats.soil));
+  for (const side of [-1, 1]) { vergeMesh(T, side, details); yield; }
+  const gravTop = (k, o) => Math.max(T.E[k] + ROAD_Y, T.groundAt(T.X[k] + T.NX[k] * o, T.Z[k] + T.NZ[k] * o) + 0.03);
   // Retaining walls: where the ground falls away past the last thing built beside the road (another part of the lap runs
   // close below, or a bridge's ground dips), a concrete wall holds it up and stands 1 m proud of it, as a barrier.
   for (const sg of [-1, 1]) { const trap = i => T.GW[i] > 0 && T.GS[i] === sg, edge = i => sg * (trap(i) ? hw + 1.5 + T.GW[i] : kerbSide(T, i, sg) ? hw + 1.5 : hw);
-    const top = i => trap(i) ? gravTop(i, edge(i)) : T.E[i] + (kerbSide(T, i, sg) ? 0.09 : ROAD_Y), foot = i => T.groundAt(T.X[i] + T.NX[i] * (edge(i) + sg), T.Z[i] + T.NZ[i] * (edge(i) + sg));
+    const top = i => trap(i) ? gravTop(i, edge(i)) : T.E[i] + ROAD_Y, foot = i => T.groundAt(T.X[i] + T.NX[i] * (edge(i) + sg), T.Z[i] + T.NZ[i] * (edge(i) + sg));
     const drop = Float32Array.from({ length: T.M }, (_, i) => onGround(i) ? top(i) - foot(i) : 0), wall = i => { if (!onGround(i)) return false; for (let k = -2; k <= 2; k++) if (drop[((i + k) % T.M + T.M) % T.M] > 0.5) return true; return false; };
     details.add(new THREE.Mesh(sweep(T, i => { const o = edge(i), t = sg * 0.4, y1 = top(i) + 1, y0 = Math.min(foot(i), top(i)) - 0.3; return [[o, y0], [o, y1], [o + t, y1], [o + t, y0]]; }, wall), mats.concrete));
     wallAlong(T, i => edge(i) + sg * 0.2, 0.2, i => Math.min(foot(i), top(i)) - 0.3, i => top(i) + 1, wall);
-    if (!T.street) { const pit = i => T.pitLane && T.pitLane(i) && Math.sign(T.pitLane(i)[0]) === sg, on = i => onGround(i) && !wall(i) && !pit(i);
-      details.add(vergeMesh(T, edge, top, sg, on)); } }
+  }
   // Walls under a deck built as a block (not on girders) wherever there is air under its edge, 40 cm of concrete from its
   // slab's foot into the ground: behind an abutment (approachWalls), and where the scenery's grading lengthened a bridge
   // after it was built (over s-1990's pit lane, 12 m of slab stood on nothing). No deck's edge hangs.
@@ -4985,21 +4977,110 @@ function* groundEdges(T, details, gravel) {
     if (wall.length) { const wm = new THREE.Mesh(geoFrom(wall), mats.retain); wm.castShadow = wm.receiveShadow = true; details.add(wm, new THREE.Mesh(geoFrom(steel), mats.steel)); }
     wallAlong(T, i => foot(i, 0) + t(i) / 2, 0.25, i => y0(i) - 0.5, i => lvl(i, 1), i => !!run[i]); }
 }
-// The verge: the metre of grass beside whatever is built on the road's edge, as an edge-blend strip lying on the ground
-// (BeamNG lays the same along its roads). Wheels dropped off the edge, the mower scalping the lip and grit splashed off
-// the road leave patches of bare soil right at the edge, ragged and patchy; past them the grass is dusty and thinner
-// for up to a metre. Kept out of the grass cards' bare-ground mask (userData.verge), so tufts still grow through it.
-// Its first 30 cm rise to the top of the edge, as soil and turf bank up against a real road's side over the years: the
-// 8 cm cut face (skirts) shows only through gaps in it, so it no longer runs as one ruled dark line.
-const VERGE_W = 1.2, VERGE_BANK = 0.3;
-function vergeMesh(T, edge, top, sg, inc) {
-  const pos = [], u = [], P = (k, o, d) => { const x = T.X[k] + T.NX[k] * o, z = T.Z[k] + T.NZ[k] * o; return [x, d > 0 ? T.groundAt(x, z) + 0.012 : top(k) - 0.004, z]; };
-  for (let i = 0; i < T.M; i++) { const j = (i + 1) % T.M; if (!inc(i) || !inc(j)) continue;
-    for (const [d0, d1] of [[0, VERGE_BANK], [VERGE_BANK, VERGE_W]]) {   // across, from the edge out; laid low to high lateral, strip()'s winding (faces up)
-      const q = (k, d) => P(k, edge(k) + sg * d, d), [a, b] = sg > 0 ? [d0, d1] : [d1, d0];
-      pos.push(...q(i, a), ...q(i, b), ...q(j, a), ...q(i, b), ...q(j, b), ...q(j, a)); u.push(a, b, a, b, b, a); } }
-  const g = geoFrom(pos); g.setAttribute('aVerge', new THREE.Float32BufferAttribute(u, 1));
-  const m = new THREE.Mesh(g, mats.verge); m.receiveShadow = true; m.userData.verge = true; return m;
+// Split the outer edge at every line of the terrain grid, including its
+// diagonals. Between crossings the ground is planar, even on a steep bank.
+function groundBank(T, turf, a, b, c, d) {
+  if ((c[2]-a[2])*(b[0]-a[0]) < (c[0]-a[0])*(b[2]-a[2])) {
+    [a, b] = [b, a]; [c, d] = [d, c];
+  }
+  const { x0, z0, c: step } = T.gg;
+  const cuts = [0, 1];
+  function split(u, v) {
+    for (let n = Math.floor(Math.min(u, v)) + 1; n < Math.max(u, v); n++) cuts.push((n - u) / (v - u));
+  }
+  const u = (c[0] - x0) / step, v = (c[2] - z0) / step, s = (d[0] - x0) / step, t = (d[2] - z0) / step;
+  split(u, s); split(v, t); split(u + v, s + t);
+  cuts.sort((x, y) => x - y);
+  let prev;
+  for (const f of cuts) {
+    const x = lerp(c[0], d[0], f), z = lerp(c[2], d[2], f);
+    const p = [x, T.groundAt(x, z) - .002, z];
+    if (prev) turf.push(...a, ...prev, ...p);
+    prev = p;
+  }
+  turf.push(...a, ...prev, ...b);
+}
+function addTurf(T, details, turf) {
+  if (!turf.length) return;
+  // Carry the hillside lighting across the joint. Flat triangle normals
+  // left a hard line in the grass even when the surfaces touched.
+  const g = new THREE.BufferGeometry(), normal = new Float32Array(turf.length);
+  const heights = new Float32Array(turf.length / 3), h = T.groundAt, r = T.gg.c / 2;
+  for (let k = 0; k < turf.length; k += 3) {
+    const x = turf[k], z = turf[k+2];
+    const dx = h(x-r, z) - h(x+r, z), dz = h(x, z-r) - h(x, z+r);
+    const length = Math.hypot(dx, 2*r, dz);
+    normal[k] = dx / length; normal[k+1] = 2*r / length; normal[k+2] = dz / length;
+    heights[k/3] = turf[k+1];
+  }
+  g.setAttribute('position', new THREE.Float32BufferAttribute(turf, 3));
+  g.setAttribute('normal', new THREE.BufferAttribute(normal, 3));
+  g.setAttribute('aNat', new THREE.BufferAttribute(heights, 1));
+  const m = new THREE.Mesh(g, groundMat);
+  m.userData.verge = true;
+  details.add(m);
+}
+// The road, kerb and run-off share the same cross-section. Only the middle
+// of a kerb rises. A change of surface never changes either edge's height.
+function vergeMesh(T, side, details) {
+  const hw = W / 2, shoulder = hw + 1.5, turf = [], gravel = [], uv = [], attr = [], lane = [], laneUV = [];
+  const width = i => T.GS[i] === side ? T.GW[i] : 0;
+  const pits = T.pitPaved && Array.from({ length: T.M }, (_, i) => {
+    const p = T.pitPaved(i);
+    return p && side * p[0] > 0 ? p : null;
+  });
+  function point(i, offset) {
+    const x = T.X[i] + T.NX[i] * (side * offset), z = T.Z[i] + T.NZ[i] * (side * offset);
+    let y = T.E[i] + ROAD_Y;
+    if (offset > shoulder && offset > side * (pits?.[i]?.[1] || 0)) y = Math.max(y, T.groundAt(x, z) + .03);
+    return [x, y, z];
+  }
+  for (let i = 0; i < T.M; i++) {
+    if (T.L[i] > DECK) continue;
+    const j = (i + 1) % T.M, wi = width(i), wj = width(j);
+    const run = wi > 0 && wj > 0;
+    const pi = pits?.[i], pj = pits?.[j];
+    function band(pos, a, b, c, d) {
+      if (a === b && c === d) return;
+      if (side < 0) { [a, b] = [b, a]; [c, d] = [d, c]; }
+      const put = (k, offset, u) => {
+        pos.push(...point(k, offset));
+        if (pos === turf) return;
+        const along = T.s[i] + (k === j ? T.ds : 0);
+        if (pos === lane) laneUV.push(u, along / 14);
+        else { attr.push(offset - shoulder, along, width(k)); uv.push(u, along / 8); }
+      };
+      if (a !== b) { put(i, a, 0); put(i, b, 1); put(j, c, 0); }
+      if (c !== d) { put(i, b, 1); put(j, d, 1); put(j, c, 0); }
+    }
+    // The apron can meet a kerb, a wedge of grass or the road itself.
+    // Start it at that exact edge and keep any trap beyond the pit lane.
+    const start = kerbSide(T, i, side) ? shoulder : hw;
+    let a0 = shoulder, b0 = shoulder;
+    if (pi && pj) {
+      const ai = Math.max(start, side * pi[0]), bj = Math.max(start, side * pj[0]);
+      band(run && T.paint ? gravel : turf, start, ai, start, bj);
+      a0 = side * pi[1]; b0 = side * pj[1];
+      band(lane, ai, a0, bj, b0);
+    } else band(run && T.paint ? gravel : turf, start, shoulder, start, shoulder);
+    // At the last sample fill the approach to the trap or pit with grass.
+    const oi = Math.max(shoulder + wi, pi ? side * pi[1] : 0);
+    const oj = Math.max(shoulder + wj, pj ? side * pj[1] : 0);
+    if (oi > a0 || oj > b0) for (let q = 0; q < 7; q++) {
+      band(run ? gravel : turf, lerp(a0, oi, q / 7), lerp(a0, oi, (q + 1) / 7),
+        lerp(b0, oj, q / 7), lerp(b0, oj, (q + 1) / 7));
+    }
+    const a = point(i, oi), b = point(j, oj);
+    const c = point(i, oi + 2), d = point(j, oj + 2);
+    groundBank(T, turf, a, b, c, d);
+  }
+  if (lane.length) details.add(new THREE.Mesh(geoFrom(lane, laneUV), mats.tarmac));
+  if (gravel.length) {
+    const g = geoFrom(gravel, uv);
+    g.setAttribute('aGrav', new THREE.Float32BufferAttribute(attr, 3));
+    details.add(new THREE.Mesh(g, T.paint ? mats.runoff : mats.gravel));
+  }
+  addTurf(T, details, turf);
 }
 // A cross-section swept along the track: prof(i) -> [[lateral, height], ...]; quads join neighbouring points, and
 // each run is closed at both ends so a wall is a solid, not a sheet.
@@ -5082,17 +5163,6 @@ const mats = {
   gravel: gravelVarying(scanned(std({ map: gravelTex, roughness: 1, side: THREE.DoubleSide, shadowSide: THREE.FrontSide }, 'gravel', GRAVEL_GLSL), 'gravel_floor', 2.25, { bump: 1 })),
   concrete: std({ color: 0xb8b4ac, side: THREE.DoubleSide }, 'concrete', CONCRETE_GLSL),
   soil: new THREE.MeshStandardMaterial({ color: 0x4a4136, roughness: 1, side: THREE.DoubleSide }),   // the cut edge of the ground under a road, a kerb or a trap
-  // vergeMesh's strip (vVerge: metres out from the edge). Blended over the turf; leaves the alpha the finishing pass reads alone.
-  verge: (m => { const b = m.onBeforeCompile; m.onBeforeCompile = sh => { b(sh);
-    sh.vertexShader = 'attribute float aVerge; varying float vVerge;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vVerge = aVerge;');
-    sh.fragmentShader = 'varying float vVerge; const float VERGE_BANK = ' + VERGE_BANK.toFixed(2) + ';\n' + sh.fragmentShader; }; return m; })(std({ roughness: 1, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
-    blending: THREE.CustomBlending, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor }, 'verge',
-    `vec2 P = vWorld.xz; float u = vVerge, n = fbm(P * 1.6), n2 = fbm(P * 5.3 + 3.);
-     float bare = (1. - smoothstep(.06 + .3 * n, .16 + .5 * n, u)) * smoothstep(.28, .5, fbm(P / 2.4 + 7.));   // soil in patches, right at the edge
-     float dust = (1. - smoothstep(.1 + .3 * n, 1.15, u + .3 * (n2 - .5))) * (.35 + .65 * smoothstep(.3, .65, fbm(P / 3.7 + 1.)));   // dusty, thinner grass, fading out in patches
-     diffuseColor = vec4(mix(vec3(.13, .135, .065) * (.85 + .3 * n2), vec3(.13, .1, .068) * (.7 + .6 * n2), bare), max(.92 * bare, .45 * dust));
-     float bank = 1. - smoothstep(VERGE_BANK - .06, VERGE_BANK, u);   // banked turf against the edge, with gaps where the cut face shows
-     diffuseColor = mix(diffuseColor, vec4(mix(vec3(.075, .115, .035), vec3(.12, .095, .065), smoothstep(.45, .7, n2)) * (.8 + .4 * n), smoothstep(.3, .42, fbm(P * 2.2 + 9.))), bank);`)),
   wall: std({ color: 0xd6d3cc, side: THREE.DoubleSide }, 'concrete', CONCRETE_GLSL),
   retain: std({ color: 0xaeaba3, side: THREE.DoubleSide }, 'retain', RETAIN_GLSL),
   joint: std({ color: 0x6a6a6c, roughness: 0.45, metalness: 0.8 }),   // a bridge's steel expansion joint
@@ -5293,17 +5363,6 @@ function* buildTrackMeshes(T) {   // a step (yield) before the scenery, the bigg
   revealMeshes = [tarmac, lineL, lineR];
   const details = new THREE.Group();
   for (const side of [1,-1]) details.add(new THREE.Mesh(kerbStrip(T,side),mats.kerb));
-  // Gravel traps (painted run-off on PAINT_VENUES), in 7 bands across so each lies on the ground where a bank or a bend lifts it above the road's level.
-  const gravel = [];
-  // Painted run-off is asphalt, and asphalt run-off meets the track (Paul Ricard, Yas Marina): where its side has no kerb,
-  // it starts at the road's edge, not 1.5 m out (grass showed in the gap, between the road and the paint). Gravel keeps
-  // its grass strip, as gravel traps have.
-  const inner = i => T.paint && !kerbSide(T, i, T.GS[i]) ? hw : hw + 1.5;
-  const gravelGeo = q => { const go = i => { if (!(T.GW[i] > 0)) return null; const o0 = inner(i), o1 = hw + 1.5 + T.GW[i], a = lerp(o0, o1, q / 7), b = lerp(o0, o1, (q + 1) / 7); return T.GS[i] > 0 ? [a, b] : [-b, -a]; }, geo = strip(T, go, 0.03, 8), r = [];
-    for (let i = 0; i < T.M; i++) { const j = (i + 1) % T.M, a = go(i), b = go(j); if (!a || !b) continue;   // metres out from the kerb, along the lap, trap width: same vertex order as strip()
-      const v = (k, o, s) => [Math.abs(o) - hw - 1.5, s, T.GW[k]], s0 = T.s[i], s1 = s0 + T.ds; r.push(...v(i, a[0], s0), ...v(i, a[1], s0), ...v(j, b[0], s1), ...v(i, a[1], s0), ...v(j, b[1], s1), ...v(j, b[0], s1)); }
-    geo.setAttribute('aGrav', new THREE.Float32BufferAttribute(r, 3)); return geo; };
-  for (let q = 0; q < 7; q++) { if (q % 2 === 1) yield; const gm = new THREE.Mesh(gravelGeo(q), T.paint ? mats.runoff : mats.gravel); details.add(gm); gravel.push(gm); }
   yield;
   // Bridges and embankments. Raised road stands on earth (groundOf banks it up at 1 in 2); where it crosses another
   // road it spans it on a deck. Wherever it leaves the ground there is a parapet: solid cast concrete like a highway
@@ -5358,9 +5417,7 @@ function* buildTrackMeshes(T) {   // a step (yield) before the scenery, the bigg
     for (const f of [-1, 1]) { const m = new THREE.Mesh(pg, sceneryMats().ads); m.position.set(T.X[i] + T.TX[i] * f * 0.3, y0 + hgt - 1.2, T.Z[i] + T.TZ[i] * f * 0.3); m.rotation.y = Math.atan2(T.TX[i] * f, T.TZ[i] * f); details.add(m); }
     for (let k = 0; k < 5; k++) { const lm = new THREE.Mesh(new THREE.SphereGeometry(0.42, 12, 8), mats.light.clone()); const o = (k - 2) * 1.4; lm.position.set(T.X[i] + T.NX[i] * o - T.TX[i] * 0.5, y0 + hgt, T.Z[i] + T.NZ[i] * o - T.TZ[i] * 0.5); const halo = new THREE.Sprite(glowMat); halo.scale.setScalar(3.2); halo.visible = false; lm.add(halo); details.add(lm); gantryLights.push(lm); } }
   yield; const scenery = yield* buildScenery(T, details); yield;
-  if (T.regravel) gravel.forEach((gm, q) => { gm.geometry.dispose(); gm.geometry = gravelGeo(q); });   // the scenery's grading narrowed a trap to fit (the pit lane's level ground beside it): lay the gravel again to its new width   // the grader's kept first pass (tens of MB): nothing grades the road's limits again
-  yield;
-  yield* groundEdges(T, details, gravel);   // after the scenery: its pit lane, tunnel and lake set the ground's last shape
+  yield* groundEdges(T, details);
   yield;
   while (BUILDER && prep.T === T && !prep.terrain) yield LAND_WAIT;
   const terrain = prep.T === T && prep.terrain;
@@ -5398,7 +5455,7 @@ function* buildTrackMeshes(T) {   // a step (yield) before the scenery, the bigg
   yield;
   lineMesh = drivingGuide(T,terrain ? terrain.line : chevrons(T));
   g.add(tarmac, lineL, lineR, details, lineMesh); g.userData.details = details; g.userData.scenery = scenery;
-  g.traverse(o => { if (o.isMesh && o !== lineMesh) { o.castShadow = o.receiveShadow = true; } });   // two-sided concrete and walls too (see shadowmap_vertex)
+  g.traverse(o => { if (o.isMesh && o !== lineMesh) { o.castShadow = o.material !== mats.line && !o.userData.verge; o.receiveShadow = true; } });   // paint and graded turf receive shadows like the ground
   g.add(scenery);   // sets its own shadows
   return g;
 }
@@ -7117,8 +7174,6 @@ function* buildScenery(T, details) {   // yields between its biggest parts: a fr
     T.pitLane = i => { const l = lane(i); return l && [ps * l[0], ps * l[1]]; };
     T.pitPaved = i => pitWin(i) ? [ps * hw, ps * (hw + 19.5)] : T.pitLane(i);   // what drives as tarmac (surfaceOf): the lane, and in front of the pit wall the apron
     for (let i = 0; i < T.M; i += 2) { const l = !pitWin(i) && lane(i); if (l) keep.push([...at(i, 0, ps * (l[0] + l[1]) / 2), 7]); }   // buildings, lots and trees keep off the entry and exit and the barrier behind them
-    details.add(new THREE.Mesh(strip(T, T.pitLane, 0.05, 14), mats.tarmac));
-    details.add(new THREE.Mesh(strip(T, i => pitWin(i) ? [ps * hw, ps * (hw + 5)] : null, 0.05, 14), mats.tarmac));   // paved up to the pit wall, as on every Grade 1 pit straight
     details.add(new THREE.Mesh(strip(T, i => pitWin(i) ? [ps * (hw + 12.4), ps * (hw + 12.7)] : null, 0.07, 10), mats.line));   // fast lane | working lane
     details.add(new THREE.Mesh(strip(T, i => { const l = !pitWin(i) && lane(i); return l && l[0] > hw + 0.6 ? [ps * (l[0] - 0.3), ps * l[0]] : null; }, 0.07, 10), mats.line));   // the line drivers mustn't cross in and out
     // Painted on the lane: the speed limit lines where it starts and ends (80 km/h between them, F1 Sporting Regulations
@@ -7307,17 +7362,53 @@ function* buildScenery(T, details) {   // yields between its biggest parts: a fr
       withSvc(); }
     if (T.regravel) { mkBars().forEach((nb, s) => Object.assign(bars[s], nb));   // a trap narrowed: its barrier moves in with it, to where the ground is still level (it stood at the old line, past a drop)
       const now = dip(); let left = 0; for (let i = 0; i < T.M; i++) if ((T.span[i] === 1) === (was.span[i] === 1) && [0, 1].some(k => now[2 * i + k] > 0.6 && now[2 * i + k] > was.dip[2 * i + k] + 0.3)) left++; T.shelfFit[3] = left; } }   // and what is left dug away is counted inside the barrier as it now stands
-  svc.forEach((ro, s) => { const sg = s ? 1 : -1; for (const h of [0, 0.5]) details.add(new THREE.Mesh(strip(T, i => ro[i] ? [sg * (ro[i] + SVC.w * h), sg * (ro[i] + SVC.w * (h + 0.5))].sort((p, q) => p - q) : null, 0.06, 14, i => ro.on[i], (x, z) => T.groundAt(x, z)), mats.tarmac)); });   // draped on the ground in two halves, so it follows the land where the shelf gives way to a slope
-  // Where it ends (a bridge, the pits, another part of the lap in the way) it ends as a service road does, not as a strip
-  // that just stops: a turning head on its outer side (SVC.head m of asphalt for a recovery truck to turn in, where the
-  // ground is clear) and a boom gate across it, shut during the race.
-  { const pos = [], drape = (x, z) => [x, T.groundAt(x, z) + 0.065, z];
-    svc.forEach((ro, s) => { const sg = s ? 1 : -1; for (let i = 0; i < T.M; i++) for (const d of [1, -1]) { const e = d > 0 ? i : wi(i + 1); if (!ro.on[i] || ro.on[wi(i + d)] || !ro[e]) continue;   // the stretch from i on is drawn and the next one that way isn't: e is its end sample
-        const o0 = ro[e] + SVC.w, o1 = o0 + SVC.head, [fx, fz] = at(e, -d * 5, sg * (o1 + 1.5));
-        if (clearOf(fx, fz, o1 + 1) && Math.abs(T.groundAt(fx, fz) - T.groundAt(...at(e, -d * 5, sg * o0))) < 1.2) for (let a = 1; a < 9; a += 2) for (let q = 0; q < 2; q++) { const oa = lerp(o0, o1, q / 2), ob = lerp(o0, o1, (q + 1) / 2), A = drape(...at(e, -d * a, sg * oa)), B = drape(...at(e, -d * a, sg * ob)), C = drape(...at(e, -d * (a + 2), sg * oa)), D = drape(...at(e, -d * (a + 2), sg * ob));
-          pos.push(...A, ...B, ...C, ...C, ...B, ...D, ...A, ...C, ...B, ...C, ...D, ...B); }   // both windings: seen from above whichever way the lap runs
-        box(e, -d * 0.6, sg * (ro[e] + SVC.w / 2), 0.95, 0.09, 0.09, SVC.w + 0.8, 0xd8262c, 'steel'); for (const q of [-1, 1]) box(e, -d * 0.6, sg * (ro[e] + SVC.w / 2 + q * (SVC.w / 2 + 0.3)), 0, 0.14, 1.05, 0.14, 0x9aa0a6, 'steel'); } });   // the boom and its two posts
-    if (pos.length) details.add(new THREE.Mesh(geoFrom(pos), mats.tarmac)); }
+  // Service lanes and turning pads share their edge vertices with a bank,
+  // including the short ends by the boom gates.
+  {
+    const pos = [], turf = [];
+    const drape = ([x, z]) => [x, T.groundAt(x, z) + ROAD_Y, z];
+    function row(atOffset, width, end) {
+      const p = (o, along = 0) => drape(atOffset(along, o));
+      const r = [p(-.65, end), p(0), p(width / 2), p(width), p(width + .65, end)];
+      if (end) {
+        const mid = p(width / 2, end);
+        groundBank(T, turf, r[1], r[2], r[0], mid);
+        groundBank(T, turf, r[2], r[3], mid, r[4]);
+      }
+      return r;
+    }
+    function pave(a, b) {
+      for (const q of [1, 2]) {
+        const A = a[q], D = b[q+1];
+        let B = a[q+1], C = b[q];
+        if ((B[2]-A[2])*(C[0]-A[0]) < (B[0]-A[0])*(C[2]-A[2])) [B, C] = [C, B];
+        pos.push(...A, ...B, ...C, ...B, ...D, ...C);
+      }
+      groundBank(T, turf, a[1], b[1], a[0], b[0]);
+      groundBank(T, turf, a[3], b[3], a[4], b[4]);
+    }
+    svc.forEach((ro, s) => {
+      const sg = s ? 1 : -1;
+      const lane = (k, end) => row((l, o) => at(k, l, sg * (ro[k] + o)), SVC.w, end);
+      for (let i = 0; i < T.M; i++) {
+        if (!ro.on[i]) continue;
+        const j = wi(i + 1);
+        pave(lane(i, ro.on[wi(i-1)] ? 0 : -.65), lane(j, ro.on[j] ? 0 : .65));
+        for (const d of [1, -1]) {
+          if (ro.on[wi(i+d)]) continue;
+          const e = d > 0 ? i : j;
+          const o0 = ro[e] + SVC.w, o1 = o0 + SVC.head, [fx, fz] = at(e, -d * 5, sg * (o1 + 1.5));
+          if (clearOf(fx, fz, o1 + 1) && Math.abs(T.groundAt(fx, fz) - T.groundAt(...at(e, -d * 5, sg * o0))) < 1.2) {
+            const head = u => row((l, o) => at(e, -d * (u + l), sg * (o0 + o)), SVC.head, u === 1 ? -.65 : u === 9 ? .65 : 0);
+            for (let u = 1; u < 9; u += 2) pave(head(u), head(u + 2));
+          }
+          box(e, -d * 0.6, sg * (ro[e] + SVC.w / 2), 0.95, 0.09, 0.09, SVC.w + 0.8, 0xd8262c, 'steel'); for (const q of [-1, 1]) box(e, -d * 0.6, sg * (ro[e] + SVC.w / 2 + q * (SVC.w / 2 + 0.3)), 0, 0.14, 1.05, 0.14, 0x9aa0a6, 'steel');
+        }
+      }
+    });
+    if (pos.length) details.add(new THREE.Mesh(geoFrom(pos), mats.tarmac));
+    addTurf(T, details, turf);
+  }
   // Floodlight poles (FLOOD), for night: 16 m tall every 64 m each side, staggered so one stands every 32 m, as along
   // Losail's lap, behind the debris fence with a bank of lamps on top leaning out over the track. Wherever that leaves
   // a stretch with no lamp within 36 m (no barrier there: a bridge, the pits, another part of the lap close by), a
@@ -7408,10 +7499,10 @@ function* buildScenery(T, details) {   // yields between its biggest parts: a fr
   yield;
   g.children.forEach(m => { m.castShadow = true; m.receiveShadow = m.material !== M.fence; });   // the double-sided fence would shade itself in stripes
   // Contact shade along the foot of every barrier, both faces, and the pit wall (mats.contact): drawn, never shadowing.
-  const foot = (offs, inc, y = 0.04) => g.add(new THREE.Mesh(strip(T, offs, y, 4, inc), mats.contact));
+  const foot = (offs, inc, base = T.groundAt) => g.add(new THREE.Mesh(strip(T, offs, (base ? 0 : ROAD_Y) + .003, 4, inc, base), mats.contact));
   bars.forEach((b, s) => { const sg = s ? 1 : -1, back = i => b.o[i] + (b.tyre(i) ? 1.2 : 0.15);
     foot(i => [sg * b.o[i], sg * (b.o[i] - 1.1)], i => b.ok[i]); foot(i => [sg * back(i), sg * (back(i) + 0.8)], i => b.ok[i]); });
-  if (pit) { foot(i => [ps * (hw + 5), ps * (hw + 3.9)], pitWin, 0.06); foot(i => [ps * (hw + 5.2), ps * (hw + 6.2)], pitWin, 0.07); }
+  if (pit) { foot(i => [ps * (hw + 5), ps * (hw + 3.9)], pitWin, null); foot(i => [ps * (hw + 5.2), ps * (hw + 6.2)], pitWin, null); }
 
   // Footbridges over the fastest straights, each carrying one sponsor, as at nearly every Grand Prix circuit: about
   // one per 1.3 km, 7.2 m clear of the road, never over another part of the lap, a gravel trap or the start.

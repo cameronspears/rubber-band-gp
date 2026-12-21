@@ -86,6 +86,8 @@ Choose Club or Pro rivals in **Race setup**. Race at dawn, day, sunset or night,
 6. **Racing line.** The game practises the lap the way a driver learns a circuit, keeping each change that makes it quicker. Then it works out where you need to brake, shown as green, amber and red chevrons.
 7. **Dress it.** One of six settings, maybe a tunnel, grandstands, footbridges, a start gantry with five red lights, and a name.
 
+The grass now meets the tarmac and kerbs. [See how we checked the track edges](docs/how-its-made.md#where-the-grass-meets-the-road).
+
 ## Measured, not guessed
 
 The rule for this project: if the real world has a number for it, use the number, then check the game against it. A few examples:
