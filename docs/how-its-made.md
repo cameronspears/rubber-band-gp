@@ -34,39 +34,51 @@ The sun, the clouds' shadows, the haze, the light baked into each track, and wha
 
 Borrowed from the best: a timing strip at the top like F1 TV's, with your position big (as Mario Kart does), the lap clock, three mini-sector bars and your gap to your best lap. Each sector flashes its split in words for 3 seconds: purple for a personal best, green for close, yellow for slower. The running order shows the leader and the cars either side of you, and the whole field for 8 seconds each time you start a lap. Speed and gear sit in a round rev dial in the bottom corner, out of the car's way, like Forza Horizon's. The key hints leave after 10 seconds of driving and come back for a while after you pause.
 
+A white arrow to your left or right means a car is close on that side. Two red arrows mean you're side by side. Leave room until the red arrows on that side disappear.
+
 ### Controls
 
-| Action | Keyboard | Controller | Phone |
+| Action | Keyboard | Controller (Xbox buttons) | Phone |
 |---|---|---|---|
 | Steer | Left / right or A / D | Left stick | Arrow buttons |
-| Accelerate | Up or W | Right trigger (or A) | Gas |
+| Accelerate | Up or W | Right trigger, or A in Automatic and Manual | Gas |
 | Brake and reverse | Down, S or Space | Left trigger (or B) | Brake |
 | Shift up, down (manual gearboxes) | E, Q | Right bumper, left bumper | + and − |
 | Clutch (hold, clutch gearbox) | Shift | A | Clutch |
 | Rewind (hold) | Backspace | Y | Rewind button |
-| Back on track | R | X | |
-| Braking line on or off | L | Left bumper | Pause menu |
-| Camera (chase, T-cam, far chase) | C | Right bumper or View | |
+| Reset car | R | X | Pause → Reset car |
+| Braking line on or off | L | Left bumper in Automatic, D-pad up in manual modes | Pause menu |
+| Camera (chase, T-cam, far chase) | C | View, or right bumper in Automatic | Pause → Camera |
 | Sound on or off (volume in the pause menu) | M | | Pause menu |
 | Pause | Esc or P | Menu | Pause button |
 
-**Gearbox.** Pick it on the track screen or in the pause menu. **Automatic** shifts itself. **Manual** is a real F1 car: you shift, and the car works the clutch, blips your downshifts, refuses a downshift that would over-rev, and drops to a low gear before you stall. **Clutch** hands you all of it: hold the clutch to change gear, rev it up and let it out to launch, blip the throttle to match revs on the way down, or stall it. You start in neutral. In both manual modes the rev dial round the gear becomes an F1 wheel's shift lights: green, yellow and red as the revs climb, all blue to shift. They learn your reaction time, so the blue comes on early enough for you. Click your downshifts as early as you like: each one waits and goes in the moment the revs allow. The bumpers become paddles, so the braking line moves to the d-pad (up) and the camera to View.
+**Gearbox.** Choose a gearbox on the track screen or in the pause menu.
 
-**Controllers.** Xbox, PlayStation, Switch Pro, 8BitDo and most other pads work as soon as you press a button. Menus work like a console racer's: up and down walk every item in order and wrap round, so nothing is ever off to one side; left and right change a setting, A picks, B goes back on every screen, and the bottom of each menu shows your controller's own buttons. Wheels move with their d-pad; a wheel without one moves by turning, any button picks, and your pause button goes back. On a keyboard the arrows, Enter and Esc do the same. On-screen hints switch to your controller's own button names. In Chrome and Edge you can feel the car through the pad (see below). Set rumble to full, soft or off in the pause menu, or in Settings on the start screen (Options or Menu opens it).
+- **Automatic** changes gears for you.
+- **Manual** lets you shift without a clutch pedal. Ask for a lower gear while braking and the car shifts as soon as the engine can take it. A large 6 with a small ↓4 means you're in sixth and have asked for fourth. The car shifts through fifth on the way down.
+- **Clutch** starts in neutral. Hold the clutch, shift into first and give it some gas. Release the clutch when the start lights go out. Hold it again each time you shift. If you stall, hold the clutch until the engine restarts.
 
-**What you feel.** Copied from how Forza, Gran Turismo 7 and the F1 games use a pad, then tuned with a robot driver that laps the track and logs every rumble command. Clean driving is quiet, so the moments that matter stand out:
+In either manual mode, shift up when the lights above the gear turn blue. They learn how quickly you shift and light up a little earlier if you need more time.
 
-- **Speed:** a tick from each tarmac joint every 25 m, coming faster the quicker you go.
-- **Fighting the car:** a low, grainy weight in your left hand that grows with cornering load and speed, and a judder when stability control has to catch a slide.
-- **Track:** kerbs one stripe at a time, strongest on the side you hit them. Grass and gravel each have their own feel.
-- **Car:** a thump on every upshift, a blip on downshifts, the rev limiter bouncing, ABS pumping when you brake hard mid-corner, and impacts.
-- **The grid:** still while you rev, then one thump at lights out. A pulse that grew as you revved felt to a play tester like a warning, as if she was doing something wrong.
+**Reset car** puts you back on the road. You stay in the race, but the current lap or sprint won't count toward your best time.
 
-**PS5 triggers.** Browsers can't reach the DualSense's adaptive triggers on their own. In Chrome or Edge, turn on **PS5 triggers** once, in Settings on the start screen or in the pause menu, and pick your controller. After that they reconnect by themselves whenever the controller pairs or wakes, until you turn them off. The brake then firms up as you squeeze it and judders under ABS. The throttle gets a light spring and shakes with wheelspin, the rev limiter and each upshift. On Xbox controllers under Windows, the triggers buzz for ABS, wheelspin and upshifts instead.
+**Controllers.** Press a button on your Xbox, PlayStation, Switch Pro, or 8BitDo controller. The game shows your button names. Press up or down to move through a menu and left or right to change a setting. On Xbox, press A to select and B to go back. On a keyboard, use the arrows, Enter, and Esc.
 
-Big moments briefly quiet the background textures. Rumble motors don't turn at all below about 15% power, so every cue is lifted above that, and events start with a short kick.
+**On a phone.** Slide your right thumb from **Gas** to **Brake** and your left thumb from one arrow to the other. You can keep both thumbs on the screen. On [phones and browsers that support vibration](https://developer.mozilla.org/en-US/docs/Web/API/Navigator/vibrate), you'll feel a tap when the start lights go out, the car changes gear, or you clip a curb. A longer pulse warns you when the tires start to slip.
 
-**Wheels and pedals.** The first time you use a wheel, a 20-second setup asks you to turn it, press each pedal, and pick buttons for pause and rewind. With a manual gearbox it also asks for your shift paddles, and with the clutch gearbox your clutch pedal. It learns how far you turn for full lock, works with pedal boxes plugged in separately, and remembers your setup. Run it again any time from the pause menu. Browsers can't drive a wheel's force feedback motor, so wheels stay light.
+**Rumble.** Choose **Full**, **Soft**, or **Off** in Settings or the pause menu. [Rumble support](https://developer.mozilla.org/en-US/docs/Web/API/GamepadHapticActuator/playEffect) varies by controller and browser. [Gran Turismo 7](https://www.playstation.com/en-us/editorial/how-gran-turismo-7-harnesses-the-power-of-ps5/) inspired the tire and brake feedback.
+
+- **Front tires.** A fine buzz warns you when the car starts turning less than you want. Straighten the wheel a little to help the front tires grip again.
+- **Rear tires.** A heavier pulse tells you the back is sliding. Ease off the gas and steer into the slide. If the rear swings left, steer left.
+- **Track.** Clip a curb with a left tire and you'll feel it on the left side of the controller. Gravel hits harder than grass.
+- **Start and gear changes.** Rev the engine on the grid and you’ll feel a light buzz as the revs climb. You’ll feel a thump when the lights go out, a kick on each upshift, and a lighter tap on downshifts.
+- **Brakes.** You'll feel a pulse when the anti-lock brakes engage.
+
+**PS5 triggers.** In Chrome or Edge, open **Settings** or pause the race. Turn on **PS5 triggers** and pick your DualSense. The brake gets firmer as you squeeze it. The gas trigger shakes when the rear tires spin, you hit the rev limit, or you shift up. Set **Rumble** to **Off** to release both triggers.
+
+**Wheels and pedals.** Turn your wheel to start setup. Release the pedals and center the wheel. If the game keeps waiting, press a button to confirm. Follow the prompts for steering, pedals, and buttons. The game remembers your choices, even if your pedals plug in separately. To change them, pause and choose **Set up controller**.
+
+Use the D-pad to move through menus. If your wheel has no D-pad, turn it to move, press a button to select, and use your pause button to go back. The game doesn't provide force feedback through the wheel.
 
 Every track has a code like `m-204` (size and seed) in the page address. Send someone the link and they get the exact same drop, the same circuit and the same physics. Your best lap and a ghost of it are saved in your browser per track.
 
@@ -166,7 +178,7 @@ Both land within 2% of the real distance. The braking line asks for 95% of that,
 
 ### Three gearboxes, one engine
 
-With the clutch gearbox the engine becomes a spinning flywheel of its own, joined to the road through a clutch. Locked, the two turn together. Slipping, the clutch passes torque from the faster side to the slower, up to its grip. The rear tyres have a grip of their own: ask for more and they spin, with traction control holding them about 10% over road speed, or they lock. Nothing is scripted. Launches, stalls, rev-matching, the lurch of a downshift without a blip, and a money shift that sends the engine to 15,500 rpm all come out of those few torques.
+Press the clutch and the engine can rev while the car stands still. As you release it, the engine starts turning the rear wheels. Release it too quickly at low revs and the engine can stall. Shift down too soon and the rear wheels can lock.
 
 | Engine | Value | Why |
 |---|---|---|
@@ -175,45 +187,31 @@ With the clutch gearbox the engine becomes a spinning flywheel of its own, joine
 | Under 4,000 rpm | Power fades to nothing at 1,800 rpm | Turbo off boost, no hybrid help: lug a tall gear and it bogs, then stalls |
 | Clutch on a key or button | In in 0.08 s, out in 0.25 s | A quick left foot |
 
-A test bench (`node tools/gearbox-bench.mjs`) drives the game's own car with robots that shift the way people do: on the shift lights, pressing the clutch, blipping or not.
+The [gearbox test](../tools/gearbox-bench.mjs) uses the same computer driver for every gearbox. Run `node tools/gearbox-bench.mjs` to repeat it.
 
 | Straight line | 0 to 100 km/h | 0 to 200 | 0 to 300 | Top speed |
 |---|---|---|---|---|
-| Automatic | 2.60 s | 5.33 s | 9.14 s | 341 km/h |
-| Manual, shifting on the lights | 2.60 s | 5.33 s | 9.14 s | 341 km/h |
-| Clutch, quick foot, lifting to shift | 2.67 s | 6.02 s | 10.69 s | 341 km/h |
-| Clutch, keeping the throttle pinned | 2.67 s | 5.67 s | 9.90 s | 341 km/h |
+| Automatic | 2.37 s | 4.82 s | 8.50 s | 341 km/h |
+| Manual, shifting on the lights | 2.37 s | 4.82 s | 8.50 s | 341 km/h |
+| Clutch, lifting to shift | 2.44 s | 5.51 s | 10.04 s | 341 km/h |
+| Clutch, holding the gas down | 2.44 s | 5.17 s | 9.26 s | 341 km/h |
 
-- **The shift lights are measured.** The bench tried every shift point from 11,200 to 12,800 rpm, on the straight and on 10 tracks. 11,800 is quickest on both, and the automatic shifts there too.
-- **Blip your downshifts.** At 100 km/h, 3rd straight to 1st with a blip locks the rear tyres for 0.01 s. Without one, 0.42 s, and the pad thumps. A money shift, 6th to 2nd at 250 km/h, over-revs the engine to its 15,500 rpm ceiling and locks the rears for 0.9 s.
-- **Manual protects you.** A downshift that would pass the limiter waits until it won't, and the car drops to the gear that pulls hardest before the engine stalls.
-- **Stall it and recover.** Brake to a stop in gear with the clutch out and the engine stalls just before the car stops, at 1,800 rpm. Hold the clutch and the starter has it running again in 0.6 s.
+- **Aim to shift at 11,800 rpm.** The blue lights come on early to give you time to react. We tried eight shift points from 11,400 to 12,800 rpm. At 11,800 the car reached 300 km/h fastest. Automatic shifts there too.
+- **Tap the gas when you shift down with the clutch.** It brings the engine up to the speed the lower gear needs. Shifting from third to first at 100 km/h locked the rear tires for 0.38 s without the tap. With it, the tires kept turning.
+- **Pick the right gear.** Shifting from sixth to second at 250 km/h sent the engine to 15,500 rpm and locked the rear tires for 0.82 s. Manual makes you wait until the car slows down. Clutch lets you make that mistake.
 
-| Laps, perfect driver of the CPU plan, median of 10 tracks | Against automatic |
+| Gearbox | Median lap time compared with Automatic on 10 tracks |
 |---|---|
-| Manual, shifting on the lights | +0.00% |
-| Clutch with an analog pedal (0.12 s release) | +0.55% |
-| Clutch on a key, quick foot | +1.00% |
-| Clutch on a key, no blips | +1.06% |
-
-So manual costs nothing, and the clutch costs about 1% on a keyboard: a seamless shift loses no drive, but every clutch shift does. That's the price of doing it yourself. Rivals always drive the automatic.
+| Manual, shifting on the lights | Same time |
+| Clutch with a pedal, releasing it in 0.12 s | 0.60% slower |
+| Clutch on a key, tapping the gas on downshifts | 1.16% slower |
+| Clutch on a key, skipping the tap | 1.21% slower |
 
 #### Shifting like a person
 
-The bench also drives the manual gearbox the way people do. Upshifting robots react to the blue light after their own reaction time, from 0.15 to 0.5 s. Downshifting robots either click every downshift for a corner as they hit the brakes, 0.12 s apart, like a real driver, or downshift exactly on time. Six tracks:
+**Manual** remembers each downshift you ask for while braking. It shifts one gear at a time and gives you another 1.5 s after you release the brake. Shift up to cancel any remaining downshifts. On six tracks, a driver who tapped once every 0.12 s at the start of braking missed one shift every five laps. Leaving all the downshifts to the car's stall protection cost half a percent per lap.
 
-| | Before | Now |
-|---|---|---|
-| Downshifts refused per lap, clicking them all at the start of braking | 22.9 | 0.4 |
-| Quick driver (0.15 s): average upshift off the shift point | 210 rpm | 46 rpm |
-| Relaxed driver (0.35 s) | 319 rpm | 123 rpm |
-| Slow driver (0.5 s) | 609 rpm | 205 rpm |
-| Slow driver on the rev limiter, per lap | 0.12 s | 0.01 s |
-| Downshift taps lost when pressed within one frame of each other | all but one | none |
-
-- **Downshifts wait instead of saying no.** A downshift that would over-rev now waits for as long as you are braking (then 1.5 s more) and goes in the moment the revs allow, one blip at a time. The gear number shows where you are heading, greyed until it arrives. Before, three of four quick taps vanished and the fourth was refused.
-- **The lights learn you.** Each upshift you make after the light nudges its timing toward how long you took. The bench robots' lights settled on 0.16, 0.26, 0.36 and 0.51 s for drivers who react in 0.15, 0.25, 0.35 and 0.5 s. Shifts before the light are your choice, not a reaction, so they teach it nothing. It's remembered between visits.
-- **Gear choice now pays.** Before, a lazy robot that never downshifted, leaving it all to anti-stall, was 0.27% *faster* than one that downshifted on time. Gears didn't matter, so a manual gearbox was busywork. The bench split the two causes. Every upshift cut drive for 40 ms, which punished the extra upshifts that downshifting brings: removing it, as a real seamless gearbox does, took the lazy advantage to 0.02%. The power curve gave 60% of peak at 4,000 rpm; the fuel-flow rule gives about 51%, and 74% at 7,000 against the old 86%, so a tall gear really is slower out of a corner. With both, the lazy robot is 0.14% slower and the eager one, clicking every downshift as it brakes, gives nothing away. The straight-line figures stay inside real F1's ranges. The rest of the car barely moves: with driving aids on, 160 set corner moves give the same result as before (no spins); with aids off it's a touch edgier (lift-offs spin in 10 of 40 corners instead of 8). Rain laps change by 0.1%.
+The blue lights adapt to your reaction time. A driver who took 0.35 s to shift got 0.36 s of warning. At 0.5 s, the warning came 0.51 s early. The game saves that timing for your next visit. Shifting before the lights turn blue leaves it alone.
 
 ### Rain the car really feels
 
@@ -225,24 +223,25 @@ The water is simulated, then the tyres react to it:
 - **Damp, then wet.** Water first fills the asphalt's 0.7 mm grain, which makes a greasy damp track. More stands on top as a film. The rubbered racing line is slipperier when wet.
 - **A dry line.** Tyres squeeze water out of their path, so when a shower stops, the line the cars drive dries first. You can see it: a lighter, rougher stripe on a dark, shiny road.
 - **The right tyres.** Showers puts you on intermediates, Storm on full wets. Their treads pump water away at Pirelli's published rates (about 35 and 85 litres a second per tyre at 300 km/h), which clears a film up to 1.4 mm and 3.3 mm deep.
-- **Aquaplaning.** Deeper water than the tread can clear lifts the front tyres off the road, the way it lifts a car on a motorway ([Horne's rule](https://en.wikipedia.org/wiki/Aquaplaning): a smooth tyre floats at about 78 km/h in deep water). The fronts float first, so the car stops turning and runs straight on. The controller goes light in your hands and the screen says "Aquaplaning".
+- **Aquaplaning.** Water can lift the front tires, the rear tires, or both. If the fronts lose grip, the car runs wide. If the rears lose grip, the back can swing out. The dashboard shows **Aquaplaning** in yellow as soon as either pair starts to float.
 - **Everyone adapts.** The braking line, the CPU drivers and their lap plans all read the water ahead of them, so red chevrons come earlier in the rain and rivals slow for deep water in corners.
 
 The weather runs 6x real time, so a 3.5 minute race sees what a real 20 minute stint would.
 
 You see and hear it too: the cloud deck closes and darkens, the sun fades, distance greys out, rain streaks past the camera, every car throws a plume of spray, rear rain lights come on (an F1 rule on wet tyres), and you hear rain on the car and water hissing off the tyres.
 
-Measured with `node tools/weather-bench.mjs`, which drives the game's own car through its own physics on 12 tracks:
+The [weather test](../tools/weather-bench.mjs) compares the same driver on 12 tracks. It also measures how far the car travels when you hit the brakes at 200 km/h on a straight. Run `node tools/weather-bench.mjs` to repeat it.
 
-| Condition | Lap time vs dry | Braking 200 km/h to 0 | Real F1 |
-|---|---|---|---|
-| Dry, slicks | baseline | 73 m | |
-| Damp, intermediates | +11% | 88 m | inters about 10% slower |
-| Rain 25 mm/h, intermediates | +22% | 93 m | |
-| Storm 50 mm/h, full wets | +26% | 99 m | full wets about 15 to 20% slower, in lighter rain than this |
-| Rain 8 mm/h, slicks | +75% | 151 m | undriveable |
+| Conditions and tires | Median lap compared with dry slicks | Stopping distance |
+|---|---|---|
+| Dry, slicks | Baseline | 62 m |
+| Damp, intermediates | 11.4% slower | 75 m |
+| Rain at 8 mm/h, intermediates | 11.9% slower | 74 m |
+| Rain at 25 mm/h, intermediates | 27.9% slower | 79 m |
+| Storm at 50 mm/h, full wets | 29.7% slower | 85 m |
+| Rain at 8 mm/h, slicks | 81.0% slower | 130 m |
 
-A full race simulated with 8 CPU drivers ran with no extra trips off the road in Showers or Storm. Dry physics is unchanged: the braking-line bench gives identical results before and after.
+At 8 mm/h of rain, the car on slicks took over 50 m more to stop than the car on intermediates.
 
 ### A racing line found by lap time
 
@@ -282,22 +281,23 @@ The modern F1 lesson is the reason this works by lap time and not by rule. Late 
 
 Building the line takes about 0.15 s per track, in slices of under 3 ms, one slice per frame while you pick a track, so the screen never stops. It used to run in one go, a 0.1 s freeze. If you drop before it's done, the landing finishes it.
 
-### A braking line that's hard to get wrong
+### How to read the arrows
 
-The chevrons tell you what your pedals should be doing: red brake, amber lift, green gas. A test bench put six robot drivers on 30 tracks. Each one steers perfectly but only sees the colours, and each reacts at human speed, from a quick 0.2 s to a slow 0.5 s. One only ever squeezes the brake halfway.
+Watch the arrows just ahead of your car. **Accelerate on green. Coast on yellow. Brake on red.** When red changes to yellow, release the brake and wait for green before getting back on the gas.
 
-- **Red arrives in time to react.** It used to appear exactly where you should already be braking, so everyone was late by their reaction time. Now it comes 0.6 s early (half a second until the racing line above brought later braking points: the slow driver overshot 27.5 corners a lap at 0.5 s and 8 at 0.6 s).
-- **One press per corner.** Once red, it stays red until you're slow enough for the next second of road. Before, it flickered red-off-red into hairpins, and each extra press cost another reaction time.
-- **It learns how you brake.** Squeeze the brake partway on a pad or pedals and the red starts earlier for you. Stamp on it and it keeps the plan.
+The arrows turn yellow earlier if the corner tightens. Before switching back to green, the game checks whether you'll still have room to accelerate 0.2 seconds later.
 
-| Corners reached too fast for the tyres, all 30 tracks, per lap | Before | Now |
-|---|---|---|
-| Quick (0.2 s) | 114 | 0 |
-| Average (0.35 s) | 178 | 0 |
-| Slow (0.5 s) | 173 | 8 |
-| Half brake | 152 | 0 |
+If you're catching a slower car in your lane, the nearest arrows can turn yellow or red even on a straight. Pull out to pass and the arrows go back to showing the speed for the next corner.
 
-The price: a quick driver following it exactly is about 7% slower than on the old line, which leaves more time to win by braking later than it says. Re-run it with `node tools/line-bench.mjs`.
+Brake as soon as the arrows turn red. The game looks 0.6 seconds ahead to allow for your reaction time. If you usually squeeze the brake partway, it learns to warn you earlier. If the red arrows tilt up, you're already coming in too fast.
+
+#### How we tested the timing
+
+Six simulated drivers steer the racing line on 30 tracks. They wait 0.2 to 0.5 seconds before changing pedals. One uses only 60% of the brake.
+
+On the same car, the old timing produced 3,014 green flashes shorter than 0.17 seconds. The new timing produced none. With both versions, all six drivers slowed enough for every corner we measured. A separate test with a 0.6-second delay still found missed corners.
+
+Run `node tools/line-bench.mjs` to repeat the six-driver test. It counts flashes over two laps per track and compares lap times with a driver who knows the braking points in advance.
 
 ### Brakes that use every bit of grip
 
@@ -360,14 +360,27 @@ A bench drives a lap with the AI and logs, every frame, the car's height on scre
 
 Tried and dropped: a lens that bows lines outwards at speed. It squeezes the edges of the frame, which slows exactly the flow you read speed from. With reduced motion on, the lens stays fixed and there are no extra streaks or buffeting.
 
-### Driving aids: learn on a steady car, race a real one
+### Driving aids
 
-Pick **Beginner** or **Experienced** on the track screen, or change it from the pause menu mid-race. (In the code and the notes below they're `full` and `some` aids. A third level, Off, was retired in December 2026; a saved Off becomes Experienced.)
+Pick **Beginner** or **Experienced** on the track screen. To switch during a race, pause and change **Driving aids**.
 
-- **Beginner** (full aids, the default) can't spin. The steering helps hold the turn you ask for, ABS stops the wheels locking, traction control stops wheelspin, and stability control catches any slide. It also cuts power in a corner so the car never pushes wide on the throttle, and if you're at full lock and still running wide, it lifts and dabs the brake until the car makes the turn. And the brakes ease off by themselves as you reach the speed the corner ahead allows, so holding the trigger down from the red line gets you to the corner at the right speed. A play tester squeezed at the red line and held on, and stopped in the middle of the road almost every time: F1 brakes shed 150 km/h a second. A robot driving that way stopped at 12 of 16 corners; now it stops at none and reaches the apex at 85% of the ideal speed. Below 54 km/h the brakes are all yours again. It only eases a press you started while too fast for the corner a second ahead: brake on the green, or anywhere you're under the corner's speed, and you get the full brakes (a full trigger for 1 s at 150 km/h used to shed 11 km/h there; now 76 km/h, the same as with no aids).
-  Eased off in December 2026, because it held your hand so firmly that skill barely showed: a clumsy robot driver never left the road and lapped as fast as a careful one. A first step went too far (a play tester found it too loose), so it now sits about halfway: the steering's hold is 80% as firm, the car can slide to about 4° before stability control catches it (was 3°), traction control lets a little more power through, and the brake assist eases to a tenth of your squeeze instead of a twentieth. It still can't spin and the rivals drive exactly as before. Measured with `node tools/handling-bench.mjs` (36 laps a robot): a clumsy controller driver now runs wide for 21 s but never gets stuck (was 0 s), and a robot that stamps the brakes at the red line and holds on stops in the road at only 1 corner of 310.
-- **Calm on fast straights** (both levels). Flat out on a straight, small steering inputs barely move the car, so a key tap or a twitch of the thumb at 300 km/h no longer sends you sideways (a key tap moved the car 1.9 m, now 0.3 m on Beginner and 0.6 m on Experienced). Full lock still asks for all the grip, and the calm steps aside as a corner comes up. Beginner keeps a little of it in corners.
-- **Experienced** (some aids) on a wheel and pedals keeps ABS and traction control, and lets the car slide. Brake or lift too sharply into a corner and the rear steps out. You can catch it with opposite lock, and if you don't, the car holds the slide at about 11° and eases it back instead of spinning. On the brakes that catch tightens to about 5°, so a hard stop mid-corner wiggles but doesn't swap ends. Traction control is light: it softens wheelspin but doesn't cap it, so more pedal always means more wheelspin. Squeeze it in and you're faster than Beginner. Floor it out of a slow corner and the rears spin (the revs flare, the tyres squeal and leave rubber, the pad buzzes), and once they go they keep going until you ease off. Keep your foot in and you can spin; lift and the car catches the slide. Gas keys keep full traction control, since a key can't feed the power in. Understeer control lifts the throttle when you're at full lock and running wide.
+- **Beginner** helps you hold a turn. Brake when the arrows turn red and keep the brake down as you turn. If you started too fast for the corner, the car eases the brakes as you approach the target speed. Below 54 km/h you have full control again. If you turn as far as you can and still drift wide, the car cuts power and brakes lightly.
+- **Experienced** lets you slide. Squeeze the trigger or pedal as you straighten the wheel. If the rear tires spin, ease off the gas. If the back swings left, steer left. Holding the gas down can spin the car all the way around. Keys and touch buttons give you full traction control because you can't press them halfway.
+- **Both** soften small steering movements on fast straights. Hold a key or an arrow for a tighter turn. Press the opposite direction to straighten the wheels quickly.
+
+When you're braking behind a slower car, the brake assist keeps more of the pressure you apply. You still choose when to brake.
+
+#### How quickly the car responds
+
+The [handling test](../tools/handling-bench.mjs) starts at 80 km/h in Experienced. It holds the brake for a quarter of a second, then switches to full gas. The car starts accelerating after 25 ms, down from 112.5 ms. If the driver keeps braking instead, the car slows to walking speed in the same 12.48 m as before.
+
+Tap the brake to inch away from a wall. Hold it to keep reversing, then release it to stop. The test car backs up 23 cm after a 175 ms tap on flat pavement. On a hill, holding both pedals keeps it still.
+
+Run `node tools/handling-bench.mjs` to repeat the tests. The output calls Beginner `full` and Experienced `some`.
+
+#### Earlier driving tests
+
+The tests below cover older versions of the car. Some include a third setting, **Off**. If you saved that setting, the game now starts in **Experienced**.
 
 **Harder levels that forgive.** The robot drivers showed the harder levels punished the wrong things. On Some, a skilled driver spent 12 s a lap off the road, mostly running wide on the throttle. A keyboard driver spun 4 times a lap. On Off, a keyboard driver who holds the keys couldn't finish a single lap on any of 12 tracks: a gas key is all or nothing, and all spins the rears. Three changes, each borrowed:
 
@@ -515,9 +528,25 @@ Measured with `node tools/steer-bench.mjs`, full aids, 12 tracks:
 
 CPU races are unchanged (0 spins, 0 s off the road). The price: on Some or Off, a robot that holds the keys down spun more (100 to 144 in 36 laps), because quicker keys are easier to overdo without help. The catch and the gas-key foot (above) have since taken that to 0 on Some.
 
-### The engine is synthesised live
+### How the V10 changes as you rev
 
-There are no audio recordings. The engine is a physically informed model in the spirit of [Baldan et al.](https://core.ac.uk/download/53578982.pdf), running on the browser's audio thread. The car drives like a 2024 F1 car but sounds like a 3-litre V10 of the early 2000s, the scream fans still miss. The hybrid V6 is accurate but thin; before the V10 it was a cross-plane V8, whose growl made an F1 car sound like a muscle car.
+Hold the throttle through lights out. You can hear the engine slow as the clutch starts to turn the wheels. Once the clutch grips, rear wheel speed and the gear ratio set the revs. If the rear tires spin, you'll hear the revs climb before the car picks up speed. The rev counter, engine note and controller vibration all follow the same crankshaft speed.
+
+On an upshift, the ignition cuts briefly. The pistons keep moving, so you still hear a low rumble through the chassis as the exhaust note breaks.
+
+We split [seven real V10 recordings](../audio/README.md) into 1,694 cycles, two turns of the crankshaft each. As the revs change, the game lines up the exhaust pulses across recordings. The [engine model](https://core.ac.uk/download/53578982.pdf) adds the intake, pipes and vibration through the chassis. Lift after a long straight and you'll hear more exhaust pops than after a quick tap on the throttle.
+
+Each team has its own mix of recordings. The car beside you stays audible as the chase camera pulls back. In replay, the sound takes time to reach the camera, so the engine note drops as the car goes by. Switch cameras and you'll still hear sounds that were already on their way. Rewinding clears echoes from later in the race.
+
+At 12,500 rpm, each bank of five cylinders fires about 521 times per second. Listen for that note and the one an octave above it, where you hear both banks together. Run `node tools/sound-bench.mjs` to check the pitch, volume and echoes.
+
+The game checks what's under each tire. Put your left wheels on a curb and you'll hear the rumble on the left. Steel sends back more treble than a tire wall. The game estimates how much each surface absorbs and calculates how far the sound travels from the car to the wall and back to the camera.
+
+For a flat wall, [imagine a second car behind it](https://research.cs.aalto.fi/acoustics/virtual-acoustics/research/room-acoustics-modeling/69-geometrical-acoustics.html), as far behind the wall as your car is in front. In the test, the wall is 8 m to your right. The camera sits 10 m behind the engine and 2 m higher. The reflected sound travels 8.78 m farther than the direct sound. At 343 m/s, that puts the echo 25.58 ms after the direct sound. The game delivers it after 25.59 ms.
+
+### Earlier sound tests
+
+These measurements come from earlier versions of the game. The tests below cover the V8, the Lexus LFA and several early V10 mixes. For the current mix, run `node tools/sound-bench.mjs`.
 
 A 72° V10 fires evenly, its banks taking turns, so each bank's exhaust pulses evenly too: there's no lump, only pitch. The car's 4,000 to 12,800 rpm maps onto the V10's 4,500 to 19,000, where it fires 1,583 times a second. Engines with 8 or more cylinders carry strong harmonics at 3 and 5 times the firing note ([a musician's analysis of engine notes](https://www.carthrottle.com/news/musicians-analysis-engine-notes)), and that's the scream. Each bank has its own short primary pipe and tailpipe, modelled as waveguides with reflections and losses, joined by a crossover. On top of that there's a bark on each upshift, a stuttering rev limiter, crackle on the overrun, gear whine, wind, road and kerb rumble, gravel, tyre scrub and squeal, and hits.
 
@@ -543,7 +572,7 @@ The price is the chest: an even-firing V10 is smooth, so it throbs and thumps le
 | Share below 150 Hz, a pushing lap | 3.2% | 5.5% |
 | Loudness of a pushing lap | −18.2 LUFS | −18.0 LUFS |
 
-**Every team has its own engine.** Rivals used to run your LFA with up to 1.2% of pitch between them, so a pack sounded like copies. Now every rival runs your LFA with one trait, kept by team colour race after race: stock, rasp (gritty, clipped), blap (pops and crackle off the throttle) or oomph (chest thump), each a step lower in pitch (3%, 6%, 10%) and never higher, so none is buzzier than yours. A V12, two V8s and higher-pitched LFAs were tried and dropped as buzzy; timbre alone, at one pitch, was too alike to hear. Rivals also sit under your car, not over it (as [Need for Speed Unbound](https://80.lv/articles/a-deep-dive-into-need-for-speed-unbound-s-sound-design) keeps the player's car up front): each has your car's low chest thump, with a darker, less clipped exhaust, and the whole field is 5 dB lower against your car than at first (`RIVG`, by ear; heard alone, the mix's squash lifts them back so they measure only 1.6 dB down). Each rival alone at 10,000 rpm flat out:
+**How we used to tell rivals apart.** We tried four variations on the LFA. Changing the pitch made some teams sound a gear higher than others at the same speed. We kept the differences in exhaust tone and dropped the pitch changes.
 
 | Trait | Pitch | Share above 1.5 kHz | Centroid |
 |---|---|---|---|
@@ -552,9 +581,9 @@ The price is the chest: an even-firing V10 is smooth, so it throbs and thumps le
 | Blap | 94% | 5.0% | 825 Hz |
 | Oomph | 90% | 4.0% | 615 Hz |
 
-Two rivals differ by 8.7 dB (median of 28 pairs, RMS across third-octave bands; 4.1 dB when all ran the same LFA). Off the throttle the blap car crackles: 56 spikes in 1.2 s after lifting, against 0–1 for the others. Before the darker rival mix, the stock LFA rival had 15% of its sound above 1.5 kHz; your own car has 10%.
+We compared all 28 pairs of the eight cars in that test. The median difference was 8.7 dB across third-octave bands, up from 4.1 dB when they all ran the same LFA. The version we called Blap produced 56 spikes in 1.2 seconds after the driver lifted. The others produced at most one.
 
-### Sound that tells you things
+#### Sound that tells you things
 
 Racing studios agree that the mix matters more than any one sound: Need for Speed Unbound's audio director says good sound design is wasted if the mix isn't clear, and Turn 10 found that finer tyre sound in Forza Motorsport 4 helped drivers set faster laps. Research says the same about speed: drivers who hear 5 dB less noise judge themselves slower ([Horswill & Plooy, 2008](https://journals.sagepub.com/doi/abs/10.1068/p5736)). So the sound is measured on what it tells you (`node tools/sound-bench.mjs`, which drives a pushing lap with the game's own physics and plays it through the game's own synth):
 
@@ -570,7 +599,7 @@ Two changes. When the tyres slide, the engine and the wind step out of their ban
 
 **Squeal removed.** A play tester couldn't stand the tonal squeal, so it's gone, along with the engine and wind stepping aside for it. Before, the squeal was heard over the mix in 99% of sliding moments (8.6 dB over everything else in its band); now there is none, and a pushing lap is 0.5 dB quieter (−17.1 to −17.6 LUFS). The low rubbery scrub stays: on a controller it's how you hear the tyres let go.
 
-### Revs you feel
+#### Revs you feel
 
 Sound-quality research finds that what makes an engine sound sporty is how much its level jumps when you open the throttle ([SAE 2006-01-0098](https://saemobilus.sae.org/papers/psychoacoustic-modelling-sound-attributes-2006-01-0098)), and that roughness, the rasp of a sound throbbing 20 to 150 times a second, reads as sporty ([HEAD acoustics](https://cdn.head-acoustics.com/fileadmin/data/global/Abstracts/Abstract-AAC-2009-Evaluation-of-a-perceptual-model-for-engine-roughness.pdf)). Measured with `node tools/sound-bench.mjs`:
 
@@ -585,7 +614,7 @@ Sound-quality research finds that what makes an engine sound sporty is how much 
 
 The engine now gets louder as it revs and as you open the throttle, after its pipes, so the clipping that gives it its edge no longer pins its level. The clipping is lopsided, which adds the even harmonics of a raspy exhaust, and flat out each firing varies a little more. A chest-thump layer takes the low end of the two banks' uneven beat (about 40 to 160 Hz) and clips it, so its harmonics carry the thump even on laptop speakers, the trick Waves' MaxxBass uses. Every engine's idle hunts a little, so no two drone alike, and on the grid each rival revs in its own rhythm: a blip now and then while the cars roll up, quicker as the lights come on, and from the fourth light launch revs, hunting round the bite point. Those revs are sound only; the cars' physics never sees them.
 
-### You hear the whole field, through real air
+#### How distance changes the sound
 
 Every rival runs the same engine model, and the camera listens with two ears 18 cm apart. Each car's sound is written into its own delay line and read back after the distance divided by the speed of sound (343 m/s). Nothing is faked: the pitch drop as a car screams past, the lag before you hear a distant car, and which ear hears it first all come out of the geometry. Air soaks up treble with distance, and a car is louder and brighter from behind, where its exhaust points.
 
@@ -606,7 +635,7 @@ Measured with an offline rig that runs the game's own audio code:
 
 The worst case (you flat out, eight cars round you, walls both sides, under a deck) uses about a quarter of the audio thread's time on a laptop.
 
-### Moments that hit
+#### Impacts, shifts and starts
 
 The loud moments used to have nowhere to go. Everything passed through one soft clip that capped the game at −8.9 dB, so a crash, a gearshift bark or a car screaming past was squashed into the same level as the engine. Now the master's ceiling is −1 dB, the true-peak limit of the loudness standard the game already follows (ASWG-R001), and the engine keeps its own clipping in its pipes. The hit itself skips both, and comes in after the raw squash, so it lands clean.
 
@@ -616,7 +645,7 @@ Your own car sounds different from each camera, as Gran Turismo 7 and Forza remi
 
 **Your car is raw; the rest sits where it's set.** The raw sound (after Battlefield's War Tapes: squashed and driven into lopsided clipping, like a camera on the pit wall) used to run on the whole master. Every time your engine dipped (a lift, a shift, a quieter view) the squash eased off and lifted everything else with it, so wind, rivals, whooshes and the place kept coming back up, and turning them down barely worked: a 5 dB cut to the rivals measured 1.6 dB. Now only your engine is squashed and driven (2.5:1, driven 5x), and everything else is laid under it at fixed levels; the master only has a ceiling for peaks. The same 5 dB cut now measures 5.0 dB. Rival traits are trimmed so each sounds different, not louder (loudest to quietest 2.6 dB; 6.4 dB untrimmed). With nothing lifting it, the tail after a rev is shorter (390 ms typical). Harder squash on the car (5:1 and up) was tried and dropped: it flattened the speed you hear. The rest of the rawness is in your engine: harder clipping (`RASPY`; raw noise on every pulse was tried and hissed like wind on the throttle), then a speaker's roll-off at 3.5 kHz (`CAB`), as a guitar cab tames a distorted amp, so it crunches without fizz.
 
-**Overrun pops are bangs, not static.** Each pop is unburnt fuel lighting in the hot pipe: three sharp kicks under 2 ms apart (pops come as rapid pulse clusters, [arXiv 2603.09391](https://arxiv.org/html/2603.09391)), a crack of pipe-dulled noise and a little of the silencer's 170 Hz boom. A single clean kick and boom sounded hollow (centred at 180 Hz, nothing above 1.5 kHz); the old hiss centred at 2.7 kHz. Now they centre near 1.6 kHz, with 24% of their sound above 1.5 kHz, and sit 14 dB lower in the mix than the first version (by ear). They used to be bursts of hiss, one every few firings, which at high revs means hundreds a second: a smear, and the engine's clipping flattened them to its own level. Now they come at a steady 8 a second on a lift and 30 through a downshift, never overlapping, and ride past the squash with the hits. Coasting down from 11,000 rpm, the loudest moment stands 14.8 dB over the average (12.0 dB as static), with separate bangs where there were none.
+**Exhaust pops.** We used to build each pop from three short pulses, followed by the sound of the pipe ringing. The current mix uses [recorded exhaust bursts](../audio/README.md#recordings).
 
 **The place answers.** Engines used to sound in a void outdoors: when one stopped, all trace of it was gone in 190 ms. Now stands, trees and hills 15 to 65 m away send it back 90 to 380 ms later, dulled by the air and thinned of bass (distance implied by cutting highs and lows, after [BOOM Library's outdoor reverbs](https://www.audiokinetic.com/outdoor-impulse-responses-boom-library)), alternating sides, and feed a dark tail of about 2 s. How much comes back follows what's actually there: every few frames the game looks for stands, buildings and walls 15 to 70 m away on each side (more the taller, longer and nearer they are; trees a little), plus each setting's own terrain that isn't built as a solid (rock faces in the mountains, nothing in the desert), as hills shape outdoor sound first in [Hitman 2's reverb](https://www.intel.com/content/www/us/en/developer/articles/case-study/hitman-2-enhancing-reverb-on-modern-cpus.html). After a rev the place sounds on (to 30 dB down) for 200 ms in the open, 780 ms in a typical spot and 970 ms walled in by stands or rock; it was 690 ms everywhere. Measured around five real laps (median of the two sides): desert 0.22, parkland 0.31, forest 0.45, coast 0.51, alpine 0.70, so a desert's far echoes come back 7 dB quieter than before and a mountain valley's 3 dB louder. A longer tail (950 ms typical) was tried and was too wet. It's the open-air version of what Forza does with traced reflections and convolution; walls, decks and tunnels still add their own echoes and a longer tail on top.
 
@@ -626,11 +655,11 @@ Your own car sounds different from each camera, as Gran Turismo 7 and Forza remi
 
 **Air rushes past what you pass.** The game hands the sound the eight nearest posts, trunks, signs and people within 30 m of the camera; each throws a burst of air that swells as it nears, sits on its side and drops in pitch as it goes, the onboard "zoom, zoom, zoom" past a row of trees. At 300 km/h past a post every 20 m, the air on that side swells 3.0 dB at each post, a hint rather than a gust: the whooshes were cut twice by ear, now about 16 dB under where they started.
 
-**The start.** At lights out every car used to drop from its launch revs to idle: the automatic gearbox has no clutch, so standing still its revs read 4,000, and the CPU drivers launch identically, so all seven then climbed in lockstep. Now each car holds its own launch revs (about 9,600 to 11,000) through its reaction time, dips as the clutch bites, flares with wheelspin, and hands over to its real revs when the car catches up, each at its own moment. Yours does the same unless you work the clutch yourself. No two engines are tuned quite alike (up to 1.2% apart), so a pack at the same speed beats like separate cars, not one drone. As the lights come on the crowd hushes and the place falls away under the revs, so lights out lands on a held breath. All of this is sound only; the physics never sees it.
+**The start.** Early automatics fell to 4,000 rpm at lights out, so the whole grid went quiet at once. We tried holding the revs up until road speed caught up. The car kept revving even when you let go of the throttle. We now calculate how much torque reaches the flywheel as the clutch engages.
 
-Measured with `node tools/sound-bench.mjs` (with the raw mix and the V10):
+We recorded the following results with the earlier V10 mix and the launch system that held the revs up.
 
-| Measure | Before | Now |
+| Measure | Before | After |
 |---|---|---|
 | Loudest a sound can be | −8.9 dB | −1 dB |
 | Time the master squashes the mix by more than 1 dB | 2.9% | 0% |

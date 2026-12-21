@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rubber Band GP · Type trials</title>
+<style>
+@font-face{font-family:Spears;src:url(../fonts/SpearsSans.woff2);font-weight:400 700}
+@font-face{font-family:Spears;src:url(../fonts/SpearsSans-Italic.woff2);font-weight:400 700;font-style:italic}
+@font-face{font-family:Compact;src:url(A-600.woff2);font-weight:600}
+@font-face{font-family:Compact;src:url(A-700.woff2);font-weight:700}
+@font-face{font-family:Wide;src:url(B-600.woff2);font-weight:600}
+@font-face{font-family:Wide;src:url(B-700.woff2);font-weight:700}
+@font-face{font-family:Familiar;src:url(C-600.woff2);font-weight:600}
+@font-face{font-family:Familiar;src:url(C-700.woff2);font-weight:700}
+:root{--panel:#0d0f12;--ink:#eef0f3;--muted:#b3b9c0;--rule:#33383e;--accent:#ff8f3f;--focus:#66b6ff;--gain:#63e394;--loss:#ff7a7a;--size:15px;color-scheme:dark}
+body{margin:0 auto;padding:0 clamp(16px,4vw,64px);max-width:1280px;background:var(--panel);color:var(--ink);font:400 14px/1.4 Spears,sans-serif}
+header,nav,.readout,.menu,.data,footer{display:flex;align-items:center;gap:12px}
+header,footer{justify-content:space-between;flex-wrap:wrap;padding:24px 0}
+header{position:sticky;top:0;background:var(--panel);z-index:1}
+h1{font:700 22px Spears;margin:0;letter-spacing:-.03em}
+small,h2,footer{font:600 12px Spears;color:var(--muted)}
+small,h2{letter-spacing:.08em;text-transform:uppercase}
+button{font:600 14px Spears;color:var(--ink);background:none;border:1px solid var(--muted);border-radius:8px;min-height:44px;padding:0 16px;cursor:pointer}
+button:hover,button[aria-pressed=true]{color:var(--accent);border-color:currentColor}
+button:focus-visible{outline:3px solid var(--focus);outline-offset:3px}
+section{display:grid;grid-template-columns:15% 39% 1fr;align-items:center;border-top:1px solid var(--rule);padding:20px 0;font:600 14px var(--face);font-variant-numeric:tabular-nums}
+h2{margin:0}
+h2 b{display:block;color:var(--accent);font:700 32px Spears;margin-bottom:4px}
+section:first-child .title{font-family:Wide}
+section:first-child .readout,section:first-child .data span:last-child{font-family:Compact}
+section:last-child h2 b{color:var(--muted)}
+.title{font-size:clamp(30px,3.6vw,50px);line-height:.96;font-weight:700;letter-spacing:-.02em}
+.menu{margin-top:14px;color:var(--muted)}
+.menu strong{font-size:21px;color:var(--ink)}
+.readout{justify-content:space-between;max-width:490px}
+.pos{font-size:35px;font-weight:700;letter-spacing:-.055em}
+section:last-child .pos{font-style:italic}
+.lap{font-size:17px;font-weight:700}
+.time,.delta{font-size:var(--size)}
+.delta{color:var(--gain);min-width:4em}
+.gear{font-size:40px;font-weight:700;color:var(--accent)}
+.speed{font-size:24px;font-weight:700;display:inline-block;min-width:3ch;text-align:right}
+.unit{font-size:12px;color:var(--muted)}
+.data{border-top:1px solid var(--rule);padding-top:12px;margin-top:12px;justify-content:space-between;max-width:490px}
+.data span:last-child{color:var(--muted)}
+footer{border-top:1px solid var(--rule);line-height:1.6}
+.phone{--size:12px}
+.phone .pos{font-size:26px}
+.phone .gear{font-size:34px}
+.phone .lap{font-size:14px}
+.phone .speed{font-size:18px}
+@media(max-width:1000px){
+section{grid-template-columns:1fr 1fr;gap:16px}
+h2{grid-column:1/-1}h2 b{display:inline;font:700 16px Spears;margin-right:8px}
+.readout,.data{gap:6px}
+}
+@media(max-width:760px){
+section{grid-template-columns:1fr;padding:20px 0}
+.title{font-size:clamp(25px,7vw,36px)}
+.title br{display:none}
+nav{gap:8px}button{padding:0 12px}
+header{padding:12px 0;gap:8px}
+.menu{margin-top:8px}
+.readout,.data{max-width:none}
+.data{flex-wrap:wrap}
+}
+@media(max-width:390px){
+.readout{display:grid;grid-template-columns:auto 1fr auto auto}
+.delta{grid-column:2;grid-row:2}
+.gear,.velocity,.pos{grid-row:1/3}
+.gear{grid-column:3}.velocity{grid-column:4}
+.data span:last-child{width:100%}
+}
+</style>
+<header>
+<h1>Rubber Band GP <small> / Type trials</small></h1>
+<nav aria-label="Timing display">
+<button id="play">Play</button>
+<button id="phone" aria-pressed="false">Phone sizes</button>
+<button id="reset">Reset</button>
+</nav>
+</header>
+<main></main>
+<footer><span>Simulated lap · All five rows show the same run.</span><span id="sizes"></span></footer>
+<template>
+<section>
+<h2><b></b><span></span></h2>
+<div>
+<div class="title">RUBBER <br>BAND GP</div>
+<div class="menu"><strong>Standard race</strong> Race setup</div>
+</div>
+<div>
+<div class="readout">
+<div class="pos">P3</div>
+<div><div class="lap">Lap 3 / 5</div><div class="time"></div></div>
+<div class="delta"></div>
+<div class="gear"></div>
+<div class="velocity"><span class="speed"></span> <span class="unit">km/h</span></div>
+</div>
+<div class="data"><span>Kofi Brandt</span><span>Rosa Elgin</span><span>Il1 O0 69 · 0123456789</span></div>
+</div>
+</div>
+</section>
+</template>
+<script>
+const $ = selector => document.querySelector(selector)
+const rows = [['A + B','Recommended','Spears'],['A','Compact','Compact'],['B','Wide italic','Wide'],['C','Familiar','Familiar'],['—','Spears Sans','Spears']].map(([id,label,face])=>{
+  const row = $('template').content.firstElementChild.cloneNode(true)
+  row.style.setProperty('--face',face)
+  row.querySelector('b').textContent=id
+  row.querySelector('h2 span').textContent=label
+  $('main').append(row)
+  return ['time','delta','speed','gear'].map(key=>row.querySelector('.'+key))
+})
+function paint(ms){
+  const lap=88046+Math.floor(ms)
+  const phase=ms*Math.PI/3000
+  const gap=Math.round(-12*Math.cos(phase))
+  const speed=Math.round(222+64*Math.cos(phase*.75))
+  const time=Math.floor(lap/60000)+':'+String(Math.floor(lap/1000)%60).padStart(2,'0')+'.'+String(lap%1000).padStart(3,'0')
+  for(const [clock,delta,velocity,gear] of rows){
+    clock.textContent=time
+    delta.textContent=(gap<0?'−':'+')+(Math.abs(gap)/100).toFixed(2)
+    delta.style.color=gap<0?'var(--gain)':'var(--loss)'
+    velocity.textContent=speed
+    gear.textContent=speed>255?6:speed>205?5:4
+  }
+}
+let elapsed=0, started=null, frame
+function tick(now){
+  paint(elapsed+now-started)
+  frame=requestAnimationFrame(tick)
+}
+function playback(run){
+  if(started!==null){
+    cancelAnimationFrame(frame)
+    elapsed+=performance.now()-started
+  }
+  started=run?performance.now():null
+  $('#play').textContent=run?'Pause':'Play'
+  if(run) frame=requestAnimationFrame(tick)
+}
+function size(phone){
+  document.body.classList.toggle('phone',phone)
+  $('#phone').setAttribute('aria-pressed',phone)
+  $('#sizes').textContent=phone?'Time 12 px · Gear 34 px · Speed 18 px':'Time 15 px · Gear 40 px · Speed 24 px'
+}
+$('#play').onclick=()=>playback(started===null)
+$('#reset').onclick=()=>{playback(false);elapsed=0;paint(0)}
+$('#phone').onclick=()=>size(!document.body.classList.contains('phone'))
+size(innerWidth<=600)
+paint(0)
+const reduced=matchMedia('(prefers-reduced-motion: reduce)')
+reduced.onchange=()=>{if(reduced.matches)playback(false)}
+document.fonts.ready.then(()=>{if(!reduced.matches && started===null && !elapsed) playback(true)})
+</script>
+</html>

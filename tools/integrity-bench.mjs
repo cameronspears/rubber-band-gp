@@ -4,20 +4,41 @@
 import { game, run, selfThree } from './engine.mjs';
 const g = game(process.argv[2]);
 const E = run(selfThree(), [
-  g.race(), g.grab('function readInput(', 'for (const [id, dir]'), g.grab('function respawn()', '// ---------- Timing'),
+  g.race(), g.grab('function readInput(', 'const touchButtons ='), g.grab('function respawn()', '// ---------- Timing'),
   g.grab('function lapTick(', 'const WINS ='), g.grab('let hist = [];', '// ---------- Main loop'),
-  `let track, lap, car, race, skidLast, writes, kbSteer=0, kbClutch=0, shiftQ;
+  g.grab('function blindSpots(', 'function knockoutHud('),
+  `let track, lap, car, race, writes, kbSteer=0, kbClutch=0, shiftQ, last, carAcc, hudWxT;
+   const phase = 'racing';
    const keys={}, input={aids:'full',shift:0}, pad={steer:0,thr:0,brk:0}, touchIn={}, gearbox='auto';
-   const $ = () => ({}), flash = () => {}, fitGearbox = () => {}, setSector = () => {}, fmt = String;
+   const $ = id => ({id}), flash = () => {}, fitGearbox = () => {}, setSector = () => {}, fmt = String;
+   const hud = {}, hudText = (el, text, cls) => hud[el.id] = [text, cls];
    const lapKey = () => 'test', gapOf = t => t, store = {get: () => null}, keep = o => writes.push(o);
    const drive = carStep;
-   carStep = (T,c,input,dt) => input.place ? input.place(c) : drive(T,c,input,dt);
+   carStep = (T,c,input,dt,traffic) => input.place ? input.place(c) : drive(T,c,input,dt,traffic);
+   function tap(T, ticks) {
+     setup(T); carAcc = 0; kbSteer = 0;
+     driveControl(keys, 'KeyD', true, 5);
+     driveControl(keys, 'KeyD', false, 17.5);
+     for (let n=ticks; n<=Math.max(ticks,8); n+=ticks) {
+       last = n*1000/240;
+       advanceRace(Math.min(ticks/240,0.05),ticks*1000/240);
+     }
+     return car.steer;
+   }
+   function rewindTiming(T) {
+     setup(T); carAcc = 0; snapshot();
+     for (let i=0; i<320; i++) advanceRace(1/20, 50, snapshot);
+     const span = race.t - hist[0].rt;
+     for (let i=0; i<144; i++) rewindRace(1/144);
+     for (let i=0; i<144; i++) advanceRace(1/144, 1000/144, snapshot);
+     return Math.abs(span-15)<1e-8 && Math.abs(race.t-16)<1e-8;
+   }
    function setup(T,field='solo') {
      track = T; hist = []; writes = []; car = newCarState(T); race = makeRace(T,field,car,17);
      lap = { n:0, started:false, t:0, valid:true, secIdx:0, sectors:[null,null,null], bestSec:[null,null,null], curAt:new Float32Array(T.M) };
      return {car, race, lap, writes};
    }`
-].join('\n'), 'simulate, SIZES, setup, locate, raceStep, lapTick, respawn, snapshot, rewindStep, ROAD_Y, W, readInput, keys, input, wxInit');
+].join('\n'), 'simulate, SIZES, setup, tap, rewindTiming, locate, raceStep, lapTick, respawn, snapshot, rewindStep, ROAD_Y, W, readInput, keys, input, wxInit, collide, CP, tyrePatch, surfaceOf, wheelContact, blindSpots, hud');
 let checks = 0, failures = 0, decks = 0;
 const codes = process.argv.slice(3);
 for (const code of codes.length ? codes : ['m-204','s-573','l-53']) {
@@ -30,12 +51,39 @@ for (const code of codes.length ? codes : ['m-204','s-573','l-53']) {
     Object.assign(c, {idx:i, x:T.X[i]+lat*T.NX[i]+along*T.TX[i], z:T.Z[i]+lat*T.NZ[i]+along*T.TZ[i]});
     E.locate(T,c);
   }
+  function between(i,t,lat) {
+    const j=(i+1)%M, at=(p,n)=>(1-t)*(p[i]+lat*n[i])+t*(p[j]+lat*n[j]);
+    return {idx:t<.5?i:j,h:0,x:at(T.X,T.NX),z:at(T.Z,T.NZ)};
+  }
   function tick(...p) {
     const before = state.car.idx;
     E.raceStep(state.race, {place:() => place(...p)},dt);
     E.lapTick(dt,before);
   }
   function path(a,b) { for (let i=a; i<=b; i++) tick(i); }
+  const short = E.tap(T, 8);
+  check(short > 0 && short === E.tap(T, 1), 'a short steering tap changed between 30 and 240 fps');
+  check(E.tap(T, 24) > 0, 'lost a steering tap during a 100 ms hitch');
+  check(E.rewindTiming(T), 'rewind time changed between 20 and 144 fps');
+  // A kerb covers the segment after its start. The last half of that
+  // segment used to read as grass even when the wheel was on the paint.
+  const edge = T.kerb.findIndex((k,i) => k && !(k & T.kerb[(i+1)%M]));
+  if (edge >= 0) {
+    const lat = (T.kerb[edge]&1 ? 1 : -1)*(E.W/2+.5);
+    const p = E.tyrePatch(T,{...between(edge,.75,lat),vx:30},1,0,0,0);
+    check(E.surfaceOf(T,p).name==='kerb' && Math.abs(p.lat-lat)<.01,'kerb ends early');
+  }
+  for (const side of [-1,1]) {
+    const a = {idx:0,x:T.X[0],y:T.E[0],z:T.Z[0],h:0,vx:36,vy:0,r:0};
+    const b = {...a, x:a.x+.8, z:a.z+1.99*side, vx:30};
+    E.collide({T,cars:[a,b]});
+    check(!a.hit && !a.r && !b.r,'parallel pass caught on the side of a rival');
+    Object.assign(b,{x:a.x,z:a.z+1.99*side,vx:a.vx});
+    a.r=side;
+    E.collide({T,cars:[a,b]});
+    const after = E.CP.m*(a.vy**2+b.vy**2)+E.CP.Iz*(a.r**2+b.r**2);
+    check(Math.abs(a.hit-2)<1e-6 && after<E.CP.Iz,'missed a rotating nose or added energy');
+  }
   restart(); path(-3,-1); tick(0,0,-1);
   check(state.car.lapN===0 && !state.lap.started,'lap starts before the stripe');
   tick(0); tick(-1); tick(0);
@@ -44,6 +92,11 @@ for (const code of codes.length ? codes : ['m-204','s-573','l-53']) {
   check(state.car.best>0 && state.lap.best>0 && state.writes.length>0 && state.lap.n===2,'clean lap rejected');
   tick(-1); tick(0);
   check(state.car.best > (M-1)*dt,'reverse and recross sets a two-tick best');
+  restart(); path(-3,1); tick(1); path(2,M);
+  const {best, bestSec} = state.lap;
+  path(1,M-2); tick(M-2); tick(M-2); path(M-1,M);
+  check(state.lap.last > best && state.lap.best === best && state.lap.bestSec[0] < bestSec[0] &&
+    state.writes.at(-1).bestSec[0] === state.lap.bestSec[0], 'faster first sector lost on a slower lap');
   restart(); path(-3,3); E.snapshot(); tick(4); E.snapshot(); E.rewindStep();
   check(state.car.idx===3 && state.car.passT[M+4]===0,'first rewind leaves future times');
   path(4,M);
@@ -57,6 +110,13 @@ for (const code of codes.length ? codes : ['m-204','s-573','l-53']) {
   E.respawn(); check(!state.lap.valid,'reset leaves sprint record eligible');
   const bend = T.K.findIndex((k,i) => i>0 && Math.abs(k)>1/220);
   if (bend>0) {
+    // Put two cars level a quarter of the way through a curved segment.
+    function progress(side) {
+      const c=between(bend,.25,side);
+      E.locate(T,c);
+      return T.s[c.idx]+c.along;
+    }
+    check(Math.abs(progress(-3)-progress(3))<0.001,'level cars scored different distances in a bend');
     restart(); path(-3,bend-1); tick(bend,Math.sign(T.K[bend])*(E.W/2+1.5)); path(bend+1,M);
     check(!state.car.best && !state.writes.length,'inside cut credited');
   }
@@ -75,8 +135,52 @@ for (const code of codes.length ? codes : ['m-204','s-573','l-53']) {
   keys(false,()=>state.car.dist< -4);
   keys(true,()=>state.car.dist>2);
   check(state.lap.n===1 && !state.car.best,'W, S, W creates a lap');
+  restart();
+  Object.assign(state.car,{x:0,z:0,h:0,dist:0});
+  const rival = (x,z,code,dist=x) => ({...state.car,x,z,dist,drv:{code}});
+  const near = rival(-5.6,-2.2,'NEAR',T.len-5.6);
+  state.race.cars.push(near,rival(0,-4,'FAR'),rival(-9,2,'BACK'));
+  E.blindSpots();
+  check(E.hud['#leftCar'].join() === 'NEAR,flank overlap' && E.hud['#rightCar'].join() === 'BACK,flank',
+    'missed a nose alongside on a different lap');
+  near.y+=5;
+  state.race.cars.length=2;
+  E.blindSpots();
+  check(!E.hud['#leftCar'][0] && !E.hud['#rightCar'][0], 'kept a car on another deck or a cleared flank');
+  function brakeInTraffic(offset, brk) {
+    const {race, car:c}=E.setup(T,'club'), o=race.cars.at(-2);
+    race.cars=[c,o];
+    race.T={...T,VT:new Float32Array(M).fill(40)};
+    Object.assign(c,{vx:32,assist:'eases'});
+    // Follow the road at each grid slot, including on curved grids.
+    Object.assign(o,{vx:18,lat:c.lat+offset});
+    E.raceStep(race,{steer:0,thr:0,brk,aids:'full'},dt);
+    return c.bp;
+  }
+  check(brakeInTraffic(0,1)>9*brakeInTraffic(3,1) && !brakeInTraffic(0,0),
+    'eased a held brake behind a slower car or applied it without a press');
+  function heldBrake(delta) {
+    const {race,car:c}=E.setup(T), v=3.5*T.ds/0.3;
+    Object.assign(c,{vx:v+delta,gear:4,bp:0.5,assist:'eases',along:0});
+    const VT=new Float32Array(M).fill(v-1);
+    VT[(c.idx+4)%M]=v+4;
+    race.T={...T,VT};
+    E.raceStep(race,{steer:0,thr:0,brk:1,aids:'full'},dt);
+    return c.bp;
+  }
+  check(Math.abs(heldBrake(0.001)-heldBrake(-0.001))<0.001,
+    'brake pressure jumped between road samples with the pedal held still');
+  state=E.setup(T,'club');
+  const other = state.race.cars.find(c=>c!==state.car);
+  Object.assign(other,{dist:state.car.dist-20, vx:50, lat:0});
+  const residue = ['ws','hit','brakeInput','bp','abs','slip','scrape','shiftT','understeer','wetFront','aq','aqR'];
+  for (const k of residue) state.car[k]=1;
+  E.respawn();
+  check(Math.abs(state.car.lat)>2 && !residue.some(k=>state.car[k]),
+    'reset into approaching traffic or kept a slide');
   E.wxInit(T,'storm',+code.slice(2));
   state=E.setup(T,'club');
+  check(state.race.cars.every(c => c.wet === E.wheelContact(T,c).W), 'wrong water depth on the grid');
   E.snapshot();
   const rain=T.wx.W.slice(), grip=T.wg;
   function launch() {

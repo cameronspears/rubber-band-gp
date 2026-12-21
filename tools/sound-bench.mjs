@@ -5,14 +5,16 @@
 //
 // Loudness and true peak follow ITU-R BS.1770 (what Sony's ASWG-R001 and Wwise meter games with). The rest asks
 // whether the mix tells you what you need: how hard the master is squashed. Math.random is seeded so two runs of the same file give the same numbers.
-import { writeFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { game, cdnThree, three, run } from './engine.mjs';
 const G = game(process.argv[2]), { html: HTML, L } = G, OUT = process.argv[3];
 new Function(L.join('\n'));   // the whole game must parse: the steps below read pieces of it as text, so a break elsewhere would slip past them
 let seed = 1; Math.random = () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646;
 
 // 1. A lap: the CPU drivers' full-pace plan on a real circuit, as the robot in gearbox-bench drives it.
-const E = run(three(await cdnThree()), G.race() + '\n' + G.grab('function gridRev(', 'const camFwd'), 'simulate, SIZES, newCarState, carStep, speedProfile, gearRpm, MU, CP, STEER, SHIFT_AT, clamp, smooth, makeRace, raceStep, gridRev, launchRev');
+const contacts = HTML.includes('const PEAK_SLIP =');
+const E = run(three(await cdnThree()), G.race() + '\n' + G.grab(contacts ? 'const SURF_CODE =' : 'function gridRev(', 'const camFwd'),
+  'simulate, SIZES, newCarState, carStep, speedProfile, gearRpm, MU, CP, STEER, SHIFT_AT, clamp, smooth, makeRace, raceStep, collide, gridRev, revGrid, freeRev, motorRpm, motorLoad' + (contacts ? ', tyreFrame, rivalTyres, PEAK_SLIP' : ''));
 const { clamp, smooth } = E, dt = 1 / 240;
 function steerTo(T, c) {   // pure pursuit on the racing line
   const M = T.M, v = Math.max(c.vx, 2), Ld = 9 + 0.4 * v; let j = c.idx, acc = -(c.along || 0); while (acc < Ld) { acc += T.ds; j = (j + 1) % M; }
@@ -27,8 +29,8 @@ function drive(T, secs, pace) {   // pace above 1 overdrives the corners, so the
     const e = V[(c.idx + Math.round(Math.max(c.vx, 2) * 0.1 / T.ds) + 1) % M] - c.vx;
     inp.thr = e > 0 ? clamp(e * 2, 0, 1) : 0; inp.brk = e < -0.3 ? clamp(-e * 0.6, 0, 1) : 0; inp.steer = steerTo(T, c);
     c.hit = 0; E.carStep(T, c, inp, dt);
-    // exactly what updateAudio sends each frame
-    frames.push([Math.max(2600, c.rpm), Math.max(c.thr, c.blipT > 0 ? 0.9 : 0), Math.abs(c.vx), Math.max(c.slip, 0.02 + 0.15 * smooth(0.15, 0.6, c.abs || 0)), c.shiftT > 0 ? 1 : 0, SURF[c.surf] || 0, c.hit || 0]);
+    // Shared driving inputs for comparing mixes. Live races also send wheel, weather and scenery data.
+    frames.push([E.motorRpm(c), E.motorLoad(c), Math.abs(c.vx), Math.max(c.slip, 0.02 + 0.15 * smooth(0.15, 0.6, c.abs || 0)), c.shiftT > 0 ? c.rpm + (c.flare || 0) : 0, SURF[c.surf] || 0, c.hit || 0]);
   }
   return frames;
 }
@@ -44,23 +46,25 @@ const __T = { bus: 0, tick: null }, sr = 48000;
 class AWP { constructor() { this.port = { postMessage() {} }; } }
 const build = src => { let P; new Function('sampleRate', 'AudioWorkletProcessor', 'registerProcessor', '__T', src + "\nregisterProcessor('car-audio', Car);")(sr, AWP, (n, c) => { P = c; }, __T); return P; };
 const Proc = build(W);
+const engine = W.includes('recordedEngine(') && !process.env.SYNTH_ONLY && !process.env.VOICE
+  ? Buffer.from(readFileSync(new URL('../audio/engine.js', import.meta.url), 'utf8').split('"')[1], 'base64') : null;
+if (engine && engine.length !== (1554 * 2 + 138) * 320 * 2) throw Error('Unexpected crank recording length');
 // The same synth with only the road and wind left in the mix: what the wind sounds like on its own.
 const mixLine = /let l = ctr \+[^;]*;/; if (!mixLine.test(W)) throw new Error('worklet changed shape near the mix');
 const BedProc = build(W.replace(mixLine, 'let l = ctr + wl, r = ctr + wr;'));
-// The grid before lights out, as updateAudio drives the rivals (gridRev, if this version has one; else they sit at idle).
-const gridSrc = L.findIndex(l => l.startsWith('function gridRev('));
-const gridRev = gridSrc < 0 ? null : new Function(L.slice(gridSrc, L.findIndex((l, i) => i > gridSrc && l === '}') + 1).join('\n') + '\nreturn gridRev;')();
 
 function render(frames, opts = {}) {
-  const p = new (opts.Proc || Proc)(), N = 128, perFrame = sr * dt, n = Math.floor(frames.length * perFrame / N) * N;
+  const p = opts.node || new (opts.Proc || Proc)(), N = 128, perFrame = sr * dt, n = Math.floor(frames.length * perFrame / N) * N;
+  if (engine) p.port.onmessage({ data: { engine: new Int16Array(engine.buffer, engine.byteOffset, engine.length / 2) } });
   const out = [new Float32Array(n), new Float32Array(n)], bus = new Float32Array(n), slip = new Float32Array(n / N);
-  const tc = [0.02, 0.03, 0.05, 0.04];   // updateAudio's setTargetAtTime constants for rpm, load, speed, slip
+  const tc = [0.012, 0.021, 0.05, 0.04];   // updateAudio's setTargetAtTime constants for rpm, load, speed, slip
   const P = { rpm: [4000], load: [0], cut: [0], on: [opts.on ?? 1], speed: [0], slip: [0], surf: [0] }; let s = 0;
   p.port.onmessage({ data: { on: 1, L: [0, 2, 0, 0, 0, 0, 1, 0], n: 0, cars: new Float32Array(88), env: [0, 0, 0, 0, 0], tun: 0, amb: [opts.venue ?? 0, opts.venue == null ? 0 : 1] } });
   const t0 = performance.now();
   for (let b = 0; b < n; b += N) {
     const f = frames[Math.min(frames.length - 1, Math.floor(b / perFrame))], k = N / sr;
-    ['rpm', 'load', 'speed', 'slip'].forEach((key, i) => { P[key][0] += ([f[0], f[1], f[2], f[3]][i] - P[key][0]) * (1 - Math.exp(-k / tc[i])); });
+    tc[0] = f[4] ? 0.0035 : 0.012;
+    ['rpm', 'load', 'speed', 'slip'].forEach((key, i) => { P[key][0] += (f[i] - P[key][0]) * (1 - Math.exp(-k / tc[i])); });
     P.cut[0] = f[4]; P.surf[0] = f[5]; if (opts.onAt) P.on[0] = opts.onAt(b / sr); slip[b / N] = f[5] <= 1 && f[2] > 8 ? f[3] : 0; if (f[6]) p.port.onmessage({ data: f[6] });
     if (opts.world && Math.floor(b / sr * 60) !== Math.floor((b - N) / sr * 60)) p.port.onmessage({ data: { on: 1, L: [0, 2, 0, 0, 0, 0, 1, 0], env: [0, 0, 0, 0, 0], tun: 0, amb: [0, 0], ...opts.world(b / sr, 1 / 60) } });
     const L = out[0].subarray(b, b + N), R = out[1].subarray(b, b + N); let j = 0;
@@ -119,7 +123,7 @@ const mono = r => Float32Array.from(r.out[0], (v, i) => (v + r.out[1][i]) / 2);
 const gs = [];
 const grid = render(Array(240 * 6).fill([4000, 0, 0, 0.02, 0, 0, 0]).map((f, i) => [4000 + Math.sin(i / 240 * 1000 / 60) * 150, ...f.slice(1)]), { world: (t, dt) => {
   const S = /o = k \* CAR/.test(W) ? +W.match(/CAR = (\d+)/)[1] : 10, cars = new Float32Array(8 * S);
-  for (let k = 0; k < 7; k++) { const [rpm, load] = gridRev ? gridRev(gs[k] ||= {}, dt, Math.min(5, Math.floor(t))) : [4000, 0]; cars.set([10 + 8 * k, 0.6, k % 2 ? -3 : 3, 0, 0, 1, 0, rpm, load, 0, k], k * S); }
+  for (let k = 0; k < 7; k++) { const [rpm, load] = E.gridRev(gs[k] ||= {}, dt, Math.min(5, Math.floor(t))); cars.set([10 + 8 * k, 0.6, k % 2 ? -3 : 3, 0, 0, 1, 0, rpm, load, 0, k], k * S); }
   return { n: 7, cars };
 } });
 const gk = kw(grid.out), gl = []; for (let t = 0.5; t + 0.1 <= 6; t += 0.1) gl.push(level(gk, t, t + 0.1));
@@ -146,39 +150,132 @@ const view = V => { const m = mono(render(Array(240 * 3).fill([9000, 0.8, 200 / 
   return [lufs([m.subarray(sr)]), 100 * energy(h, 1, 3) / energy(m, 1, 3)]; };
 const vs = [[1.6, 0.1], [10.5, 1], [16, 1]].map(view);
 console.log(`  Camera                   onboard ${f(vs[0][0])} LUFS, ${f(vs[0][1])}% above 1.5 kHz; chase ${f(vs[1][0])}, ${f(vs[1][1])}%; far chase ${f(vs[2][0])}, ${f(vs[2][1])}%`);
-// The launch, as updateAudio sends it: a Club field held at launch revs on the grid, then 3 s from lights out at 60 fps.
-// Heard revs should stay up off the line (the automatic's physics alone sits at idle), and each car hand over on its own.
-{ const T = E.simulate(204, E.SIZES.m), me = E.newCarState(T, 'auto'), R = E.makeRace(T, 'club', me, 3), g = [], inp = { steer: 0, thr: 1, brk: 0, clutch: 0, shift: 0 }, rv = R.cars.map(() => []);
-  for (let i = 0; i < 360; i++) R.cars.forEach((o, n) => { if (o !== me) E.gridRev(g[n] ||= {}, 1 / 60, 5); });
-  for (let i = 0; i < 180; i++) { for (let k = 0; k < 4; k++) E.raceStep(R, inp, 1 / 240); R.cars.forEach((o, n) => { if (o !== me) rv[n].push(E.launchRev(g[n], o, 1 / 60)); }); }
-  const cs = rv.filter(r => r.length), low = Math.min(...cs.map(r => Math.min(...r.slice(0, 60)))), sp = cs.map(r => r[60]);
-  console.log(`  Launch                   lowest revs heard in the first second ${f(low, 0)} rpm; at 1 s the field spans ${f(Math.min(...sp), 0)} to ${f(Math.max(...sp), 0)} rpm`); }
-// Pitch and brightness flat out at 12,500 rpm, chase view: the strongest tone (a screaming F1 V10 at 19,000 rpm puts its
-// firing note at 1,583 Hz), the spectral centroid, and the share of the sound above 1.5 kHz where an engine's scream lives.
-{ const m = mono(render(Array(240 * 2).fill([12500, 1, 280 / 3.6, 0.02, 0, 0, 0]))).subarray(sr, sr * 2), N = 32768, re = new Float64Array(N), im = new Float64Array(N);
-  for (let i = 0; i < N; i++) re[i] = m[i] * (0.5 - 0.5 * Math.cos(2 * Math.PI * i / N));
-  for (let i = 1, j = 0; i < N; i++) { let b = N >> 1; for (; j & b; b >>= 1) j ^= b; j ^= b; if (i < j) { [re[i], re[j]] = [re[j], re[i]]; [im[i], im[j]] = [im[j], im[i]]; } }
-  for (let len = 2; len <= N; len <<= 1) { const a = -2 * Math.PI / len; for (let i = 0; i < N; i += len) for (let k = 0; k < len / 2; k++) { const c = Math.cos(a * k), d = Math.sin(a * k), xr = re[i + k + len / 2] * c - im[i + k + len / 2] * d, xi = re[i + k + len / 2] * d + im[i + k + len / 2] * c; re[i + k + len / 2] = re[i + k] - xr; im[i + k + len / 2] = im[i + k] - xi; re[i + k] += xr; im[i + k] += xi; } }
-  let pk = 0, pf = 0, tot = 0, cen = 0, hi = 0; for (let k = 1; k < N / 2; k++) { const fq = k * sr / N, e = re[k] * re[k] + im[k] * im[k]; tot += e; cen += fq * e; if (fq > 1500) hi += e; if (fq > 60 && e > pk) { pk = e; pf = fq; } }
-  console.log(`  Flat out at 12,500 rpm   strongest tone ${f(pf, 0)} Hz, centroid ${f(cen / tot, 0)} Hz, ${f(100 * hi / tot)}% above 1.5 kHz`); }
-// Rivals, one at a time, 9 m ahead and pulling away at 10,000 rpm flat out: how different any two sound. Each one's
-// spectrum in third-octave bands (100 Hz to 8 kHz) with its level evened out; two rivals are as far apart as the RMS of
-// their band differences (dB). Car k sits in its own slot and is on team k; the others are parked out of earshot.
-{ const S = /o = k \* CAR/.test(W) ? +W.match(/CAR = (\d+)/)[1] : 10, bands = [], lv = [];
-  for (let k = 0; k < 8; k++) {
-    const m = mono(render(Array(240 * 2).fill([4000, 0, 0, 0.02, 0, 0, 0]), { on: 0, world: () => { const cars = new Float32Array(8 * S);
-      for (let j = 0; j < 8; j++) cars.set([j === k ? 9 : 2000, 0.6, 0, j === k ? 1 : 0, 0, 1, 0, 10000, 1, 0, j].slice(0, S), j * S); return { n: 8, cars }; } })).subarray(sr, sr * 2);
-    lv.push(lufs([m]));
-    const N = 32768, re = new Float64Array(N), im = new Float64Array(N);
-    for (let i = 0; i < N; i++) re[i] = m[i] * (0.5 - 0.5 * Math.cos(2 * Math.PI * i / N));
-    for (let i = 1, j = 0; i < N; i++) { let b = N >> 1; for (; j & b; b >>= 1) j ^= b; j ^= b; if (i < j) { [re[i], re[j]] = [re[j], re[i]]; [im[i], im[j]] = [im[j], im[i]]; } }
-    for (let len = 2; len <= N; len <<= 1) { const a = -2 * Math.PI / len; for (let i = 0; i < N; i += len) for (let q = 0; q < len / 2; q++) { const c = Math.cos(a * q), d = Math.sin(a * q), xr = re[i + q + len / 2] * c - im[i + q + len / 2] * d, xi = re[i + q + len / 2] * d + im[i + q + len / 2] * c; re[i + q + len / 2] = re[i + q] - xr; im[i + q + len / 2] = im[i + q] - xi; re[i + q] += xr; im[i + q] += xi; } }
-    const db = []; for (let fc = 100; fc <= 8000; fc *= 2 ** (1 / 3)) { let e = 1e-20; for (let q = Math.ceil(fc / 2 ** (1 / 6) * N / sr); q < fc * 2 ** (1 / 6) * N / sr; q++) e += re[q] * re[q] + im[q] * im[q]; db.push(10 * Math.log10(e)); }
-    const mean = db.reduce((a, b) => a + b) / db.length; bands.push(db.map(x => x - mean));
+// A release on green used to leave an automatic revving forever. Exercise
+// both pedals at the transition, including a driver who never touches the gas again.
+{ const T = E.simulate(204, E.SIZES.m);
+  for (const thr of [0, 1]) {
+    const me = E.newCarState(T), race = E.makeRace(T, 'club', me, 3), inp = { steer: 0, thr, brk: 0, clutch: 0, shift: 0 };
+    for (let i = 0; i < 360; i++) E.revGrid(race, 1 / 60, Math.floor(i / 60));
+    for (let i = 0; i < (thr ? 240 : 36); i++) E.freeRev(me, 1, dt);
+    let last = E.motorRpm(me), step = 0;
+    for (let i = 0; i < 240; i++) {
+      E.raceStep(race, inp, dt);
+      const rpm = E.motorRpm(me);
+      if (!thr && rpm > last) throw Error('Revs rose with the pedal released');
+      step = Math.max(step, Math.abs(last - rpm)); last = rpm;
+    }
+    const field = race.cars.map(E.motorRpm);
+    if (!(step < 200 && (thr ? Math.min(...field) > 5000 && last > me.rpm : last === 4000))) throw Error('Broken launch at throttle ' + thr);
+    console.log(`  ${thr ? 'Launch' : 'Lift  '}                   ${f(last, 0)} rpm after a second, largest step ${f(step, 0)} rpm at 240 Hz`);
   }
-  const d = []; for (let a = 0; a < 8; a++) for (let b = a + 1; b < 8; b++) d.push(Math.sqrt(bands[a].reduce((t, x, i) => t + (x - bands[b][i]) ** 2, 0) / bands[a].length));
+}
+// Count audible cuts through all seven upshifts. Leave out alternate
+// 40 ms pulses as a late frame would. The gear change must still be heard.
+if (engine) {
+  const node = new Proc(), motor = node.sound, pressure = motor.pressure.bind(motor);
+  let dips = 0, previous = 1, latest = 0;
+  motor.pressure = (step, rpm) => {
+    const p = pressure(step, rpm);
+    if (previous >= 0.5 && p < 0.5) dips++;
+    if (previous < 0.5 && p >= 0.5) latest = Math.max(latest, rpm);
+    return previous = p;
+  };
+  // The first picture shows the flywheel halfway through its fall.
+  // Only the next picture, 33 ms later, shows it locked to the shaft.
+  const shifts = render(Array.from({ length: 480 }, (_, i) => {
+    const rpm = i < 60 ? 11500 : i % 60 < 8 ? 10250 : i % 60 < 30 ? 9000 : 11500;
+    return [rpm, 1, 45, 0, i % 120 >= 60 && i % 120 < 70 ? 9000 : 0, 0, 0];
+  }), { node, world: t => ({ gear: 1 + Math.floor(t * 4), shaft: 9000 }) });
+  // The pistons keep moving while the sparks cut. Compare the low end
+  // during each cut with the same length of audio just before it.
+  const low = lowpass(mono(shifts), 300);
+  let ready = 0, cut = 0;
+  for (let t = 0.25; t < 2; t += 0.25) {
+    ready += energy(low, t - 0.044, t - 0.02);
+    cut += energy(low, t + 0.006, t + 0.030);
+  }
+  const change = 10 * Math.log10(cut / ready);
+  console.log('  Seven upshifts           ' + f(change) + ' dB below 300 Hz during the cuts');
+  if (!(change > -5)) throw Error('Engine rumble cut out between gears');
+  if (dips !== 7) throw Error('Heard ' + dips + ' of seven upshifts');
+  if (!(latest > 8900 && latest < 9900)) throw Error('Shift came back at ' + latest + ' rpm for a 9000 rpm gear');
+}
+// Use the same Hann window and FFT for the player and opponents.
+function spectrum(samples, N = 32768) {
+  const re = new Float64Array(N), im = new Float64Array(N);
+  for (let i = 0; i < N; i++) re[i] = samples[i] * (0.5 - 0.5 * Math.cos(2 * Math.PI * i / N));
+  for (let i = 1, j = 0; i < N; i++) {
+    let b = N >> 1;
+    for (; j & b; b >>= 1) j ^= b;
+    j ^= b;
+    if (i < j) [re[i], re[j]] = [re[j], re[i]];
+  }
+  for (let h = 1; h < N; h *= 2) for (let k = 0; k < h; k++) {
+    const a = -Math.PI * k / h, c = Math.cos(a), d = Math.sin(a);
+    for (let i = k; i < N; i += h * 2) {
+      const x = re[i + h] * c - im[i + h] * d, y = re[i + h] * d + im[i + h] * c;
+      re[i + h] = re[i] - x; im[i + h] = im[i] - y;
+      re[i] += x; im[i] += y;
+    }
+  }
+  return Float64Array.from({ length: N / 2 }, (_, i) => re[i] ** 2 + im[i] ** 2);
+}
+{
+  const m = mono(render(Array(240 * 2).fill([12500, 1, 280 / 3.6, 0.02, 0, 0, 0]))).subarray(sr);
+  const power = spectrum(m);
+  let pk = 0, pf = 0, tot = 0, cen = 0, hi = 0;
+  for (let k = 1; k < power.length; k++) {
+    const fq = k * sr / (2 * power.length), e = power[k];
+    tot += e; cen += fq * e;
+    if (fq > 1500) hi += e;
+    if (fq > 60 && e > pk) { pk = e; pf = fq; }
+  }
+  console.log(`  Flat out at 12,500 rpm   strongest tone ${f(pf, 0)} Hz, centroid ${f(cen / tot, 0)} Hz, ${f(100 * hi / tot)}% above 1.5 kHz`);
+}
+// One team at a time, 9 m ahead. Keep all eight slots occupied but put the
+// other seven out of earshot. SWEEP=1 checks each car at seven engine speeds.
+{
+  const S = +W.match(/CAR = (\d+)/)?.[1] || 10, bands = [], lv = [], errors = [];
+  const speeds = engine && process.env.SWEEP ? [4500, 6000, 7750, 9300, 10000, 11100, 12500] : [10000];
+  const N = 65536, frames = Array(Math.ceil((32768 + N) / (sr * dt))).fill([4000, 0, 0, 0.02, 0, 0, 0]);
+  for (const rpm of speeds) for (let team = 0; team < 10; team++) {
+    const cars = new Float32Array(8 * S);
+    for (let j = 0; j < 8; j++) {
+      const near = j === team % 8;
+      cars.set([near ? 9 : 1500, 0.6, 0, 0, 0, 1, 0, rpm, 1, 0, near ? team : j].slice(0, S), j * S);
+    }
+    const m = mono(render(frames, { on: 0, world: () => ({ n: 8, cars }) })).subarray(32768);
+    const power = spectrum(m, N);
+    // Five firings per bank every two crank revolutions. Interpolate the
+    // peak between bins to distinguish pitch errors below one hertz.
+    const bank = rpm / 24 * N / sr;
+    let peak = Math.ceil(bank * 0.83);
+    for (let i = peak + 1; i <= bank * 1.085; i++) if (power[i] > power[peak]) peak = i;
+    const a = Math.log(power[peak - 1]), b = Math.log(power[peak]), c = Math.log(power[peak + 1]);
+    const hz = (peak + 0.5 * (a - c) / (a - 2 * b + c)) * sr / N;
+    errors.push(Math.abs(hz * 24 - rpm));
+    if (rpm !== 10000) continue;
+    lv.push(lufs([m]));
+    // Compare tone at the same volume using one-third octave bands.
+    const db = [];
+    for (let fc = 100; fc <= 8000; fc *= 2 ** (1 / 3)) {
+      let e = 1e-20;
+      for (let q = Math.ceil(fc / 2 ** (1 / 6) * N / sr); q < fc * 2 ** (1 / 6) * N / sr; q++) e += power[q];
+      db.push(10 * Math.log10(e));
+    }
+    const mean = db.reduce((a, b) => a + b) / db.length;
+    bands.push(db.map(x => x - mean));
+  }
+  errors.sort((a, b) => a - b);
+  const mid = errors.length / 2;
+  console.log(`  Rival bank pitch         ${errors.length} runs, median error ${f((errors[mid - 1] + errors[mid]) / 2, 2)} rpm, worst ${f(errors.at(-1), 2)} rpm`);
+  if (engine && !errors.every(x => x < 24)) throw Error('Rival firing note missed the crank speed by over 1 Hz');
+  const d = [];
+  for (let a = 0; a < bands.length; a++) for (let b = a + 1; b < bands.length; b++)
+    d.push(Math.sqrt(bands[a].reduce((t, x, i) => t + (x - bands[b][i]) ** 2, 0) / bands[a].length));
   d.sort((a, b) => a - b);
-  console.log(`  Rivals told apart        two rivals differ by ${f(d[d.length >> 1])} dB (median of 28 pairs), the closest two by ${f(d[0])} dB; loudest to quietest ${f(Math.max(...lv) - Math.min(...lv))} dB (${lv.map(x => f(x)).join(' ')})`); }
+  console.log(`  Rivals told apart        two rivals differ by ${f(d[d.length >> 1])} dB (median of ${d.length} pairs), the closest two by ${f(d[0])} dB. Loudest to quietest ${f(Math.max(...lv) - Math.min(...lv))} dB (${lv.map(x => f(x)).join(' ')})`);
+}
 // Wind on its own at 300 km/h: low whoosh against high hiss
 const bed = mono(render(Array(240 * 3).fill([9000, 0.6, 300 / 3.6, 0.02, 0, 0, 0]), { Proc: BedProc }));
 const wl = lowpass(lowpass(bed, 700), 700), wh = highpass(highpass(bed, 2000), 2000);
@@ -209,4 +306,186 @@ if (OUT) {   // 16-bit stereo WAV, to listen to
   buf.writeUInt32LE(sr, 24); buf.writeUInt32LE(sr * 4, 28); buf.writeUInt16LE(4, 32); buf.writeUInt16LE(16, 34); w('data', 36); buf.writeUInt32LE(n * 4, 40);
   for (let i = 0; i < n; i++) for (let c = 0; c < 2; c++) buf.writeInt16LE(Math.round(clamp(r.out[c][i], -1, 1) * 32767), 44 + i * 4 + c * 2);
   writeFileSync(OUT, buf); console.log('  wrote ' + OUT);
+}
+
+// One impulse into the wall send, with the direct car, road reflection and distant echoes silent.
+// A camera 10 m back and 2 m higher hears the mirror of the engine 16 m to its right.
+{
+  const current = HTML.includes('const ECHO_SURFACE =');
+  const geom = [G.pick(/^const (W|clamp) /), G.grab('const hitCircle =', '// Braking line chevrons'), G.grab(current ? 'const ECHO_SURFACE =' : 'function soundEnv(', 'function passBy(')];
+  const { hitCapsule, solidIndex, soundEnv } = run(null, geom.join('\n'), 'hitCapsule, solidIndex, soundEnv');
+  const impulse = build(patch(patch(W, 'me = (l + r) * 0.5;', 'me = Math.round(this.t * sr) === sr / 4 ? 1 : 0; l = r = 0;'), 'const dry = me * this.gain', 'const dry = 0'));
+  const test = (sound, height) => {
+    const wall = hitCapsule(-30, 8.1, 30, 8.1, 0.1, 53, 53 + height, sound === 'tyre' ? 0.05 : 0.15); wall.sound = sound;
+    const env = soundEnv({ hits: solidIndex([wall]) }, { x: 0, y: 53, z: 0, h: 0 }, { x: -10, y: 55.6, z: 0 }, 1, 0);
+    if (current) env.fill(0, 20, 24);
+    const { out } = render(Array(80).fill([4000, 1, 0, 0, 0, 0, 0]), { Proc: impulse, world: () => ({ env, n: 0, far: [0, 0] }) });
+    const [left, right] = out.map(x => (x.indexOf(Math.max(...x)) - sr / 4) * 1000 / sr);
+    const level = hz => {
+      let re = 0, im = 0;
+      for (let i = 0; i < out[1].length; i++) if (Math.abs((i / sr - 0.25) * 1000 - (left + right) / 2) < 8) {
+        const a = 2 * Math.PI * hz * i / sr; re += out[1][i] * Math.cos(a); im += out[1][i] * Math.sin(a);
+      }
+      return 20 * Math.log10(Math.hypot(re, im));
+    };
+    return { mean: (left + right) / 2, lead: left - right, bass: level(250), high: level(6000) };
+  };
+  const wall = test('concrete', 5), rail = test('rail', 1), tyre = test('tyre', 1);
+  const expected = (Math.hypot(16, 10, 2) - Math.hypot(10, 2)) * 1000 / 343, loss = rail.high - tyre.high;
+  console.log(`  Wall 8 m to the right    echo ${f(wall.mean, 4)} ms, expected ${f(expected, 4)} ms, right ear leads by ${f(wall.lead, 4)} ms. Tyres vs steel at 6 kHz: ${f(loss, 2)} dB quieter`);
+  if (current || !process.argv[2]) {
+    if (!(Math.abs(wall.mean - expected) < 0.05 && wall.lead > 0.3 && wall.lead < 0.55)) throw Error('Wall echo arrived late, early or on the wrong side');
+    if (!(Number.isFinite(loss) && loss > 12 && loss > rail.bass - tyre.bass + 8)) throw Error('Tyre wall lost its treble damping');
+  }
+  // At 288 km/h, a rival moves several metres during a bounce. Check
+  // the distance from its earlier position, independently of the solver.
+  const tunnel = { hits: solidIndex([-7.1, 9.1].map(z => hitCapsule(-30, z, 30, z, 0.1, 53, 60.2, 0.15))) };
+  const ear = { x: -10, y: 55.6, z: 0 }, player = { x: 0, y: 53, z: 0 };
+  for (const speed of [-80, 80]) {
+    const cars = [0, 53.6, 1, speed, 0, 1, 0, 10000, 1, 0, 0];
+    const env = soundEnv(tunnel, player, ear, 1, 0, 1, cars, 1);
+    let direct = 0;
+    for (let i = 0; i < 12; i++) direct = Math.hypot(10 - speed * direct, 2, 1) / 343;
+    for (const [idx, y, z] of [[32, 2, -15], [36, 2, 17], [40, 3.2, 1], [44, 11.2, 1]]) {
+      const arrival = direct + env[idx] / 343, distance = Math.hypot(10 - speed * arrival, y, z);
+      if (!(env[idx + 1] > 0 && Math.abs(distance - arrival * 343) < 0.001 && Math.abs(env[idx + 2] - z / distance) < 0.001))
+        throw Error('Rival reflection missed its moving source at ' + speed + ' m/s');
+    }
+  }
+}
+
+// An external camera should hear a steady note change pitch as your car passes.
+// Substitute a tone before the travel delay to separate Doppler from the engine.
+{
+  const tone = build(W.replace(mixLine, 'let l = Math.sin(2 * Math.PI * 1000 * this.t), r = l;'));
+  const frames = Array(720).fill([9000, 0.8, 80, 0, 0, 0, 0]);
+  const { out } = render(frames, { Proc: tone, world: t => {
+    const x = (t - 1.5) * 80;
+    return { n: 0, tv: [x, 2, 0, 80, 0], V: [Math.abs(x), 1], far: [0, 0] };
+  } });
+  const pitch = (start, speed) => {
+    const expected = 1000 * 343 / (343 - speed), y = out[0];
+    let last = 0, sum = 0, err = 0, n = 0;
+    for (let i = Math.round(start * sr); i < (start + 0.4) * sr; i++) if (y[i - 1] < 0 && y[i] >= 0) {
+      const t = i - y[i] / (y[i] - y[i - 1]);
+      if (last) { const hz = sr / (t - last); sum += hz; err += (hz - expected) ** 2; n++; }
+      last = t;
+    }
+    const rms = Math.sqrt(err / n);
+    if (W.includes('recordedEngine(') && !(rms < 2)) throw Error('Unsteady or missing replay Doppler');
+    return f(sum / n, 2) + ' Hz (' + f(rms, 2) + ' Hz RMS error)';
+  };
+  console.log(`  Replay at 288 km/h       1 kHz approaching ${pitch(0.7, 80)}, receding ${pitch(1.9, -80)}`);
+}
+
+// Go from the car to a microphone 240 m up the straight. Measure the
+// transition while the first sound in flight reaches the new camera.
+if (W.includes('recordedEngine(')) {
+  const fly = render(Array(720).fill([11000, 1, 80, 0, 0, 0, 0]), { world: t => {
+    const d = 240 - 80 * (t - 1);
+    return t < 1 ? { V: [1.6, 1] } : { V: [d, 1], tv: [-d, 2, 0, 80, 0], cut: t < 1.015 };
+  } }).out;
+  const drop = level(fly, 0.7, 0.95) - level(fly, 1.4, 1.7);
+  console.log(`  At the flag              ${f(drop)} dB drop into the long shot`);
+  if (!(drop > 0 && drop < 12)) throw Error('Lost the engine as the results camera took over');
+}
+
+// A pileup at a tunnel mouth. Check the actual output, including any
+// filtering after the peak limiter, before a WAV writer can hide clipping.
+if (HTML.includes('const ECHO_SURFACE =')) {
+  const cars = new Float32Array(88), env = new Float32Array(169), effects = new Float32Array(80);
+  for (let k = 0; k < 8; k++) {
+    cars.set([(k % 4 - 1.5) * 3, 1, k < 4 ? -2 : 2, 90, 0, 1, 0, 12500 + k * 20, 1, 0, k], 11 * k);
+    effects.set([0.8, 1, 0, k % 6, 0.4, 0.2, 0.25, 0, 1.04, 0.93], 10 * k);
+    env.set([4 + 4 * k, 0.26 / (1 + k * 0.2), k % 2 ? 0.8 : -0.8, 9500], 4 * k);
+    env.set([11 + k, 0.47, -0.8, 8500, 16 - k, 0.39, 0.8, 4700, 0.4, 0.2, 0, 3600, 7, 0.38, 0, 5100], 32 + 16 * k);
+  }
+  const frames = Array(480).fill([12750, 1, 90, 0.1, 0, 1, 0]);
+  frames[240] = [12750, 1, 90, 0.1, 0, 1, { hit: 35, mat: 1, pan: 0.9, slide: 1 }];
+  // A silent decoded bank exercises the wet contact path without an MP3 dependency.
+  const node = new Proc(), channel = new Float32Array(7 * 294000 + 150000 + 49200);
+  node.port.onmessage({ data: { field: [channel, channel] } });
+  const { out, cpu } = render(frames, { node, world: t => {
+    effects[2] = t >= 1 && t < 1.016 ? 22 : 0;
+    return {
+      L: [0, 2, 0, 90, 0, 0, 1, 0], V: [2, 1], n: 8, cars, env, effects,
+      rain: 1, water: 1, tun: t > 0.5 ? 1 : 0, far: [1, 1], crowd: [-2, 2, 8, 0.95, 1],
+    };
+  } });
+  const peak = truePeak(out);
+  console.log(`  Tunnel pileup            ${f(peak, 2)} dBTP with eight rivals and a rail impact, ${f(cpu * 100, 1)}% of real time (Node)`);
+  if (!(peak <= -1)) throw Error('Tunnel pileup exceeded the output ceiling');
+  // In Knockout the last rival can move up six slots in one frame.
+  const survivor = node.rivals[6];
+  node.port.onmessage({ data: { L: [0, 2, 0, 90, 0, 0, 1, 0], amb: [0, 0], env: [], n: 1, cars: cars.slice(66, 77) } });
+  if (node.rivals[0] !== survivor) throw Error('An eliminated rival left its engine and echoes on another car');
+  // A cut out of earshot must retire the last impact before the camera comes back.
+  render(frames.slice(0, 60), { node, world: () => ({ n: 8, cars, cut: true, L: [500, 2, 0, 0, 0, 0, 1, 0] }) });
+  if (node.rivals[0].buf.some(Boolean) || node.rivals[0].impact.t < sr * 2.5) throw Error('Old impact survived a cut out of earshot');
+  // Two cars brush sides at 30 m/s. Only the difference in speed
+  // makes them scrape. A light rub must not keep restarting a crash.
+  channel.fill(0.2, 7 * 294000 + 150000);
+  for (const delta of [0, 0.8]) {
+    const a = { ...E.newCarState(T), h: 0, vx: 30 };
+    const b = { ...a, z: a.z + 1.99, vx: 30 - delta, vy: -0.1 };
+    E.collide({ T, cars: [a, b] });
+    if (!(Math.abs(a.hitSlide - delta) < 1e-6 && a.hitSlide === b.hitSlide)) throw Error('Wrong sliding speed');
+    node.crash.reset();
+    node.crash.hit(a.hit / 25, a.hitMat, 0, a.hitSlide);
+    for (let i = 0; i < sr / 100; i++) node.crash.run(node.field);
+    if ((node.crash.run(node.field) > 0.02) !== !!delta) throw Error('Missing or spurious body rub');
+  }
+  node.port.onmessage({ data: { hit: 24, mat: 1 } });
+  node.port.onmessage({ data: { seek: true } });
+  if (node.crash.t < sr * 2.5 || node.crash.rub || node.duck || [node.tv.buf, node.er, node.fb, node.pd].some(b => b.some(Boolean)))
+    throw Error('The previous scene survived a jump in race time');
+}
+
+// The pad and sound share tyreFrame. A traction-control intervention can
+// rumble the pad without spinning a tyre. A tyre riding on water cannot squeal.
+if (contacts) {
+  const node = new Proc(), field = new Float32Array(7 * 294000 + 150000);
+  node.port.onmessage({ data: { field: [field, field] } });
+  const slip = 1.2 * E.PEAK_SLIP, rear = Math.tan(slip) * 30;
+  const check = (state, axle) => {
+    const car = { ...E.newCarState(T), vx: 30, lat: 0, ...state };
+    const road = E.tyreFrame(T, car, Math.cos(car.h), Math.sin(car.h));
+    const effects = new Float32Array(10), cars = [6, 1, 2, 30, 0, 1, 0, 9000, 0.5, 0, 1];
+    E.rivalTyres(effects, 0, car, road);
+    render(Array(72).fill([9000, 0.5, 30, 0, 0, 0, 0]), { node, world: () => ({
+      road, water: (car.wet || 0) / 1.5, n: 1, cars, effects, L: [0, 2, 0, 30, 0, 0, 1, 0],
+    }) });
+    for (const side of [node.leftTyres, node.rightTyres, node.rivals[0]]) {
+      if (!(Math.abs(side.squealF - (axle === 'front')) < 0.2 && Math.abs(side.squealR - (axle === 'rear')) < 0.2))
+        throw Error('Wrong tyre sound for ' + JSON.stringify(state));
+    }
+  };
+  const stopped = E.tyreFrame(T, { ...E.newCarState(T), steer: slip }, 1, 0);
+  if (stopped.biteF || stopped.squealF) throw Error('Steering at rest registered a front slide');
+  check({ steer: slip }, 'front');
+  check({ steer: slip, vy: rear }, 'rear');
+  check({ ws: 0.25 }, 'rear');
+  check({ wspin: 1 }, 'quiet');
+  check({ steer: slip, ws: 0.25, aq: 0.8, aqR: 0.8, wet: 3, wetFront: 3 }, 'quiet');
+  // A deep puddle under one axle must leave the dry pair at full volume.
+  check({ steer: slip, ws: 0.25, aq: 0.8, aqR: 0, wet: 1.5, wetFront: 3 }, 'rear');
+  check({ steer: slip, ws: 0.25, aq: 0, aqR: 0.8, wet: 1.5, wetFront: 0 }, 'front');
+}
+
+// A slow download must not change a pulse that's already playing.
+if (engine && HTML.includes("loadTrackAudio(node, 'grid'")) {
+  const node = new Proc(), audio = { engine: { port: { postMessage: data => node.port.onmessage({ data }) } } };
+  const script = { remove() {} }, doc = { currentScript: script, createElement: () => script, head: { append() {} } };
+  const load = new Function('document', 'audio', G.grab('function loadTrackAudio(', 'function engineWorker(') + '\nreturn loadTrackAudio;')(doc, audio);
+  load(audio.engine, 'grid');
+  new Function('document', readFileSync(new URL('../audio/grid.js', import.meta.url), 'utf8'))(doc);
+  await script.onload();
+  const intro = node.bank, full = new Int16Array(engine.buffer, engine.byteOffset, engine.length / 2);
+  if (intro?.length !== full.length) throw Error('Missing recordings on the starting grid');
+  const take = node.sound.rise, voice = { cycles: 0, ph: 0.3 };
+  const before = take.read(intro, voice, 0.4, 0);
+  if (!before || take.read(full, voice, 0.4, 0) !== before) throw Error('The full recording interrupted a rev');
+  voice.cycles += take.span;
+  take.read(full, voice, 0.4, 0);
+  if (take.current !== full) throw Error('Still playing the short recording');
 }

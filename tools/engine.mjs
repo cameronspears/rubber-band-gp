@@ -4,6 +4,20 @@ import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 export const THREE_URL = 'https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js';
 
+export function med(values) {
+  const a = values.slice().sort((x, y) => x - y), mid = a.length >> 1;
+  return a.length % 2 ? a[mid] : (a[mid - 1] + a[mid]) / 2;
+}
+
+// Record a car contact where the game applies the impulse. A scrape
+// can last many frames after the initial hit.
+export function probeContact(code, sample) {
+  const impulse = 'const j = -(1 + HIT.e)';
+  const parts = code.split(impulse);
+  if (parts.length !== 2) throw Error('Expected one car impact calculation');
+  return parts[0] + sample + '\n      ' + impulse + parts[1];
+}
+
 // game(file, edit): a game file's script (this repo's index.html unless another is named; edit changes the text first).
 // track(): maths helpers, drop physics, track builder, racing line, braking model. car(): the same with the car's
 // physics, no CPU drivers. race(): the same with the drivers and the race. Each is code as text, to add to or edit.
@@ -14,7 +28,7 @@ export function game(file, edit = s => s) {
   const pick = re => L.filter(l => re.test(l)).join('\n');
   const band = cols => [pick(/^const (TAU|clamp|lerp|smooth|angDiff) /), grab('function rng(', 'const store'), grab('// ---------- World constants', 'const BAND_COLORS'),
     pick(cols), grab('const BAND_W = RB', '// ---------- Band rendering'), grab('const NAMES_A', '// ---------- Track meshes')];
-  const drive = (cols, to) => [...band(cols), grab('function nearestTrack(', '// ---------- Scenery'), grab('const MU = 1.75', to)];
+  const drive = (cols, to) => [...band(cols), pick(/^const CARDIM =/), grab('function nearestTrack(', '// ---------- Scenery'), grab('const MU = 1.75', to)];
   return { html, L, grab, pick,
     track: () => [...band(/^const BAND_COLORS/), pick(/^const (MU|CP|BRAKE|AI|brakeAccel) =/)].join('\n'),
     car: () => [...drive(/^const BAND_COLORS/, '// ---------- CPU drivers'), pick(/^const AI =/)].join('\n'),

@@ -175,7 +175,11 @@ if (DROP) await send('Page.addScriptToEvaluateOnNewDocument', { source: `
 ` });
 for (const seed of seeds) {
   await send('Page.navigate', { url: 'about:blank' }); await sleep(300);
-  await send('Page.navigate', { url: URL0.includes('?') ? `${URL0}#${seed}` : `${URL0}/#${seed}` });
+  // These pass timings use gl.readPixels. Native timings live in storm-drive.
+  const url = new URL(URL0);
+  url.searchParams.set('webgl', '1');
+  url.hash = seed;
+  await send('Page.navigate', { url: url.href });
   if (DROP) {
     await until('!!window.dropSample', 30000);
     if (PROFILE) {

@@ -19,20 +19,12 @@
 //   PRO=1 ...                              rivals as they drive against a player on Experienced aids
 //   FIELD=pro ...                          another field (default club)
 //   MODE=cpu SEEDS=6 DETAIL=1 ...           one field, 6 grids per track, a line per rival-caused touch (DETAIL=bot: robot-caused)
-import { game, cdnThree, three, run } from './engine.mjs';
+import { game, probeContact, selfThree, run } from './engine.mjs';
 let code = game(process.argv[2]).race();
 if (process.env.PRO) code = code.replace("inp && inp.aids && inp.aids !== 'full'", 'true');   // PRO=1: rivals drive as they do against a player on Experienced aids
-// Every contact the game resolves, with both cars as they were just before it.
-const hook = `const contacts = [], st = c => c.drv ? (c.drv.err != null ? 'ERR ' : '') + (c.drv.stuck > 1.5 ? 'STUCK ' : '') + 'off' + c.drv.off.toFixed(1) + ' side' + c.drv.side + (c.drv.def ? ' DEF' + c.drv.def : '') + ' vx' + c.vx.toFixed(0) + ' vy' + c.vy.toFixed(1) + ' lap' + c.lapN : 'P'; const _collide = collide; collide = R => { const cs = R.cars;
-  for (let a = 0; a < cs.length; a++) for (let b = a + 1; b < cs.length; b++) { const A = cs[a], B = cs[b];
-    const ds = Math.abs(R.T.s[A.idx] - R.T.s[B.idx]); if ((A.x - B.x) ** 2 + (A.z - B.z) ** 2 > 49 || Math.abs(A.y - B.y) > 3 || Math.min(ds, R.T.len - ds) > 30) continue;
-    let hitp = false; for (const pa of HIT.at) for (const pb of HIT.at) { const ax = A.x + Math.cos(A.h) * pa, az = A.z + Math.sin(A.h) * pa, bx = B.x + Math.cos(B.h) * pb, bz = B.z + Math.sin(B.h) * pb; if ((bx - ax) ** 2 + (bz - az) ** 2 < 4 * HIT.r * HIT.r) hitp = true; }
-    if (!hitp) continue;
-    const vA = [A.vx * Math.cos(A.h) - A.vy * Math.sin(A.h), A.vx * Math.sin(A.h) + A.vy * Math.cos(A.h)], vB = [B.vx * Math.cos(B.h) - B.vy * Math.sin(B.h), B.vx * Math.sin(B.h) + B.vy * Math.cos(B.h)];
-    const dx = B.x - A.x, dz = B.z - A.z, d = Math.hypot(dx, dz) || 1, vn = ((vB[0] - vA[0]) * dx + (vB[1] - vA[1]) * dz) / d;
-    contacts.push({ t: R.t, a, b, vn, g: B.dist - A.dist, dlat: B.lat - A.lat, latvA: A.latv || 0, latvB: B.latv || 0, sA: st(A), sB: st(B) });
-  } _collide(R); };`;
-const E = run(three(await cdnThree()), code + '\n' + hook, `simulate, SIZES, newCarState, carStep, speedProfile, makeRace, raceStep, standings, W, MU, CP, STEER, clamp, angDiff, contacts`);
+const hook = `const contacts = [], st = c => c.drv ? (c.drv.err != null ? 'ERR ' : '') + (c.drv.stuck > 1.5 ? 'STUCK ' : '') + 'off' + c.drv.off.toFixed(1) + ' side' + c.drv.side + (c.drv.def ? ' DEF' + c.drv.def : '') + ' vx' + c.vx.toFixed(0) + ' vy' + c.vy.toFixed(1) + ' lap' + c.lapN : 'P';`;
+code = probeContact(code, `contacts.push({ t: R.t, a, b, vn, g: B.dist - A.dist, dlat: B.lat - A.lat, latvA: A.latv || 0, latvB: B.latv || 0, sA: st(A), sB: st(B) });`);
+const E = run(selfThree(), code + '\n' + hook, `simulate, SIZES, newCarState, carStep, speedProfile, makeRace, raceStep, standings, W, MU, CP, STEER, clamp, angDiff, contacts`);
 const { W, MU, CP, STEER, clamp } = E, DT = 1 / 240, KMH = 3.6;
 const beta = c => Math.atan2(c.vy, Math.max(Math.abs(c.vx), 0.1));
 

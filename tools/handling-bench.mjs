@@ -11,8 +11,8 @@
 // R n: n times a robot sat stuck (beached in gravel), faced the wrong way or wandered off for 3 s and pressed R to get
 // back on track, as a player would.
 // ! n: n runs never finished 3 laps in 400 s. A spin is the car more than 45° from where it's going above 30 km/h.
-import { game, legacyKeyboard, selfThree, run } from './engine.mjs';
-const E = run(selfThree(), game(process.argv[2]).race(), `simulate, SIZES, newCarState, carStep, speedProfile, makeRace, raceStep, locate, RPM_MIN, W, MU, CP, STEER, clamp, angDiff, keySteer: typeof keySteer === "function" ? keySteer : null`);
+import { game, legacyKeyboard, med, selfThree, run } from './engine.mjs';
+const E = run(selfThree(), game(process.argv[2]).race(), `simulate, SIZES, newCarState, carStep, speedProfile, makeRace, raceStep, locate, RPM_MIN, gearRpm, SHIFT_AT, W, MU, CP, STEER, clamp, angDiff, keySteer: typeof keySteer === "function" ? keySteer : null`);
 E.keySteer ??= legacyKeyboard;
 const { W, MU, CP, STEER, clamp } = E, DT = 1 / 240, KMH = 3.6;
 const beta = c => Math.atan2(c.vy, Math.max(Math.abs(c.vx), 0.1));
@@ -60,6 +60,72 @@ console.log('\nMoves: car steady in a corner, then one input for 3 s. Peak slide
 console.log(''.padEnd(48) + LEVELS.map(l => l.padStart(9)).join(''));
 for (const [name, v, use, then] of MOVES) console.log(name.padEnd(48) + LEVELS.map(l => { const m = move(l, v, use, then); return (fmt(m.peak) + '°' + (m.spun ? '*' : ' ')).padStart(9); }).join(''));
 
+// Branch at the same 12° slide. A driver who eases off should be able
+// to save the car, even when holding full power would spin it.
+function slideRecovery() {
+  let slides = 0, spins = 0, saves = 0, attempts = 0;
+  function step(c, steer, thr) {
+    E.carStep(flat, c, { steer, thr, brk: 0, shift: 0, aids: 'some', rig: true }, DT);
+    c.z = c.lat = 0;
+    return Math.abs(Math.atan2(c.vy, c.vx)) * 180 / Math.PI;
+  }
+  for (const speed of [40, 50, 60, 70, 80, 90, 100, 115, 140]) for (const lock of [0.5, 0.7, 0.85, 1]) {
+    const c = { ...E.newCarState(flat), x: 0, z: 0, lat: 0, vx: speed / KMH };
+    while (E.gearRpm(c.gear, c.vx) > E.SHIFT_AT) c.gear++;
+    let start;
+    for (let i = 0; i < 720; i++) {
+      const angle = step(c, lock * Math.min(1, i / 30), 1);
+      if (!start && angle >= 12) { start = { ...c }; slides++; }
+      if (angle >= 45) { spins++; break; }
+    }
+    if (!start) continue;
+    for (const ms of [50, 150, 250]) for (const [gas, steer] of [[0, 0], [0.2, 0], [0.4, 0], [0.2, -0.65], [0.4, -0.65]]) {
+      const car = { ...start }, delay = Math.round(ms / (1000 * DT));
+      let steady = 0;
+      for (let i = 0; i < 480; i++) {
+        const angle = i < delay ? step(car, lock, 1) : step(car, steer, gas);
+        steady = angle < 6 ? steady + 1 : 0;
+        if (angle >= 45) break;
+      }
+      attempts++;
+      if (steady >= 60) saves++;   // below 6° for the final quarter second
+    }
+  }
+  console.log('Experienced wheel, full power spins', spins + '/' + slides, 'corrected slides saved', saves + '/' + attempts);
+}
+slideRecovery();
+
+// Brake release used to mask a whole throttle tap. Compare pickup and
+// stopping distance from the very same 250 ms squeeze of the trigger.
+for (const aids of LEVELS) {
+  const T = { ...flat, GW:[80], GS:[1] };
+  const step = (c, thr, brk, steer=0) => E.carStep(T,c,{steer,thr,brk,brkGrip:true,aids,shift:0},DT);
+  const car = (kmh,lat=0) => Object.assign(E.newCarState(T),{vx:kmh/KMH,lat,z:lat,x:0});
+  for (const [kmh,gear] of [[80,1],[160,3],[250,6]]) {
+    const c = car(kmh); c.gear = gear;
+    for (let i=0; i<60; i++) step(c,0,1);
+    const stop = {...c};
+    let n = 0;
+    do { step(c,1,0); n++; } while (c.axr<=0 && n<240);
+    for (let i=0; i<1200 && stop.vx>1; i++) step(stop,0,1);
+    console.log(aids,kmh,'km/h, brake to gas',fmt(n*DT*1000,2),'ms, full stop to 1 m/s',fmt(stop.x,2),'m');
+  }
+  const stuck = car(0,20);
+  let n = 0;
+  while (stuck.x<10 && n<4800) { step(stuck,1,0); n++; }
+  console.log(aids,'10 m from rest on gravel',stuck.x>=10 ? fmt(n*DT,3)+' s' : 'stuck');
+  const back = car(0);
+  for (let i=0; i<42; i++) step(back,0,1);
+  const tap = back.x;
+  for (let i=0; i<1200; i++) step(back,0,0);
+  console.log(aids,'175 ms reverse tap',fmt(-tap,3),'m, rolls another',fmt(tap-back.x,3),'m in 5 s');
+  T.GR = [0.16];
+  const hill = car(0), parked = car(0);
+  hill.gx = parked.gx = T.GR[0];
+  for (let i=0; i<1200; i++) { step(hill,1,1); step(parked,0,0,1); }
+  console.log(aids,'5 s on a 16% hill, rolled back',fmt(-hill.x,3),'m with both pedals down, moved',fmt(Math.hypot(parked.x,parked.z),3),'m turning the wheel at rest');
+}
+
 // ---------- 2. Robot drivers ----------
 // All steer the racing line by pure pursuit and chase the CPU drivers' full-pace speed plan. Only technique differs.
 function pursuit(T, c) {
@@ -78,7 +144,7 @@ const DRIVERS = {
   keyboard: { grip: 0.97, feel: 0, keys: true },
   // Keyboard, learned: taps the gas when the rears spin, lets off the brake when the wheels lock, catches slides.
   'keys, learned': { grip: 0.97, feel: 1, keys: true },
-  // A wheel and pedals you set up: the pedal pushes newtons and no hidden help touches the car.
+  // A calibrated wheel and pedals use a linear throttle and fixed brake bias.
   'wheel, learned': { grip: 0.97, feel: 1, pedals: true },
   // Wheel and pedals, careless: pedals straight from the speed plan, never lifts for a slide.
   'wheel, unlearned': { grip: 0.97, feel: 0, pedals: true },
@@ -116,7 +182,7 @@ for (const [name, P] of Object.entries(DRIVERS)) {
   const cells = LEVELS.map(aids => {
     let spins = 0, offT = 0, gaps = [], dnf = 0, resets = 0;
     TRACKS.forEach((T, k) => { const r = drive(T, P, E.speedProfile(T, P.grip, 1.12), aids); spins += r.spins; offT += r.offT; resets += r.resets; if (isFinite(r.lap)) gaps.push((r.lap / base[k] - 1) * 100); else dnf++; });
-    gaps.sort((a, b) => a - b); const g = gaps[gaps.length >> 1];
+    const g = med(gaps);
     return `${spins}${resets ? ' R' + resets : ''}  ${fmt(offT, 0)} s  ${g >= 0 ? '+' : ''}${fmt(g)}%${dnf ? ' !' + dnf : ''}`.padStart(28);
   });
   console.log(name.padEnd(16) + cells.join(''));

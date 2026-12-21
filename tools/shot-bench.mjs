@@ -26,7 +26,11 @@ async function capture(spec) {
     let state = 1;
     Math.random = () => (state = Math.imul(state, 1664525) + 1013904223 >>> 0) / 4294967296;
   });
-  await p.goto(`${URL0}#${seed}`);
+  // The triangle counts below come from WebGLRenderer.info.
+  const url = new URL(URL0);
+  url.searchParams.set('webgl', '1');
+  url.hash = seed;
+  await p.goto(url.href);
   await p.waitForFunction(`typeof phase !== 'undefined' && phase === 'pick'`, null, { timeout: 900000 });
   await p.evaluate(`setTimeOfDay('${tod}')`); await p.waitForFunction(`!TOD.t.pano || TOD.t.pano.tex && TOD.t.pano.tex.image`, null, { timeout: 120000 });
   if (!await p.evaluate('TOD.u.uMist.value === TOD.t.mist && TOD.u.uFlood.value === TOD.t.night'))

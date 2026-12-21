@@ -74,7 +74,8 @@ const fmt = s => s ? `${(s.median >= 0 ? '+' : '') + s.median.toFixed(2)} / ${s.
 const all = [];
 for (const seed of seeds) {
   await send('Page.navigate', { url: 'about:blank' }); await sleep(300);
-  await send('Page.navigate', { url: `${URL0}#${seed}` }); await sleep(1500);
+  // The reference path tracer reads the game's WebGL render targets.
+  await send('Page.navigate', { url: `${URL0}?webgl#${seed}` }); await sleep(1500);
   await until(`typeof phase !== 'undefined' && phase === 'pick'`, 60000); await sleep(1500);
   await ev(`document.getElementById('dropBtn').click()`); await until(`phase === 'track'`, 180000); await sleep(500);
   await ev(`document.getElementById('raceBtn').click()`); await until(`phase === 'racing'`, 60000); await sleep(1500);

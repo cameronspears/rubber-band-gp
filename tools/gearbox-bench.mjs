@@ -4,8 +4,8 @@
 //
 // Straight line: 0-100/200/300 km/h and top speed in each gearbox mode, clutch launches across launch rpm and release
 // speed, and what a clumsy downshift does. Laps: a perfect driver of the CPU drivers' plan in each mode.
-import { game, cdnThree, three, run } from './engine.mjs';
-const code = game(process.argv[2]).car(), THREE = three(await cdnThree());
+import { game, med, selfThree, run } from './engine.mjs';
+const code = game(process.argv[2]).car(), THREE = selfThree();
 const make = straight => run(THREE, code + (straight ? '\nfunction locate(T, c) { c.idx = 0; c.lat = 0; c.y = 0; c.pitch = 0; c.along = 0; }\nfunction hitScenery() { return 0; }' : ''),
   `simulate, SIZES, newCarState, carStep, speedProfile, gearRpm, pedalTo, MU, CP, STEER, BOX, SHIFT_AT, GEAR_TOP, RPM_LIMIT, clamp, shiftCue: typeof shiftCue !== "undefined" ? shiftCue : null, shiftLight: typeof shiftLight !== "undefined" ? shiftLight : null`);
 const S = make(true), E = make(false), { clamp } = E, dt = 1 / 240;
@@ -73,6 +73,23 @@ for (const rpm of [4000, 6000, 8000, 10000, 12000]) {
   console.log(`  launch at ${String(rpm).padStart(5)} rpm`.padEnd(32), cells.map((x, i) => x.padStart([4, 12, 9, 8][i])).join(''));
 }
 
+// A locked clutch once acted as a second traction control. Try the
+// same exit in first with each gearbox, on Experienced.
+for (const rig of [false, true]) {
+  const peak = ['auto', 'paddles', 'clutch'].map(box => {
+    const vx = 80 / 3.6;
+    const c = Object.assign(S.newCarState(FLAT, box), { vx, gear: 1, rpm: S.gearRpm(1, vx) });
+    let spin = 0;
+    for (let i = 0; i < 120; i++) {
+      S.carStep(FLAT, c, { steer: 0.7, thr: 1, brk: 0, clutch: 0, shift: 0, aids: 'some', rig }, dt);
+      spin = Math.max(spin, c.ws);
+    }
+    return spin;
+  });
+  console.log(rig ? 'Pedals' : 'Trigger', 'peak wheelspin, auto / paddles / clutch', peak.map(x => f(x, 3)).join(' / '));
+  if (!(Math.min(...peak) > 0 && Math.max(...peak) - Math.min(...peak) < 0.02)) process.exitCode = 1;
+}
+
 // Downshift at speed: clutch in, one gear down, clutch out (quick foot), with and without a blip. Peak rear lurch and decel.
 console.log('\nDOWNSHIFT AT SPEED                         peak decel   rear tyres locked   engine peak');
 function downshift(kmh, from, to, blip, box = 'clutch') {
@@ -126,7 +143,6 @@ for (const code of TRACKS) {
   const T = E.simulate(+code.slice(2), E.SIZES[code[0]]), a = lap(T, 'auto'); autoShifts.push(a.shifts); autoLaps.push(a.t);
   MODES.forEach(([, box, opt], i) => { const r = lap(T, box, opt); gaps[i].push((r.t / a.t - 1) * 100); sh[i].push(r.shifts); st[i] += r.stalls; });
 }
-const med = a => a.slice().sort((x, y) => x - y)[a.length >> 1];
 console.log('automatic'.padEnd(44), '  0.00%', f(med(autoShifts), 0).padStart(9), '   lap times (s): ' + autoLaps.map(x => x.toFixed(2)).join(' '));
 MODES.forEach(([name], i) => console.log(name.padEnd(44), ((gaps[i] = med(gaps[i])) >= 0 ? '+' : '') + f(gaps[i]) + '%', f(med(sh[i]), 0).padStart(9), String(st[i]).padStart(8)));
 
@@ -170,4 +186,4 @@ for (const code of TRACKS.slice(0, 6)) {
   const T = E.simulate(+code.slice(2), E.SIZES[code[0]]), ideal = lap(T, 'paddles');
   PEOPLE.forEach(([, P], i) => { const r = personLap(T, P), o = pp[i]; o.g.push((r.t / ideal.t - 1) * 100); o.mae.push(r.mae); o.lim.push(r.lim); o.ref += r.refused; o.lead.push(r.lead); });
 }
-PEOPLE.forEach(([name], i) => { const o = pp[i]; console.log(name.padEnd(52), ('+' + f(med(o.g)) + '%').padStart(8), (f(med(o.mae), 0) + ' rpm').padStart(16), (f(med(o.lim)) + ' s').padStart(16), f(o.ref / 6, 1).padStart(13), (f(med(o.lead)) + ' s').padStart(12)); });
+PEOPLE.forEach(([name], i) => { const o = pp[i]; console.log(name.padEnd(52), (f(med(o.g)) + '%').padStart(8), (f(med(o.mae), 0) + ' rpm').padStart(16), (f(med(o.lim)) + ' s').padStart(16), f(o.ref / 6, 1).padStart(13), (f(med(o.lead)) + ' s').padStart(12)); });

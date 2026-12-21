@@ -4,7 +4,7 @@
 // CHORD=1 runs a straight line from entry to the far exit of each chicane.
 // Set OUT to a fresh folder. RESUME=1 skips files already in that folder.
 // node tools/rat-bench.mjs --archive folder results.jsonl.gz > summary.json
-import { game, selfThree, run } from './engine.mjs';
+import { game, probeContact, selfThree, run } from './engine.mjs';
 import { existsSync, mkdirSync, writeFileSync, readFileSync, readdirSync, createWriteStream } from 'node:fs';
 import { gzipSync, gunzipSync, createGzip } from 'node:zlib';
 import { pipeline } from 'node:stream/promises';
@@ -41,13 +41,10 @@ if (first==='--archive') {
 const out = process.env.OUT || 'rat-replays', full = !!process.env.FULL;
 mkdirSync(out, {recursive:true});
 const g = game(file);
-const src = g.race().replace('if (vn < 0) {\n      const j = -(1 + HIT.e)', `if (vn < 0) {
-      if (A===R.player || B===R.player) {
+const src = probeContact(g.race(), `if (-vn > 1 && (A===R.player || B===R.player)) {
         const o = A===R.player ? B : A;
-        if (-vn > 1) R.contacts.push([R.t, o.drv.code, -vn, o.dist-R.player.dist]);
-      }
-      const j = -(1 + HIT.e)`) + '\n' + g.grab('const hitCircle =', 'function chevrons(');
-if (!src.includes('R.contacts.push')) throw Error('Contact probe missing');
+        R.contacts.push([R.t, o.drv.code, -vn, o.dist-R.player.dist]);
+      }`) + '\n' + g.grab('const hitCircle =', 'function chevrons(');
 const E = run(selfThree(),src,'simulate, SIZES, newCarState, makeRace, raceStep, standings, collide, speedProfile, wallAlong, solidIndex, clamp, MU, CP, STEER, W, RIVALS, wxInit, aiInput, newLap, rng');
 const {clamp, CP, W} = E, dt=1/240;
 const seeds = [13,32,55,74,10,41,16,21,25,76];

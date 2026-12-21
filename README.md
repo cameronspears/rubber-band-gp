@@ -34,7 +34,12 @@ The game rendered the [4K title picture](textures/grid-storm.webp) on the starti
 
 ## Race modes
 
-Choose **Standard race** to race all seven rivals to the finish. In **Knockout**, finish in the top five, then the top two, then win the duel.
+In **Standard race**, all seven rivals stay in until the finish. In **Knockout**, cross the first gate in the top five and the second in the top two. Then beat the last rival to the finish.
+
+Choose **Retry** or **Next sprint** in Knockout to go straight back to the grid.
+
+- With **Automatic** or **Manual**, everyone starts when you press the gas.
+- With **Clutch**, hold the clutch, shift into first and give it some gas. Release the clutch when the lights go out.
 
 Streetlights now reflect in the wet city streets. The menus, race display and results use [Spears Sans](fonts/OFL.txt). [See the frame times for eight cars in a night storm](docs/how-its-made.md#turn-one-in-a-storm).
 
@@ -55,24 +60,24 @@ Choose Club or Pro rivals in **Race setup**. Race at dawn, day, sunset or night,
 
 ## Controls
 
-| Action | Keyboard | Controller | Phone |
+| Action | Keyboard | Controller (Xbox buttons) | Phone |
 |---|---|---|---|
 | Steer | Left / right or A / D | Left stick | Arrow buttons |
-| Accelerate | Up or W | Right trigger (or A) | Gas |
+| Accelerate | Up or W | Right trigger, or A in Automatic and Manual | Gas |
 | Brake and reverse | Down, S or Space | Left trigger (or B) | Brake |
 | Shift up, down (manual gearboxes) | E, Q | Right bumper, left bumper | + and − |
 | Clutch (hold, clutch gearbox) | Shift | A | Clutch |
 | Rewind (hold) | Backspace | Y | Rewind button |
-| Back on track | R | X | |
-| Braking line on or off | L | Left bumper | Pause menu |
-| Camera (chase, T-cam, far chase) | C | Right bumper or View | |
+| Reset car | R | X | Pause → Reset car |
+| Braking line on or off | L | Left bumper in Automatic, D-pad up in manual modes | Pause menu |
+| Camera (chase, T-cam, far chase) | C | View, or right bumper in Automatic | Pause → Camera |
 | Sound on or off (volume in the pause menu) | M | | Pause menu |
 | Pause | Esc or P | Menu | Pause button |
 
-- **Controllers:** Xbox, PlayStation, Switch Pro, 8BitDo and most other pads work as soon as you press a button, with rumble modelled on Forza's and Gran Turismo 7's. In Chrome and Edge, PS5 adaptive triggers work too (turn them on in Settings).
-- **Wheels and pedals:** a 20-second setup the first time. Browsers can't drive force feedback, so wheels stay light.
-- **Gearbox:** automatic, manual (you shift, the car works the clutch) or full clutch, where you can stall it.
-- **Driving aids:** learn on a steady car, then turn them down to race a real one.
+- Press a button to connect your **controller**. A fine buzz warns you when the front tires lose grip. A heavier pulse means the rear is sliding.
+- Turn your **wheel** and press each pedal when the game asks. It remembers your setup. The wheel has no force feedback.
+- Pick **Automatic** to let the car shift, **Manual** to shift yourself, or **Clutch** to control the clutch too.
+- Start with **Beginner** to learn the turns. Try **Experienced** when you want to control a slide with the gas.
 
 [All the details on controls, rumble, gearboxes and aids.](docs/how-its-made.md#playing-it-in-detail)
 
@@ -83,7 +88,7 @@ Choose Club or Pro rivals in **Race setup**. Race at dawn, day, sunset or night,
 3. **Lay it out like a circuit.** Straights run along the band's straight stretches, and each corner is rounded with one arc, the way road engineers lay out a route. Every bend stays where the band put it. The track is 16 m wide.
 4. **Read the shape.** Curvature decides corners, kerbs and gravel traps. The calmest, flattest stretch becomes the start straight and grid.
 5. **Hills and bridges.** The road follows the ground the band lay on, no steeper than 18%. Crossings become bridges with decks, pillars and walls.
-6. **Racing line.** The game practises the lap the way a driver learns a circuit, keeping each change that makes it quicker. Then it works out where you need to brake, shown as green, amber and red chevrons.
+6. **Racing line.** The game tries different paths through each corner and keeps the quickest one. [Follow the arrows](docs/how-its-made.md#how-to-read-the-arrows). Accelerate on green, coast on yellow and brake on red.
 7. **Dress it.** One of six settings, maybe a tunnel, grandstands, footbridges, a start gantry with five red lights, and a name.
 
 ## Measured, not guessed
@@ -93,7 +98,7 @@ The rule for this project: if the real world has a number for it, use the number
 - **The band is real latex:** the lightest band in a typical 5-pack of mini exercise bands, 60 cm around and 0.35 mm thick, simulated as a ribbon that bends and twists.
 - **The car is an F1 car:** built from the 2024 FIA rules, with working suspension. It laps Monza in 1:16.9, against a real pole of about 1:18.8.
 - **Rivals drive the same car you do,** and follow, pass and defend like racers.
-- **The engine is synthesised live** from a physical model of an engine, not played from recordings.
+- **Your car and your rivals blend a live engine model with [recordings of seven V10s](audio/README.md).** Each team has its own exhaust note. You'll hear a sharper echo from a steel rail than from a tire wall.
 - **The light is measured,** and judges who didn't know which was which picked the new look in 12 of 14 pairs.
 - **Every device drops the same band,** bit for bit, so a shared track is the same track.
 
@@ -102,7 +107,8 @@ The rule for this project: if the real world has a number for it, use the number
 ## Project layout
 
 ```
-index.html          The whole game: physics, track builder, car, rivals, sound, screens
+index.html          Game code for the track, cars, physics, sound and screens
+audio/              Recordings of seven V10s, exhaust bursts, track sounds and credits
 docs/               README images and how-its-made.md, the full write-up
 tools/              Benches that measure the game (braking, handling, races, frame rate, sound, light) and the featured-track hunt
 textures/           Photo-scanned ground, road, gravel, bark and facades (CC0), and tree images
@@ -119,7 +125,7 @@ Built with [three.js](https://threejs.org) and the Web Audio API. No other depen
 - Ground bounce and rubber-on-grass friction are estimates. I couldn't find measured values.
 - Roads have no camber or banking. The distant ranges on the horizon cast no shadows on the circuit (the land round it does). A building on a slope stands at the height of its centre.
 - As a circuit appears, its scenery grows out of the ground at the circuit's average height, so on a big hill some of it rises from inside the slope for a third of a second.
-- Echoes come from the nearest wall each side and a deck overhead, not from every surface. Rivals don't echo.
+- The game tracks up to eight sound reflections for your car and four for each nearby rival. How much sound each surface absorbs is an estimate.
 - With some or no aids, even the careful test robot runs wide on a few corners (about 11 s off the road per lap with some aids), because it floors the throttle wherever the plan says and a grippier rear then pushes the front wide. A person lifts. The robots don't yet, so these off-road figures are a ceiling, not what you'll see.
 - Rivals still get hit by a driver who brakes 10 m later than them into a corner: they move aside when there's room, but on a narrow entry there often isn't.
 
@@ -132,6 +138,7 @@ Built with [three.js](https://threejs.org) and the Web Audio API. No other depen
 - People: [MakeHuman](https://static.makehumancommunity.org) figures, clothes and poses (CC0) via the MPFB 2 Blender add-on: system assets, shirts01, pants01, poses01 and poses03, and the MakeHuman system poses (poses by callharvey3d, DredNicolson and sohh). Pose statistics: COCO 2017 keypoints (Lin et al., *Microsoft COCO*, 2014; annotations CC BY 4.0).
 - Helmet shape: ["F1 Helmet ZhouGuanyu 24"](https://sketchfab.com/3d-models/f1-helmet-zhouguanyu-24-1124fa1f754645d7b9d54de84009d463) by Miopass, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Shape only: its paint and decals were dropped, and it was simplified with [meshoptimizer](https://github.com/zeux/meshoptimizer) (tools/helmet-convert.mjs).
 - Engine synthesis approach: Baldan, Lachambre, Delle Monache & Boussard, *Physically informed car engine sound synthesis* (2015).
+- [Race recordings and edits](audio/README.md#recordings) include Edvvc's Goodwood V10s (CC BY-SA 3.0), Jonas Jocys's Audi R8 engine and exhaust (CC BY 4.0) and CC0 recordings from Suzuka, the Nürburgring and other locations.
 
 ## Licence
 

@@ -6,10 +6,11 @@
 //   node tools/line-bench.mjs old.html         measure another version (e.g. git show HEAD~1:index.html > old.html)
 //
 // Too-fast apexes: corners reached faster than the tyres can take them (summed over 30 tracks, per lap). Lower is more
-// forgiving. Slower: median lap time against a perfect driver of the CPU drivers' plan.
-import { game, cdnThree, three, run } from './engine.mjs';
+// forgiving. Count green flashes under 170 ms on the same laps, too brief for even the quickest driver here.
+// Compare the median lap time with a perfect driver of the CPU drivers' plan.
+import { game, selfThree, run } from './engine.mjs';
 const G = game(process.argv[2]), hasLine = G.L.some(l => l.includes('// @line-start'));
-const E = run(three(await cdnThree()), G.car() + '\n' + (hasLine ? G.grab('// @line-start', '// @line-end') : ''), `simulate, SIZES, newCarState, carStep, speedProfile, W, MU, CP, STEER, clamp${hasLine ? ', lineCues, line' : ''}`);
+const E = run(selfThree(), G.car() + '\n' + (hasLine ? G.grab('// @line-start', '// @line-end') : ''), `simulate, SIZES, newCarState, carStep, speedProfile, W, MU, CP, STEER, clamp${hasLine ? ', lineCues, line' : ''}`);
 const { W, MU, CP, STEER, clamp } = E;
 // Colour of the chevron d ahead: 0 gas, 1 lift, 2 brake. Versions before lineCues() compared your speed with the plan there.
 const cue = hasLine ? (T, c, d) => { E.lineCues(T, c); return E.line.cue[d]; }
@@ -25,8 +26,15 @@ function steerTo(T, c) {   // pure pursuit on the racing line
 function drive(T, P) {
   if (hasLine) Object.assign(E.line, { stage: 'free', press: 1, peak: 0 });
   const c = E.newCarState(T), dt = 1 / 240, M = T.M, q = []; let t = 0, laps = -1, last = c.idx, t0 = 0, times = [], overs = 0, now = 0;
+  let green = -Infinity, flashes = 0, previous = 0;
   while (laps < 3 && t < 600) {
-    q.push([t + P.tau, cue(T, c, 1)]); while (q.length && q[0][0] <= t) now = q.shift()[1];
+    const signal = cue(T, c, 1);
+    if (signal !== previous) {
+      if (signal === 0) green = t;
+      if (previous === 0 && laps >= 1 && t - green < 0.17) flashes++;
+      previous = signal;
+    }
+    q.push([t + P.tau, signal]); while (q.length && q[0][0] <= t) now = q.shift()[1];
     const inp = { steer: steerTo(T, c), thr: now === 0 ? 1 : 0, brk: now === 2 && c.vx > 1.5 ? P.press : 0 };
     if (c.vx < 5 && now === 2) inp.thr = 0.3, inp.brk = 0;   // nobody stops dead on a red
     E.carStep(T, c, inp, dt); t += dt;
@@ -34,7 +42,7 @@ function drive(T, P) {
     if (laps >= 1 && laps < 3 && c.idx !== last && T.apex.has(c.idx) && c.vx > T.lim[c.idx] + 0.5) overs++;
     last = c.idx;
   }
-  return { lap: times.length === 3 ? times.reduce((a, b) => a + b) / 3 : NaN, overs: overs / 2 };
+  return { lap: times.length === 3 ? times.reduce((a, b) => a + b) / 3 : NaN, overs: overs / 2, flashes };
 }
 function refLap(T) {   // a perfect driver of the CPU drivers' full-pace plan
   const V = E.speedProfile(T, 0.97, 1.12), c = E.newCarState(T), dt = 1 / 240, M = T.M; let t = 0, laps = -1, last = c.idx, t0 = 0, times = [];
@@ -46,11 +54,18 @@ function refLap(T) {   // a perfect driver of the CPU drivers' full-pace plan
   return times.reduce((a, b) => a + b) / times.length;
 }
 const TRACKS = 'l-53 l-716 m-772 s-573 l-665 l-887 m-1658 s-226 m-1443 m-1997 s-11 s-12 s-13 s-14 s-15 s-16 s-17 m-11 m-12 m-13 m-14 m-15 m-16 m-17 l-11 l-12 l-13 l-14 l-15 l-16'.split(' ');
-const DRIVERS = [['quick', 0.2, 1], ['sharp', 0.28, 1], ['average', 0.35, 1], ['relaxed', 0.42, 1], ['slow', 0.5, 1], ['half brake', 0.35, 0.6]].map(([name, tau, press]) => ({ name, tau, press, overs: 0, gaps: [] }));
+const DRIVERS = [['quick', 0.2, 1], ['sharp', 0.28, 1], ['average', 0.35, 1], ['relaxed', 0.42, 1], ['slow', 0.5, 1], ['half brake', 0.35, 0.6]].map(([name, tau, press]) => ({ name, tau, press, overs: 0, flashes: 0, gaps: [] }));
 for (const code of TRACKS) {
   const T = E.simulate(+code.slice(2), E.SIZES[code[0]]), ref = refLap(T);
   T.lim = E.speedProfile(T, 1, 1); T.apex = new Set();   // apexes: the slowest point within 24 m either way, under 250 km/h
   for (let i = 0; i < T.M; i++) { let lo = T.lim[i] < 70; for (let k = -6; k <= 6 && lo; k++) if (T.lim[(i + k + T.M) % T.M] < T.lim[i]) lo = false; if (lo) T.apex.add(i); }
-  for (const d of DRIVERS) { const r = drive(T, d); d.overs += r.overs; if (isFinite(r.lap)) d.gaps.push((r.lap / ref - 1) * 100); }
+  for (const d of DRIVERS) {
+    const r = drive(T, d);
+    if (!Number.isFinite(r.lap / ref)) throw Error(`${code} ${d.name} did not finish`);
+    d.overs += r.overs; d.flashes += r.flashes; d.gaps.push((r.lap / ref - 1) * 100);
+  }
 }
-for (const d of DRIVERS) console.log(`${d.name.padEnd(11)} ${String(d.overs).padStart(6)} too-fast apexes   ${d.gaps.sort((a, b) => a - b)[d.gaps.length >> 1].toFixed(1).padStart(5)}% slower`);
+for (const d of DRIVERS) {
+  const gaps = d.gaps.sort((a, b) => a - b), median = (gaps[(gaps.length - 1) >> 1] + gaps[gaps.length >> 1]) / 2;
+  console.log(`${d.name.padEnd(11)} ${String(d.overs).padStart(6)} too-fast apexes   ${median.toFixed(1).padStart(5)}% slower   ${d.flashes} short green flashes`);
+}

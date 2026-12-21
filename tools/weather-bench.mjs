@@ -51,7 +51,6 @@ for (const [name, kind, I] of COND) {
   while (c.vx > 0.5 && t < 30) { E.carStep(T, c, { steer: 0, thr: 0, brk: 1 }, 1 / 240); t += 1 / 240; }
   console.log(`  ${name.padEnd(22)} ${(c.x - x0).toFixed(0).padStart(4)} m  ${t.toFixed(2)} s`);
 }
-console.log('Check: F1 from 200 km/h stops in ~65 m dry; this car (a fifth of the downforce) in 77 m. Wet roads stop ~1.5-2x longer.\n');
 
 // 3. Laps.
 function steerTo(T, c) {   // pure pursuit on the racing line, scaled to the grip the weather leaves
