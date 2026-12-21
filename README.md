@@ -91,6 +91,8 @@ Choose Club or Pro rivals in **Race setup**. Race at dawn, day, sunset or night,
 6. **Racing line.** The game tries different paths through each corner and keeps the quickest one. [Follow the arrows](docs/how-its-made.md#how-to-read-the-arrows). Accelerate on green, coast on yellow and brake on red.
 7. **Dress it.** One of six settings, maybe a tunnel, grandstands, footbridges, a start gantry with five red lights, and a name.
 
+The grass now meets the tarmac and kerbs. [See how we checked the track edges](docs/how-its-made.md#where-the-grass-meets-the-road).
+
 ## Measured, not guessed
 
 The rule for this project: if the real world has a number for it, use the number, then check the game against it. A few examples:
