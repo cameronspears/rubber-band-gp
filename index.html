@@ -1461,14 +1461,22 @@ function clearSkyLight() { const j = SKYV.job; SKYV.job = null; if (j) j.return(
 // The bake runs a few photographs a frame while the circuit is revealed (skyTick, from the frame loop), so the track
 // never freezes as it lands, and its light fades in once done. spread false bakes it all at once (tools, tests).
 function bakeSkyLight(T, spread) {
-  if (nativeMode) return;
-  clearSkyLight(); SKYV.u.uSkyFade.value = 0; SKYV.fade0 = 0; SKYV.job = skyBake(T); skyTick(spread ? 1 : Infinity); }
+  clearSkyLight();
+  SKYV.u.uSkyFade.value = 0; SKYV.fade0 = 0;
+  SKYV.job = nativeMode ? renderer.skylight.bake(T) : skyBake(T);
+  skyTick(spread ? 1 : Infinity);
+}
 function skyTick(n) {   // up to n steps of the bake: setup, then one photograph each
   const U = SKYV.u;
   if (!SKYV.job) { if (SKYV.fade0 && U.uSkyFade.value < 1) U.uSkyFade.value = Math.min(1, (performance.now() - SKYV.fade0) / 400); return; }
-  const ac = renderer.autoClear, cc = renderer.getClearColor(new THREE.Color()), ca = renderer.getClearAlpha(), rt = renderer.getRenderTarget(); renderer.setClearColor(0, 0); renderer.autoClear = false;   // the bake clears for itself: an automatic clear between steps wiped the light it adds up (sky and first bounce lost when spread over frames)
+  const ac = renderer.autoClear;
+  let cc, ca, rt;
+  if (!nativeMode) {
+    cc = renderer.getClearColor(new THREE.Color()); ca = renderer.getClearAlpha(); rt = renderer.getRenderTarget();
+    renderer.setClearColor(0, 0); renderer.autoClear = false;
+  }
   let r = { done: false }, k = 0; while (k++ < n && !(r = SKYV.job.next(n === Infinity)).done);
-  renderer.setRenderTarget(rt); renderer.autoClear = ac; renderer.setClearColor(cc, ca);
+  if (!nativeMode) { renderer.setRenderTarget(rt); renderer.autoClear = ac; renderer.setClearColor(cc, ca); }
   if (r.done) { SKYV.job = null; SKYV.fade0 = performance.now(); if (n === Infinity || matchMedia('(prefers-reduced-motion: reduce)').matches) U.uSkyFade.value = 1; }
 }
 // Only an explicit inspection of the bake needs lighting values on the CPU.
@@ -13387,7 +13395,7 @@ function placeCar(m, c0, dt) {
   const spin = c0.spin = (c0.spin || 0) + c0.vx * dt / CARDIM.r;
   if (c0 === car) { const turn = Math.abs(c.vx) / CARDIM.r / 120 / TAU; const k = !track.wx ? 0 : track.wx.tyre === TYRES.wet ? 2 : track.wx.tyre === TYRES.inter ? 1 : 0, T = TREAD[k], tm = carMats.tyre;
     carMats.sidewall.map = SIDEWALL[k][turn < 0.02 ? 0 : turn < 0.08 ? 1 : turn < 0.4 ? 2 : 3]; if (tm.map !== T.map) { tm.map = T.map; tm.roughnessMap = tm.bumpMap = T.data; } }   // share of a turn a 1/120 s shutter smears the print over (shared by every car, so set from yours)
-  const rainLight = track.wx && track.wx.W, flashing = (c.ax || 0) < -8 && (performance.now() / 125 | 0) % 2;   // rain light: on whenever on wet tyres (F1 rule), flashing while ERS harvests under braking
+  const rainLight = track.wx && track.wx.W, flashing = (c.ax || 0) < -8 && (last / 125 | 0) % 2;   // rain light: on whenever on wet tyres (F1 rule), flashing while ERS harvests under braking
   // Retain the existing activation and flash timing. Give a lit LED enough
   // radiance to stay red through the temporal filter at a few pixels across.
   if (rainLight ? !flashing : flashing) ud.lamp.color.setRGB(6,.055,.012);
@@ -13399,6 +13407,88 @@ function placeCar(m, c0, dt) {
 function hudText(el, text, cls) {
   if (el.textContent !== text) el.textContent = text;
   if (cls && el.className !== cls) el.className = cls;
+}
+// A browser-driven colour transition can request a paint between game
+// frames. Sample the same CSS ease curve when the car moves instead.
+const revFades = [];
+const revMotion = matchMedia('(prefers-reduced-motion: reduce)');
+let revPattern, revBox;
+// Read the browser's easing curve once. Updating a live Animation, even
+// with no target, can schedule extra paints between game frames.
+function revCurve(easing) {
+  const curve = new Animation(new KeyframeEffect(null, [], { duration: 1, easing, fill: 'both' }), null);
+  const samples = new Float32Array(601);
+  for (let i = 0; i < samples.length; i++) {
+    curve.currentTime = i / 600;
+    samples[i] = curve.effect.getComputedTiming().progress;
+  }
+  return samples;
+}
+function revEase(r, t) {
+  const u = clamp(1 - (r.end - t) / (r.ms * r.factor), 0, 1) * 600;
+  const i = Math.min(599, Math.floor(u));
+  return r.curve[i] + (u - i) * (r.curve[i + 1] - r.curve[i]);
+}
+function syncRevLights(n, now) {
+  const t = document.timeline.currentTime, pattern = now ? 'shift' : n;
+  const box = revMotion.matches ? null : gearbox;
+  if (box !== revBox) {
+    // A gearbox change while paused can recolour already lit segments.
+    revBox = box;
+    revPattern = undefined;
+    for (const r of revFades) {
+      r.el.style.removeProperty(r.prop);
+      if (!box) r.el.style.removeProperty('transition-duration');
+      r.from = null;
+    }
+    if (!box) { revFades.length = 0; return; }
+    if (revFades.length) {
+      for (const r of revFades) r.target = getComputedStyle(r.el).getPropertyValue(r.prop);
+      revPattern = pattern;
+      return;
+    }
+    const curves = new Map();
+    for (const el of tachSeg) {
+      const style = getComputedStyle(el), prop = style.transitionProperty;
+      const ms = 1000 * parseFloat(style.transitionDuration);
+      if (!(ms > 0) || !['stroke', 'background-color'].includes(prop)) continue;
+      const easing = style.transitionTimingFunction;
+      if (!curves.has(easing)) curves.set(easing, revCurve(easing));
+      const curve = curves.get(easing);
+      revFades.push({ el, prop, ms, curve, target: style.getPropertyValue(prop), from: null });
+      // The game now paints the full fade. Don't transition each step twice.
+      el.style.transitionDuration = '0s';
+    }
+  }
+  if (!revFades.length) return;
+  // Read the colours from the current gearbox's stylesheet, including the
+  // shift cue. Only a changed segment starts a new fade.
+  if (pattern !== revPattern) {
+    revPattern = pattern;
+    for (const r of revFades) r.el.style.removeProperty(r.prop);
+    const targets = revFades.map(r => getComputedStyle(r.el).getPropertyValue(r.prop));
+    revFades.forEach((r, i) => {
+      const target = targets[i];
+      if (r.target === target) return;
+      let from = r.target, factor = 1;
+      if (r.from && t < r.end) {
+        // CSS shortens a reversal by how far the old fade had travelled.
+        const w = revEase(r, t);
+        r.el.style.setProperty(r.prop, revMix(r, w));
+        from = getComputedStyle(r.el).getPropertyValue(r.prop);
+        if (target === r.reverse) factor = 1 - (1 - w) * r.factor;
+      }
+      Object.assign(r, { from, target, factor, reverse: r.target, end: t + r.ms * factor });
+    });
+  }
+  for (const r of revFades) {
+    if (!r.from) continue;
+    if (t >= r.end) { r.el.style.removeProperty(r.prop); r.from = null; }
+    else r.el.style.setProperty(r.prop, revMix(r, revEase(r, t)));
+  }
+}
+function revMix(r, w) {
+  return 'color-mix(in srgb, ' + r.from + ', ' + r.target + ' ' + 100 * w + '%)';
 }
 function updateHud(dt) {
   const c = car;
@@ -13412,6 +13502,7 @@ function updateHud(dt) {
     if (Math.abs(shiftCue.lead - (store.get('rbgp-shiftlead') || 0)) > 0.01) store.set('rbgp-shiftlead', shiftCue.lead);
   }
   tach.classList.toggle('now', now); for (let k = 0; k < 10; k++) tachSeg[k].classList.toggle('on', k < n);
+  if (nativeMode) syncRevLights(n, now);
   blindSpots();
   if (race.gate) knockoutHud();
   else hudText($('#hudTime'), fmt(lap && lap.started ? lap.t : 0));
@@ -13670,7 +13761,7 @@ function startFrames(){
   requestAnimationFrame(frame);
 }
 if (nativeMode) {
-  renderer.ready=Promise.all(['race-gpu','native-weather','native-geometry','native-textures','native-car','native-city','native-road','native-post','native-scene'].map(name=>new Promise((resolve,reject)=>{
+  renderer.ready=Promise.all(['race-gpu','native-weather','native-geometry','native-textures','native-car','native-city','native-crowd','native-road','native-post','native-skylight','native-scene'].map(name=>new Promise((resolve,reject)=>{
     const script=document.createElement('script');
     script.src='lib/'+name+'.js'; script.onload=resolve; script.onerror=()=>reject(Error(script.src));
     document.head.append(script);

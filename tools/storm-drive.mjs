@@ -10,7 +10,16 @@ import { readFileSync, writeFileSync } from 'node:fs';
 // node tools/storm-drive.mjs grid <file.png> renders the menu photograph.
 // WEBGPU=1 requires a hardware WebGPU finish and fails on fallback.
 // NATIVE=1 blocks WebGL contexts and checks every native submission.
+// With NATIVE=1, GPU_LOG=file.json records every pass from 80 to 280 metres.
+// Example, run again with night to compare the same corner in the storm.
+// NATIVE=1 GPU_LOG=dry.gpu PRESENT_LOG=dry.present LOG=dry.json node tools/storm-drive.mjs day
+// Times are in ms relative to the first GPU command. Passes can overlap.
+// PRESENT_LOG=file.json records Chrome's handoffs to Core Animation on macOS.
+// Native runs also check surface scheduling. These timestamps don't identify
+// individual images or measure panel scanout. Compare against GPU_LOG.
 const native=process.env.NATIVE==='1';
+const gpuLog=process.env.GPU_LOG;
+const presentLog=process.env.PRESENT_LOG;
 const webgpu=process.env.WEBGPU==='1';
 if(native && webgpu) throw Error('Choose one renderer');
 const grid=process.argv[2]==='grid', match=process.env.MATCH;
@@ -25,6 +34,107 @@ if(grid && !process.argv[3]) throw Error('Choose a PNG output path');
 // LAP=1 extends a live log or fixed-clock comparison to the finish line.
 const lap=process.env.LAP==='1';
 const capture=process.argv[2]==='capture', profile=process.argv[2]==='profile';
+if(gpuLog && (!native||match||grid||capture||profile||lap))throw Error('GPU_LOG needs a live native corner run');
+if(presentLog && (match||grid||capture||profile||lap))throw Error('PRESENT_LOG needs a live corner run');
+
+function frameTimes(ms){
+  ms.sort((a,b)=>a-b);
+  const percentile=p=>+ms[Math.ceil(p*ms.length)-1].toFixed(3);
+  return {frames:ms.length,misses:ms.filter(t=>t>1000/120).length,p50:percentile(.5),
+    p95:percentile(.95),p99:percentile(.99),worst:percentile(1)};
+}
+function intervals(stamps){
+  return frameTimes(stamps.slice(1).map((t,i)=>t-stamps[i]));
+}
+// A rolling second starts just after a handoff and includes its right edge.
+// Count only complete windows, never the gap between runs.
+function slowestSecond(stamps){
+  let low=Infinity, end=0;
+  for(let start=0;stamps[start]+1000<=stamps.at(-1);start++){
+    while(end+1<stamps.length && stamps[end+1]-stamps[start]<=1000)end++;
+    low=Math.min(low,end-start);
+  }
+  return Number.isFinite(low)?low:null;
+}
+
+// A HUD repaint can reach Core Animation without a new race image. Match
+// each commit to the last WebGPU surface scheduled on its GPU thread. Start
+// before the first marker because a frame may already be in flight there.
+function screenHandoffs(events,start,end){
+  const ready=new Map(),handoffs=[],surfaces=[],repeats=[];
+  for(const {ts,tid,pid,name} of events.sort((a,b)=>a.ts-b.ts)){
+    if(ts>end)break;
+    const thread=pid+'/'+tid,time=(ts-start)/1000;
+    if(name!=='CommitPresentedFrameToCA'){
+      ready.set(thread,time);
+      continue;
+    }
+    if(ts>=start){
+      if(native && !ready.has(thread))repeats.push(time);
+      else{
+        handoffs.push(time);
+        if(native)surfaces.push(ready.get(thread));
+      }
+    }
+    ready.delete(thread);
+  }
+  if(handoffs.length<2)throw Error('Missing macOS frame or surface markers');
+  return {handoffs,surfaces,repeats};
+}
+
+// Inject only into the test page. Keep query results on the device until the
+// car has cleared the corner. Awaiting readback in the race serializes frames.
+function measureGPU(){
+  const request=GPUAdapter.prototype.requestDevice;
+  GPUAdapter.prototype.requestDevice=async function(options={}){
+    const requiredFeatures=[...options.requiredFeatures||[],'timestamp-query'];
+    const device=await request.call(this,{...options,requiredFeatures});
+    const rows=[],stride=512;
+    const querySet=device.createQuerySet({type:'timestamp',count:stride/8});
+    const results=device.createBuffer({size:4096*stride,usage:GPUBufferUsage.QUERY_RESOLVE|GPUBufferUsage.COPY_SRC});
+    const create=device.createCommandEncoder.bind(device);
+    device.createCommandEncoder=options=>{
+      const encoder=create(options);
+      if(phase!=='racing'||car.dist<80||car.dist>280)return encoder;
+      const first=rows.length*stride;
+      const row={frame:renderer.frames+1,metres:car.dist,count:0};
+      for(const method of ['beginRenderPass','beginComputePass']){
+        const begin=encoder[method].bind(encoder);
+        encoder[method]=desc=>begin({...desc,timestampWrites:{
+          querySet,beginningOfPassWriteIndex:row.count++,endOfPassWriteIndex:row.count++
+        }});
+      }
+      const finish=encoder.finish.bind(encoder);
+      encoder.finish=desc=>{
+        if(row.count){
+          if(first>=results.size||row.count>stride/8)throw Error('GPU timing buffer full');
+          encoder.resolveQuerySet(querySet,0,row.count,results,first);
+          rows.push(row);
+        }
+        return finish(desc);
+      };
+      return encoder;
+    };
+    window.readCornerTimes=async()=>{
+      if(!rows.length)throw Error('No GPU samples');
+      const size=rows.length*stride;
+      const buffer=device.createBuffer({size,usage:GPUBufferUsage.MAP_READ|GPUBufferUsage.COPY_DST});
+      const encoder=create();
+      encoder.copyBufferToBuffer(results,0,buffer,0,size);
+      device.queue.submit([encoder.finish()]);
+      await buffer.mapAsync(GPUMapMode.READ);
+      const values=new BigUint64Array(buffer.getMappedRange());
+      const data=rows.map(({frame,metres,count},i)=>{
+        const offset=i*stride/8;
+        const times=Array.from(values.subarray(offset,offset+count),v=>Number(v-values[0])/1e6);
+        return {frame,metres,times};
+      });
+      buffer.unmap();buffer.destroy();results.destroy();querySet.destroy();
+      return data;
+    };
+    return device;
+  };
+}
 const server=createServer((req,res)=>{
   const path=new URL(req.url,'http://localhost').pathname;
   if(path!=='/' && !/^\/(lib|textures|fonts)\/[\w./-]+$/.test(path)) return res.writeHead(404).end();
@@ -38,7 +148,18 @@ await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
 let browser;
 try {
   const errors=[];
+  const presents=[],marks=new Map();
+  let endTrace;
+  const complete=new Promise(resolve=>{endTrace=resolve});
   function onEvent(m){
+    if(presentLog && m.method==='Tracing.tracingComplete')endTrace();
+    if(presentLog && m.method==='Tracing.dataCollected'){
+      for(const e of m.params.value){
+        if(e.name==='CommitPresentedFrameToCA' ||
+          e.name==='IOSurfaceImageBacking::WaitForCommandsToBeScheduled::Dawn')presents.push(e);
+        if(e.name.startsWith('corner-draw-'))marks.set(+e.name.slice(12),e.ts);
+      }
+    }
     if(m.params?.type==='error'||m.method==='Runtime.exceptionThrown')
       errors.push(JSON.stringify(m.params).slice(0,900));
   }
@@ -56,6 +177,7 @@ try {
     await send('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'reduce'}]});
   }
   await send('Page.addScriptToEvaluateOnNewDocument',{source:`
+    ${gpuLog?'('+measureGPU+')()':''}
     if (${native}) {
       window.glAttempts=0;
       for (const proto of [HTMLCanvasElement.prototype,OffscreenCanvas.prototype]){
@@ -198,6 +320,13 @@ try {
         Math.random=rng(25);
         gov.pr=gov.min; gov.hz=120; gov.hold=Infinity; resize();
         last=0; worldTime.value=0; post.frame=0; carAcc=1e-7;
+        if(${!!process.env.CLIP}){
+          // Settle the weather while the grid is stationary. Countdown length
+          // otherwise changes the cloud cover and the water update phase.
+          look.cover=look.rain=0;
+          weatherLook(7);
+          resetSpray();
+        }
         window.raceView=()=>{
           if(!${webgpu}) return canvas;
           if(!raceGPU || raceGPU.view.hidden) throw Error("WebGPU inactive");
@@ -268,21 +397,25 @@ try {
         console.log('Lap',route.length,route.turns,route.views.length);
       } else if(process.env.CLIP){
         await ev('toDistance(80)[0]');
-        const poses=[];
+        const poses=[], conditions=[];
         for(let i=0;i<600;i++){
-          const [state,jpeg]=await ev(`(()=>{
+          const [state,view,jpeg]=await ev(`(()=>{
             for(let j=0;j<4;j++) frame(last+1000/120);
             if(rainMesh.visible!==${wet} || !!spray.mesh.geometry.instanceCount!==${wet} || race.cars.length!==8)
               throw Error('Incorrect weather or missing car');
             return [[race.t,car.dist,...race.cars.map(c=>[c.x,c.y,c.z,c.h,c.vx,c.vy])],
+              [worldTime.value,look.cover,look.rain,waterAcc,spray.mesh.geometry.instanceCount,
+                ...cam.position.toArray(),...cam.quaternion.toArray(),cam.fov],
               raceView().toDataURL('image/jpeg',.96)];
           })()`);
           poses.push(state);
+          conditions.push(view);
           writeFileSync(match+'-'+i+'.jpg',Buffer.from(jpeg.split(',')[1],'base64'));
           if(state[1]>=280) break;
         }
         if(poses.at(-1)[1]<280) throw Error('Replay ended early');
         writeFileSync(match+'-poses.json',JSON.stringify(poses));
+        writeFileSync(match+'-conditions.json',JSON.stringify(conditions));
         console.log('Replay frames',poses.length);
       } else for (const metres of [0,105,180,260]) {
         const state=await ev('toDistance('+metres+')');
@@ -293,6 +426,13 @@ try {
     }
   }
   if(!capture && !match && !grid){
+    if(presentLog){
+      // Begin before the measured stretch. End after the hairpin so the
+      // browser never sends the trace back during a measured frame.
+      await until("phase==='racing' && car.dist>50",60000);
+      const start=await send('Tracing.start',{categories:'-*,gpu,blink.user_timing',options:'record-as-much-as-possible'});
+      if(start.error)throw Error(start.error.message);
+    }
     const sample=await ev(`new Promise((resolve,reject)=>{
       const frames=[];
       // Time the game directly. A second animation loop keeps running when
@@ -304,12 +444,45 @@ try {
         const now=performance.now();
         if(${native} && renderer.failure){drawFrame=draw;return reject(Error(renderer.failure));}
         if(phase==='racing' && post.frame!==frames.at(-1)?.[6]){
+          ${presentLog?"if(car.dist>=80 && car.dist<=280)performance.mark('corner-draw-'+post.frame);":''}
           frames.push([now,race.t,car.dist,post.rt.width,rainMesh.visible,spray.mesh.geometry.instanceCount,post.frame,renderer.getPixelRatio(),last,now-last,race.cars.length${native?",renderer.frames":webgpu?",raceGPU?.frames":""}]);
           if(car.dist>=${lap?'track.len':profile?155:320}||race.t>${lap?240:20}) { drawFrame=draw; resolve(frames); }
         }
       };
     })`);
+    if(presentLog){
+      const stop=await send('Tracing.end');
+      if(stop.error)throw Error(stop.error.message);
+      await Promise.race([complete,new Promise((_,reject)=>{
+        setTimeout(()=>reject(Error('Incomplete presentation trace')),30000).unref();
+      })]);
+      const corner=sample.filter(f=>f[2]>=80&&f[2]<=280);
+      if(corner.length<2||corner.some(f=>!marks.has(f[6])))throw Error('Missing corner markers');
+      const start=marks.get(corner[0][6]), end=marks.get(corner.at(-1)[6]);
+      const {handoffs,surfaces,repeats}=screenHandoffs(presents,start,end);
+      const draws=corner.map(r=>(marks.get(r[6])-start)/1000);
+      writeFileSync(presentLog,JSON.stringify({draws,handoffs,surfaces,repeats}));
+      if(native && handoffs.length>draws.length+1)
+        throw Error('More macOS handoffs than game draws. See the raw trace for repeated frames.');
+      console.log({draws:draws.length,handoffs:handoffs.length,repeats:repeats.length,
+        delivery:intervals(handoffs),slowestSecond:slowestSecond(handoffs)});
+    }
     if((webgpu || native) && sample.some((f,i)=>!f[11] || (i && f[11]!==sample[i-1][11]+1))) throw Error('WebGPU dropped a frame '+errors.join(' '));
+    if(gpuLog){
+      const times=await ev('readCornerTimes()');
+      const corner=sample.filter(f=>f[2]>=80&&f[2]<=280);
+      if(times.length!==corner.length||times.some((row,i)=>row.frame!==corner[i][11]||row.metres!==corner[i][2]||row.times.at(-1)<=row.times[0]))
+        throw Error('GPU timestamps do not match the corner');
+      writeFileSync(gpuLog,JSON.stringify(times));
+      const ends=times.map(r=>r.times.at(-1));
+      if(ends.some((t,i)=>i && t<=ends[i-1]))throw Error('GPU completion times out of order');
+      // Interpolation can move the car between physics steps. Count the first
+      // completion for each simulation time as a separate, stricter check.
+      const steps=ends.filter((_,i)=>!i || corner[i][1]>corner[i-1][1]);
+      console.log({gpuWork:frameTimes(times.map(r=>r.times.at(-1)-r.times[0])),
+        gpuCompletion:intervals(ends),slowestGPUSecond:slowestSecond(ends),
+        raceTimes:steps.length,slowestRaceSecond:slowestSecond(steps)});
+    }
     if(lap && sample.at(-1)[2]<await ev('track.len')) throw Error('Lap not complete');
     if(profile) {
       const bench=readFileSync(new URL('./frame-bench.mjs',import.meta.url),'utf8');
@@ -319,18 +492,19 @@ try {
     if(process.env.LOG) writeFileSync(process.env.LOG,JSON.stringify(sample));
     for(const a of [sample,sample.filter(f=>f[2]>=80&&f[2]<=280)]){
       if(a.length<2) throw Error('Turn one missed');
-      const ms=a.slice(1).map((f,i)=>f[0]-a[i][0]).sort((a,b)=>a-b);
-      const quantile=p=>+ms[Math.ceil(ms.length*p)-1].toFixed(3);
       if(a.some((f,i)=>i && f[6]!==a[i-1][6]+1)) throw Error('Missed rendered frame');
-      const misses=ms.filter(t=>t>1000/120).length;
-      if(a.some(f=>f[10]!==8)||a.some(f=>f[4]!==wet)||a.some(f=>f[5]>0)!==wet) throw Error('Missing grid, rain or spray');
-      console.log({frames:ms.length,misses,p50:quantile(.5),p95:quantile(.95),p99:quantile(.99),worst:quantile(1),rain:a.filter(f=>f[4]).length,spray:Math.max(...a.map(f=>f[5])),width:[...new Set(a.map(f=>f[3]))],output:[...new Set(a.map(f=>f[7]))]});
+      if(a.some(f=>f[10]!==8||f[4]!==wet)||(a.some(f=>f[5]>0)!==wet)) throw Error('Missing grid, rain or spray');
+      if((gpuLog||presentLog) && a.some(f=>f[2]>=80&&f[2]<=280&&(f[5]>0)!==wet))
+        throw Error('Spray missing or unexpected in turn one');
+      console.log({...intervals(a.map(f=>f[0])),rain:a.filter(f=>f[4]).length,
+        spray:Math.max(...a.map(f=>f[5])),width:[...new Set(a.map(f=>f[3]))],output:[...new Set(a.map(f=>f[7]))]});
     }
   }
   if(native){
-    const status=await ev('({glAttempts,frames:renderer.frames,adapter:renderer.adapter,stats:renderer.stats})');
+    const status=await ev('({glAttempts,frames:renderer.frames,adapter:renderer.adapter,stats:renderer.stats,sky:SKYV.grid,skyFade:SKYV.u.uSkyFade.value})');
     console.log(status);
     if(status.glAttempts || !status.frames)throw Error('Not a native run');
+    if((gpuLog || presentLog || process.env.CLIP) && (!status.sky || status.skyFade!==1))throw Error('Missing native sky lighting');
   }
   if(errors.length) throw Error(errors.join('\n'));
 } finally { await browser?.close(); server.close(); }
