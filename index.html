@@ -992,10 +992,12 @@ const lampHalo = new THREE.ShaderMaterial({
     }`
 });
 function lightHalos(heads,group) {
+  // Native spreads visible radiance through its lens, after occlusion.
+  if (nativeMode) return;
   const pos=[], uv=[];
   for (let i=8;i<heads.length;i+=24) {
     for (const [u,v] of [[0,0],[1,0],[1,1],[0,0],[1,1],[0,1]]) {
-      pos.push(heads[i],heads[i+1]+.3,heads[i+2]); uv.push(u,v);
+      pos.push(heads[i],heads[i+1],heads[i+2]); uv.push(u,v);
     }
   }
   if (!pos.length) return;
@@ -1021,18 +1023,18 @@ function* floodMap(T, lamps, fixtures) {   // returns what shows it (the build i
   // Sum directions inside 8 sectors. Opposing lights can cancel in the
   // average beam even when the two sides of a car are both illuminated.
   const banks = nativeMode ? new Float32Array(E.length * 24) : null;
-  for (const [lx, ly, lz, ax, az, pitch] of lamps) {
-    const height = pitch === 1.84 ? 10 : pitch ? 16 : 12;
+  for (const [lx, ly, lz, ax, az, pitch, intensity=1] of lamps) {
+    const height = pitch > 2 ? 8.35 : pitch === 1.84 ? 10 : pitch ? 15.55 : 12;
     if (++processed % 8 === 0) yield;
     const ci = Math.floor((lx - x0) / c), cj = Math.floor((lz - z0) / c);
     for (let b = Math.max(0, cj - r); b <= Math.min(nz - 1, cj + r); b++) for (let a = Math.max(0, ci - r); a <= Math.min(nx - 1, ci + r); a++) {
       const dx = x0 + (a + .5) * c - lx, dz = z0 + (b + .5) * c - lz, d = Math.hypot(dx, dz); if (d > R) continue;
-      const e = (ax || az ? 0.1 + 0.9 * smooth(-0.35, 0.45, (dx * ax + dz * az) / (d || 1)) : 1) / (1 + (d / 24) ** 2) ** 1.5 * (1 - smooth(R * 0.6, R, d)), k = b * nx + a;
+      const e = intensity * (ax || az ? smooth(0, .42, (dx * ax + dz * az) / (d || 1)) : 1) / (1 + (d / 24) ** 2) ** 1.5 * (1 - smooth(R * 0.6, R, d)), k = b * nx + a;
       E[k] += e; EY[k] += e * ly;
       if (flux) {
         const f = e / Math.sqrt(d * d + height * height), j = 4 * k;
         flux[j] -= f * dx; flux[j+1] += f * height; flux[j+2] -= f * dz;
-        if (pitch === 1.84) flux[j+3] += e * e;
+        if (pitch >= 1.84) flux[j+3] += e * e;
         const sector = (dx < 0 ? 1 : 0) + (dz < 0 ? 2 : 0) + (Math.abs(dx) > Math.abs(dz) ? 4 : 0);
         const q = 24 * k + 3 * sector;
         banks[q] -= f * dx; banks[q+1] += f * height; banks[q+2] -= f * dz;
@@ -1246,31 +1248,55 @@ function aimSun(x, z, r, h = 60, y = 0, target = fullShadow) {
 // At night only the cars cast shadows from the overhead light: floodlights shine from many sides at once and every
 // underpass has its own lamps, so a bridge deck or a grandstand throws no hard shadow onto the road under it.
 function nightShadows() { if (trackGroup) trackGroup.traverse(o => { if (!o.isMesh) return; if (o.userData.cast === undefined) o.userData.cast = o.castShadow; o.castShadow = TOD.t.night ? false : o.userData.cast; }); }
-function setTimeOfDay(name) {
-  const T = TODS[name], u = sky.material.uniforms, D = THREE.MathUtils.degToRad; TOD.name = name; TOD.t = T;
+// Daylight varies with the region. The sun in each photographed sky
+// sets the direction of the shadows and the highlights on the car.
+function daylight(f,u,el,r,haze) {
+  const pano={f,u,el,r,k:1};
+  return {...TODS.day,el,haze,pano};
+}
+const kloofendal=daylight('sky_kloofendal',0.599825,37.955,[-3.5, 9.0],[0.787, 0.86, 0.916]);
+const kloppenheim=daylight('sky_kloppenheim',0.599787,74.53,[-2.75, 8.25],[0.899, 0.953, 1.074]);
+const rustig=daylight('sky_rustig',0.597289,28.292,[-3.5, 9.0],[1.95, 2.349, 2.781]);
+const syferfontein=daylight('sky_syferfontein',0.599645,18.361,[-3.25, 8.75],[1.993, 2.212, 2.156]);
+const DAYLIGHT = {city:rustig, coast:rustig, desert:syferfontein, parkland:kloppenheim, forest:kloppenheim, alpine:kloofendal};
+function skyAt(name,venue) {
+  return nativeMode && name==='day' && DAYLIGHT[venue] || TODS[name];
+}
+function showSky(P) {
+  if (!P?.tex?.image || TOD.t.pano!==P) return;
+  const u=sky.material.uniforms,D=THREE.MathUtils.degToRad;
+  u.uPano.value=P.tex; u.uPanoK.value=P.k; u.uPanoU.value=P.u; u.uPanoR.value.fromArray(P.r);
+  u.uSlope.value=P.el ? Math.tan(D(P.el))/Math.tan(D(TOD.t.el)) : 1;
+  look.baked=-1;
+}
+function loadSky(P) {
+  if (!P || P.tex) return;
+  P.tex = new THREE.TextureLoader().load('textures/'+P.f+'.webp', tex=>{
+    if (P.tex!==tex || TOD.t.pano!==P) return;
+    showSky(P);
+    if (track) bakeSkyLight(track,true);
+  }, undefined, ()=>{ P.tex=null; });
+  P.tex.minFilter=THREE.LinearFilter; P.tex.generateMipmaps=false; P.tex.wrapS=THREE.RepeatWrapping;
+}
+function setTimeOfDay(name,landing=false) {
+  const T=skyAt(name,track?.venue), u=sky.material.uniforms, D=THREE.MathUtils.degToRad;
+  const old=TOD.t.pano;
+  if (old?.tex && old!==T.pano && TOD.name==='day') {
+    u.uPano.value=null;
+    old.tex.dispose();
+    old.tex=null;
+  }
+  TOD.name=name; TOD.t=T;
   SUN_DIR.setFromSphericalCoords(1, D(90 - T.el), D(T.az)); sunRight.crossVectors(SUN_DIR, new THREE.Vector3(0, 1, 0)).normalize(); sunUp.crossVectors(sunRight, SUN_DIR); sunR = 0;
   TOD.u.uSunSlope.value.set(SUN_DIR.x / SUN_DIR.y, SUN_DIR.z / SUN_DIR.y, 1 - T.night);
   TOD.u.uMist.value = T.mist; TOD.u.uFlood.value = T.night;
   const P = T.pano; u.uPanoK.value = 0; u.uSunAz.value = Math.atan2(SUN_DIR.x, SUN_DIR.z);
-  if (P) {
-    const show = () => {
-      if (TOD.t !== T || !P.tex.image) return;
-      u.uPano.value = P.tex; u.uPanoK.value = P.k; u.uPanoU.value = P.u; u.uPanoR.value.fromArray(P.r);
-      u.uSlope.value = P.el ? Math.tan(D(P.el)) / Math.tan(D(T.el)) : 1;
-      look.baked = -1;
-      if (track) bakeSkyLight(track, true);
-    };
-    if (P.tex) show();
-    else {
-      P.tex = new THREE.TextureLoader().load(`textures/${P.f}.webp`, show, undefined, () => { P.tex = null; });
-      P.tex.minFilter = THREE.LinearFilter; P.tex.generateMipmaps = false; P.tex.wrapS = THREE.RepeatWrapping;
-    }
-  }
+  loadSky(P); showSky(P);
   [u.turbidity.value, u.rayleigh.value, u.mieCoefficient.value] = T.sky; u.sunPosition.value.copy(SUN_DIR); u.uNight.value = T.night; u.uCloudTint.value.set(...T.cloud);
   sun.color.set(T.sun); HAZE_FAIR.setRGB(...T.haze); if (FLOOD.group) FLOOD.group.visible = T.night > 0; HAZE_WET.copy(HAZE_RAIN).multiplyScalar(T.night ? 0.078 : Math.min(1, T.ev > 1 ? 0.75 : 1));
   TUN.u.uLamp.value.set(0.95, 1, 1.08).multiplyScalar(T.night ? 1.8 : 1);   // at night the tunnel matches the floodlit road outside
   CLOUD.at.set(1e9, 1e9); look.baked = -1; nightShadows();
-  if (track) bakeSkyLight(track, true);
+  if (track && !landing) bakeSkyLight(track, true);
   TERR.bake();   // hill shadows follow the sun
 }
 
@@ -5399,7 +5425,7 @@ function mergeGeos(list) {
   const out = new THREE.BufferGeometry(); out.setAttribute('position', new THREE.BufferAttribute(pos, 3)); out.setAttribute('normal', new THREE.BufferAttribute(nor, 3)); return out;
 }
 // The piers (pillarsOf), as one mesh, and what the car can hit of them. A bent or a straddle: round columns (1.2 m
-// across, 1.5 m on piers taller than 10 m) under a cap beam with chamfered ends. A hammerhead: one column with rounded
+// across, 1.5 m on piers taller than 10 m) under a cap beam with a full seat over each shaft. A hammerhead: one column with rounded
 // ends, 3.6 m by 1.8 m, flaring into a cap that tapers out under the outer girders. Every pier carries a bearing pad under each
 // girder, and a cast diaphragm ties the girders together over it (a straddle's integral cap is both).
 function pierMesh(T) {
@@ -5413,15 +5439,42 @@ function pierMesh(T) {
       for (const o of GIRDERS) { const [bx, bz] = at(o * sk); put(new THREE.BoxGeometry(0.7, bear, 0.5), bx, top + bear / 2, bz, gy); }   // bearings, square to their girders
       put(new THREE.BoxGeometry(GIRDERS[6] * 2 * sk, 1.15 - bear, 0.4), x, top + bear + (1.15 - bear) / 2, z, yaw); }   // diaphragm between the girders
     if (p.kind !== 'hammer') {
-      const ch = Math.min(0.6, capD / 2);
-      put(across([[c0, 0], [c1, 0], [c1, -ch], [c1 - ch, -capD], [c0 + ch, -capD], [c0, -ch]], capT), x, top, z, yaw);
+      const offsets = cols.map(([cx, cz]) => (cx - x) * ax + (cz - z) * az);
+      const left = Math.min(1.8, offsets[0] - c0 - .79), right = Math.min(1.8, c1 - offsets[offsets.length - 1] - .79);
+      if (p.kind === 'straddle') {
+        // An integral crosshead. The deck runs into its web, with a full-width ledge beneath the girders.
+        const b = capT / 2, w = b - .22, section = [[b, 0], [b, -.22], [w, -.36], [w, .52 - capD], [b, .33 - capD], [b, -capD]];
+        const cap = across([...section, ...section.reverse().map(([u, v]) => [-u, v])], c1 - c0).rotateY(Math.PI / 2);
+        const [mx, mz] = at((c0 + c1) / 2);
+        put(cap, mx, top, mz, yaw);
+      } else {
+        // Only taper the free ends. A fixed bevel could leave half a column projecting beyond its seat.
+        put(across([[c0, 0], [c1, 0], [c1, -.58], [c1 - right, -capD], [c0 + left, -capD], [c0, -.58]], capT), x, top, z, yaw);
+      }
       for (const [cx, cz, foot] of cols) { const h = d + 0.05 - foot, r = top - foot > 10 ? 0.75 : 0.6; if (h < 0.1) continue;
         put(new THREE.CylinderGeometry(r, r, h, 20, 1, true), cx, foot + h / 2, cz, 0);   // open ends: one is buried, the other inside the cap
+        // Haunch the tall frames into the crosshead. Keep the knee high, within its footprint and
+        // outside every lower road, allowing for the spacing between successive centreline samples.
+        const rise = Math.min(2, (h - 6) * .45), room = W / 2 + 4 + T.ds;
+        if (rise > .5 && T.gap(cx, cz, room, j => T.E[j] < top) >= room) {
+          const u = (cx - x) * ax + (cz - z) * az, side = sign => {
+            const trim = p.kind === 'straddle' ? 0 : sign > 0 ? right : left;
+            let reach = (sign > 0 ? c1 - u : u - c0) - trim - .08;
+            for (const v of offsets) if (sign * (v - u) > .01) reach = Math.min(reach, .47 * Math.abs(v - u));
+            if (reach < r + .15) return [[0, -rise], [0, .04]];
+            const tip = Math.min(r + rise * 1.25, reach);
+            return [[sign * r * .6, -rise], [sign * (.45 * r + .55 * tip), -.32 * rise], [sign * tip, .04]];
+          };
+          const knee = [...side(-1), ...side(1).reverse()];
+          if (knee.length > 4) put(across(knee, r * 1.45), cx, d, cz, yaw);
+        }
         T.solid.push(hitCircle(cx, cz, r, foot, d)); }
       const [mx, mz] = at((c0 + c1) / 2); T.solid.push(hitBox(mx, mz, yaw, (c1 - c0) / 2, capT / 2, d, top));
     } else {
       const [, , foot] = cols[0], cw = 1.8;
-      put(across([[c0, 0], [c1, 0], [c1, -1], [cw, -capD], [-cw, -capD], [c0, -1]], 2), x, top, z, yaw);
+      // On a long cantilever the concrete deepens as the arm approaches the shaft.
+      const arm = [[c1, 0], [c1, -.94], [cw + (c1 - cw) * .54, -(.94 + (capD - .94) * .65)], [cw, -capD]];
+      put(across([...arm, ...arm.reverse().map(([u, v]) => [-u, v])], 2), x, top, z, yaw);
       const h = d + 0.05 - foot, s = new THREE.Shape(); s.absarc(0.9, 0, 0.9, -Math.PI / 2, Math.PI / 2); s.absarc(-0.9, 0, 0.9, Math.PI / 2, Math.PI * 1.5);
       put(new THREE.ExtrudeGeometry(s, { depth: h, bevelEnabled: false, curveSegments: 8 }).rotateX(-Math.PI / 2), x, foot, z, yaw);
       T.solid.push(hitBox(x, z, yaw, 1.8, 0.9, foot, d), hitBox(x, z, yaw, c1, 1, d, top));
@@ -5691,7 +5744,7 @@ function* buildTrackMeshes(T) {   // a step (yield) before the scenery, the bigg
   details.add(new THREE.Mesh(strip(T, () => [hw, o1], 0.06, 14, para), mats.tarmac));
   details.add(new THREE.Mesh(strip(T, () => [-o1 - 0.6, o1 + 0.6], -1.45, 14, i => para(i) && !gird(i)), mats.concrete));   // the block's underside, on its bank
   details.add(new THREE.Mesh(strip(T, () => [-o1, o1], -0.3, 14, gird), mats.concrete));   // the slab's underside, on a span
-  { const girder = [[0.1, -0.3], [0.1, -1.1], [0.35, -1.25], [0.35, -1.45], [-0.35, -1.45], [-0.35, -1.25], [-0.1, -1.1], [-0.1, -0.3]];   // web and bottom bulb (AASHTO-PCI bulb tee), up into the slab: its ends are buried in the abutments
+  { const girder = [[.35, -.3], [.115, -.48], [.115, -1.03], [.35, -1.21], [.35, -1.45], [-.35, -1.45], [-.35, -1.21], [-.115, -1.03], [-.115, -.48], [-.35, -.3]];   // web and bottom bulb (AASHTO-PCI bulb tee), up into the slab: its ends are buried in the abutments
     const beams = [];
     for (const o of GIRDERS) { yield; beams.push(sweep(T, i => girder.map(([x, y]) => [o + x, T.E[i] + y]), gird)); }
     details.add(new THREE.Mesh(mergeGeos(beams), mats.solid)); }   // wound so it faces out (the normal is (-TZ, TX): +o is to the left)
@@ -5921,18 +5974,19 @@ function fanGeo(sit) {
     for (let i = 1; i < sides - 1; i++) idx.push(prev, prev + i, prev + i + 1);
   }
   for (const side of [-1, 1]) {
-    const x = .094 * side, ankle = sit ? .34 : .035 * side;
-    rings(x, 0, 1, 6, [[.015,.057,.126,ankle+.043],[.07,.059,.117,ankle+.04],[.104,.046,.064,ankle]]);
-    rings(x, 0, 1, 6, [[.07,.052,.055,ankle],[.29,.066,.072,ankle],[.47,.072,.075,sit?.32:.02],
-      ...(sit ? [[.532,.081,.217,.17],[.57,.08,.204,.16]] : [[.78,.087,.102],[.91,.083,.105]])]);
-    const ax = side * (sit ? .19 : .22), arm = side < 0 ? 2 : 3;
-    rings(ax, arm, -1, 6, [[.69,.024,.023],[.755,.044,.028],[.83,.029,.031],[.97,.044,.045],
-      [1.074,.043,.048],[1.19,.056,.065],[1.33,.057,.071],[1.40,.032,.048]]);
+    const x = .094 * side, ankle = sit ? .34 + .034*side : .062*side;
+    rings(x, 0, 1, 6, [[0,.061,.136,ankle+.054],[.062,.059,.125,ankle+.05],[.107,.046,.064,ankle]]);
+    rings(x, 0, 1, 6, [[.072,.046,.053,ankle],[.305,.063,.078,ankle-.014],
+      ...(sit ? [[.429,.066,.076,.327],[.466,.087,.242,.155],[.588,.078,.211,.142]]
+              : [[.49,.062,.068,.032],[.745,.092,.099],[.917,.084,.112,-.018]])]);
+    const ax = side * (sit ? .185 : .198), arm = side < 0 ? 2 : 3;
+    rings(ax, arm, -1, 6, [[.654,.021,.024,.023],[.727,.033,.044,.011],[.812,.026,.032],[.982,.044,.046],
+      [1.074,.041,.046],[1.19,.053,.062],[1.349,.061,.073],[1.415,.031,.042]]);
     // Ears turn with the head.
     rings(side*.093, 1, 2, 5, [[1.533,.009,.014],[1.574,.018,.021],[1.60,.011,.014]]);
   }
-  rings(0, 0, 0, 10, [[.806,.163,.108],[.89,.173,.118],[1.02,.148,.108],[1.25,.183,.129,.01],
-    [1.345,.203,.111],[1.40,.164,.085],[1.43,.084,.069]]);
+  rings(0, 0, 0, 10, [[.816,.163,.107],[.89,.171,.119,-.007],[1.033,.151,.11,.009],[1.235,.176,.131,.018],
+    [1.344,.187,.115],[1.411,.161,.09,-.009],[1.443,.075,.069]]);
   rings(0, 1, 2, 8, [[1.405,.068,.064],[1.524,.06,.062]]);
   rings(0, 1, 2, 10, [[1.461,.044,.058,.037],[1.505,.079,.091,.013],[1.574,.098,.109],
     [1.642,.10,.114,-.005],[1.713,.087,.097,-.012],[1.749,.045,.06,-.014],[1.757,.01,.01]]);
@@ -5972,11 +6026,15 @@ const FAN_POSE = `
       p.x *= .87 + .22 * fract(h*6.8);
       p.z *= .88 + .26 * fract(h*6.8);
     }
+    if (aPart == 1.) {
+      p.xz *= vec2(.84,.89);
+      p.y += .18*(1.75-vRest.y)*smoothstep(1.41,1.46,vRest.y);
+    }
     if (aMat == 5. && h < .79 && crew < .5) { p=vec3(0.,1.58+dy,0.); return; }
     if (aMat == 4. && (fract(h*5.4) > .335 || crew > .5)) { p = vec3(0.,1.58+dy,0.); return; }
     if (aMat == 3. && h < .5 && crew < .5) { p = vec3(0.,1.62 + dy,0.); return; }
     if (aPart > 1.5) {
-      float sd = aPart < 2.5 ? -1. : 1., shoulder = sd * mix(.22, .19, sit);
+      float sd = aPart < 2.5 ? -1. : 1., shoulder = sd * mix(.198, .185, sit);
       float lift = raise * (sd < 0. && fract(h*9.) < .48 ? .08 : 1.);
       // Bend the forearm about the elbow, then rotate both around the shoulder.
       if (vRest.y < 1.074) {
@@ -6561,14 +6619,115 @@ const YACHT = (() => {
       return { hull, sup: join(P), Lr: L }; })() };
 })();
 const PROP = {
-  // Short aluminium lighting truss for a street circuit. Local -Z faces the track.
+  // Galvanized eight-sided column with a swept outlet, after the Ibex
+  // Titan. The embedded root is local zero. The arm points along -Z.
+  streetPost: (() => {
+    const pos = [], idx = [];
+    const ring = (reach, y, radius, turn = 0) => {
+      const start = pos.length / 3;
+      for (let j = 0; j < 8; j++) {
+        const a = TAU * j / 8, v = radius * Math.sin(a);
+        pos.push(radius * Math.cos(a), y + v * Math.sin(turn), v * Math.cos(turn) - reach);
+        if (start) {
+          const p = start + j, q = start + (j + 1) % 8;
+          idx.push(p - 8, p, q - 8, q - 8, p, q);
+        }
+      }
+    };
+    const half = Math.PI / 2;
+    ring(0, -.16, .1);
+    ring(0, .47, .1);
+    ring(0, .51, .092);
+    ring(0, 8.16, .061);
+    for (let j = 1; j <= 5; j++) {
+      const a = half * j / 5;
+      ring(.74 * (1 - Math.cos(a)), 8.16 + .74 * Math.sin(a), .061 - .002 * j, a);
+    }
+    // The saddle encloses the ends of both suspended rails at (0,8.9,-1).
+    ring(.89, 8.9, .051, half);
+    ring(.92, 8.9, .096, half);
+    ring(1.08, 8.9, .096, half);
+    ring(1.11, 8.9, .051, half);
+    ring(1.27, 8.855, .045, half);   // tenon inside the existing 44 × 89 cm housing
+    const mast = new THREE.BufferGeometry();
+    mast.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    mast.setIndex(idx);
+    mast.computeVertexNormals();
+    return mast;
+  })(),
+  // Folding café chair. The sitter faces +Z. Seat top 45 cm, back 82 cm.
+  bistro: (() => {
+    const slats = [], bar = (x,y,z,w,h,d,angle=0) =>
+      slats.push(new THREE.BoxGeometry(w,h,d).rotateX(angle).translate(x,y,z));
+    for (const side of [-1,1]) {
+      for (const lean of [-1,1]) bar(side*(.164+.011*lean), .219, 0, .021,.546,.022, lean*.632);
+      bar(.175*side,.612,-.179,.022,.392,.022,-.119);
+    }
+    for (const z of [-.12,0,.12]) bar(0,.439,z,.38,.022,.107);
+    bar(0,.678,-.176,.38,.067,.018,-.119);
+    bar(0,.781,-.188,.38,.076,.018,-.119);
+    return mergeGeos(slats);
+  })(),
+  parasol: (() => {
+    const pos = [];
+    const edge = (j,h) => {
+      const a = TAU * j / 16, r = j % 2 ? 1.055 : 1.15;
+      return [r * Math.cos(a), h - .027 * (j % 2), r * Math.sin(a)];
+    };
+    for (let j = 0; j < 16; j++) {
+      const a = edge(j,-.14), b = edge(j+1,-.14), c = edge(j,-.21), d = edge(j+1,-.21);
+      pos.push(0,.08,0, ...b,...a, 0,0,0, ...c,...d, ...a,...b,...c, ...c,...b,...d);
+    }
+    return geoFrom(pos);
+  })(),
+  // Steel cantilever over each main seating bay. Its lower chord sits on
+  // the roof seam. The deep end bears on a column behind the last row.
+  canopy: (() => {
+    const chord = (z, y, end, up, w) => new THREE.BoxGeometry(w, w, Math.hypot(end-z, up-y))
+      .rotateX(-Math.atan2(up-y, end-z)).translate(0, (y+up)/2, (z+end)/2);
+    return merge([chord(-.62,.08,8.8,3.9,.21),chord(8.8,0,8.8,3.96,.28),
+      chord(-.7,.07,8.8,.07,.18),chord(2.4,1.30,4.6,.07,.115),
+      chord(4.6,.07,6.7,3.05,.14),chord(6.7,3.05,8.8,.07,.14)]);
+  })(),
+  // Folded metal over the outer gallery. The leading edge turns down
+  // over a recessed soffit. The heel ends before the rooflights.
+  eave: (() => {
+    const section = new THREE.Shape();
+    section.moveTo(-.06,.84);
+    for (const [z,y] of [[3.38,-.02],[2.44,-.02],[.08,.52],[.08,.39],[-.06,.39]]) section.lineTo(z,y);
+    section.closePath();
+    return new THREE.ExtrudeGeometry(section,{depth:12.06, bevelEnabled:false}).translate(0,0,-6.03).rotateY(-Math.PI/2);
+  })(),
+  // A projector hangs from a pivot. Its local origin is the centre
+  // of the emitting surface used by the road, spray and coachwork.
+  // Tilt the local -Z axis down to match the beam, even on a bank.
+  projector: (() => {
+    const casework = new THREE.BoxGeometry(.737,.695,.118).translate(0,0,.063);
+    const parts = [casework];
+    for (const y of [-.26,-.13,0,.13,.26])
+      parts.push(new THREE.BoxGeometry(.65,.024,.067).translate(0,y,.149));
+    const body = merge(parts).rotateX(-Math.atan2(.75,.66));
+    const bracket = [body, new THREE.BoxGeometry(.837,.054,.1).translate(0,.383,.085),
+      new THREE.BoxGeometry(.135,.129,.18).translate(0,.437,.123)];
+    for (const side of [-1,1]) {
+      bracket.push(new THREE.BoxGeometry(.042,.38,.096).translate(.394*side,.201,.057),
+        new THREE.CylinderGeometry(.072,.072,.121,8).rotateZ(Math.PI/2).translate(.384*side,.049,.053));
+    }
+    return merge(bracket);
+  })(),
+  aperture: (() => {
+    // Separate banks of LEDs. Only the forward glass emits.
+    const panels = [];
+    for (const x of [-.162,.162]) for (const y of [-.15,.15])
+      panels.push(new THREE.PlaneGeometry(.318,.294).rotateY(Math.PI).translate(x,y,0));
+    return merge(panels).rotateX(-Math.atan2(.75,.66));
+  })(),
   rack: (() => {
     const box = (x,y,z,w,h,d) => new THREE.BoxGeometry(w,h,d).translate(x,y,z);
-    const rail = [box(0,.32,-.62,4.8,.085,.11), box(0,-.32,-.62,4.8,.085,.11),
-      box(0,.32,-.3,.24,.14,.8), box(0,-.32,-.3,.24,.14,.8)];
-    for (let i=0;i<8;i++) rail.push(new THREE.BoxGeometry(.062,.88,.06)
-      .rotateZ((i%2 ? 1 : -1)*Math.atan2(.6,.64)).translate(.6*i-2.1,0,-.62));
-    for (const x of [-1.84,0,1.84]) rail.push(box(x,0,-.8,1.02,.74,.32));
+    const rail = [box(0,.46,-.86,4.78,.096,.12), box(0,.15,-.53,4.78,.085,.12),
+      box(0,.46,-.41,.24,.14,.98), box(0,.15,-.25,.24,.14,.66)];
+    for (const x of [-1.84,0,1.84])
+      rail.push(new THREE.BoxGeometry(.079,.476,.07).rotateX(-.785).translate(x,.326,-.686));
     return merge(rail);
   })(),
   box: new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0),
@@ -6619,9 +6778,9 @@ const FIELD_COLS = [0xb8a568, 0xc2b585, 0xb8a568, 0xc9bd5a, 0x7d6a55, 0x86725c, 
 const VENUES = {
   parkland: { name: 'Parkland', fields: FIELD_COLS, wood: 0.08, hedges: true, lake: true, lots: true, copses: 160, copse: 0.4, landmark: 'wheel', hills: { r: [9000, 21000], h: [120, 520], cols: [0x587d3c, 0x35532e] } },
   forest: { name: 'Forest', fields: [0x3f5a2c, 0x46602f, 0x6f8f50], wood: 0.85, cone: true, lake: true, lots: true, copses: 0, forest: true, hills: { r: [3500, 16000], h: [120, 260], cols: [0x2c4526, 0x1f331b] } },
-  desert: { name: 'Desert', sand: true, lots: true, copses: 60, palm: true, landmark: 'tower', hills: { r: [2500, 15000], h: [30, 110], cols: [0xc9a46c, 0xb08a5c] } },
-  coast: { name: 'Ocean town', street: true, sea: true, town: true, hillside: true, tunnel: true, copses: 0, palm: true, hills: { r: [7000, 20000], h: [300, 700], cols: [0x6b7346, 0x4f5a36] } },
-  alpine: { name: 'Alpine', fields: [0x7f9a55, 0x6f8f50, 0x88a060, 0x6f8f50, 0xa3a77a], wood: 0.3, cone: true, lake: true, lots: true, tunnel: true, copses: 110, copse: 0.8, hills: { r: [4500, 20000], h: [800, 2000], cols: [0x4d6b34, 0x2f4a2a], ridge: true, snow: 1500, air: 10000 } },
+  desert: { name: 'Desert', sand: true, lots: true, copses: 60, palm: true, landmark: 'tower', hills: { r: [365, 8400], h: [205, 905], cols: [0xe8bb83, 0xba885b] } },
+  coast: { name: 'Ocean town', street: true, sea: true, town: true, hillside: true, tunnel: true, copses: 0, palm: true, hills: { r: [3040, 11400], h: [1260, 2180], cols: [0x9b9277, 0x434b35] } },
+  alpine: { name: 'Alpine', fields: [0x7f9a55, 0x6f8f50, 0x88a060, 0x6f8f50, 0xa3a77a], wood: 0.3, cone: true, lake: true, lots: true, tunnel: true, copses: 110, copse: 0.8, hills: { r: [785, 14700], h: [1240, 2970], cols: [0x78964e, 0x304e32], ridge: true, snow: 1730, air: 10000 } },
   city: { name: 'City', street: true, city: true, tunnel: true, copses: 0, hills: { r: [9000, 21000], h: [100, 380], cols: [0x587d3c, 0x3d5a33] } },
 };
 const ADS = [['RUBBER BAND GP', '#d8423a', '#ffffff'], ['ZENTRO', '#151a1f', '#ffd23a'], ['KORSA TYRES', '#2f6fd6', '#ffffff'], ['AXIAL', '#f4f4f4', '#151a1f'], ['CORVANT', '#2fa36b', '#ffffff'], ['AURELIQ', '#7b3fb8', '#ffffff']];
@@ -7321,7 +7480,7 @@ function* gradeScenery(T) {
 }
 function* buildScenery(T, details) {   // yields between its biggest parts: a frame each (landSteps)
   const M = sceneryMats(), V = venueMap(T), VN = VENUES[T.venue], hw = W / 2, r = rng(T.M * 131 + 17), r0 = r, rm = rng(T.M * 131 + 89), g = new THREE.Group(), s0 = T.solid.length;   // solids from here on stand on the ground: lifted onto it at the end
-  const L = { ibeam: [], arm: [], fan: [], fanSit: [], crew: [], paint: [], door: [], glaze: [], steel: [], hip: [], car: [], tent: [], lump: [], pine: [], broad: [], palm: [], cone: [], tower: [], arc: [], town: [], block: [], lamp: [], jet: [], walk: [], iron: [], bird: [], modern: [], pool: [], basin: [], disc: [], dome: [] };
+  const L = { ibeam: [], arm: [], fan: [], fanSit: [], crew: [], paint: [], door: [], glaze: [], steel: [], hip: [], car: [], tent: [], lump: [], pine: [], broad: [], palm: [], cone: [], tower: [], arc: [], stair: [], town: [], block: [], lamp: [], jet: [], walk: [], iron: [], bird: [], modern: [], pool: [], basin: [], disc: [], dome: [] };
   for (const t in YACHT) L['yh_' + t] = [], L['ys_' + t] = [];
   const wi = i => (i % T.M + T.M) % T.M, yawAt = i => -Math.atan2(T.TZ[i], T.TX[i]);
   const at = (i, along, off) => [T.X[i] + T.TX[i] * along + T.NX[i] * off, T.Z[i] + T.TZ[i] * along + T.NZ[i] * off];
@@ -7365,9 +7524,9 @@ function* buildScenery(T, details) {   // yields between its biggest parts: a fr
   for (const run of (yield* retainSteps(T)).runs) for (let i = 0; i < T.M; i++) if (run[i]) { const [lo, hi] = run[i], out = Math.sign(lo - hi); for (let q = lo + out * 11; (hi - q) * out < 2; q -= out * 4) keep.push([T.X[i] + T.NX[i] * q, T.Z[i] + T.NZ[i] * q, 3]); }   // and retaining walls, their tiers and terraces (groundEdges builds them last): a tree there stood half buried in a terrace
   const prints = [], fixtures = [], teamPaint = TEAM_COLS.filter(c => c !== T.color);
   L.planter = [];
-  const fixture = (base, x,y,z,yaw,width,power,radius) =>
-    fixtures.push({base,x,y,z,yaw,width,power,radius});
-  T.stands = [];     // grandstand centres, to keep the spectator banks clear
+  const fixture = (base,x,y,z,yaw,width,power,radius,colour=0xffffff) =>
+    fixtures.push({base,x,y,z,yaw,width,power,radius,colour});
+  T.stands = [];     // grandstand centres, for the crowd's voice
   // Harbour venues: the sea fills one side of the world, up to a wavy coast that wanders as close as 70 m to the
   // tarmac (the ground shader draws it from the same numbers: GROUND.uSeaDir). wet() is that test with a margin.
   // The coast goes on the lap's low side, as a harbour town's front is its lowest street: of 24 headings, the one whose
@@ -7393,11 +7552,12 @@ function* buildScenery(T, details) {   // yields between its biggest parts: a fr
   const sectionDye = rng(T.M*47+11);
   const shirt = (r = r0) => r() < 0.3 ? (sectionDye() < .48 ? 0xe2e1df : T.color) : r() < 0.45 ? SHIRTS[Math.floor(r() * SHIRTS.length)] : hsl(r(), 0.2 + r() * 0.4, 0.25 + r() * 0.35);   // separate dye draw preserves the track layout
   // A fan stands (or sits, feet FAN.seat below the seat), h times a 1.75 m height give or take 6%, facing yaw.
-  const person = (x, y, z, yaw, h, sit, own, r = r0) => { const col = own ?? shirt(r); if (own != null) shirt(r);   // a set colour (team kit) still spends shirt()'s draws, so the layout stays put
+  const tierSeats = [];
+  const person = (x, y, z, yaw, h, sit, own, r = r0, seats = L.fanSit) => { const col = own ?? shirt(r); if (own != null) shirt(r);   // a set colour (team kit) still spends shirt()'s draws, so the layout stays put
     if (!clearOf(x, z, edge + 0.3 * Math.max(1, h))) return;
     const u = r(), f = h * (0.94 + (u * 7.31 % 1) * 0.12);
     r() < 0.5 || r() < 0.5 || r();   // the draws the old head colour took: everything placed after a person keeps its spot
-    L[own != null ? 'crew' : sit ? 'fanSit' : 'fan'].push(x, sit ? y - FAN.seat * f : y, z, yaw, f, f, f, col); T.solid.push(hitCircle(x, z, 0.3, y, y + 1.4 * f, 0.05)); };
+    (sit ? seats : own != null ? L.crew : L.fan).push(x, sit ? y - FAN.seat * f : y, z, yaw, f, f, f, col); T.solid.push(hitCircle(x, z, 0.3, y, y + 1.4 * f, 0.05)); };
   const face = (i, sg) => yawAt(i) + (sg > 0 ? Math.PI : 0);   // looking at the track from the sg side
   const box = (i, along, off, y, len, ht, dep, col, list = 'paint') => { const [x, z] = at(i, along, off); put(list, x, y, z, yawAt(i), len, ht, dep, col); };
 
@@ -7414,8 +7574,9 @@ function* buildScenery(T, details) {   // yields between its biggest parts: a fr
   // FIFA Stadium Guidelines §5.2. Each seating block opens onto two aisles.
   const blocks = [20, 21, 20], pitch = .53, tread = 1.1, rise = .51, rows = 8;
   const aisle = (38 - blocks.reduce((a, n) => a + n * pitch, 0)) / (blocks.length + 1);
+  const canopies = [], eaves = [];
   const grandstand = (i, sg, o, seat) => {
-    const start = mark([L.paint, L.steel, L.fanSit, T.solid]);
+    const start = mark([L.paint, L.steel, tierSeats, canopies, T.solid]);
     const section = rng(T.M*43+i*17+sg), clubs = blocks.map(() => Math.floor(section()*RIVALS.length));
     const kit = clubs.map((k,b) => b === 1 ? T.color : teamPaint[k]);
     const [sx,sz] = at(i,0,sg*(o+4));
@@ -7458,14 +7619,20 @@ function* buildScenery(T, details) {   // yields between its biggest parts: a fr
           const [x, z] = at(i, a + (k + .5) * pitch + (r() - .5) * .016, sg * (ro + .3));
           const group = Math.floor(k/4) + row*3 + i*29;
           const same = Math.sin(group*77.9) > -.2 && section() < .34;
-          person(x, ht + FAN.seat, z, face(i, sg), 1, true, same ? kit[b] : null);
+          person(x, ht + FAN.seat, z, face(i, sg), 1, true, same ? kit[b] : null, r0, tierSeats);
         }
         a += len;
       }
     }
     const top = rise * rows;
     box(i, 0, sg * (o + (rows - 1) * tread + .62), 0, 38, top + 1.1, .1, 0xbdb8ae);
+    // Keep the tested wall envelope. Above the rear guard the steel
+    // frame is open, so the sky and trees show through behind the crowd.
+    const wall = L.paint.length;
     box(i, 0, sg * (o + 9.2), 0, 38, top + 4.6, .5, 0xd9d6cf);
+    if (L.paint.length > wall) L.paint[wall + 5] = top + 1.1;
+    const [backX, backZ] = at(i,0,sg*(o+8.8));
+    L.steel.push(backX,top+4.05,backZ,stand.yaw,38.5,.54,.45,0x48515b);
     box(i, 0, sg * (o + 4), top + 4.6, 39.6, .45, 12, 0xe8e8e8);
     // Raised roof joints follow the rafter bays. Individual sheet seams
     // were too fine to resolve from the helicopter.
@@ -7473,7 +7640,11 @@ function* buildScenery(T, details) {   // yields between its biggest parts: a fr
       box(i, a, sg * (o + 4), top + 5.05, .16, .105, 11.94, 0x858b90, 'steel');
     box(i, 0, sg * (o + 9.87), top + 5.05, 39.6, .14, .22, 0x828a91, 'steel');
     box(i, 0, sg * (o - 1.9), top + 3.9, 39.6, 1.2, .25, T.color);
-    for (const a of [-19, -9.5, 0, 9.5, 19]) box(i, a, sg * (o + 8.8), 0, 0.5, top + 4.6, 0.5, 0x60656b, 'steel');
+    for (const a of [-19, -9.5, 0, 9.5, 19]) {
+      box(i, a, sg * (o + 8.8), 0, 0.5, top + 4.6, 0.5, 0x60656b, 'steel');
+      const [x,z] = at(i,a,sg*o);
+      canopies.push(x,top+5.13,z,stand.yaw+(sg<0?Math.PI:0),1,1,1,0xbac1c5);
+    }
     for (let a = -19; a <= 19; a += 4.75) box(i, a, sg * (o + 3.6), top + 4.15, 0.22, 0.45, 11.4, 0x7a7f85, 'steel');   // roof rafters, seen from the track
     if (nativeMode && VN.city) dressGrandstand(prints, L.steel, stand, at, T, top, clubs);
     // One foundation for people, concrete, seats, roof and collision shapes.
@@ -7510,6 +7681,9 @@ function* buildScenery(T, details) {   // yields between its biggest parts: a fr
     wallAlong(T, () => ps * (hw + 5), 0.2, () => 0, () => 1.1, pitWin);
     for (let k = -48, n = 0; k <= 20; k += 3, n++) {
       const i = wi(k), team = TEAM_COLS[(n >> 1) % TEAM_COLS.length];
+      // Glazing, shutters, walls and roof all use the same datum as the
+      // roof lights. Never re-level individual facade panels on a slope.
+      const plant = mark([L.paint, L.steel, L.fan, L.iron, L.glaze, L.door, eaves]);
       // Keep the garage and shutter collision bounds. The workbench across an
       // open bay sits at the same threshold and all the equipment stays inside.
       const bay = (a, depth, y, w, h, d, color, list = 'paint') => {
@@ -7544,16 +7718,12 @@ function* buildScenery(T, details) {   // yields between its biggest parts: a fr
       box(i, 0, ps * (hw + 19.9), 5.3, 12.2, 2.3, 0.3, 0xffffff, 'glaze');
       box(i, 6.1, ps * (hw + 19.85), 0, 0.5, 8.2, 0.5, 0xd9d6cf);   // a pilaster between each pair of garages
       box(i, 0, ps * (hw + 25.6), 8.2, 12.4, 0.5, 17, 0xd9d6cf);
-      // Fix the vents, screened air handlers and parapets to the garage
-      // roof plane. The trackside bank can slope beneath a single bay.
-      const plant = mark([L.paint, L.steel, L.fan, L.iron]);
+      // Put a walkable terrace between the pit suites and the working lane.
+      bay(0,18.64,5.11,12,.18,2.3,0xc5c4be);
+      bay(0,17.58,5.29,11.94,1.04,.04,0x272e33,'iron');
+      bay(0,17.58,6.33,12,.075,.09,0x98a2a8,'steel');
+      for (const a of [-5.94,5.94]) bay(a,18.63,5.29,.06,1.1,2.1,0x41464b,'steel');
       if (VN.city) {
-        // Pit suites overlook the working lane. All guests and rails stay
-        // inside the roof projection and ride with the existing garage.
-        bay(0,18.64,5.11,12,.18,2.3,0xc5c4be);
-        bay(0,17.58,5.29,11.94,1.04,.04,0x272e33,'iron');
-        bay(0,17.58,6.33,12,.075,.09,0x98a2a8,'steel');
-        for (const a of [-5.94,5.94]) bay(a,18.63,5.29,.06,1.1,2.1,0x41464b,'steel');
         const visitors = rng(T.M*73+n);
         for (const a of [-4,-1,2,4.5]) if (visitors() < .67) {
           for (let k=0;k<2;k++) {
@@ -7562,7 +7732,13 @@ function* buildScenery(T, details) {   // yields between its biggest parts: a fr
           }
         }
       }
-      for (const side of [17.28,33.9]) bay(0,side,8.7,12.38,.32,.16,0xa0a5a7,'steel');
+      // The canopy lifts over the central suites and falls away at
+      // either end of the building. The trackside parapet supports its lip.
+      const [ex, ez] = at(i,0,ps*(hw+17.2));
+      const lift = 1 + 1.4 * Math.sin(n*Math.PI/22) ** 6;
+      eaves.push(ex,8.7,ez,yawAt(i)+(ps<0?Math.PI:0),1,lift,1,0xd1d4d6);
+      bay(0,17.36,8.7,12.04,.56*lift,.13,0x343d47,'steel');
+      bay(0,33.9,8.7,12.38,.32,.16,0xa0a5a7,'steel');
       bay(0,28.5,8.7,12.35,.16,.75,0x777c81);
       if (n % 3 !== 1) {
         const a = n % 2 ? -2.7 : 2.7;
@@ -7577,7 +7753,7 @@ function* buildScenery(T, details) {   // yields between its biggest parts: a fr
         bay(a,23,8.99,.065,.035,4.1,0xb9bfc2,'steel');
       }
       const [rx, rz] = at(i,0,ps * (hw + 25.6));
-      const garage = {x:rx,z:rz,yaw:yawAt(i)};
+      const garage = {x:rx,z:rz,yaw:yawAt(i), bay:i};
       ride(garage,plant);
       for (const a of [-3.1,3.1]) {
         const [x,z]=at(i,a,ps*(hw+18.5));
@@ -7737,26 +7913,64 @@ function* buildScenery(T, details) {   // yields between its biggest parts: a fr
   // a stretch with no lamp within 36 m (no barrier there: a bridge, the pits, another part of the lap close by), a
   // pole goes wherever it fits nearer the road on either side, and failing that the lamps hang unseen overhead, as on
   // a bridge's gantry: no part of the lap is raced in the dark.
+  const posts = [], chairs = [], shades = [];
   const FP = [], FH = [], racks = [], lamps = [], lampAt = [];
-  const pole = (i, sg, o) => { const [x, z] = at(i, 0, sg * o), [hx, hz] = at(i, 0, sg * (o - 0.8)), y = 16, yaw = yawAt(i);
-    // Singapore GP mounts projectors 10 m above the track. Keep the taller
-    // narrow lights where a bridge, tight verge or steep bank limits the rack.
-    if (T.street && !inTun[i] && !T.over[i] && T.L[i] < DECK && o > hw+3.9 &&
-        Math.abs(T.groundAt(x,z)-T.E[i]) < .6 && T.gap(x,z,hw+3.6,j=>lapGap(i,j)>8) >= hw+3.6) {
-      const top = T.groundAt(x,z)+10, [cx,cz] = at(i,0,sg*(o-1));
-      FP.push(x,0,z,yaw,.32,10.4,.32,0x717c88, x,0,z,yaw,.75,1.25,.75,0x545960);
-      racks.push(x,top,z,yaw+(sg>0 ? 0 : Math.PI),1,1,1,0x657280);
-      for (const k of [-1,0,1]) {
-        const [lx,lz]=at(i,k*1.84,sg*(o-1));
-        FH.push(lx,top-.3,lz,yaw,.86,.6,.13,k ? 0xffebce : 0xffcb92);
-      }
-      lamps.push([cx,top,cz,-sg*T.NX[i],-sg*T.NZ[i],1.84]);
-      lampAt.push(i);
-      return;
+  const wire = [];
+  // In the city the streetlight arms support runs of track lights.
+  // Break the run at bridges, gaps and sharp changes of grade.
+  function stringLights(sg, b, a, c) {
+    const dx=c.x-a.x, dz=c.z-a.z, span=Math.hypot(dx,dz);
+    if (span<23 || span>42) return;
+    for (let k=0; k<=8; k++) {
+      const j=a.i+k;
+      if (!b.ok[j] || b.tyre(j) || inTun[j] || T.over[j] || T.L[j]>=DECK ||
+          Math.abs(lerp(a.y,c.y,k/8)-T.E[j]-8.9)>.56) return;
+      const [x,z]=at(j,0,sg*(b.o[j]+.4));
+      if (Math.hypot(lerp(a.x,c.x,k/8)-x,lerp(a.z,c.z,k/8)-z)>2.2) return;
     }
-    FP.push(x, 0, z, yaw, 0.4, y, 0.4, 0x8a9096, hx, y - 0.9, hz, yaw, 3.2, 0.25, 0.25, 0x5a6066);   // the pole and the bar the lamps hang from
-    for (const k of [-1, 0, 1]) { const [lx, lz] = at(i, k * 1.05, sg * (o - 1)); FH.push(lx, T.groundAt(lx,lz) + y - 0.45, lz, yaw, 0.85, 0.6, 0.3, 0xffffff); }
-    lamps.push([x, T.groundAt(x, z) + y, z, -sg * T.NX[i], -sg * T.NZ[i],1.05]); lampAt.push(i); };
+    const yaw=-Math.atan2(dz,dx)+(sg>0 ? 0 : Math.PI);
+    const nx=sg*dz/span, nz=-sg*dx/span;
+    const atHeight=t=>lerp(a.y,c.y,t)-.7*t*(1-t);
+    let from=a;
+    for (let k=1; k<=6; k++) {
+      const t=k/6;
+      const end={x:a.x+t*dx,y:atHeight(t),z:a.z+t*dz};
+      const v=(p,s,u)=>[p.x+nx*s,p.y+u,p.z+nz*s];
+      const face=(a,b,c,d)=>wire.push(...a,...b,...c,...a,...c,...d);
+      for (const w of [-.061,.061]) {
+        face(v(from,w,-w),v(end,w,-w),v(end,w,w),v(from,w,w));
+        face(v(from,-w,w),v(end,-w,w),v(end,w,w),v(from,w,w));
+      }
+      from=end;
+    }
+    // Seat each yoke at a vertex of the suspended rail.
+    for (let k=-1; k<=1; k++) {
+      const t=.5+k/3;
+      FH.push(a.x+t*dx+.123*nx,atHeight(t)-.459,a.z+t*dz+.123*nz,yaw,1,1,1,k?0xffd191:0xffb562);
+    }
+    const lamp=[a.x+.5*dx+.123*nx,atHeight(.5)-.459,a.z+.5*dz+.123*nz,nx,nz,span/3,.84];
+    T.roadLamps.push(lamp);
+    lamps.push(lamp);
+  }
+  const pole = (i, sg, o) => {
+    const [x,z] = at(i,0,sg*o), g = T.groundAt(x,z);
+    const street = T.street && !inTun[i] && !T.over[i] && T.L[i] < DECK && o > hw+3.9 &&
+      Math.abs(g-T.E[i]) < .6 && T.gap(x,z,hw+3.6,j=>lapGap(i,j)>8) >= hw+3.6;
+    const pitch = street ? 1.84 : 1.05, top = g + (street ? 10 : 15.55);
+    const yaw = yawAt(i)+(sg>0 ? 0 : Math.PI), [cx,cz] = at(i,0,sg*(o-1));
+    // Keep the steel in the daylight scene. A single datum at the
+    // footing also keeps the crossarm intact on steep verges.
+    FP.push(x,g-.18,z,yaw,.285,top-g+.72,.285,0x7c848b,
+      x,g-.16,z,yaw,.68,1.16,.68,0x636873,
+      x,g+.96,z,yaw,.73,.082,.73,0xa7abb0);
+    racks.push(x,top,z,yaw,pitch/1.84,1,1,0x969da4);
+    for (const k of [-1,0,1]) {
+      const [lx,lz]=at(i,k*pitch,sg*(o-1));
+      FH.push(lx,top,lz,yaw,1,1,1,street ? (k ? 0xffd191 : 0xffb562) : 0xffdbac);
+    }
+    lamps.push([cx,top,cz,-sg*T.NX[i],-sg*T.NZ[i],pitch]);
+    lampAt.push(i);
+  };
   const poleFits = (i, o) => { const [x, z] = at(i, 0, o); return clearOf(x, z, Math.abs(o) - 0.9); };
   bars.forEach((b, s) => { const sg = s ? 1 : -1;
     for (let i = s * 8; i < T.M; i += 16) if (b.ok[i] && b.ok[wi(i - 2)] && b.ok[wi(i + 2)] && poleFits(i, sg * (b.o[i] + 2.4))) pole(i, sg, b.o[i] + 2.4); });
@@ -8080,6 +8294,7 @@ function* buildScenery(T, details) {   // yields between its biggest parts: a fr
       for (let k = 0; k < 1 + Math.floor(r() * 3); k++) { const [ux, uz] = on((r() - .5) * 0.7, (r() - .5) * 0.7), big = r() < 0.3; L.paint.push(ux, y + h, uz, yaw, big ? 4 : 1.6, big ? 3.2 : 1.1, big ? 4 : 1.1, big ? 0x9a958c : 0xb9bbbd); } }
     else for (let k = 0; k < 1 + Math.floor(r() * 3); k++) { const [ux, uz] = on((r() - .5) * 0.7, (r() - .5) * 0.7), big = r() < 0.3;   // air-con units, a water tank or lift room
       L.paint.push(ux, y + h, uz, yaw, big ? 4 : 1.6, big ? 3.2 : 1.1, big ? 4 : 1.1, big ? 0x9a958c : 0xb9bbbd); }
+    if (lvl === 1 && list === 'block') b.plantEnd = L.paint.length;
     ride(b, m); return b; };
   const style = VN.town ? 'town' : 'block', fh = VN.town ? 3.1 : 3.6, cols = VN.town ? TOWN_COLS : BLOCK_COLS;
   // Heights rise and fall in waves across a city, not house by house: neighbours are alike (10 million Dutch buildings,
@@ -8111,8 +8326,8 @@ function* buildScenery(T, details) {   // yields between its biggest parts: a fr
     else raise(plan);
   };
   const raise = ({base, yaw, tiers, count, stone, q}, swept) => {
-    const m = mark([L.tower, L.arc, L.block, L.paint]);
-    const levels = nativeMode && VN.city ? districtTower(tiers, count, stone, q, swept) : count;
+    const m = mark([L.tower, L.arc, L.block, L.paint, L.disc]);
+    const levels = nativeMode && VN.city ? districtTower(tiers, count, stone, q, swept, base.exchange) : count;
     // Roof parapets, screened mechanical floors and corner piers.
     // Use the existing building batch and keep the district random stream intact.
     if (!stone) {
@@ -8370,10 +8585,22 @@ function* buildScenery(T, details) {   // yields between its biggest parts: a fr
   if (T.street) {
     const front = hw + 12.5;
     for (const sg of [-1, 1]) {
+      let previous;
       for (let i = 0; i < T.M; i += 8) { const b = bars[sg > 0 ? 1 : 0]; if (!b.ok[i]) continue;   // lamp posts every 32 m, arm over the road
-        const [x, z] = at(i, 0, sg * (b.o[i] + 1.4)); if (!clearOf(x, z, b.o[i] + 0.8)) continue; put('paint', x, 0, z, yawAt(i), 0.2, 9, 0.2, 0x3a3f44); box(i, 0, sg * (b.o[i] + 0.4), 8.8, 0.25, 0.2, 2.2, 0x3a3f44);
-        const [lx,lz] = at(i,0,sg*(b.o[i]-.25));
-        fixture({g:T.groundAt(...at(i,0,sg*(b.o[i]+.4)))},lx,8.67,lz,yawAt(i)+Math.PI/2,.75,.15,10);
+        const [x,z] = at(i,0,sg*(b.o[i]+1.4));
+        const yaw = yawAt(i);
+        if (!clearOf(x,z,b.o[i]+.8) || !rectClear(x,z,yaw,.2,.2)) continue;
+        T.solid.push(hitBox(x,z,yaw,.1,.1,0,9));
+        const [px,pz]=at(i,0,sg*(b.o[i]+.4)), [lx,lz]=at(i,0,sg*(b.o[i]-.25));
+        const g=T.groundAt(x,z);
+        posts.push(x,g,z,yaw + (sg > 0 ? 0 : Math.PI),1,1,1,0x64707a);
+        FP.push(lx,g+8.74,lz,yawAt(i),.44,.18,.89,0x77818c);
+        fixture({g},lx,8.67,lz,yawAt(i)+Math.PI/2,.75,.15,10,0xffca87);
+        if (nativeMode) {
+          const arm={x:px,y:g+8.9,z:pz,i};
+          if (previous?.i===i-8) stringLights(sg,b,previous,arm);
+          previous=arm;
+        }
       }
       for (let i = 0; i < T.M; i += 1) { const b = bars[sg > 0 ? 1 : 0]; if (!b.ok[i] || r() > 0.55 * DENS) continue;   // fans on the pavement behind the fence
         for (let n = 0; n < 3; n++) { const o = b.o[i] + 1.2 + r() * 4, [x, z] = at(i, (r() - .5) * T.ds, sg * o); if (clearOf(x, z, o - 0.6)) person(x, 0, z, face(i, sg) + (r() - .5) * 0.7, 0.95 + r() * 0.1); } }
@@ -8449,7 +8676,7 @@ function* buildScenery(T, details) {   // yields between its biggest parts: a fr
         }
       }
       for (const e of [-1, 1]) { const [sx2, sz2] = P(u + e * (wb / 2 - 0.015), dep / 2); L.iron.push(sx2, y, sz2, by, 0.03, 0.95, dep, 0x1c1e21); } };
-    const m = mark([L.paint, L.iron, L.steel, L.fan, L.planter, L.block, T.solid]), pattern = rd(), every = rd() < 0.5 ? 1 : 2, ph = Math.floor(rd() * 2), k0 = town ? 1 : 2;
+    const m = mark([L.paint, L.iron, L.steel, L.fan, L.planter, L.block, T.solid, L.disc, L.dome, L.hip, L.stair]), pattern = rd(), every = rd() < 0.5 ? 1 : 2, ph = Math.floor(rd() * 2), k0 = town ? 1 : 2;
     for (let k = k0; 3 * k < h - 2.2; k++) {
       if (rd() > (k === k0 ? 0.85 : 0.5) * DENS) continue;
       if (pattern < (town ? 0.2 : 0.55) && nb >= 2) balcony(0, nb, 3 * k, 1.05);   // one long balcony across the front
@@ -8459,6 +8686,10 @@ function* buildScenery(T, details) {   // yields between its biggest parts: a fr
     // share the same cover. Taller residential streets keep their stoops.
     const arcade = (b.district === 0 || b.district === 1 || (b.district === 2 && w >= 9)) && f.g <= 34 && b.plinth !== undefined
       ? coveredWalk(L, b, P, by, nx, nz, w, h, col, stone) : 0;
+    if (b.district !== undefined && (b.gallery || f.g <= 53)) {
+      if (b.gallery) civicFront(L, b, P, by, w, h, f.half * 2, m);
+      streetWall(L, b, P, by, w, h, f.half * 2, col, stone);
+    }
     if (shop) { const fabric = AWN[Math.floor(rd() * AWN.length)], ac = b.awning ? tone(fabric, .72, b.awning) : fabric;   // awnings over the shop windows, rolled out over the pavement
       for (let j = 0; j < nb; j++) { if (rd() < 0.25) continue; const u = -w / 2 + 1.5 + 3 * j, [ax, az] = P(u, 0.7), [vx, vz] = P(u, 1.38);
         if (put('paint', ax, 2.95, az, by, 2.7, 0.06, 1.4, ac)) {
@@ -8484,9 +8715,9 @@ function* buildScenery(T, details) {   // yields between its biggest parts: a fr
     ride(b, m); if (lvl !== 1 || f.g > 25) return;
     // The pavement in front: a cafe terrace outside some shops, otherwise a bench, a bin or a planter now and then.
     if (shop && rd() < 0.45) for (let u = -w / 2 + 2; u < w / 2 - 1.5; u += 2.6) { const [cx, cz] = P(u, 2.6);
-      if (!put('paint', cx, 0, cz, by, 0.08, 0.72, 0.08, 0x2a2b2e)) continue; L.paint.push(cx, 0.72, cz, by, 0.7, 0.04, 0.7, 0xe8e4da);   // a table
-      if (rd() < 0.5) { L.paint.push(cx, 0.72, cz, by, 0.05, 1.7, 0.05, 0xd8d4ca); L.paint.push(cx, 2.4, cz, by, 2.3, 0.08, 2.3, rd() < 0.5 ? 0xf2efe6 : AWN[Math.floor(rd() * 4)]); }   // a parasol
-      for (const e of [-1, 1]) { const [qx, qz] = P(u + e * 0.62, 2.6); L.paint.push(qx, 0, qz, by, 0.42, 0.45, 0.42, 0x3a3530);
+      if (!put('paint', cx, 0, cz, by, 0.08, 0.72, 0.08, 0x2a2b2e)) continue; L.disc.push(cx, 0.72, cz, by, .35, .04, .35, 0xe8e4da);   // a table
+      if (rd() < 0.5) { L.paint.push(cx, 0.72, cz, by, 0.05, 1.7, 0.05, 0xd8d4ca); shades.push(cx, 2.4, cz, by, 1, 1, 1, rd() < 0.5 ? 0xf2efe6 : AWN[Math.floor(rd() * 4)]); }   // a parasol
+      for (const e of [-1, 1]) { const [qx, qz] = P(u + e * 0.62, 2.6); chairs.push(qx, 0, qz, by - e*Math.PI/2, 1, 1, 1, 0x513e36);
         if (rd() < 0.7) person(qx, 0.45, qz, by + (e < 0 ? Math.PI / 2 : -Math.PI / 2), 1, true, undefined, rd); } }
     else for (let u = -w / 2 + 3; u < w / 2 - 2; u += 6 + rd() * 6) { const [cx, cz] = P(u, 3.2), k = rd();
       if (k < 0.3) { if (put('paint', cx, 0.42, cz, by, 1.8, 0.08, 0.5, 0x5b4a3a)) { L.paint.push(cx, 0, cz, by, 1.6, 0.42, 0.12, 0x2a2b2e); const [bx, bz] = P(u, 2.97); L.paint.push(bx, 0.42, bz, by, 1.8, 0.45, 0.05, 0x5b4a3a); if (rd() < 0.5) person(cx, 0.45, cz, by + Math.PI, 1, true, undefined, rd); } }   // a bench, someone on it
@@ -8987,36 +9218,126 @@ function* buildScenery(T, details) {   // yields between its biggest parts: a fr
   if (VN.sand) V.cells((x, z, d) => { if (d > 90 && r() < 0.06 * DENS && free(x, z, 3)) { const sc = 0.6 + r() * 0.9; put('lump', x + (r() - .5) * 14, 0, z + (r() - .5) * 14, r() * TAU, sc * 1.4, sc * 0.6, sc * 1.4, hsl(0.16 + r() * 0.05, 0.22, 0.32 + r() * 0.08)); } });   // desert scrub
 
   yield;
-  // Hills on the horizon (mountains for alpine venues, dunes in the desert), hazy blue with distance.
-  // Peaks: ridged noise (1 - |sin|) at four scales, so crests are sharp and spurs run off them; in [0, ~1.3].
-  const ridges = (an, t) => { let v = 0, a = 0.62; for (const [f, g] of [[5, 3], [13, 7], [31, 13], [67, 23]]) { v += a * Math.pow(1 - Math.abs(Math.sin(f * an + g * t + f)), 2); a *= 0.5; } return v * (0.7 + 0.5 * Math.sin(3 * an + 1.7)); };
-  // Mountains (ridge venues): Musgrave's ridged multifractal in 2D world space, so crests branch into spurs with valleys
-  // between, on 128 rows (~120 m apart) instead of 16, four octaves (the finest ~360 m, over two rows, so crests don't
-  // alias into spikes); rock, strata and snow are drawn per pixel (HILL_GLSL).
+  // The slopes and their tributaries share world-space ridged noise.
   const seedOff = r() * 1000, vn2 = (x, z) => { const xi = Math.floor(x), zi = Math.floor(z), u = x - xi, v = z - zi, uu = u * u * (3 - 2 * u), vv = v * v * (3 - 2 * v), h = (a, b) => { const q = Math.sin(a * 127.1 + b * 311.7 + seedOff) * 43758.5453; return q - Math.floor(q); };
     return lerp(lerp(h(xi, zi), h(xi + 1, zi), uu), lerp(h(xi, zi + 1), h(xi + 1, zi + 1), uu), vv); };
   const ridged2 = (x, z) => { let v = 0, a = .62, f = 1 / 3200, w = 1; for (let o = 0; o < 4; o++) { let n = 1 - Math.abs(vn2(x * f + o * 17.3, z * f + o * 31.7) * 2 - 1); n *= n * w; w = clamp(n * 1.6, 0, 1); v += n * a; a *= .5; f *= 2.07; } return v; };
-  { const H = VN.hills, A = H.ridge ? 720 : 180, Rn = H.ridge ? 128 : 10, pos = [], col = [], idx = [], ph = [0, 1, 2, 3, 4].map(() => r() * TAU), c = new THREE.Color(), _c2 = new THREE.Color();
+  // Heights are relative to the same ground as the paddock. Build away from
+  // its bounds. In the bay only the inland half of the horizon is land.
+  { const H = VN.hills, desert = VN.sand, coast = VN.hillside, alpine = H.ridge;
+    const A = alpine ? 648 : desert ? 456 : coast ? 336 : 180;
+    const rows = alpine ? 100 : desert ? 84 : coast ? 58 : 10;
+    const stride = rows + 1, vertices = stride * (coast ? A + 1 : A);
+    const pos = new Float32Array(3 * vertices), col = new Float32Array(pos.length), idx = new Uint16Array(6 * A * rows);
+    const ph = [0, 1, 2, 3, 4].map(() => r() * TAU), c = new THREE.Color(), other = new THREE.Color();
+    const near = desert ? 38 : alpine ? 29 : 0, mid = desert ? 61 : alpine ? 63 : 30;
     T.stage.push(() => { HILL.uSnow.value = H.snow || 1e9; HAZE_D.value = H.air || 4500; });
-    for (let k = 0; k <= Rn; k++) for (let a = 0; a <= A; a++) {
-      if (!a && k % 4 === 3) yield;
-      const t = k / Rn, rr = lerp(H.r[0], H.r[1], t), an = a / A * TAU, n = 0.5 + 0.22 * Math.sin(3 * an + ph[0]) + 0.16 * Math.sin(7 * an + ph[1] + t * 2) + 0.1 * Math.sin(13 * an + ph[2]) + 0.06 * Math.sin(29 * an + ph[3] + t * 5);
-      const land = VN.sea ? smooth(0.15, -0.35, Math.cos(an) * sdx + Math.sin(an) * sdz) : 1;   // no hills out to sea
-      const hx = V.cx + Math.cos(an) * rr, hz = V.cz + Math.sin(an) * rr;
-      // Stagger the crests across the existing terrain. The outer third used
-      // to lie flat, leaving a single smooth silhouette around the circuit.
-      const ridge = ridged2(hx,hz);
-      const front = Math.sin(Math.PI * Math.min(1,t * 1.6));
-      const back = Math.sin(Math.PI * clamp((t - .45) / .55,0,1));
-      const relief = H.ridge ? .95 * ridge * (.75 + .35 * ridges(an,t) / 1.3) : .62 * n + .38 * ridge;
-      const farPeak = .68 + .56 * ridge + .24 * Math.sin(6*an + ph[3]);
-      const h = Math.max(front * (H.h[0] + H.h[1] * relief), back * (H.h[0] + H.h[1] * farPeak)) * land;
-      pos.push(hx, T.groundAt(hx, hz) + h - 4, hz); c.setHex(H.cols[0]).lerp(_c2.setHex(H.cols[1]), clamp(0.6 * Math.sin(11 * an + ph[4]) + 0.3, 0, 1));
-      if (H.snow) c.lerp(_c2.setHex(0x77736c), smooth(H.snow * 0.55, H.snow * 0.8, h)).lerp(_c2.setHex(0xf2f5f8), smooth(H.snow * 0.95, H.snow * 1.1, h));   // pasture, bare rock, snow
-      col.push(c.r, c.g, c.b);
-      if (k < Rn && a < A) { const p = k * (A + 1) + a; idx.push(p, p + 1, p + A + 1, p + 1, p + A + 2, p + A + 1); }
+    for (let a = 0; a < (coast ? A + 1 : A); a++) {
+      if (a && !(a % 24)) yield;
+      const an = coast ? sea.a + Math.PI * (.5 + a / A) : TAU * a / A;
+      const dx = Math.cos(an), dz = Math.sin(an);
+      // The town runs up to 2,600 m inland plus 210 m of shoreline bends,
+      // and V.ext + 2,200 m alongshore. Start beyond that whole rectangle.
+      const inland = -(dx * sdx + dz * sdz), alongshore = Math.abs(dz * sdx - dx * sdz);
+      const start = coast ? Math.max(530, Math.min(H.r[0] / Math.max(.001, inland), (V.ext + 2470) / Math.max(.001, alongshore)) - V.ext) : H.r[0];
+      const inner = desert ? 1340 : 2980, outer = desert ? 3150 : 6510;
+      for (let k = 0; k <= rows; k++) {
+        const i = a * stride + k, t = k / rows;
+        let d, h;
+        if (desert || alpine || coast) {
+          // Widen the sample spacing into the distance, independently of
+          // the shape. Close rows are 26 m apart in the sand.
+          const band = k < near ? 0 : k < mid ? 1 : 2;
+          const u = band === 0 ? k / near : band === 1 ? (k - near) / (mid - near) : (k - mid) / (rows - mid);
+          d = band === 0 ? lerp(start, inner, u) : band === 1 ? lerp(coast ? start : inner, outer, u) : lerp(outer, H.r[1], u);
+          d += V.ext;
+          const x = dx * d, z = dz * d;
+          if (desert && !band) {
+            // The same wind as duneSand. Scallops run along the slip faces
+            // and smaller dunes ride up the long, gentle windward slopes.
+            const along = (15*x + 8*z) / 17, across = (15*z - 8*x) / 17;
+            const bend = vn2(along / 710, across / 340) - .5;
+            const tongue = vn2(along / 360 + 4, across / 164 + 2);
+            const wave = along / 379 + .35 * bend + .13 * tongue + ph[0];
+            const f = wave - Math.floor(wave);
+            const sand = f < .71 ? (f / .71) ** 1.65 : ((1 - f) / .29) ** 1.14;
+            const ripple = Math.cos(wave * 6 * Math.PI + 4 * tongue);
+            const crest = sand * (13 + 32 * tongue + 7 * bend);
+            h = smooth(0, .21, u) * smooth(1, .84, u) * (7 + crest + 2.9 * ripple * (1 - sand) + 6 * bend);
+            c.setHex(H.cols[0]).lerp(other.setHex(H.cols[1]), .16 + .58 * (1 - sand) + .23 * bend - .05 * ripple);
+          } else {
+            // A valley floor between two passes. Long spurs come down from
+            // the crests, cut by tributaries. The narrower the stream, the
+            // shallower the incision. Only the major folds move a summit.
+            const reach = an - ph[0] + .24 * band;
+            const spacing = band === 0 ? 410 : desert ? (band === 1 ? 480 : 1130) : band === 1 ? 1480 : 2840;
+            const q = x / spacing, rZ = z / spacing;
+            const spur = vn2(q, rZ);
+            const branch = vn2((q + .52 * rZ) * 1.8 + 4, (rZ - .52 * q) * 1.8);
+            const gully = Math.abs(2 * branch - 1);
+            const cut = 1 - Math.abs(2 * vn2(4.8*q + branch, 4.8*rZ - spur) - 1);
+            const ridge = ridged2(1780*q, 1780*rZ);
+            const trough = smooth(.13, .95, Math.abs(Math.sin(reach + .16 * (spur - .5))));
+            const roll = .5 + .084 * Math.sin(4 * an + ph[band]) + .094 * (spur - .5);
+            const face = u - roll;
+            const fall = 1 - Math.abs(face) / (face < 0 ? roll : 1 - roll);
+            const rise = fall * (.7 + .3 * fall);
+            if (desert) {
+              // Gullies break the harder cap into a chain of mesas.
+              if (band === 1) {
+                const bench = smooth(-.29, -.17, face) * smooth(.37, .13, face);
+                const cap = smooth(-.11, -.022, face) * smooth(.23, .08, face);
+                const gap = smooth(.12, .49, spur + .22 * (gully - .5));
+                h = H.h[0] * (.44 + .51 * trough + .21 * ridge) * (.39 * rise + .21 * bench + .40 * cap)
+                  * (.22 + .78 * gap) * (.84 + .28 * gully - .11 * cut);
+                c.setHex(0xbb855d).lerp(other.setHex(0x815444), .52 * cap + .23 * cut + .19 * (1 - gully));
+              } else {
+                h = H.h[1] * (.44 + .62 * trough) * (.54 + .5 * ridge + .18 * gully - .08 * cut) * rise;
+                c.setHex(0x76564e).lerp(other.setHex(0xaf856d), .46 * gully + .22 * spur + .2 * (1 - cut));
+              }
+            } else if (coast) {
+              // Folded limestone descends in steps behind the settled headlands.
+              const land = smooth(25, 810, Math.min(d * inland, -shoreAt(V.cx + x, V.cz + z)));
+              const bluff = smooth(-.24, -.045, face) * smooth(.43, .08, face);
+              const shoulder = .68 + .23 * Math.cos(4 * an + ph[band + 1]) + .18 * spur;
+              h = H.h[band - 1] * (.69 + .29 * ridge + .16 * gully - .07 * cut) * shoulder * land * (.73 * rise + .27 * bluff);
+              c.setHex(H.cols[1]).lerp(other.setHex(H.cols[0]), .15 + .4 * gully + .26 * bluff + .14 * cut);
+            } else {
+              // A lower broken tree line leaves the upland pastures visible.
+              const lift = band === 0 ? 249 * (.1 + .9 * trough) :
+                band === 1 ? H.h[0] * (.38 + .62 * trough) : H.h[1] * (.76 + .24 * trough);
+              const relief = band === 0 ? .39 + .57 * ridge + .26 * gully - .11 * cut :
+                .72 + .31 * ridge + .12 * gully - .051 * cut;
+              h = lift * relief * rise;
+              c.setHex(H.cols[1]).lerp(other.setHex(H.cols[0]), smooth(.29, .76, spur + .25 * (gully - .5)));
+              c.lerp(other.setHex(0x77736c), smooth(H.snow * .54, H.snow * .8, h))
+               .lerp(other.setHex(0xf2f5f8), smooth(H.snow * .95, H.snow * 1.1, h));
+            }
+          }
+        } else {
+          d = lerp(H.r[0], H.r[1], t);
+          const n = .5 + .22 * Math.sin(3 * an + ph[0]) + .16 * Math.sin(7 * an + ph[1] + t * 2) + .1 * Math.sin(13 * an + ph[2]) + .06 * Math.sin(29 * an + ph[3] + t * 5);
+          const ridge = ridged2(V.cx + dx * d, V.cz + dz * d);
+          const front = Math.sin(Math.PI * Math.min(1, t * 1.6));
+          const back = Math.sin(Math.PI * clamp((t - .45) / .55, 0, 1));
+          h = Math.max(front * (H.h[0] + H.h[1] * (.62 * n + .38 * ridge)), back * (H.h[0] + H.h[1] * (.68 + .56 * ridge + .24 * Math.sin(6 * an + ph[3]))));
+          c.setHex(H.cols[0]).lerp(other.setHex(H.cols[1]), clamp(.6 * Math.sin(11 * an + ph[4]) + .3, 0, 1));
+        }
+        const x = V.cx + dx * d, z = V.cz + dz * d;
+        pos[3 * i] = x; pos[3 * i + 1] = T.groundAt(x, z) + h - 4; pos[3 * i + 2] = z;
+        c.toArray(col, 3 * i);
+        if (k < rows && a < A) {
+          const j = (i + stride) % vertices, f = 6 * (a * rows + k);
+          idx[f] = i; idx[f + 1] = j; idx[f + 2] = i + 1;
+          idx[f + 3] = j; idx[f + 4] = j + 1; idx[f + 5] = i + 1;
+        }
+      }
     }
-    const hg = new THREE.BufferGeometry(); hg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); hg.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); hg.setIndex(idx); hg.computeVertexNormals();
+    const hg = new THREE.BufferGeometry();
+    hg.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    hg.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    hg.setIndex(new THREE.BufferAttribute(idx, 1));
+    hg.computeVertexNormals();
     g.add(new THREE.Mesh(hg, M.hills)); }
 
   yield;
@@ -9027,7 +9348,18 @@ function* buildScenery(T, details) {   // yields between its biggest parts: a fr
   let placed = 0;
   for (const b of new Set(rides.map(q => q[0]))) {
     if (++placed % 512 === 0) yield;
-    const c = Math.cos(b.yaw), s = Math.sin(b.yaw); b.g = T.groundAt(b.x, b.z); if (!b.foot) continue;
+    const c = Math.cos(b.yaw), s = Math.sin(b.yaw); b.g = T.groundAt(b.x, b.z);
+    if (b.bay != null) {
+      // Stepped garage slabs close the downhill side below the workbench.
+      // A visual skirt stays within the existing garage footprint.
+      let low = b.g;
+      for (const a of [-6.1,0,6.1]) for (const dep of [20,27,34]) low = Math.min(low,T.groundAt(...at(b.bay,a,ps*(hw+dep))));
+      if (low < b.g - .02) {
+        const [x,z] = at(b.bay,0,ps*(hw+27));
+        L.paint.push(x,low - T.groundAt(x,z),z,b.yaw,12.19,b.g-low,13.99,0x61656a);
+      }
+    }
+    if (!b.foot) continue;
     let lo = b.g;
     if (b.stand) {
       // Appendix O §7.8 places public areas at or above the track edge.
@@ -9042,7 +9374,7 @@ function* buildScenery(T, details) {   // yields between its biggest parts: a fr
       }
     }
     for (const [u, v] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) lo = Math.min(lo, T.groundAt(b.x + (c * u * b.sx + s * v * b.sz) / 2, b.z + (c * v * b.sz - s * u * b.sx) / 2));
-    if (b.g - lo > (b.stand ? .02 : .2)) { L.paint.push(b.x, lo - b.g, b.z, b.yaw, b.sx + .14, b.g - lo + (b.stand ? 0 : .2), b.sz + .14, b.foot); T.solid.push(hitBox(b.x, b.z, b.yaw, b.sx / 2, b.sz / 2, lo - b.g, 0)); } }
+    if (b.g - lo > (b.stand ? .02 : .2)) { L.paint.push(b.x, lo - T.groundAt(b.x, b.z), b.z, b.yaw, b.sx + .14, b.g - lo + (b.stand ? 0 : .2), b.sz + .14, b.foot); T.solid.push(hitBox(b.x, b.z, b.yaw, b.sx / 2, b.sz / 2, lo - b.g, 0)); } }
   for (const [b, l, n0, n1] of rides) {
     if (++placed % 1024 === 0) yield;
     if (l === T.solid) for (let k = n0; k < n1; k++) { const so = l[k], d = b.g - T.groundAt(so.x, so.z); so.y0 += d; so.y1 += d; }
@@ -9136,6 +9468,60 @@ function* buildScenery(T, details) {   // yields between its biggest parts: a fr
     part(L.paint,4.77,.34,1.91,.34,.44,.42,0xc63629);
     part(L.paint,4.77,.34,2.05,.35,.13,.44,0xeee7d7);
   }
+  // Each 20 m patch of established trees can seed one drift of younger growth. These
+  // companions join the existing tree batches after grading and collision placement.
+  if (VN.forest || VN.hills.ridge || VN.hedges) {
+    const fringe = L.understory ??= [], rand = rng(T.M * 641 + 23), phase = rand() * TAU;
+    const alpine = VN.hills.ridge, park = VN.hedges, stands = new Map();
+    const age = (x, z) => .5 + .22 * Math.sin(.028*x + .018*z + phase) + .18 * Math.sin(.037*z - .014*x) + .1 * Math.sin(.074*x - .053*z);
+    const seed = (x, z, kind, h) => {
+      const scan = IMPOSTOR[kind], radius = h * scan.R / scan.h;
+      if (!clearOf(x, z, hw + 45) || !free(x, z, radius) || !offBuilt(x, z, radius)) return;
+      fringe.push([x, z, rand() * TAU, h, kind]);
+    };
+    for (const list of [L.pine, L.cone, L.broad]) for (let i = 0; i < list.length; i += 8) {
+      if (!(i % 16384)) yield;
+      if (list[i+1] > .1) continue;
+      const x = list[i], z = list[i+2], d = V.dist(x, z);
+      // Recent and mature stands have different skylines. Keep trees by the track intact.
+      if (!park && list !== L.broad && d > 96) list[i+5] *= .58 + .8 * age(x, z);
+      if (d < 48 || (d > 215 && (!alpine || Math.hypot(x - V.cx, z - V.cz) > V.ext + 460))) continue;
+      const key = Math.floor(x / 20) + 8192 * Math.floor(z / 20);
+      if (!stands.has(key)) stands.set(key, [x, z]);
+    }
+    let n = 0;
+    for (const [x, z] of stands.values()) {
+      if (!(n++ % 192)) yield;
+      const d = V.distS(x, z), far = d > 200, maturity = age(x, z);
+      // Leave glades in the park. Carry firs up the mountainside beyond the open valley.
+      const chance = park ? .16 : alpine ? (far ? .15 : .29) : d < 106 ? .52 : d < 150 ? .28 : .14;
+      if (rand() > chance * (.5 + maturity)) continue;
+      const dx = T.groundAt(x+10, z) - T.groundAt(x-10, z), dz = T.groundAt(x, z+10) - T.groundAt(x, z-10);
+      const a = (Math.hypot(dx, dz) > .8 ? Math.atan2(dz, dx) : rand() * TAU) + (rand() - .5) * .8;
+      const c = Math.cos(a), s = Math.sin(a), length = (alpine ? 21 : 12) + rand() * 8;
+      const count = alpine ? 5 : 4, evergreen = !park && rand() < (alpine ? .83 : .33);
+      // Follow the contour, taper the ends and grow a lower bank of scrub on the downhill side.
+      for (let j = 0; j < count; j++) {
+        const t = 2 * (j + .2 + .6 * rand()) / count - 1, u = length * t, v = 10 * rand() - 5;
+        const px = x - s*u + c*v, pz = z + c*u + s*v;
+        const h = (far ? 17 : park ? 12 : 9) * (.93 + .36 * maturity - .38 * t*t) * (.7 + .65 * rand());
+        const kind = evergreen ? (rand() < .5 ? 'imp_fir1' : 'imp_fir2') :
+          V.dist(px, pz) > 106 ? 'imp_jac' : rand() < .5 ? 'imp_broad1' : 'imp_broad2';
+        seed(px, pz, kind, h);
+        if (d < 156 && (VN.forest || rand() < .67)) {
+          const spread = 3 + rand() * 6;
+          seed(px - c*spread, pz - s*spread, rand() < .65 ? 'imp_shrub2' : 'imp_shrub1', 2.6 + rand() * 2.6);
+        }
+      }
+    }
+    // Among the narrow hedgerow clumps only the oak markers rise above the 2.3 m hedge.
+    if (park) for (let i = 0; i < L.lump.length; i += 8) {
+      if (!(i % 16384)) yield;
+      const x = L.lump[i], z = L.lump[i+2];
+      if (L.lump[i+4] >= 6 || L.lump[i+5] < 2.5 || V.dist(x, z) < 140 || Math.hypot(x - V.cx, z - V.cz) > V.ext + 720) continue;
+      seed(x, z, 'imp_jac', 10 + 10 * age(x, z) + rand() * 2);
+    }
+  }
   const onGround = list => { for (let o = 0; o < list.length; o += 8) list[o + 1] += T.groundAt(list[o], list[o + 2]); return list; };   // at the last moment: impostorLists reads heights above the ground
   { const big = [], small = [], paint = L.paint;
     for (let o = 0; o < paint.length; o += 8) {
@@ -9145,26 +9531,47 @@ function* buildScenery(T, details) {   // yields between its biggest parts: a fr
     L.paint = big; yield;
     props(PROP.box, M.built, onGround(small), g, false); }   // anything under 0.6 m3 (benches, bins, single balconies, awnings) is thinner than a shadow-map texel: it casts none
   yield;
-  { const fl = new THREE.Group(); props(PROP.box, M.steel, onGround(FP), fl);
-    if (racks.length) props(PROP.rack, M.steel, racks, fl, false);
-    props(PROP.box, FLOOD.head, FH, fl, false);
+  { const fl = new THREE.Group();
+    if (wire.length) {
+      const rail = geoFrom(wire);
+      props(rail,M.steel,[0,0,0,0,1,1,1,0x4a5057],g);
+    }
+    // The final lot grading can move a pavement. Keep the rail joint at
+    // its surveyed height, anchoring the post to the finished pavement.
+    for (let i = 0; i < posts.length; i += 8) {
+      const root = T.groundAt(posts[i], posts[i+2]);
+      posts[i+5] = 1 + (posts[i+1] - root) / 8.9;
+      posts[i+1] = root;
+    }
+    props(PROP.streetPost,M.steel,posts,g);
+    props(PROP.bistro,M.built,onGround(chairs),g);
+    props(PROP.parasol,M.built,onGround(shades),g);
+    props(PROP.box,M.steel,FP,g);
+    props(PROP.rack,M.steel,racks,g,false);
+    const cases=FH.slice();
+    for (let i=7; i<cases.length; i+=8) cases[i]=0x5d6672;
+    props(PROP.projector,M.steel,cases,g,false);
+    props(PROP.aperture,FLOOD.head,FH,fl,false);
     lightHalos(FH,fl);
     const strips = [];
-    for (const {base,x,y,z,yaw,width} of fixtures) strips.push(x,base.g+y,z,yaw,width,.13,.34,0xffffff);
+    for (const {base,x,y,z,yaw,width,colour} of fixtures) strips.push(x,base.g+y,z,yaw,width,.13,.34,colour);
     props(PROP.box,FLOOD.head,strips,fl,false);
     // The polished car sees the same strips that light the pit wall, stands and city.
     if (nativeMode) T.stripLights = fixtures.map(({base,x,y,z,yaw,width,power}) =>
       [x,base.g+y+.065,z,Math.cos(yaw),-Math.sin(yaw),width,power]);
     g.add(fl); const flood = yield* floodMap(T, lamps, fixtures); T.stage.push(() => { fl.visible = TOD.t.night > 0; FLOOD.group = fl; flood(); }); }
   yield;
+  props(PROP.canopy, M.steel, onGround(canopies), g);
+  props(PROP.eave, M.steel, onGround(eaves), g);
   props(PROP.box, M.lamp, onGround(L.lamp), g, false); props(PROP.box, M.iron, onGround(L.iron), g, false); props(BIRD_GEO, M.bird, onGround(L.bird), g, false); props(PROP.box, M.pool, onGround(L.pool), g, false); props(PROP.disc, M.pool, onGround(L.basin), g, false);
   if (L.arc.length) props(districtOfficeEnvelope(), M.tower, onGround(L.arc), g);
+  if (L.stair.length) props(districtOfficeEnvelope(0), M.tower, onGround(L.stair), g);
   let nearList = null; T.stage.push(() => { indexNearTrees(nearList); NEAR.g = g; if (NEAR.wood) g.add(NEAR.wood, NEAR.leaf); });   // the near trees live with the rest of the scenery
   yield;
-  for (const [geo, mat, list] of [[PROP.box, M.built, L.paint], [PROP.box, M.door, L.door], [PROP.box, M.glaze, L.glaze], [PROP.box, M.steel, L.steel], [PROP.ibeam, M.steel, L.ibeam], [PROP.arm, M.steel, L.arm], [M.fanGeo, M.fan, L.fan], [M.fanGeo, M.crew, L.crew], [M.fanSitGeo, M.fanSit, L.fanSit], [M.fanGeo, M.walk, L.walk], [ROOF_GEO, M.roof, L.hip], [PROP.car, M.paint, L.car], [PROP.tent, M.paint, L.tent], ...(IMPOSTOR.imp_shrub1 ? [] : [[PROP.lump, mats.bush, L.lump]]),
+  for (const [geo, mat, list] of [[PROP.box, M.built, L.paint], [PROP.box, M.door, L.door], [PROP.box, M.glaze, L.glaze], [PROP.box, M.steel, L.steel], [PROP.ibeam, M.steel, L.ibeam], [PROP.arm, M.steel, L.arm], [M.fanGeo, M.fan, L.fan], [M.fanGeo, M.crew, L.crew], [M.fanSitGeo, M.fanSit, tierSeats], [M.fanSitGeo, M.fanSit, L.fanSit], [M.fanGeo, M.walk, L.walk], [ROOF_GEO, M.roof, L.hip], [PROP.car, M.paint, L.car], [PROP.tent, M.paint, L.tent], ...(IMPOSTOR.imp_shrub1 ? [] : [[PROP.lump, mats.bush, L.lump]]),
     [TREE_GEO.trunk, mats.trunk, L.palm.map((v, k) => k % 8 === 7 ? 0xffffff : v)], [PROP.palm, M.frond, L.palm],
-    ...(yield* impostorLists(L, (x, z) => clearOf(x, z, edge + 4) && (!builtReach || offBuilt(x, z, 4)) ? (T.solid.push(hitCircle(x, z, 0.5, 0, 6)), true) : false, VN.hillside ? hillH : null)).map(([key, list]) => (key === NEAR.key && (nearList = list), (T.trees = T.trees || []).push(list), [M.impGeo[key], M[key], list])), ...Object.keys(YACHT).flatMap(t => [[PROP['yh_' + t], M.hull, L['yh_' + t]], [PROP['ys_' + t], M.deck, L['ys_' + t]]]), [PROP.box, M.tower, L.tower], [PROP.box, M.town, L.town], [PROP.box, M.block, L.block], [PROP.box, M.modern, L.modern], [PROP.disc, M.built, L.disc], [PROP.jet, M.steel, L.jet], [PROP.dome, M.built, L.dome]]) { if (list.length && mat.userData.want) want([mat.userData.want]); props(geo, mat, onGround(list), g, mat !== M.fanSit); yield; }
-  T.crowds = crowdSources(L.fan, L.fanSit);
+    ...(yield* impostorLists(L, (x, z) => clearOf(x, z, edge + 4) && (!builtReach || offBuilt(x, z, 4)) ? (T.solid.push(hitCircle(x, z, 0.5, 0, 6)), true) : false, VN.hillside ? hillH : null)).map(([key, list]) => (key === NEAR.key && (nearList = list), (T.trees = T.trees || []).push(list), [M.impGeo[key], M[key], list])), ...Object.keys(YACHT).flatMap(t => [[PROP['yh_' + t], M.hull, L['yh_' + t]], [PROP['ys_' + t], M.deck, L['ys_' + t]]]), [PROP.box, M.tower, L.tower], [PROP.box, M.town, L.town], [PROP.box, M.block, L.block], [PROP.box, M.modern, L.modern], [PROP.disc, M.built, L.disc], [PROP.jet, M.steel, L.jet], [PROP.dome, M.built, L.dome]]) { if (list.length && mat.userData.want) want([mat.userData.want]); props(geo, mat, onGround(list), g, list !== tierSeats); yield; }
+  T.crowds = crowdSources(L.fan, L.fanSit, tierSeats);
   // Include the new crowns in the broadcast camera's line-of-sight test.
   if (L.palm.length) { T.palms = L.palm; (T.trees ??= []).push(T.palms); }
   for (let k = s0; k < T.solid.length; k++) { const so = T.solid[k], gy = T.groundAt(so.x, so.z); so.y0 += gy; so.y1 += gy; if (so.top > so.y1) so.y1 = so.top; }
@@ -14497,7 +14904,9 @@ function* stageGeometry(group, T) {
 }
 function* landSteps(prep) {
   while (prep.step !== 'built') yield stepBuild(prep) ? undefined : LAND_WAIT;   // the maths first: the builder's, or here in slices
-  const T = prep.T; T.stage = []; yield;
+  const T = prep.T; T.stage = [];
+  loadSky(skyAt(TOD.name,T.venue).pano);
+  yield;
   if (nativeMode) {
     for (const w of [CARDIM.tyreF, CARDIM.tyreR]) for (const key of [w, -w]) {
       if (!wheelGeo.has(key)) { makeWheelGeo(w, key < 0); yield; }
@@ -14520,7 +14929,10 @@ function* landSteps(prep) {
     yield LAND_WAIT;
   }
   prep.rec = null; for (const f of T.stage) f();
-  track = T; trackGroup = g; scene.add(trackGroup); nightShadows(); dsLight();
+  track = T; trackGroup = g; scene.add(trackGroup);
+  if (TOD.t!==skyAt(TOD.name,T.venue)) setTimeOfDay(TOD.name,true);
+  else nightShadows();
+  dsLight();
   showLand(land, null); bakeSkyLight(track, true); LAND_U.uGrade.value = 0;   // graded as the circuit appears (reveal)
   { const gg = track.gg, t = new THREE.DataTexture(gg.H, gg.nx, gg.nz, THREE.RedFormat, THREE.FloatType); t.needsUpdate = true; GROUND.tHgt.value.dispose(); GROUND.tHgt.value = t; GROUND.uHgtWin.value.set(gg.x0, gg.z0, gg.c, gg.nx); }
   trackGroup.userData.details.visible = trackGroup.userData.scenery.visible = false;
@@ -15785,7 +16197,7 @@ function roadLamps(T, mounts = null) {
   for (const lamp of T.roadLamps) {
     if (!lamp[5]) continue;
     const tall = mounts && lamp[5] === 1.05;
-    const x = lamp[0] + (tall ? lamp[3] : 0) - p.x, z = lamp[2] + (tall ? lamp[4] : 0) - p.z;
+    const x = lamp[0] - p.x, z = lamp[2] - p.z;
     const depth = -x*m[8] - z*m[10];
     if (depth < 3 || depth > 145) continue;
     const d = Math.hypot(x,z), score = (depth/d - .52) / (20 + d);
@@ -15798,9 +16210,8 @@ function roadLamps(T, mounts = null) {
     beamRanks[i] = score;
     b[4*i] = x/d; b[4*i+1] = z/d; b[4*i+2] = 1/d; b[4*i+3] = lamp[1];
     if (mounts) {
-      b[4*i+3] -= tall ? .45 : .30;
       mounts[i*4] = lamp[4]*lamp[5]; mounts[i*4+1] = -lamp[3]*lamp[5];
-      mounts[i*4+2] = clamp(.75*(b[4*i+3]-p.y)/d - .66*(lamp[3]*x+lamp[4]*z)/d,.12,1);
+      mounts[i*4+2] = clamp(.75*(b[4*i+3]-p.y)/d - .66*(lamp[3]*x+lamp[4]*z)/d,0,1);
       mounts[i*4+3] = +tall;
     }
   }

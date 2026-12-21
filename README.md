@@ -84,7 +84,7 @@ Choose Club or Pro rivals in **Race setup**. Race at dawn, day, sunset or night,
 ## How a drop becomes a circuit
 
 1. **Hang and drop.** The band hangs pinched from one point, then falls under gravity onto the setting's hills, with self-contact and ground friction, until it settles.
-2. **Trace.** The band's centre line is smoothed and resampled every 4 m.
+2. **Trace.** The band's center line is smoothed and resampled every 4 m.
 3. **Lay it out like a circuit.** Straights run along the band's straight stretches, and each corner is rounded with one arc, the way road engineers lay out a route. Every bend stays where the band put it. The track is 16 m wide.
 4. **Read the shape.** Curvature decides corners, kerbs and gravel traps. The calmest, flattest stretch becomes the start straight and grid.
 5. **Hills and bridges.** The road follows the ground the band lay on, no steeper than 18%. Crossings become bridges with decks, pillars and walls.
@@ -125,7 +125,7 @@ Built with [three.js](https://threejs.org) and the Web Audio API. No other depen
 - Sideways bending in the ribbon is about 7× stiffer than flat bending. For this band's cross-section the real ratio is about 50×. Past 7× it makes little visible difference to how the band lands.
 - The band is drawn narrower than a real mini band (about 1% of its length, against 8%). At full width, track sections would sit about 300 m apart.
 - Ground bounce and rubber-on-grass friction are estimates. I couldn't find measured values.
-- Roads have no camber or banking. The distant ranges on the horizon cast no shadows on the circuit (the land round it does). A building on a slope stands at the height of its centre.
+- Roads have no camber or banking. The distant ranges on the horizon cast no shadows on the circuit (the land round it does). A building on a slope stands at the height of its center.
 - As a circuit appears, its scenery grows out of the ground at the circuit's average height, so on a big hill some of it rises from inside the slope for a third of a second.
 - The game tracks up to eight sound reflections for your car and four for each nearby rival. How much sound each surface absorbs is an estimate.
 - With some or no aids, even the careful test robot runs wide on a few corners (about 11 s off the road per lap with some aids), because it floors the throttle wherever the plan says and a grippier rear then pushes the front wide. A person lifts. The robots don't yet, so these off-road figures are a ceiling, not what you'll see.
@@ -133,9 +133,10 @@ Built with [three.js](https://threejs.org) and the Web Audio API. No other depen
 
 ## Credits
 
-- Sky: Preetham, Shirley & Smits, *A Practical Analytic Model for Daylight* (1999), via the three.js `Sky` example (MIT). Tone curve: Khronos PBR Neutral (2024). Colour chart: X-Rite ColorChecker reference values.
+- Sky: Preetham, Shirley & Smits, *A Practical Analytic Model for Daylight* (1999), via the three.js `Sky` example (MIT). Tone curve: Khronos PBR Neutral (2024). Color chart: X-Rite ColorChecker reference values.
 - Ribbon physics: Kugelstadt & Schömer, *Position and Orientation Based Cosserat Rods* (2016). XPBD: Macklin, Müller & Chentanez (2016).
-- Photo-scanned textures, CC0 from [Poly Haven](https://polyhaven.com): Asphalt Track (Dimitrios Savva), Grass Ground (Charlotte Baglioni), Gravel Floor (Jenelle van Heerden, Matterfield), Bark Brown 02 (Rob Tuytel). Kept as fine detail over the measured colours. Photographed skies at dawn and sunset, CC0 from Poly Haven: Belfast Sunset (Dimitrios Savva, Greg Zaal, sky edits Jarod Guest) and Evening Road 01 (Sergej Majboroda, sky edits Jarod Guest). Scanned models, baked into impostors: Island Tree 02, Tree Small 02, Jacaranda Tree, Fir Tree 01, Quiver Tree 02, Searsia Lucida, Shrub 02, Grass Medium 01 and the Modular Urban Apartments facade kit.
+- Daylight skies from Poly Haven (CC0) include [Rustig Koppie](https://polyhaven.com/a/rustig_koppie_puresky), [Kloofendal](https://polyhaven.com/a/kloofendal_38d_partly_cloudy_puresky), [Kloppenheim](https://polyhaven.com/a/kloppenheim_05_puresky) and [Syferfontein](https://polyhaven.com/a/syferfontein_18d_clear_puresky).
+- Photo-scanned textures, CC0 from [Poly Haven](https://polyhaven.com): Asphalt Track (Dimitrios Savva), Grass Ground (Charlotte Baglioni), Gravel Floor (Jenelle van Heerden, Matterfield), Bark Brown 02 (Rob Tuytel). Kept as fine detail over the measured colors. Photographed skies at dawn and sunset, CC0 from Poly Haven: Belfast Sunset (Dimitrios Savva, Greg Zaal, sky edits Jarod Guest) and Evening Road 01 (Sergej Majboroda, sky edits Jarod Guest). Scanned models, baked into impostors: Island Tree 02, Tree Small 02, Jacaranda Tree, Fir Tree 01, Quiver Tree 02, Searsia Lucida, Shrub 02, Grass Medium 01 and the Modular Urban Apartments facade kit.
 - Mountain relief bump: Mikkelsen, *Bump Mapping Unparametrized Surfaces on the GPU* (2010). Copse layout: a Thomas cluster point process (Thomas, 1949), as used for tree patterns in forest ecology.
 - People: [MakeHuman](https://static.makehumancommunity.org) figures, clothes and poses (CC0) via the MPFB 2 Blender add-on: system assets, shirts01, pants01, poses01 and poses03, and the MakeHuman system poses (poses by callharvey3d, DredNicolson and sohh). Pose statistics: COCO 2017 keypoints (Lin et al., *Microsoft COCO*, 2014; annotations CC BY 4.0).
 - Helmet shape: ["F1 Helmet ZhouGuanyu 24"](https://sketchfab.com/3d-models/f1-helmet-zhouguanyu-24-1124fa1f754645d7b9d54de84009d463) by Miopass, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Shape only: its paint and decals were dropped, and it was simplified with [meshoptimizer](https://github.com/zeux/meshoptimizer) (tools/helmet-convert.mjs).
