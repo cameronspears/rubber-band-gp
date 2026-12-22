@@ -41,7 +41,9 @@ Choose **Retry** or **Next sprint** in Knockout to go straight back to the grid.
 - With **Automatic** or **Manual**, everyone starts when you press the gas.
 - With **Clutch**, hold the clutch, shift into first and give it some gas. Release the clutch when the lights go out.
 
-Streetlights now reflect in the wet city streets. The menus, race display and results use [Spears Sans](fonts/OFL.txt). [See the frame times for eight cars in a night storm](docs/how-its-made.md#turn-one-in-a-storm).
+When the rear tires spin, the engine revs climb faster than the car gains speed. In a turn, the outside tires carry more weight. You lose more grip when they hit grass than when the inside tires do. [See how the suspension responds under braking](docs/how-its-made.md#braking-you-can-see-and-hear).
+
+Streetlights reflect in the wet city streets. The menus, race display and results use [Spears Sans](fonts/OFL.txt). [See the frame times for eight cars in a night storm](docs/how-its-made.md#turn-one-in-a-storm).
 
 On a phone, tap **Race setup** after the band lands to change the weather, time of day or driving aids. Tap it again to see the track stats.
 

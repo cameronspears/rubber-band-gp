@@ -74,6 +74,12 @@ for (const code of codes.length ? codes : ['m-204','s-573','l-53']) {
     check(E.surfaceOf(T,p).name==='kerb' && Math.abs(p.lat-lat)<.01,'kerb ends early');
   }
   for (const side of [-1,1]) {
+    // Straddle a straight edge. Loading the paved side must give
+    // both axles more grip without changing the physical road coverage.
+    const lat=side*E.W/2;
+    const pose={...between(0,.5,lat),lat,h:Math.atan2(T.TZ[0],T.TX[0]),vx:30};
+    const on=E.wheelContact(T,{...pose,ay:side*9}), off=E.wheelContact(T,{...pose,ay:-side*9});
+    check(on.muF>off.muF && on.muR>off.muR && on.bump===off.bump,'outside wheel load did not follow the turn');
     const a = {idx:0,x:T.X[0],y:T.E[0],z:T.Z[0],h:0,vx:36,vy:0,r:0};
     const b = {...a, x:a.x+.8, z:a.z+1.99*side, vx:30};
     E.collide({T,cars:[a,b]});

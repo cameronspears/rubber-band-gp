@@ -235,11 +235,11 @@ The [weather test](../tools/weather-bench.mjs) compares the same driver on 12 tr
 | Conditions and tires | Median lap compared with dry slicks | Stopping distance |
 |---|---|---|
 | Dry, slicks | Baseline | 62 m |
-| Damp, intermediates | 11.4% slower | 75 m |
-| Rain at 8 mm/h, intermediates | 11.9% slower | 74 m |
-| Rain at 25 mm/h, intermediates | 27.9% slower | 79 m |
-| Storm at 50 mm/h, full wets | 29.7% slower | 85 m |
-| Rain at 8 mm/h, slicks | 81.0% slower | 130 m |
+| Damp, intermediates | 11.0% slower | 75 m |
+| Rain at 8 mm/h, intermediates | 11.7% slower | 74 m |
+| Rain at 25 mm/h, intermediates | 27.7% slower | 79 m |
+| Storm at 50 mm/h, full wets | 29.5% slower | 85 m |
+| Rain at 8 mm/h, slicks | 80.9% slower | 130 m |
 
 At 8 mm/h of rain, the car on slicks took over 50 m more to stop than the car on intermediates.
 
@@ -322,20 +322,17 @@ The stopping distances were re-measured after the rear tyres were given 20% more
 
 ### Braking you can see and hear
 
-The brakes bite in 33 ms, but from the chase camera you couldn't tell. A real F1 car pitches about a quarter of a degree per g, which moves its nose 2 pixels from 10 m back. A bench (`node tools/brake-bench.mjs`) stamps on the brake at 252 km/h on six tracks and logs what reaches the screen each frame:
+Watch the car ahead under braking. Its nose dips as weight shifts to the front tires. On a fast straight, downforce compresses the suspension at both ends. You can hear which side hits a curb, and the thud changes with the weight on those tires.
 
-| Stamp on the brake at 252 km/h | Before | Now |
+The [brake test](../tools/brake-bench.mjs) applies full brakes at 252 km/h on six tracks. The smaller dip takes one extra frame to see at 60 fps. The nose comes back up sooner when you release the brake.
+
+| Median across six tracks | [Before](https://github.com/cameronspears/rubber-band-gp/tree/b424630) | Now |
 |---|---|---|
-| Nose visibly dips (3 px at 1080p) | never | 67 ms |
-| Deepest nose dive | 2.3 px (0.6°) | 10.8 px (2.9°) |
-| Nose back up after you let go | 283 ms | 100 ms |
+| Time from pressing the brake to a 3 px dip at 1080p | 100 ms | 117 ms |
+| Deepest dip | 4.1 px (1.12°) | 3.6 px (0.98°) |
+| Time for the nose to rise after release | 150 ms | 83 ms |
 
-- **The nose drops in the same frames the brakes bite.** The body pitches 1° per g on a spring driven by this instant's braking force, not a smoothed copy, so it lands slightly past its mark as the weight hits the front tyres and bobs past level when you let go. Power squats it the other way.
-- **Capped at 1° since the suspension started working** (see [The car model](#the-car-model)): any deeper and the front wing would dip into the tarmac now that the wheels stay on the road. Measured now: deepest dive 4.1 px (1.1°), visible by 100 ms. Before the cap it was 14.0 px (3.8°), visible by 67 ms.
-- **You see the car ahead brake.** Rivals pitch the same way, so their noses dip before the gap closes.
-- **The tyres used to sing at the limit.** The tyres squealed as ABS held back, louder the more it did. The tonal squeal has since been removed at a play tester's request (see the sound notes); the low tyre scrub still tells you the tyres are sliding, along with the controller's rumble.
-
-The car's physics are untouched, so the CPU drivers and the braking line behave exactly as before.
+Run `node tools/brake-bench.mjs` to repeat the test.
 
 Tried and dropped: brake discs that glow when hot. The heat model worked (discs at 650 to 820 °C into slow corners), but from the chase camera the glow is hidden behind the car, and up close it read as a painted ring.
 

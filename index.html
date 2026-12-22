@@ -9449,6 +9449,15 @@ function* buildScenery(T, details) {   // yields between its biggest parts: a fr
     cab(3.2,0,1.11,1.67,2.43,1.05);
     part(L.steel,4.12,0,.81,.06,.21,1.48,black);
     for (const v of [-.97,.97]) part(L.paint,4.12,v,.82,.07,.17,.32,0xf2eada);
+    // Mirrors, cab steps, grille and paired markers on the carrier.
+    for (const side of [-1,1]) {
+      part(L.steel,3.87,1.28*side,2.56,.055,.055,.32,black);
+      part(L.steel,3.87,1.42*side,2.21,.12,.38,.18,black);
+      part(L.paint,3.9,1.05*side,2.85,.18,.08,.13,0xe48a21);
+      for (let j=0;j<3;j++) part(L.steel,2.88,1.19*side,.39+.26*j,.63,.055,.22,grey);
+      for (const u of [-3.36,-1.57,.18,2.]) part(L.paint,u,1.28*side,1.44,.16,.08,.04,0xef9428);
+    }
+    part(L.steel,4.16,0,.94,.03,.035,1.39,grey);
     part(L.disc,-1.62,0,1.55,.97,.26,.97,black);
     part(L.paint,-1.78,0,1.8,5.18,.27,2.29,yellow);
     cab(.01,-.695,2.06,1.68,1.07,.79);
@@ -9464,9 +9473,11 @@ function* buildScenery(T, details) {   // yields between its biggest parts: a fr
     part(L.paint,2.97,.34,3.01,3.21,.43,.65,yellow);
     part(L.steel,4.57,.34,2.97,.46,.56,.82,grey);
     drum(4.7,.34,deck+3.19,.85,.48,black);
-    part(L.steel,4.77,.34,2.22,.043,.91,.18,black);
-    part(L.paint,4.77,.34,1.91,.34,.44,.42,0xc63629);
-    part(L.paint,4.77,.34,2.05,.35,.13,.44,0xeee7d7);
+    // Hoist cable over the tip sheave and down to both sides of the block.
+    part(L.steel,.94,.34,3.424,7.54,.026,.026,black);
+    for (const u of [4.52,4.91]) part(L.steel,u,.34,2.27,.032,.94,.032,black);
+    part(L.paint,4.715,.34,1.91,.46,.44,.42,0xc63629);
+    part(L.paint,4.715,.34,2.05,.47,.13,.44,0xeee7d7);
   }
   // Each 20 m patch of established trees can seed one drift of younger growth. These
   // companions join the existing tree batches after grading and collision placement.
@@ -11040,6 +11051,21 @@ function tyrePatch(T, c, ch, sh, x, z) {
   const lat = ((px - lerp(T.X[idx], T.X[j], f)) * nx + (pz - lerp(T.Z[idx], T.Z[j], f)) * nz) / (nx * nx + nz * nz);
   return { idx, lat, seg: u < 0 ? j : idx, fraction: u < 0 ? 1 - f : f, vx: c.vx };
 }
+// Extra tread speed in m/s, shared by the visible rear axle and tyre recordings.
+function spinSpeed(c) {
+  return c.flare && c.gear > 0 && c.vx >= 0 ? c.flare / gearRpm(c.gear, 1) : 0;
+}
+function aeroLoad(v) {
+  return .5 * 1.225 * CP.ClA * v * v / CP.m;
+}
+function normalLoad(c) {
+  const flat = 9.81 + aeroLoad(c.vx);
+  return Math.max(.2 * flat, flat + (c.kv || 0) * c.vx * c.vx);
+}
+// Positive lateral acceleration loads the negative-z wheel.
+function loadSplit(c, halfTrack, normal) {
+  return clamp((c.ay || 0) * CP.h / (normal * halfTrack), -.65, .65);
+}
 function wheelContact(T, c) {
   const hw = W / 2, wet = T.wx?.W;
   if (!wet && Math.abs(c.lat) < hw - 2.3) return surfaceOf(T, c);
@@ -11047,11 +11073,15 @@ function wheelContact(T, c) {
   // under its two tyres, even when just the nose has reached wet paint.
   const name = Math.abs(c.lat) <= hw ? 'tarmac' : surfaceOf(T, c).name;
   const sf = { name, mu: 0, muF: 0, muR: 0, roll: 0, bump: 0, aq: 0, aqR: 0, W: 0, wetFront: 0, wetSide: 0 };
+  const normal = normalLoad(c);
+  const splitF = loadSplit(c, CARDIM.trackF, normal), splitR = loadSplit(c, CARDIM.trackR, normal);
   function add(p, side, front, fraction) {
     const s = surfaceOf(T, p, 0), w = fraction * 0.25;
-    if (front) { sf.muF += 2 * w * s.mu; sf.aq += 2 * w * (s.aq || 0); sf.wetFront += 2 * w * (s.W || 0); }
-    else { sf.muR += 2 * w * s.mu; sf.aqR += 2 * w * (s.aqR || 0); }
-    sf.roll += w * s.roll; sf.bump += w * s.bump;
+    // Weight forces by load. Keep water depth and surface coverage geometric.
+    const force = 2 * w * (1 - side * (front ? splitF : splitR));
+    if (front) { sf.muF += force * s.mu; sf.aq += force * (s.aq || 0); sf.wetFront += 2 * w * (s.W || 0); }
+    else { sf.muR += force * s.mu; sf.aqR += force * (s.aqR || 0); }
+    sf.roll += .5 * force * s.roll; sf.bump += w * s.bump;
     sf.W += w * (s.W || 0); sf.wetSide += side * w * (s.W || 0);
   }
   tyreFootprint(T, c, add);
@@ -11105,7 +11135,7 @@ function carStep(T, c, inp, dt, traffic = 0) {
   // The hill: gravity along the slope (gx, gz: rise per metre east and south under the car), and the load the road's
   // own curve adds (pressed into a dip, light over a crest) on top of the share of weight the slope leaves the tyres.
   const sx = c.gx || 0, sz = c.gz || 0, nl = Math.sqrt(1 + sx * sx + sz * sz), gN = Math.max(0, g / nl + c.vx * c.vx * (c.kv || 0));
-  const aLat = mu * (gN + 0.5 * rho * CP.ClA * c.vx * c.vx / CP.m);
+  const aLat = mu * (gN + aeroLoad(c.vx));
   let target;
   if (c.vx > 3) {   // steer-by-wire: the wheel asks for a turn rate (full lock = the grip limit) and the rack finds the angle
     const sa = Math.abs(inp.steer), fast = A.calm ? smooth(A.calm.from, A.calm.to, c.vx) * straightAhead(T, c, A.calm) : 0;
@@ -11118,7 +11148,7 @@ function carStep(T, c, inp, dt, traffic = 0) {
     target = clamp(Math.atan(L * rWant / c.vx) + Math.sign(rWant) * (slipAt(use) - slipAt(use / CP.rear)) + correction, -0.38, 0.38);
   } else target = inp.steer * 0.38;
   c.steer += (target - c.steer) * Math.min(1, dt * STEER.act);
-  const down = 0.5 * rho * CP.ClA * c.vx * c.vx;
+  const down = CP.m * aeroLoad(c.vx);
   const Fz = CP.m * gN + down;
   // Braking shifts load forward by the deceleration, but the tyres feel braking's extra downforce (kb) too, so it shifts that
   // share of a load kb times larger. Counted on cornering load alone, a 4 g stop took 57% off the rear and the car swapped
@@ -11322,7 +11352,7 @@ function carStep(T, c, inp, dt, traffic = 0) {
     c.vx = V[0] * ch + V[1] * sh; c.vy = -V[0] * sh + V[1] * ch; locate(T, c);
     if (hit > 1.5) c.wall = hit > 12 ? 'Crash!' : 'Wall!';   // resting contact stays quiet; the race loop tells the driver
   }
-  c.spun = c.ws; c.flare = (c.flare || 0) + (smooth(0, 0.2, c.ws) * 1500 - (c.flare || 0)) * Math.min(1, dt * (c.ws > 0.02 ? 10 : 5));   // flare: the revs climbing as the rears let go (sound only), up to 1,500 rpm
+  c.spun = c.ws; c.flare = (c.flare || 0) + (smooth(0, 0.2, c.ws) * 1500 - (c.flare || 0)) * Math.min(1, dt * (c.ws > 0.02 ? 10 : 5));   // flare: the revs climbing as the rears let go, up to 1,500 rpm
   c.slip = Math.max(c.lurch * 0.4, smooth(0, 0.2, c.ws) * 0.45, Math.max(Math.max(Math.abs(af), Math.abs(ar)) - 0.1, 0) * Math.min(1, speed / 10));
   c.bump = sf.bump;
 }
@@ -13332,6 +13362,9 @@ class TyrePair {
     this.squeeze += ((road.brake || 0) * Math.min(1, v / 32) * abs * contact - this.squeeze) * ease;
     this.stones = 5 * gravel * v / sr;
     this.lumps = (1.7 * grass + 3.6 * gravel) * v / sr;
+    // The tread and suspension transmit less high frequency energy on
+    // loose ground. Weight transfer shifts the thud to the loaded side.
+    this.spring.set((87 + this.side * 3) * (1 + .12 * (load - 1)), 1.25 - .4 * loose);
     this.tread.set((390 + 8 * v) * (1 - 0.55 * grass + 0.4 * paint), 0.8);
     // Front slip rasps higher. Spinning rears judder lower. ABS pulses the contact at the pad's 12 Hz.
     this.slide.set(700 + 320 * road.front - 180 * Math.max(road.spin, road.rear), 1.3 + slip);
@@ -14493,8 +14526,7 @@ function tyreFrame(T, c, fx, fz) {
   };
   const af = Math.abs(frontSlip(c, v)), ar = Math.abs(Math.atan2(c.vy - CP.b * c.r, v));
   // Keep the speed curve on level ground. Crests unload the tyres, dips compress them and turns transfer load outwards.
-  const flat = 9.81 + 0.5 * 1.225 * CP.ClA * c.vx * c.vx / CP.m;
-  const normal = Math.max(0.2 * flat, flat + (T.KV[c.idx] || 0) * c.vx * c.vx);
+  const flat = 9.81 + aeroLoad(c.vx), normal = normalLoad(c);
   const frontLift = c.aq || 0, rearLift = c.aqR ?? frontLift;
   // The car reports the mean depth under four tyres and under the front pair.
   // Spray from a car ahead changes the hiss, never the depth at the tread.
@@ -14507,12 +14539,12 @@ function tyreFrame(T, c, fx, fz) {
   const ax = c.ax || 0, transfer = ax * CP.h / normal / (ax < 0 ? brakeGrip(c.vx) : 1);
   const loadF = Math.sqrt(clamp(1 - transfer / CP.b, 0.32, 1.8));
   const loadR = Math.sqrt(clamp(1 + transfer / CP.a, 0.28, 1.6));
-  const excess = c.flare && c.gear > 0 ? c.flare / gearRpm(c.gear, 1) : 0;
+  const excess = spinSpeed(c);
   const rolling = Math.min(1, Math.hypot(c.vx, c.vy) / 14), spin = smooth(0.015, 0.2, c.ws || 0);
   return {
     lf: patch(CARDIM.front, -CARDIM.trackF), lr: patch(CARDIM.rear, -CARDIM.trackR),
     rf: patch(CARDIM.front, CARDIM.trackF), rr: patch(CARDIM.rear, CARDIM.trackR),
-    pan: ch * fx + sh * fz, side: c.vy, weight: clamp((c.ay || 0) * CP.h / (normal * CARDIM.trackF), -0.65, 0.65),
+    pan: ch * fx + sh * fz, side: c.vy, weight: loadSplit(c, CARDIM.trackF, normal),
     waterPan: c.wetSide ? clamp(c.wetSide / Math.max(0.4, c.wet - WX.tex), -1, 1) * (T.NZ[c.idx] * fx - T.NX[c.idx] * fz) : 0,
     load: Math.sqrt(Math.min(1.8, normal / flat)),
     contact, contactR, wetF, wetR, biteF, biteR, spin,
@@ -14522,7 +14554,7 @@ function tyreFrame(T, c, fx, fz) {
     squealF: contact * (1 - 0.83 * wetF) * loadF * rolling * smooth(0.47, 1.19, af / PEAK_SLIP),
     squealR: contactR * (1 - 0.83 * wetR) * loadR * Math.max(spin, rolling * smooth(0.47, 1.19, ar / PEAK_SLIP)),
     rateF: 0.91 + 0.18 * Math.min(1, v * af / 8) - 0.32 * (loadF - 1),
-    rateR: 0.91 + 0.18 * Math.min(1, (v * ar + excess) / 8) - 0.32 * (loadR - 1),
+    rateR: 0.91 + 0.18 * Math.min(1, Math.hypot(v * ar, excess) / 8) - 0.32 * (loadR - 1),
     brake: c.vx > 1 ? c.bp : 0, abs: c.bp > 0.002 ? smooth(0.15, 0.6, c.abs || 0) : 0, lift: (frontLift + rearLift) / 2, tow: c.tow || 0,
     scrape: c.wallRub && { work: c.wallRub.work, mat: c.wallRub.mat, pan: c.wallRub.z * fx - c.wallRub.x * fz }
   };
@@ -15561,7 +15593,8 @@ function chasePose(dt, snap) {
       look.y=Math.min(look.y,pos.y-Math.tan(tilt)*Math.hypot(pos.x-look.x,pos.z-look.z));
     }
   }
-  return {pos,look,fov:lens,rush};
+  // Shorter exposure at racing speed keeps the braking boards legible.
+  return {pos,look,fov:lens,rush,shutter:.5-.23*rush};
 }
 const follow = (dt, rate = 3) => 1 - Math.exp(-dt * rate);   // frame-rate independent easing
 // A pose can also carry a camera: fov (deg), roll (rad), lens (post.lens), shutter, blurCap, barrel, and cut (a new shot).
@@ -16692,7 +16725,7 @@ function advanceMotion(dt) {
     const scale = dt / CARDIM.r, cs = Math.cos(c.steer);
     // Visual run-in in metres. Reversing still scuffs the tread.
     c.treadRun = Math.min(80, (c.treadRun || 0) + Math.abs(c.vx) * dt);
-    c.spin += c.vx * scale;
+    c.spin += (c.vx + spinSpeed(c)) * scale;
     c.frontSpin += (c.vx * cs + (c.vy + CARDIM.front * c.r) * Math.sin(c.steer)) * scale;
     c.rearYaw += c.r * scale;
     c.frontYaw += c.r * cs * scale;
@@ -16715,14 +16748,13 @@ function placeCars() {
   return time;
 }
 // @feel-start
-// Body motion you can see from the chase camera. A real F1 car pitches about a quarter of a degree per g, which from
-// 10 m back moves its nose 2 px: braking looked like nothing at all. Pitch is a spring hit by this step's push, not a
-// smoothed one, so the nose drops in the same frames the brakes bite, overshoots a touch as the weight lands on the
-// front tyres, and bobs back past level when you let go. Rivals dip too, so you see the car ahead brake.
-// The wheels stay on the road and the body moves on its springs above them (the suspension's arms swing between), so
-// the most pitch is 1 degree: past that the front wing (6 cm off the road, 3 m ahead of the pivot) or the diffuser
-// would touch the tarmac. A real car, on 30 mm of front ride height and anti-dive geometry, pitches about a quarter of that.
-const FEEL = { pitch: 0.0018, max: 0.018, w: 20, z: 0.6, roll: 0.00035, rollMax: 0.03, heave: 0.002, sink: 0.02, rise: 0.035, hw: 13, hz: 0.45 };   // pitch per m/s² (1 deg per g), most pitch (rad), spring (rad/s), damping ratio, roll per m/s² and most roll; heave per m/s² of the road's own push (2 cm per g), most it sinks (the wing's 6 cm less a margin) and rises (m), its spring (rad/s) and damping
+// Pitch responds to this step's acceleration at about a quarter degree per g.
+// A 60 mm front wing clearance limits pitch and heave together in placeCar.
+// Vertical stiffness per unit mass is the inverse of travel per m/s².
+const FEEL = {
+  pitch: .00045, max: .018, w: 26, z: .68, roll: .00035, rollMax: .03,
+  heave: .002, sink: .02, rise: .035, hz: .65
+};
 function bodyFeel(s, c, dt) {
   const want = clamp((c.axr ?? c.ax ?? 0) * FEEL.pitch, -FEEL.max, FEEL.max);
   s.dive ??= 0; s.diveV ??= 0;
@@ -16730,8 +16762,10 @@ function bodyFeel(s, c, dt) {
   s.roll = lerp(s.roll ?? 0, clamp(-(c.ay || 0) * FEEL.roll, -FEEL.rollMax, FEEL.rollMax), 1 - Math.exp(-dt * 12));
   // Heave: the body sinks on its springs as a dip presses it down and rises as a crest lets it go light, then settles
   // with a bob, and its nose follows the road's slope a moment late, so a change of grade is felt, not snapped to.
-  const hv = clamp(-(c.kv || 0) * c.vx * c.vx * FEEL.heave, -FEEL.sink, FEEL.rise); s.heave ??= 0; s.heaveV ??= 0; s.pitchR ??= c.pitch; s.pitchV ??= 0;
-  for (let n = Math.ceil(dt * 240), h = dt / n; n > 0; n--) { s.heaveV += (FEEL.hw * FEEL.hw * (hv - s.heave) - 2 * FEEL.hz * FEEL.hw * s.heaveV) * h; s.heave += s.heaveV * h;
+  const hw = 1 / Math.sqrt(FEEL.heave);
+  const hv = clamp((9.81 - normalLoad(c)) * FEEL.heave, -FEEL.sink, FEEL.rise);
+  s.heave ??= 0; s.heaveV ??= 0; s.pitchR ??= c.pitch; s.pitchV ??= 0;
+  for (let n = Math.ceil(dt * 240), h = dt / n; n > 0; n--) { s.heaveV += (hw * hw * (hv - s.heave) - 2 * FEEL.hz * hw * s.heaveV) * h; s.heave += s.heaveV * h;
     s.pitchV += (FEEL.w * FEEL.w * (c.pitch - s.pitchR) - 2 * FEEL.hz * FEEL.w * s.pitchV) * h; s.pitchR += s.pitchV * h; }
   return s;
 }
@@ -16794,7 +16828,12 @@ function seatWheels(T, c, ud) {
       c.y + sp * x - cp * sa * z, c.z + sh * along + ch * across);
     w.pivot.position.y = CARDIM.r + travel * ca * cp;
     w.wm.rotation.z = w.front ? z * c.frontYaw - c.frontSpin : z * c.rearYaw - c.spin;
-    if (w.front) w.pivot.rotation.y = -c.steer;
+    // The inner wheel traces the smaller circle at parking speeds.
+    // Blend to parallel steer as lateral slip takes over.
+    if (w.front) {
+      const toe = Math.atan2(Math.sin(c.steer), Math.cos(c.steer) - z * Math.sin(c.steer) / (CARDIM.front - CARDIM.rear));
+      w.pivot.rotation.y = -lerp(toe, c.steer, smooth(6, 22, Math.abs(c.vx || 0)));
+    }
   }
 }
 function placeCar(m, c0, time, slot) {
@@ -16802,6 +16841,15 @@ function placeCar(m, c0, time, slot) {
   m.position.set(c.x, c.y, c.z); m.rotation.y = -c.h;
   seatWheels(track, c, ud);
   ud.treadRun = c.treadRun || 0;
+  // Wheel deflection follows vertical load even if camera shake is off.
+  // Scale each axle by its static share, including the brake balance
+  // limit in carStep. The render pass applies the side transfer.
+  const normal = normalLoad(c), ax = c.ax || 0, L = CP.a + CP.b;
+  const share = clamp((CP.b - ax * CP.h / normal / (ax < 0 ? brakeGrip(c.vx) : 1)) / L, .15, .85);
+  ud.frontLoad = normal / 9.81 * share * L / CP.b;
+  ud.rearLoad = normal / 9.81 * (1 - share) * L / CP.a;
+  ud.frontSplit = loadSplit(c, CARDIM.trackF, normal);
+  ud.rearSplit = loadSplit(c, CARDIM.trackR, normal);
   ud.body.rotation.z = clamp(c.dive + c.pitchR - c.pitch, -FEEL.max, FEEL.max); ud.body.rotation.x = c.roll; ud.body.position.y = Math.max(c.heave, 3 * Math.abs(ud.body.rotation.z) - 0.05);   // the body lags the wheels' slope a moment, and never sinks so far that the wing (6 cm up, 3 m out) touches
   if (ud.ao) { ud.ao.rotation.z = c.pitch; ud.ao.position.y = 0.05 + CAR_AO.CX * Math.tan(c.pitch); }   // the patch lies on the slope, as the car does
   if (m === carMesh) {   // chassis chatter: heave and pitch, growing with speed squared, so the car smears with its own motion
