@@ -2239,14 +2239,16 @@ const groundMat = lit(new THREE.MeshStandardMaterial({ color: new THREE.Color(0x
    // so stripes run parallel to the tarmac (contours of the distance map), wandering a little, and stop 60 to 110 m
    // out where the mowers stop. (A diamond crosshatch everywhere read as a repeating tile from the TV towers.)
    vec2 dw = (P - uDistWin.xy) * uDistWin.zw;
-   vec2 dm = dw.x > 0. && dw.y > 0. && dw.x < 1. && dw.y < 1. ? texture2D(tDist, dw).rg : vec2(1., 0.);
+   vec4 dm = dw.x > 0. && dw.y > 0. && dw.x < 1. && dw.y < 1. ? texture2D(tDist, dw) : vec4(1., 0., 0., 0.);
    float mdT = dm.x * 320.;
-   float band = mdT / 3.6 + (pave(P / 37.) - .5) * .6, mbf = fwidth(band) + 1e-4, mst = clamp((abs(fract(band) - .5) - .25) / mbf + .5, 0., 1.);
+   float offsetT = abs(dot(dm.ba, vec2(255., 255./256.)) - 128.);
+   float pass = smoothstep(5., 11., offsetT) * (1.-smoothstep(2., 6., abs(offsetT-mdT)));
+   float band = offsetT / 3.6 + (pave(P / 37.) - .5) * .6, mbf = fwidth(band) + 1e-4, mst = clamp((abs(fract(band) - .5) - .25) / mbf + .5, 0., 1.);
    // Worn verge and scattered dry grass where the mowers pass. Follow the edge, even on bends.
    float tuft = pave(P * 1.85 + 13.);
    float straw = smoothstep(.54, .8, wd + (tuft - .5) * .48 + .18 * (1. - smoothstep(8., 12., mdT)));
    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.155,.138,.068) * (.52 + tuft), straw * .72 * (1. - smoothstep(.1,.6,fw)));
-   diffuseColor.rgb *= 1. + .11 * (2. * mst - 1.) * (1. - smoothstep(.12, .35, mbf)) * (1. - smoothstep(60., 110., mdT + 30. * pave(P / 90.)));
+   diffuseColor.rgb *= 1. + pass * .11 * (2. * mst - 1.) * (1. - smoothstep(.12, .35, mbf)) * (1. - smoothstep(60., 110., mdT + 30. * pave(P / 90.)));
    // Venue ground. w: metres into the sea (negative: inland of the shoreline), from a wavy coast line and the track's
    // distance map, so water never comes within 70 m of the tarmac or into the infield. Same sums as shoreAt() in JS.
    wetM = 0.; ripG = vec2(0.);
@@ -3648,6 +3650,9 @@ function drawFrame() {
   if (race) for (const c of race.cars) {
     const m = c === car ? carMesh : c.mesh, ud = m && m.userData;
     if (!ud || !ud.wheels) continue;
+    // Keep the driver's own visor out of the lens, including during a
+    // stationary look back. Replays and external shots still see the lid.
+    if (c === car) ud.head.visible = !(camMode === 3 && phaseIs('racing','countdown','paused') && cam.position.distanceToSquared(m.position)<1.6);
     const far = +(cam.position.distanceToSquared(m.position) > 2025);
     if (ud.far === far) continue;
     ud.far = far;
@@ -5995,14 +6000,16 @@ function fanGeo(sit) {
       ...(sit ? [[.429,.066,.076,.327],[.466,.087,.242,.155],[.588,.078,.211,.142]]
               : [[.49,.062,.068,.032],[.745,.092,.099],[.917,.084,.112,-.018]])]);
     const ax = side * (sit ? .185 : .198), arm = side < 0 ? 2 : 3;
-    rings(ax, arm, -1, 6, [[.654,.021,.024,.023],[.727,.033,.044,.011],[.812,.026,.032],[.982,.044,.046],
-      [1.074,.041,.046],[1.19,.053,.062],[1.349,.061,.073],[1.415,.031,.042]]);
+    rings(ax, arm, -1, 6, [[.637,.016,.028,.032],[.67,.022,.039,.014],[.728,.03,.049,.006],
+      [.79,.028,.037],[.815,.027,.034],[.982,.045,.05],[1.074,.041,.046],
+      [1.19,.057,.063],[1.349,.065,.073],[1.405,.035,.042]]);
+    rings(ax-.019*side,arm,-1,5,[[.685,.008,.013,.059],[.73,.018,.021,.048],[.77,.021,.023,.026]]);
     // Ears turn with the head.
     rings(side*.093, 1, 2, 5, [[1.533,.009,.014],[1.574,.018,.021],[1.60,.011,.014]]);
   }
   rings(0, 0, 0, 10, [[.816,.163,.107],[.89,.171,.119,-.007],[1.033,.151,.11,.009],[1.235,.176,.131,.018],
     [1.344,.187,.115],[1.411,.161,.09,-.009],[1.443,.075,.069]]);
-  rings(0, 1, 2, 8, [[1.405,.068,.064],[1.524,.06,.062]]);
+  rings(0, 1, 2, 8, [[1.35,.097,.094],[1.433,.089,.086],[1.49,.069,.068],[1.545,.064,.058]]);
   rings(0, 1, 2, 10, [[1.461,.044,.058,.037],[1.505,.079,.091,.013],[1.574,.098,.109],
     [1.642,.10,.114,-.005],[1.713,.087,.097,-.012],[1.749,.045,.06,-.014],[1.757,.01,.01]]);
   rings(0, 1, 2, 5, [[1.538,.017,.018,.104],[1.553,.019,.023,.111],[1.605,.01,.009,.101]]);
@@ -6021,6 +6028,9 @@ function fanGeo(sit) {
   for (let i=lens*3;i<pos.length;i+=3) {
     const depth=pos[i+1]; pos[i+1]=1.562-pos[i+2]; pos[i+2]=depth;
   }
+  // A flat panel between the two hands. Its frame doubles as a phone
+  // or a short team scarf. The other poses collapse the panel to a point.
+  rings(0,1,8,8,[[1.49,.255,.006,.31],[1.625,.255,.006,.31]]);
   if (sit) for (let i = 0; i < part.length; i++) if (mat[i] !== 1) pos[3*i+1] += dy;
   const g = new THREE.BufferGeometry().setIndex(idx);
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
@@ -6042,24 +6052,38 @@ const FAN_POSE = `
   // A negative aim means no camera. Otherwise interpolate from chest to eye.
   // Both hands solve for the same camera pose as the barrel.
   vec3 grip(vec3 p, float aim, float pitch) {
-    return vec3(p.x,fanRot(p.yz-vec2(1.44,0.),pitch)+mix(vec2(1.06,.127),vec2(1.44,0.),aim));
+    return vec3(p.x,fanRot(p.yz-vec2(1.44,0.),pitch)+mix(vec2(1.06,.127),vec2(1.416,0.),aim));
+  }
+  vec3 holdPanel(vec3 p, float aim, float pitch, bool scarf) {
+    vec3 q=p-vec3(0.,1.5575,.31);
+    if (scarf) {
+      q.y -= .027*(1.-15.*q.x*q.x);
+      q.z += .011*sin(53.*q.x);
+      return q+vec3(0.,1.13+.744*aim,.24+.11*sin(3.141593*aim));
+    }
+    q.xy *= vec2(.31,.6);
+    q.yz=fanRot(q.yz,mix(-.64,pitch,aim));
+    return q+vec3(0.,1.058+.49*aim,.342+.085*aim);
   }
   void pose(inout vec3 p, inout vec3 n, float sit, float h, float crew, float turn, float raise, float beat, float aim, float pitch) {
     vMat = aMat; vH = h; vRest = p;
     float dy = -.37 * sit;
     if (aMat != 1.) vRest.y -= dy;
     float build = fract(h*17.3);
-    if (aMat >= 6. && aim < 0.) { p=vec3(0.,1.58+dy,0.); return; }
+    bool panel=h>=.055, scarf=h>=.84;
+    if (aMat >= 6. && (aim < 0. || (aMat>7.5)!=panel)) { p=vec3(0.,1.58+dy,0.); return; }
     if (aim >= 0. && (aMat >= 6. || aPart > 1.5)) {
       float tilt = mix(-.48,pitch,aim);
       if (aMat >= 6.) {
-        p=grip(vRest,aim,tilt); n.yz=fanRot(n.yz,tilt);
+        p=panel ? holdPanel(vRest,aim,pitch,scarf) : grip(vRest,aim,tilt);
+        n.yz=fanRot(n.yz,scarf ? 0. : tilt);
       } else {
         float sd = aPart<2.5 ? -1. : 1.;
         float ax = sd*mix(.198,.185,sit);
         vec3 shoulder=vec3(ax,1.35,0.);
         vec3 hand=grip(sd<0. ? vec3(-.077,1.546,.168) : vec3(.024,1.495,.322),aim,tilt);
-        vec3 delta=hand-shoulder, dir=normalize(delta), down=vec3(.72*sd,-1.,0.);
+        if(panel) hand=holdPanel(vec3(sd*(scarf?.213:.231),1.554,.31),aim,pitch,scarf);
+        vec3 delta=hand-shoulder, dir=normalize(delta), down=vec3(mix(.58,.18,sit)*sd,-1.,0.);
         float a=(.276*.276-.347*.347+dot(delta,delta))/(2.*length(delta));
         vec3 elbow=shoulder+a*dir+sqrt(max(0.,.276*.276-a*a))*normalize(down-dot(dir,down)*dir);
         vec3 up=normalize(vRest.y<1.074 ? elbow-hand : shoulder-elbow);
@@ -6070,15 +6094,16 @@ const FAN_POSE = `
       p.y+=dy;
     }
     if (aMat != 1.) {
-      p.y += (p.y-dy-.84)*(.13*build-.065);
-      p.x *= .87 + .22 * fract(h*6.8);
-      p.z *= .88 + .26 * fract(h*6.8);
+      if(aMat==0.) {
+        float waist=(1.-smoothstep(.9,1.3,vRest.y))*fract(h*32.16);
+        p.x*=.96+.21*waist;
+        p.z+=.071*waist*smoothstep(.84,.99,vRest.y);
+      }
     }
     if (aPart == 1. && aMat < 6.) {
-      p.xz *= vec2(.84,.89);
-      p.y += .18*(1.75-vRest.y)*smoothstep(1.41,1.46,vRest.y);
-      p.yz=fanRot(p.yz-vec2(1.44+dy,0.),pitch)+vec2(1.44+dy,0.);
-      n.yz=fanRot(n.yz,pitch);
+      p.xz *= vec2(.84+.095*fract(31.2*h),.91);
+      p.y += (.18*(1.75-vRest.y)-.024)*smoothstep(1.41,1.46,vRest.y);
+      if(aMat==4.) p.y+=max(0.,1.62-vRest.y)*.84*fract(11.*h);
     }
     if (aMat == 5. && h < .79 && crew < .5) { p=vec3(0.,1.58+dy,0.); return; }
     if (aMat == 4. && (fract(h*5.4) > .335 || crew > .5)) { p = vec3(0.,1.58+dy,0.); return; }
@@ -6086,24 +6111,35 @@ const FAN_POSE = `
     if (aPart > 1.5 && aim < 0.) {
       float sd = aPart < 2.5 ? -1. : 1., shoulder = sd * mix(.198, .185, sit);
       float lift = raise * (sd < 0. && fract(h*9.) < .48 ? .08 : 1.);
+      float restBend=(1.-sit)*step(.53,fract(7.2*h+.19*sd));
       // Bend the forearm about the elbow, then rotate both around the shoulder.
       if (vRest.y < 1.074) {
-        float bend = mix(.17 + .25*h + .93*sit, .32 + .23*sin(beat+sd), lift);
+        float bend=mix(.22+.28*h+.81*sit+1.14*restBend,.71+.31*sin(beat+sd),lift)+2.4*lift*(1.-lift);
         p.yz = fanRot(p.yz - vec2(1.074+dy,0.), bend) + vec2(1.074+dy,0.);
         n.yz = fanRot(n.yz, bend);
+        float inward=-sd*(.24*sit+.19*restBend)*(1.-lift);
+        p.xz=fanRot(p.xz-vec2(shoulder,0.),inward)+vec2(shoulder,0.);
+        n.xz=fanRot(n.xz,inward);
       }
-      float reach = mix(.11 + .24*sit + .17*sin(h*29.+sd), 2.55 + .27*sin(beat + sd), lift);
+      float reach=mix(.075+.12*sit-.26*restBend+.12*sin(h*29.+sd),2.42+.26*sin(beat+sd),lift);
       p.yz = fanRot(p.yz - vec2(1.35+dy,0.), reach) + vec2(1.35+dy,0.);
       n.yz = fanRot(n.yz, reach);
-      float a = sd * mix(-.025, .22 + .26*sin(beat + sd*1.7), lift);
+      float a=sd*mix(-.012+.14*restBend+.084*sit,.22+.26*sin(beat+sd*1.7),lift)*(1.-.79*sit);
       vec2 pivot = vec2(shoulder,1.35+dy);
       p.xy = fanRot(p.xy-pivot, a)+pivot; n.xy = fanRot(n.xy, a);
     }
     if (aMat != 1.) {
-      float yaw = aPart == 1. || aim>=0. ? turn : turn * mix(.47,.24,sit);
+      p.y += (p.y-dy-.84)*(.13*build-.065);
+      p.x *= .86 + .23 * fract(h*6.8);
+      p.z *= .88 + .26 * fract(h*6.8);
+      if (aPart==1. && aMat<6.) {
+        p.yz=fanRot(p.yz-vec2(1.44+dy,0.),pitch)+vec2(1.44+dy,0.);
+        n.yz=fanRot(n.yz,pitch);
+      }
+      float yaw = aPart == 1. || (aim>=0. && !scarf) ? turn : turn * mix(.47,.24,sit);
       p.x += .056 * sit * (p.y-.45)*sin(17.*h);
       p.xz = fanRot(p.xz,yaw); n.xz = fanRot(n.xz,yaw);
-      float lean = (-.035 + .29*h) * sit + .042*sin(beat*.31);
+      float lean=(-.054+.31*fract(h*18.44))*sit+.034*sin(beat*.31);
       p.z += (p.y - .82 - dy) * lean;
     }
   }
@@ -6118,6 +6154,16 @@ const FAN_SURFACE = `
   vec4 fabric(float crew) {
     vec3 p = vRest; float h = vH, k = fract(h*7.13), j = fract(h*13.7);
     vec2 dx = dFdx(p.xy)*1.36, dy = dFdy(p.xy)*1.36;
+    if(vMat>7.5) {
+      float x=abs(p.x);
+      if(h<.84) {
+        if(p.z<.31 && x<.215 && abs(p.y-1.5575)<.057) return vec4(.12,.21,.28,0.);
+        return vec4(vec3(.018+.13*step(.15,x)*step(1.566,p.y)),0.);
+      }
+      float white=max(step(.047,abs(p.y-1.5575)),step(.152,x)*step(x,.181));
+      float fold=.77+.2*cos(53.*x);
+      return vec4(vec3(.81*white*fold),(1.-white)*fold);
+    }
     if (vMat > 6.5) {
       if (p.z>.488 && length(p.xy-vec2(.024,1.562))<.065) return vec4(.011,.034,.043,0.);
       float white = step(.218,p.z)*(1.-step(.39,p.z))*step(.012,abs(p.z-.29));
@@ -6125,9 +6171,10 @@ const FAN_SURFACE = `
     }
     if (vMat > 5.5) return vec4(.017,.018,.02,0.);
     vec3 skin = j < .24 ? vec3(.58,.35,.244) : j < .55 ? vec3(.41,.225,.136) : j < .78 ? vec3(.245,.115,.067) : vec3(.114,.054,.033);
-    vec3 hair = k < .47 ? vec3(.017,.011,.009) : k < .78 ? vec3(.065,.029,.014) : vec3(.22,.13,.061);
+    vec3 hair=mix(vec3(.025,.016,.011),vec3(.38,.204,.084),k*k*k);
+    if(fract(h*5.31)>.5 && fract(h*5.31)<.75) hair=mix(hair,vec3(.37,.344,.31),fract(h*29.));
     if (vMat > 4.5) return vec4(p.y > 1.61 ? vec3(.015) : vec3(.08,.072,.053),.48);
-    if (vMat > 3.5) return vec4(hair * (.8+.24*sin(p.x*165.+p.y*8.)),0.);
+    if (vMat > 3.5) return vec4(hair*(.9+.23*sin(p.x*165.+p.y*8.)+.09*sin(p.x*468.)),0.);
     if (vMat > 2.5) {
       float emblem = step(.113,p.z)*step(abs(p.x),.034)*step(1.665,p.y)*step(p.y,1.695);
       if (h>.76 && crew<.5) return vec4(vec3(.016 + .55*emblem),0.);
@@ -6135,8 +6182,8 @@ const FAN_SURFACE = `
     }
     if (vMat > 1.5) {
       float x = abs(p.x), y = p.y;
-      if (y > 1.653 + .041*k - .032*smoothstep(.04,.095,x) || (p.z < -.023 && y > 1.49)) return vec4(hair,0.);
-      if (y < 1.472) skin *= .57;
+      if(y>1.653+.071*k-.046*smoothstep(.04,.095,x) || (p.z<-.023 && y>1.49+.064*k)) return vec4(hair,0.);
+      skin*=.81+.34*smoothstep(1.43,1.505,y);
       if (y<1.547 && p.z>.04 && h>.65 && crew<.5)
         skin = mix(skin,hair,.56*(1.-smoothstep(1.485,1.547,y+.032*max(0.,1.-x*15.))));
       if (uFaces > .5 && p.z > .035 && y > 1.46) {
@@ -6145,17 +6192,17 @@ const FAN_SURFACE = `
         vec2 st = clamp(vec2(.5+p.x*5.5, .69+(y-1.59)*5.45),.045,.955);
         vec2 uv = (vec2(floor(fract(5.31*h)*4.),row)+st)*.25;
         vec3 face = textureGrad(tFaces,uv,dx,dy).rgb;
-        skin = mix(skin,face*1.12,smoothstep(.035,.086,p.z)*smoothstep(1.46,1.49,y));
+        skin = mix(skin,face*1.32,smoothstep(.035,.086,p.z)*smoothstep(1.46,1.49,y));
       } else if (p.z > .068) {
         vec2 eyes = vec2(x-.041,y-1.59);
         float eye = 1.-smoothstep(.005,.014,length(eyes*vec2(.54,1.)));
         float brow = 1.-smoothstep(.003,.01,length((eyes-vec2(0.,.018))*vec2(.32,1.)));
         skin *= 1.-.8*max(eye,brow);
         skin *= 1.-.49*(1.-smoothstep(.003,.008,length(vec2(x*.26,y-1.517))));
-        if (fract(5.1*h) < .34 && y > 1.561 && y < 1.611 && (x > .01 || y > 1.591))
-          skin = vec3(.012,.019,.026) + smoothstep(1.585,1.613,y)*vec3(.044,.069,.088);
       }
-      if (p.z > .068 && (h >= .5 || crew > .5)) skin *= 1.-.55*smoothstep(1.55,1.64,y);
+      if (p.z>.062 && fract(5.1*h)<.31 && y>1.564 && y<1.611 && (x>.01 || y>1.591))
+        skin=vec3(.016,.019,.024)+smoothstep(1.582,1.594,y+.08*x)*vec3(.093,.149,.189);
+      if (p.z > .068 && (h >= .5 || crew > .5)) skin *= 1.-.42*smoothstep(1.55,1.64,y);
       return vec4(skin,0.);
     }
     if (vMat > .5) {
@@ -6163,20 +6210,31 @@ const FAN_SURFACE = `
       vec3 jeans = k < .48 ? vec3(.026,.045,.08) : k < .74 ? vec3(.025,.023,.023) : vec3(.22,.165,.112);
       return vec4(jeans*(1.-crew)*(.67+.33*smoothstep(.1,.55,p.y)),crew*.72);
     }
-    if (vMat < -.5 && p.y < 1.18 - .35*crew) return vec4(mix(skin,vec3(.028),crew),0.);
+    float kit = fract(h*17.17);
+    if(vMat<-.5 && p.y<(crew>.5 || kit>.71 ? .83 : 1.18)) {
+      if(p.x<0. && abs(p.y-.823)<.016) return vec4(.028,.029,.033,0.);
+      return vec4(mix(skin,vec3(.028),crew),0.);
+    }
+    if(vMat>-.5 && p.y>1.39) {
+      float collar=length(vec2(p.x*.85,p.z));
+      if(collar<.093) return vec4(vec3(.022),.57);
+    }
     float stripe = step(.54,k)*step(1.215,p.y)*step(p.y,1.26);
     float badge = step(.076,p.z)*step(abs(p.x-.072),.042)*step(abs(p.y-1.304),.017);
-    float kit = fract(h*17.17);
     float trim = kit < .28 ? 0. : kit < .54 ? badge : max(stripe,badge);
     if (kit > .8 && vMat > -.5) {
       trim = max(badge, step(abs(p.x),.009) + step(.139,abs(p.x))*.65);
       if (p.y > 1.342) trim = .82;
     }
-    if (p.z > .084 && vMat > -.5 && kit > .79 && abs(abs(p.x)-.046-(p.y-1.18)*.12) < .008 && p.y > 1.13)
+    if (p.z > .084 && vMat > -.5 && kit > .89 && abs(abs(p.x)-.046-(p.y-1.18)*.12) < .005 && p.y > 1.13)
       return vec4(.014,.018,.022,0.);
-    float fold = .91 + .06*sin(p.y*57. + 4.*sin(11.*p.x + h*30.));
-    float shade = fold * (.51+.49*smoothstep(.82,1.24,p.y)) * (1. - .22 * smoothstep(.12,.18,abs(p.x)));
-    if (p.y > 1.396 || (vMat < -.5 && abs(p.y-1.19)<.014)) shade *= .38;
+    float fold = .93 + .095*sin(p.y*57. + 4.*sin(11.*p.x + h*30.));
+    float shade = fold * (.33+.67*smoothstep(.82,1.24,p.y)) * (1. - .22 * smoothstep(.12,.18,abs(p.x)));
+    if (vMat < -.5 && abs(p.y-1.19)<.014 && kit<.71) shade *= .38;
+    if(kit>.33 && kit<.59 && p.z>.08 && vMat>-.5) {
+      if(abs(abs(p.x)-.071)<.039 && abs(p.y-1.276)<.014) trim=.43;
+      if(abs(p.x)<.006) shade*=.37;
+    }
     return vec4(vec3(trim*.73*shade), (1.-trim)*shade);
   }
 `;
@@ -6190,20 +6248,22 @@ const FAN_STATE = `uniform vec4 uFanLook; uniform float uTime, uSit, uCrew, uWal
     vec3 toCar = uFanLook.xyz - io;
     float d = length(toCar.xz);
     vec3 local = transpose(im) * toCar;
-    float watch = uFanLook.w * (1.-smoothstep(50.,160.,d));
+    beat = uTime * (3.6+3.5*h) + h * 40.;
+    float glance=smoothstep(.43,.96,sin(beat*.21+7.*h))*step(.21,h)*(1.-step(.36,h));
+    float watch = uFanLook.w * (1.-smoothstep(50.,160.,d))*(1.-glance);
     // Some photographers follow the approach along a straight. Don't aim
     // through the stand at a car passing behind their backs.
     float longShot = h<.023 ? 268.*smoothstep(.05,.3,local.z/max(d,1.)) : 0.;
-    aim = h<.09 && uCrew+uWalk<.5 ? uFanLook.w*(1.-smoothstep(49.+h*210.,109.+h*190.,d-longShot)) : -1.;
+    aim = h<.21 && uCrew+uWalk<.5 ? uFanLook.w*(1.-smoothstep(35.+h*94.,93.+h*97.,d-longShot)) : -1.;
     watch = max(watch,aim);
-    pitch = watch*clamp((toCar.y-1.05+.37*uSit)/max(4.,d),-.53,.3);
-    turn = mix((h-.5)*.48, clamp(atan(local.x,max(.5,local.z)),-1.36,1.36),watch);
-    beat = uTime * (3.6+3.5*h) + h * 40.;
-    turn += mix(.12,.008,max(0.,aim)) * sin(beat*.32 + h*7.);
-    cheer = (1.-uCrew)*uFanLook.w*step(.32,h)*(1.-smoothstep(29.+17.*h,55.+25.*h,d)) * smoothstep(-.8,.48,sin(beat*.18+h*39.));
+    pitch = watch*clamp((toCar.y-1.05+.37*uSit)/max(4.,d),-.53,.3)+.059*sin(beat*.48)*(1.-max(aim,0.));
+    turn = mix((h-.5)*.48+glance*sign(h-.285), clamp(atan(local.x,max(.5,local.z)),-1.29,1.29),watch);
+    turn += mix(.18,.008,max(0.,aim)) * sin(beat*.32 + h*7.);
+    cheer = (1.-uCrew)*uFanLook.w*step(.36,h)*(1.-smoothstep(29.+17.*h,55.+25.*h,d)) * smoothstep(-.8,.48,sin(beat*.18+h*39.));
+    if(h>=.84 && uCrew+uWalk<.5) aim=cheer;
     #ifdef USE_INSTANCING_COLOR
       float dye = fract(h*23.31);
-      vTint = mix(instanceColor, vec3(dot(instanceColor,vec3(.21,.72,.07))),.08+.25*dye) * (.78+.36*dye);
+      vTint = mix(instanceColor, vec3(dot(instanceColor,vec3(.21,.72,.07))),.025+.18*dye) * (.68+.53*dye);
     #else
       vTint = vec3(1.);
     #endif
@@ -6231,7 +6291,7 @@ const FAN_VERT = FAN_STATE + FAN_POSE + `
 // Diffuse bounce off the apron in front of the stand fills faces under a roof.
 function fanBounce(sh) {
   sh.fragmentShader = sh.fragmentShader.replace('#include <aomap_fragment>', `#include <aomap_fragment>
-    reflectedLight.indirectDiffuse += diffuseColor.rgb * uFill * (.19 - .171*uFlood) * (1.-uFlat);`);
+    reflectedLight.indirectDiffuse += diffuseColor.rgb * uFill * mix(.276,.019,uFlood) * (1.-uFlat);`);
 }
 function fanMat(sit, crew = 0, walk = 0) {
   const U = { uFanLook: FAN_LOOK, uCrew: { value: crew }, uWalk: { value: walk }, uSit: { value: sit }, uTime: worldTime };
@@ -6245,9 +6305,9 @@ function fanMat(sit, crew = 0, walk = 0) {
 }
 
 // Project the real mesh once for each pose and camera direction. Two instanced
-// draws fill 640 cells. No readback, network asset or per-frame baking.
+// draws fill 800 cells. No readback, network asset or per-frame baking.
 function fanAtlas(standing, seated) {
-  const target = new THREE.WebGLRenderTarget(16*40,42*64,{ count: 2, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter });
+  const target = new THREE.WebGLRenderTarget(16*36,50*64,{ count: 2, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter });
   function bake() {
     if (nativeMode) return;
     const src = new THREE.Scene(), material = new THREE.ShaderMaterial({
@@ -6258,34 +6318,35 @@ function fanAtlas(standing, seated) {
         void main() {
           float sit = seatedBody;
           float i = float(gl_InstanceID), col = mod(i,16.), row = floor(i/16.);
-          bool walking = row >= 16. && row < 24.;
-          float crew = step(24.,row);
-          float h = crew > .5 ? (.375+.25*(row-24.)) : walking ? (row < 20. ? .375 : .625) : (floor(row/4.)+.5)*.25, wave = mod(row,4.);
+          bool walking = row >= 20. && row < 28.;
+          float crew = step(28.,row), wave=mod(row,4.);
+          float idFan=row<6.?floor(row/3.):row<8.?row-4.:4.+floor((row-8.)/3.);
+          const float samples[8]=float[8](.04,.153,.247,.32,.416,.58,.719,.88);
+          float h = crew > .5 ? (.375+.25*(row-28.)) : walking ? (row < 24. ? .375 : .625) : samples[min(7,int(idFan))];
           vec3 p = position, n = normal;
-          // Nobody in the first quarter cheers. Use those three spare rows
-          // for a photographer carrying, raising and bracing the camera.
-          float aim=row>=1. && row<=3. ? .5*(row-1.) : -1.;
-          pose(p,n,sit,h,crew,0.,walking || crew > .5 || aim>=0. ? 0. : min(wave*.55,1.),wave*2.8,aim,0.);
+          float aim=row<6. || (row>=17. && row<20.) ? .5*mod(row+step(17.,row),3.) : -1.;
+          float lift=row>=8. && row<17. ? .5*mod(row+1.,3.) : 0.;
+          pose(p,n,sit,h,crew,0.,lift,wave*2.8,aim,0.);
           if (walking) { stridePose(p,n,sin(wave*1.570796)); }
-          if (row >= 16.) row += 16.;
+          if (row >= 20.) row += 20.;
           p.y -= 1.05 - sit*.18;
           float a = mod(col,8.)*.78539816, e = floor(col/8.)*1.02;
           p.xz = fanRot(p.xz,-a); n.xz = fanRot(n.xz,-a);
           p.yz = fanRot(p.yz,-e); n.yz = fanRot(n.yz,-e);
           surface = n;
-          vec2 cell = vec2(col,row+16.*sit)+.5+p.xy/vec2(1.8,2.4);
-          gl_Position = vec4(2.*cell/vec2(16.,42.)-1., -.6*p.z, 1.);
+          vec2 cell = vec2(col,row+20.*sit)+.5+p.xy/vec2(1.62,2.4);
+          gl_Position = vec4(2.*cell/vec2(16.,50.)-1., -.6*p.z, 1.);
         }`,
       fragmentShader: FAN_SURFACE + `
         in vec3 surface;
         layout(location=0) out vec4 albedo; layout(location=1) out vec4 direction;
         void main() {
-          vec4 c = fabric(step(2560.,gl_FragCoord.y));
+          vec4 c = fabric(step(3072.,gl_FragCoord.y));
           albedo = vec4(c.rgb,1.); direction = vec4(.5+.5*normalize(surface),c.a);
         }`
     });
     for (const g of [standing,seated]) {
-      const mesh = new THREE.InstancedMesh(g,material,g === standing ? 416 : 256);
+      const mesh = new THREE.InstancedMesh(g,material,g === standing ? 480 : 320);
       mesh.frustumCulled = false;
       mesh.onBeforeRender = () => { material.uniforms.seatedBody.value = +(g === seated); material.uniformsNeedUpdate = true; };
       src.add(mesh);
@@ -6317,23 +6378,26 @@ const CROWD_VERT = FAN_STATE + `
     float h, turn, cheer, beat, aim, pitch;
     reaction(io,im,h,turn,cheer,beat,aim,pitch);
     float scale = length(im[0]), span = length(im[2]), travel = 0., lift = 0., reverse = 0.;
-    float gesture = step(.28,cheer) + step(.8,cheer)*(1.+step(.0,sin(beat)));
-    float row = uSit*16.+(aim>=0. ? 1.+floor(aim*2.+.5) : 4.*floor(h*4.)+gesture);
+    float row = 6.+step(.285,h);
+    if(h<.21) row=3.*step(.055,h)+floor(aim*2.+.5);
+    if(h>=.36) row=8.+3.*floor((h-.36)*6.25)+floor(cheer*2.+.5);
+    row+=uSit*20.;
     if (uWalk > .5) {
       float s = (1.15+.35*h)*uTime/span + h*7., phase = fract(s*.5), stride = s*span*4.5;
       travel = .5-abs(phase*2.-1.); lift = abs(sin(stride))*.03;
       reverse = step(.5,phase)*3.14159265; turn = 0.;
-      row = 32.+step(.5,h)*4.+mod(floor(stride*.63661977+.5),4.);
-    } else if (uCrew > .5) row = 40.+step(.5,h);
+      row = 40.+step(.5,h)*4.+mod(floor(stride*.63661977+.5),4.);
+    } else if (uCrew > .5) row = 48.+step(.5,h);
     vec3 origin = vec3(0.,1.05-.18*uSit+lift,travel);
     vec3 toEye = isOrthographic ? vec3(viewMatrix[0].z,viewMatrix[1].z,viewMatrix[2].z) : normalize(cameraPosition-io-im*origin);
     vec3 local = transpose(im)*toEye;
-    float angle = atan(local.x/scale,local.z/span)-turn*(aim>=0. ? 1. : mix(.47,.24,uSit))+reverse;
+    float angle = atan(local.x/scale,local.z/span)-turn*(h<.21 && aim>=0. ? 1. : mix(.47,.24,uSit))+reverse;
     float col = mod(floor(angle*1.27323954+.5),8.) + 8.*step(.49,toEye.y);
-    vCell = (vec2(col,row)+uv)/vec2(16.,42.);
+    vCell = (vec2(col,row)+uv)/vec2(16.,50.);
     vRight = normalize(vec3(toEye.z,0.,-toEye.x)+vec3(1e-6,0.,0.));
     vUp = cross(toEye,vRight);
-    vec3 offset = vRight*(position.x*1.8)+vUp*(position.y*2.4);
+    float sway=.027*sin(.34*beat)+.03*sin(turn)+.026*cheer*sin(beat);
+    vec3 offset = vRight*(position.x*1.62+sway*uv.y)+vUp*(position.y*2.4);
     offset.y += .095*(1.-uSit)*cheer*abs(sin(beat));
     vec3 delta = transpose(im)*offset/scale;
     delta.z *= scale*scale/(span*span);
@@ -6797,7 +6861,17 @@ const PROP = {
   })(),
   box: new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0),
   car: merge([new THREE.BoxGeometry(4.3, 0.7, 1.8).translate(0, 0.55, 0), new THREE.BoxGeometry(2.2, 0.55, 1.6).translate(-0.3, 1.17, 0)]),
-  tent: new THREE.SphereGeometry(1, 7, 3, 0, TAU, 0, Math.PI / 2),
+  tent: (() => {
+    // A tensioned fly over two hoops. The vestibules slope back to the
+    // first pole and the skirt continues a little below uneven ground.
+    const shell = new THREE.ExtrudeGeometry(new THREE.Shape([
+      [-1,-.12],[-.84,.56],[-.53,.89],[0,1],[.53,.89],[.84,.56],[1,-.12]
+    ].map(([x,y])=>new THREE.Vector2(x,y))),{depth:2,bevelEnabled:false});
+    const p=shell.attributes.position;
+    for(let j=0;j<p.count;j++) p.setZ(j,(p.getZ(j)-1)*(1-.33*Math.max(0,p.getY(j))));
+    shell.computeVertexNormals();
+    return shell.rotateY(Math.PI/2);
+  })(),
   lump: (() => { const g = new THREE.IcosahedronGeometry(1, 0), p = g.attributes.position, n = g.attributes.normal; for (let i = 0; i < p.count; i++) { const v = new THREE.Vector3(p.getX(i), p.getY(i) * 0.8 + 0.25, p.getZ(i)).normalize(); n.setXYZ(i, v.x, v.y, v.z); } return g.translate(0, 0.8, 0); })(),   // hedges and wood canopies: 20 faces, rounded normals
   board: new THREE.PlaneGeometry(1.5, 1.1),
   // A rolled steel I-section (HEA-like: flanges 7% of the depth, web 8% of the width) in a unit box, flanges facing
@@ -6841,8 +6915,8 @@ const FIELD_COLS = [0xb8a568, 0xc2b585, 0xb8a568, 0xc9bd5a, 0x7d6a55, 0x86725c, 
 // tunnel: one long enclosed stretch; lots: a car park and campsite; landmark: something to spot from the track;
 // hills: the horizon (radii and heights in m, colours, ridged peaks, snow line).
 const VENUES = {
-  parkland: { name: 'Parkland', fields: FIELD_COLS, wood: 0.08, hedges: true, lake: true, lots: true, copses: 160, copse: 0.4, landmark: 'wheel', hills: { r: [9000, 21000], h: [120, 520], cols: [0x587d3c, 0x35532e] } },
-  forest: { name: 'Forest', fields: [0x3f5a2c, 0x46602f, 0x6f8f50], wood: 0.85, cone: true, lake: true, lots: true, copses: 0, forest: true, hills: { r: [3500, 16000], h: [120, 260], cols: [0x2c4526, 0x1f331b] } },
+  parkland: { name: 'Parkland', fields: FIELD_COLS, wood: 0.08, hedges: true, lake: true, lots: true, copses: 160, copse: 0.4, landmark: 'wheel', hills: { r: [1790, 9080], h: [182, 540], cols: [0x85915a, 0x35532e] } },
+  forest: { name: 'Forest', fields: [0x3f5a2c, 0x46602f, 0x6f8f50], wood: 0.85, cone: true, lake: true, lots: true, copses: 0, forest: true, hills: { r: [1650, 8500], h: [282, 720], cols: [0x49613d, 0x1f331b] } },
   desert: { name: 'Desert', sand: true, lots: true, copses: 60, palm: true, landmark: 'tower', hills: { r: [365, 8400], h: [205, 905], cols: [0xe8bb83, 0xba885b] } },
   coast: { name: 'Ocean town', street: true, sea: true, town: true, hillside: true, tunnel: true, copses: 0, palm: true, hills: { r: [3040, 11400], h: [1260, 2180], cols: [0x9b9277, 0x434b35] } },
   alpine: { name: 'Alpine', fields: [0x7f9a55, 0x6f8f50, 0x88a060, 0x6f8f50, 0xa3a77a], wood: 0.3, cone: true, lake: true, lots: true, tunnel: true, copses: 110, copse: 0.8, hills: { r: [785, 14700], h: [1240, 2970], cols: [0x78964e, 0x304e32], ridge: true, snow: 1730, air: 10000 } },
@@ -6893,7 +6967,7 @@ function sponsorArt(g, w, h) {
   });
 }
 const SHIRTS = [0xf2f2f2, 0x1c1d20, 0x2b3e5c, 0x6b7076, 0xd9d0bd, 0x3d5a3a];   // white, black, navy, grey, beige, olive
-const TENT_COLS = [0x3f6e4a, 0x2f5d8a, 0x8a8f95, 0xd8703a, 0x5b6b3a, 0xe0c25a, 0x9b3b32, 0x2a6f78, 0xd9d6cf];
+const TENT_COLS = [0x354838,0x354766,0x797e84,0xad5324,0x515535,0x8d805a,0x71312e,0x2c5154,0xbdb7a1];
 const TOWN_COLS = [0xe8c48a, 0xf0d8b0, 0xe5a68a, 0xd98a6a, 0xf2e6c8, 0xe9b9a8, 0xf4f0e6, 0xd9b47a];   // ochre, cream, salmon, terracotta, pale yellow, pink, white, sand
 const BLOCK_COLS = [0xd9cfbd, 0xc9b79c, 0x9b5a45, 0x8a4b3a, 0xe4ded2, 0xb9b3a8, 0xcfc3ad, 0x7a5a48];   // limestone, sandstone, brick, dark brick, white render, grey, stone, brown brick
 const TEAM_COLS = [0xd8423a, 0x1d3b6e, 0xf28a1a, 0x0a8a7a, 0xc8c8c8, 0x2a2d31, 0x2f6fd6, 0x1f7a3a, 0xf2f2f2, 0x9b1b30];
@@ -7307,7 +7381,24 @@ function sceneryMats() {
     g.fillStyle = '#16171a'; g.fillRect(0, 0, w, h);
     for (let k = 0; k < 4; k++) { g.fillStyle = k % 2 ? '#f2f2f2' : '#d42a24'; g.fillRect(k * 64 + 1, 4, 62, 48); g.fillStyle = 'rgba(0,0,0,.35)'; for (const y of [10, 46]) for (const x of [8, 56]) g.fillRect(k * 64 + x, y, 3, 3); }
     g.fillStyle = '#2a2b2f'; for (let x = 0; x < w; x += 16) { g.beginPath(); g.arc(x + 8, 60, 7, 0, TAU); g.fill(); } });
-  const rows = canvasTex(64, 64, (g, w, h) => { g.fillStyle = '#ffffff'; g.fillRect(0, 0, w, h); g.fillStyle = '#cfcfcf'; for (let y = 0; y < h; y += 8) g.fillRect(0, y, w, 3); speckle(g, w, h, 300, ['#e4e4e4', '#f7f7f7'], 2); });
+  // A 24 m sprayer pass leaves paired wheel tracks through the drill rows.
+  // Mipmaps blend the furrows first, then the tracks and finally whole passes.
+  const rows = canvasTex(128, 256, (g, w, h) => {
+    const grain = rng(9049);
+    g.fillStyle = '#fcfaf7'; g.fillRect(0, 0, w, h);
+    for (let y = 0; y < h; y += 4) {
+      g.fillStyle = 'rgba(90,77,56,' + (.12 + grain() * .32) + ')';
+      g.fillRect(0, y, w, 1.4);
+    }
+    for (let i = 0; i < 1400; i++) {
+      g.fillStyle = i & 1 ? '#ffffff51' : '#776e5729';
+      g.fillRect(w * grain(), h * grain(), 2 + 16 * grain(), 1 + 2 * grain());
+    }
+    for (const y of [116, 136]) {
+      g.fillStyle = '#8d887e88'; g.fillRect(0, y, w, 5);
+      g.fillStyle = '#69644971'; g.fillRect(0, y + 1, w, 2);
+    }
+  });
   const digit = d => std({ map: canvasTex(256, 192, (g, w, h) => {
     g.fillStyle = '#fafafa'; g.fillRect(0, 0, w, h);
     g.strokeStyle = '#0b0f12'; g.lineWidth = 10; g.strokeRect(5, 5, w - 10, h - 10);
@@ -7496,8 +7587,9 @@ function venueMap(T) {
   for (let i = 0; i < T.M; i++) { x0 = Math.min(x0, T.X[i]); x1 = Math.max(x1, T.X[i]); z0 = Math.min(z0, T.Z[i]); z1 = Math.max(z1, T.Z[i]); }
   const R = 320, c = 16, cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, ext = Math.hypot(x1 - x0, z1 - z0) / 2;
   x0 -= R; z0 -= R; const nx = Math.ceil((x1 + R - x0) / c), nz = Math.ceil((z1 + R - z0) / c), D = new Float32Array(nx * nz).fill(R * R), IN = new Uint8Array(nx * nz), r = Math.ceil(R / c);
+  const closest = new Uint32Array(nx*nz);
   for (let i = 0; i < T.M; i += 2) { const ci = Math.floor((T.X[i] - x0) / c), cj = Math.floor((T.Z[i] - z0) / c);
-    for (let a = Math.max(0, ci - r); a <= Math.min(nx - 1, ci + r); a++) for (let b = Math.max(0, cj - r); b <= Math.min(nz - 1, cj + r); b++) { const dx = x0 + (a + .5) * c - T.X[i], dz = z0 + (b + .5) * c - T.Z[i], d = dx * dx + dz * dz, k = b * nx + a; if (d < D[k]) D[k] = d; } }
+    for (let a = Math.max(0, ci - r); a <= Math.min(nx - 1, ci + r); a++) for (let b = Math.max(0, cj - r); b <= Math.min(nz - 1, cj + r); b++) { const dx = x0 + (a + .5) * c - T.X[i], dz = z0 + (b + .5) * c - T.Z[i], d = dx * dx + dz * dz, k = b * nx + a; if (d < D[k]) { D[k] = d; closest[k] = i; } } }
   for (let k = 0; k < D.length; k++) D[k] = Math.sqrt(D[k]);
   for (let b = 0; b < nz; b++) {   // winding number along each row: nonzero means inside the loop (both lobes of a figure eight)
     const z = z0 + (b + .5) * c, xs = [];
@@ -7506,8 +7598,21 @@ function venueMap(T) {
     for (let a = 0, k = 0, wn = 0; a < nx; a++) { const x = x0 + (a + .5) * c; while (k < xs.length && xs[k][0] < x) wn += xs[k++][1]; IN[b * nx + a] = wn !== 0 ? 1 : 0; }
   }
   const cell = (x, z) => { const a = Math.floor((x - x0) / c), b = Math.floor((z - z0) / c); return a < 0 || b < 0 || a >= nx || b >= nz ? -1 : b * nx + a; };
-  const tex = () => { const d = new Uint8Array(nx * nz * 2); for (let k = 0; k < D.length; k++) { d[2 * k] = Math.round(D[k] / R * 255); d[2 * k + 1] = IN[k] * 255; }
-    const t = new THREE.DataTexture(d, nx, nz, THREE.RGFormat); t.unpackAlignment = 1; t.magFilter = t.minFilter = THREE.LinearFilter; t.needsUpdate = true; return t; };
+  const tex = () => {
+    // Interpolating an unsigned distance across the centreline made the
+    // mower double back in every grid cell. Store the signed offset in BA
+    // at 1/256 m resolution and take its magnitude after filtering.
+    const d = new Uint8Array(nx * nz * 4);
+    for (let k = 0; k < D.length; k++) {
+      const i = closest[k], x = x0 + (k%nx+.5)*c - T.X[i], z = z0 + (Math.floor(k/nx)+.5)*c - T.Z[i];
+      const side = clamp(Math.round((128 + x*T.NX[i] + z*T.NZ[i])*256),0,65535);
+      d[4*k] = Math.round(D[k]/R*255); d[4*k+1] = IN[k]*255;
+      d[4*k+2] = side>>8; d[4*k+3] = side&255;
+    }
+    const t = new THREE.DataTexture(d, nx, nz);
+    t.magFilter = t.minFilter = THREE.LinearFilter; t.needsUpdate = true;
+    return t;
+  };
   const at = (a, b) => a < 0 || b < 0 || a >= nx || b >= nz ? R : D[b * nx + a];
   const distS = (x, z) => { const u = (x - x0) / c - .5, v = (z - z0) / c - .5, a = Math.floor(u), b = Math.floor(v), fu = u - a, fv = v - b;   // blended between cell centres, as the shader's linear filter reads it: the shore's slope follows it without steps
     return (at(a, b) * (1 - fu) + at(a + 1, b) * fu) * (1 - fv) + (at(a, b + 1) * (1 - fu) + at(a + 1, b + 1) * fu) * fv; };
@@ -7569,12 +7674,19 @@ function* buildScenery(T, details) {   // yields between its biggest parts: a fr
   // reads as one that wandered on. inPits: on the pit side of a pit-lane sample, within the garages and team trucks.
   const CAR_OFF = 12, inPits = (x, z) => { if (!T.pitLane) return false; let hit = false;
     T.gap(x, z, hw + 50, j => { const pl = !hit && T.pitLane(j); if (pl) { const dx = x - T.X[j], dz = z - T.Z[j], l = dx * T.NX[j] + dz * T.NZ[j]; hit = Math.abs(dx * T.TX[j] + dz * T.TZ[j]) < 3 * T.ds && l * pl[0] > 0; } return false; }); return hit; };
+  let entrance;
+  const lanes = [];
+  const offLane = (x,z,r) => {
+    for (const lane of lanes) if (!lane.clear(x,z,r)) return false;
+    return true;
+  };
   const put = (list, x, y, z, yaw, sx, sy, sz, col) => {
     const foot = list === 'broad' && sy >= .95 ? 9.3 * sy : FOOT[list] * Math.max(sx, sz);   // a mature broadleaf is drawn as the jacaranda scan (IMP_USE): its crown spreads 9.3 m per unit of height scale
     if (BOXY.has(list) ? !rectClear(x, z, yaw, sx, sz) : !clearOf(x, z, edge + foot)) return false;
     if (list === 'car' && (!clearOf(x, z, hw + CAR_OFF) || inPits(x, z))) return false;
     if (publicSpace && (BOXY.has(list) || list==='car') && !publicSpace(x,z,.55+(list==='car' ? foot : Math.hypot(sx,sz)/2))) return false;
     if (builtReach && (GREEN.has(list) || list === 'car' || list === 'tent') && !offBuilt(x, z, foot)) return false;   // nor parked or pitched on the service road
+    if (GREEN.has(list) && !offLane(x,z,foot)) return false;
     L[list].push(x, y, z, yaw, sx, sy, sz, col);
     const S = T.solid;   // and whatever the car could reach is solid
     if (BOXY.has(list) && sy > 0.25) S.push(hitBox(x, z, yaw, sx / 2, sz / 2, y, y + sy));
@@ -7619,12 +7731,12 @@ function* buildScenery(T, details) {   // yields between its biggest parts: a fr
   const shirt = (r = r0) => r() < 0.3 ? (sectionDye() < .48 ? 0xe2e1df : T.color) : r() < 0.45 ? SHIRTS[Math.floor(r() * SHIRTS.length)] : hsl(r(), 0.2 + r() * 0.4, 0.25 + r() * 0.35);   // separate dye draw preserves the track layout
   // A fan stands (or sits, feet FAN.seat below the seat), h times a 1.75 m height give or take 6%, facing yaw.
   const tierSeats = [];
-  const person = (x, y, z, yaw, h, sit, own, r = r0, seats = L.fanSit) => { const col = own ?? shirt(r); if (own != null) shirt(r);   // a set colour (team kit) still spends shirt()'s draws, so the layout stays put
+  const person = (x, y, z, yaw, h, sit, own, r = r0, list = sit ? L.fanSit : own != null ? L.crew : L.fan) => { const col = own ?? shirt(r); if (own != null) shirt(r);   // a set colour (team kit) still spends shirt()'s draws, so the layout stays put
     if (!clearOf(x, z, edge + 0.3 * Math.max(1, h))) return;
     const u = r(), f = h * (0.94 + (u * 7.31 % 1) * 0.12);
     r() < 0.5 || r() < 0.5 || r();   // the draws the old head colour took: everything placed after a person keeps its spot
     if (publicSpace && !publicSpace(x,z,.9)) return;
-    (sit ? seats : own != null ? L.crew : L.fan).push(x, sit ? y - FAN.seat * f : y, z, yaw, f, f, f, col); T.solid.push(hitCircle(x, z, 0.3, y, y + 1.4 * f, 0.05)); };
+    list.push(x, sit ? y - FAN.seat * f : y, z, yaw, f, f, f, col); T.solid.push(hitCircle(x, z, 0.3, y, y + (sit ? .95 : 1.75) * f, 0.05)); };
   const face = (i, sg) => yawAt(i) + (sg > 0 ? Math.PI : 0);   // looking at the track from the sg side
   const box = (i, along, off, y, len, ht, dep, col, list = 'paint') => { const [x, z] = at(i, along, off); put(list, x, y, z, yawAt(i), len, ht, dep, col); };
 
@@ -7641,10 +7753,11 @@ function* buildScenery(T, details) {   // yields between its biggest parts: a fr
   // FIFA Stadium Guidelines §5.2. Each seating block opens onto two aisles.
   const blocks = [20, 21, 20], pitch = .53, tread = 1.1, rise = .51, rows = 8;
   const aisle = (38 - blocks.reduce((a, n) => a + n * pitch, 0)) / (blocks.length + 1);
-  const canopies = [], eaves = [];
+  const canopies = [], eaves = [], aisleRails = [];
   const grandstand = (i, sg, o, seat) => {
-    const start = mark([L.paint, L.steel, tierSeats, canopies, T.solid]);
+    const start = mark([L.paint, L.steel, tierSeats, L.fan, canopies, aisleRails, T.solid]);
     const section = rng(T.M*43+i*17+sg), clubs = blocks.map(() => Math.floor(section()*RIVALS.length));
+    const friends = rng(T.M*97+i*613+sg);
     const kit = clubs.map((k,b) => b === 1 ? T.color : teamPaint[k]);
     const [sx,sz] = at(i,0,sg*(o+4));
     const stand = { x:sx,z:sz,yaw:yawAt(i),sx:38,sz:10.5,foot:0x777571,stand:{i,sg,o} };
@@ -7659,6 +7772,13 @@ function* buildScenery(T, details) {   // yields between its biggest parts: a fr
       }
       let a = -19;
       for (let b = 0; b <= blocks.length; b++) {
+        // Short handrails leave gaps to turn into the rows. At the ends
+        // they run along the parapet, clear of the first seat.
+        if (row % 2 === 0) {
+          const along = a + (b === 0 ? .12 : b === blocks.length ? aisle-.12 : aisle/2);
+          const [x,z] = at(i,along,sg*(ro-.96));
+          aisleRails.push(x,ht-2*rise/3,z,stand.yaw+(sg<0?Math.PI:0),1,1,1,0xb4b7b8);
+        }
         // Three 170 mm risers per tier. A contrasting strip marks each edge.
         for (let j = 0; j < 3; j++) {
           const front = ro - .48 - (2 - j) * tread / 3, y = ht - (2 - j) * rise / 3;
@@ -7682,11 +7802,22 @@ function* buildScenery(T, details) {   // yields between its biggest parts: a fr
         box(i, middle, sg * (ro + .3), ht, len, FAN.seat - .08, .19, 0x565c61, 'steel');
         box(i, middle, sg * (ro + .25), ht + FAN.seat - .08, len, .08, .46, seat);
         box(i, middle, sg * (ro + .49), ht + FAN.seat - .08, len, .42, .06, seat);
+        // Supporters buy adjacent seats. At the back, whole parties can
+        // stand on the clear tread without blocking the rows behind them.
+        let until=0, club, up;
         for (let k = 0; k < blocks[b]; k++) if (r() < .72 * DENS + .2) {
-          const [x, z] = at(i, a + (k + .5) * pitch + (r() - .5) * .016, sg * (ro + .3));
+          if(k>=until){
+            until=k+1+Math.floor(5*friends());
+            club=friends()<(b===1?.49:.73);
+            up=row>=rows-2 && friends()<(row===rows-1?.72:.26);
+          }
+          const depth=up ? -.142+.064*(friends()-.5) : .269+.048*(friends()-.5);
+          const [x, z] = at(i, a + (k + .5) * pitch + (r() - .5) * .016, sg * (ro + depth));
           const group = Math.floor(k/4) + row*3 + i*29;
-          const same = Math.sin(group*77.9) > -.2 && section() < .34;
-          person(x, ht + FAN.seat, z, face(i, sg), 1, true, same ? kit[b] : null, r0, tierSeats);
+          const same = Math.sin(group*77.9) > -.2 && section() < .24;
+          const colour=club && friends()<.73 || same ? kit[b] : null;
+          const yaw=face(i,sg)+(friends()-.5)*(up?.48:.27);
+          person(x, up?ht:ht+FAN.seat, z, yaw, .96+.08*friends(), !up, colour, r0, up?L.fan:tierSeats);
         }
         a += len;
       }
@@ -7700,6 +7831,25 @@ function* buildScenery(T, details) {   // yields between its biggest parts: a fr
     if (L.paint.length > wall) L.paint[wall + 5] = top + 1.1;
     const [backX, backZ] = at(i,0,sg*(o+8.8));
     L.steel.push(backX,top+4.05,backZ,stand.yaw,38.5,.54,.45,0x48515b);
+    // Open steel rail, folded flashing and a downpipe at each gutter end.
+    const trim = (a,d,h,w,l,t,col) => {
+      const [x,z] = at(i,a,sg*(o+d));
+      L.steel.push(x,h,z,stand.yaw,w,l,t,col);
+    };
+    for (const end of [-18.8,18.8]) {
+      trim(end,9.7,0,.15,top+5.09,.15,0x787b80);
+      for(const h of [1.1,top,top+2.9]) trim(end,9.62,h,.2,.06,.34,0x494e55);
+    }
+    for (const h of [1.16,1.47]) trim(0,8.37,top+h,38,.052,.052,0x757e85);
+    for (let a=-19;a<=19;a+=2.375) trim(a,8.37,top+1.1,.052,.4,.052,0x777f83);
+    // PA cabinets hang in pairs from the rafters above the inside aisles.
+    for (const a of [-4.75,4.75]) {
+      trim(a,.52,top+3.76,.09,.44,.09,0x585c61);
+      for (const y of [3.28,3.53]) {
+        trim(a,.52,top+y,.58,.235,.38,0x222327);
+        trim(a,.72,top+y+.02,.51,.19,.02,0x35383b);
+      }
+    }
     box(i, 0, sg * (o + 4), top + 4.6, 39.6, .45, 12, 0xe8e8e8);
     // Raised roof joints follow the rafter bays. Individual sheet seams
     // were too fine to resolve from the helicopter.
@@ -8926,7 +9076,7 @@ function* buildScenery(T, details) {   // yields between its biggest parts: a fr
   const lot = (w, l, fill) => { if (!VN.lots) return;
     for (let step = 0; step < T.M; step += 15) for (const sg of [1, -1]) {
       const i = wi(step % 2 ? -step : step), [cx, cz] = at(i, 0, sg * (hw + 70 + w / 2)), rad = Math.hypot(w, l) / 2;
-      if (!free(cx, cz, rad)) continue;
+      if (!free(cx, cz, rad) || (entrance && !entrance.clear(cx, cz, rad))) continue;
       { let on = false; for (const a of [-.5, -.25, 0, .25, .5]) for (const c of [-.5, -.25, 0, .25, .5]) { const [x, z] = at(i, a * l, sg * (hw + 70 + w / 2 + c * w)); if (!offBuilt(x, z, 4)) on = true; } if (on) continue; }   // nor over a run-off trap, its barrier or the service road: 45 m clear of the tarmac is not clear of an 80 m trap
       let ok = true, lo = Infinity, hi = -Infinity; for (const a of [-.6, -.3, 0, .3, .6]) for (const c of [-.6, -.3, 0, .3, .6]) { const [x, z] = at(i, a * l, sg * (hw + 70 + w / 2 + c * w)); if (Math.abs(a) < .6 && Math.abs(c) < .6 && !clearOf(x, z, 45)) ok = false; const h = T.groundAt(x, z); lo = Math.min(lo, h); hi = Math.max(hi, h); }
       if (hi - lo > 12) ok = false; lot.bank = Math.max(40, 2.5 * (hi - lo));   // the lot is levelled: only on ground within 12 m of level, its banks 2.5 m out per metre of cut or fill
@@ -8936,18 +9086,52 @@ function* buildScenery(T, details) {   // yields between its biggest parts: a fr
   };
   const padsBeforeLot = T.pads.length;
   lot(90, 180, (i, sg, o0, cx, cz, rad) => {
+    // Survey ways out before planting the trees. Reject routes that cross
+    // another part of the circuit and favour shallow grades and easy bends.
+    const ux = T.TX[i], uz = T.TZ[i], vx = sg*T.NX[i], vz = sg*T.NZ[i];
+    for (const turn of [0,-.32,.32,-.67,.67,-1,1]) {
+      const bend = distance => {
+        const d = Math.max(0,distance-47);
+        return turn * (d - 80*(1-Math.exp(-d/80))) + 46*Math.sin(.006*d)*Math.sin(.004*d);
+      };
+      const point = (d, a=0) => [cx + d*vx + (a+bend(d))*ux, cz + d*vz + (a+bend(d))*uz];
+      let cost = Math.abs(turn)*.25, h = T.groundAt(cx,cz);
+      for (let d=60; d<V.ext*2+390; d+=12) {
+        const [x,z] = point(d);
+        if (V.dist(x,z)<88 || V.inside(x,z) || (d>rad+12 && !free(x,z,10))) { cost=Infinity; break; }
+        const next = T.groundAt(x,z);
+        cost += ((next-h)/12)**2;
+        h = next;
+        if (Math.hypot(x-V.cx,z-V.cz)>V.ext+360) break;
+      }
+      if (cost < (entrance?.cost ?? Infinity)) entrance = {point,cost,ux,uz,clear(x,z,r) {
+        const d = (x-cx)*vx + (z-cz)*vz;
+        return d < 38-r || Math.abs((x-cx)*ux + (z-cz)*uz - bend(d)) > (6+r)*1.55;
+      }};
+    }
     T.addPad([cx, cz, rad, T.groundAt(cx, cz), lot.bank]);   // levelled for the tarmac
     box(i, 0, sg * (o0 + 45), 0, 184, 0.06, 94, 0x6e6d6b);
     const paint = [0xf2f2f2, 0xc7cacd, 0x1c1d20, 0x5a5e63, 0x2b4f86, 0x9b1b30, 0xe8e2d4, 0x3d6b4a];
-    for (let row = 0; row < 12; row++) for (let a = -88; a <= 88; a += 2.7) if (r() < 0.82 * DENS + 0.1) { const [x, z] = at(i, a, sg * (o0 + 4 + row * 7.6 + (row % 2) * 1.6)); put('car', x, 0.05, z, yawAt(i) + Math.PI / 2 + (r() - .5) * 0.08, 1, 1, 1, paint[Math.floor(r() * paint.length)]); }
+    for (let row = 0; row < 12; row++) for (let a = -88; a <= 88; a += 2.7) if (r() < 0.82 * DENS + 0.1) {
+      const [x,z] = at(i,a,sg*(o0 + 4 + row*7.6 + (row%2)*1.6));
+      const angle = yawAt(i)+Math.PI/2+(r()-.5)*.08, tint = paint[Math.floor(r()*paint.length)];
+      if (Math.abs(a)>6) put('car',x,.05,z,angle,1,1,1,tint);
+    }
   });
   // Adding the parking pad invalidates groundAt. Grade it in slices before the campsite queries it.
   if (T.pads.length !== padsBeforeLot) yield* gradeScenery(T);
   lot(110, 150, (i, sg, o0) => {
-    for (let n = 0; n < 520 * DENS; n++) { const a = (r() - .5) * 146, o = o0 + 3 + r() * 104, [x, z] = at(i, a, sg * o), y = r() * TAU;
-      if (r() < 0.2) put('car', x, 0, z, y, 1.15, 1.35, 1.1, 0xf2f2f2);   // camper vans
-      else put('tent', x, 0, z, y, 1.6 + r() * 1.4, 1.1 + r() * 0.6, 1.4 + r() * 1, TENT_COLS[Math.floor(r() * TENT_COLS.length)]);
-      if (r() < 0.25) person(x + 2, 0, z + 1, r() * TAU, 1); }
+    // Allocate each party its own pitch. The stride visits all 572
+    // pitches once, leaving gaps and three cross lanes for the vans.
+    for (let n = 0; n < 520 * DENS; n++) {
+      const slot = (n*173+i)%572, col = slot%26, row = Math.floor(slot/26);
+      const a = (col-12.5)*5.5 + (col<13?-2:2) + (r()-.5)*.34;
+      const o = o0 + 2.8 + row*4.44 + 3.5*Math.floor(row/6) + (r()-.5)*.45;
+      const [x,z] = at(i,a,sg*o), yaw = yawAt(i) + (col%2)*Math.PI + (r()-.5)*.24;
+      if (r() < .2) put('car',x,0,z,yaw,1.15,1.35,1.1,0xe3e2dd);
+      else put('tent',x,0,z,yaw,1.35+r()*.95,1.02+r()*.78,1.04+r()*.53,TENT_COLS[Math.floor(r()*TENT_COLS.length)]);
+      if (r() < .25) person(x+sg*T.NX[i]*1.98,0,z+sg*T.NZ[i]*1.98,r()*TAU,1);
+    }
   });
 
   yield;
@@ -8979,6 +9163,97 @@ function* buildScenery(T, details) {   // yields between its biggest parts: a fr
     const terrain = { M, X, Z, NX, NZ, TX, TZ, E, L, ds, GW, LX, LZ, kerb, gg, shore };
     BUILDER.postMessage({ id: prep.id, seed: prep.seed, n: prep.n, terrain }, gg.natural ? [gg.natural.buffer] : []);
     gg.natural = null;
+  }
+  if (entrance) lanes.push(entrance);
+  // Take two through roads along opposite sides of the valley. The parking
+  // spur crosses the nearer road, and the far one serves the opposite bank.
+  if (VN.hedges || VN.forest) {
+    const theta = entrance ? Math.atan2(entrance.uz, entrance.ux) : T.M;
+    const ux = Math.cos(theta), uz = Math.sin(theta);
+    const rand = rng(T.M*619);
+    for (const side of [-1,1]) {
+      const offset = side*(V.ext + 278 + 141*rand()), phase = TAU*rand();
+      const half = Math.sqrt((V.ext+VN.hills.r[0]+430)**2 - offset**2);
+      const course = s => offset + 74*Math.sin(.0043*s + phase) + 26*Math.sin(.011*s);
+      lanes.push({
+        end: half*2,
+        point(d,a=0) {
+          const s = d-half, t = course(s)+a;
+          return [V.cx + s*ux - t*uz, V.cz + s*uz + t*ux];
+        },
+        clear(x,z,r) {
+          x-=V.cx; z-=V.cz;
+          const v = z*ux-x*uz;
+          return Math.abs(v-offset)>112+r || Math.abs(v-course(x*ux+z*uz))>9+r;
+        }
+      });
+    }
+  }
+  for (const lane of lanes) {
+    // Follow the chosen route with a two-lane road. The same sections carry
+    // the shoulders down to the land and open into yards on gentle ground.
+    const {point} = lane, pos = [], uv = [], colors = [], indices = [];
+    const rand = rng(483*T.M+31+lanes.indexOf(lane)), farms = [];
+    let d = lane.end || 47;
+    if (!lane.end) for (;d<2*V.ext+VN.hills.r[0]+500;d+=20) {
+      const [x,z] = point(d);
+      if (Math.hypot(x-V.cx,z-V.cz)>=V.ext+VN.hills.r[0]+275) break;
+    }
+    if (VN.fields) for (let s=175; s<d-250; s+=167+rand()*308) {
+      const side = rand()<.5 ? 1 : -1, [cx,cz] = point(s,side*24);
+      if (V.dist(cx,cz)<195 || !free(cx,cz,44) || lanes.some(l=>l!==lane && !l.clear(cx,cz,42))) continue;
+      const [x,z]=point(s-1), [a,b]=point(s+1), yaw=-Math.atan2(b-z,a-x);
+      const c=Math.cos(yaw), sn=Math.sin(yaw);
+      const site = (u,v) => [cx + c*u + sn*v, cz - sn*u + c*v];
+      const heights = [[-16,-10],[16,-10],[-16,10],[16,10]].map(p=>T.groundAt(...site(...p)));
+      if (Math.max(...heights)-Math.min(...heights)>4) continue;
+      const shed = (u,v,w,h,l,wall,tile) => {
+        const [x,z]=site(u,v), e=h+1;
+        if (!put('paint',x,-2,z,yaw,w,e+2,l,wall)) return;
+        L.hip.push(x,e,z,yaw,w,l*.27,l,tile);
+      };
+      const end = rand()<.5 ? -1 : 1;
+      shed(-9*end,0,10+3*rand(),4+rand()*2,10,0xd6c6ad,rand()<.5 ? 0x564d47 : 0x955240);
+      if (rand()<.79) shed(9*end,2,13+5*rand(),4,13,0x8e8c7e,rand()<.5 ? 0x626768 : 0x884838);
+      farms.push({s,side});
+      keep.push([cx,cz,23]);
+    }
+    function row(s) {
+      const [x,z]=point(s-1), [a,b]=point(s+1), w=Math.hypot(a-x,b-z)*.5;
+      const yard = farms.find(f=>Math.abs(f.s-s)<35);
+      const drape = (offset,dh) => {
+        const [x,z] = point(s,offset);
+        return [x,T.groundAt(x,z)+dh,z];
+      };
+      const bank = side => side * (5*w + (yard?.side===side ? 34*smooth(35,22,Math.abs(yard.s-s)) : 0));
+      const top = .075 + .27*smooth(48,116,s);
+      return [drape(bank(-1)-2,-.28),drape(bank(-1),top-.02),drape(-3.45*w,top),
+        drape(0,top+.07),drape(3.45*w,top),drape(bank(1),top-.02),drape(bank(1)+2,-.28)];
+    }
+    // Duplicate only the edges where asphalt meets the gravel shoulder.
+    const strip = [0,1,2,2,3,4,4,5,6], spans=[0,1,3,4,6,7];
+    const tones = [0x76754e,0xb3a484,0xb3a484,0x737477,0x78797a,0x737477,0xb3a484,0xb3a484,0x76754e].map(c=>new THREE.Color(c));
+    const stride = lane===entrance ? 4 : 10;
+    for(let s=45;s<d;s+=stride){
+      const next=row(s);
+      const base=pos.length/3;
+      for (let j=0;j<strip.length;j++) {
+        pos.push(...next[strip[j]]); uv.push(.5,.86); tones[j].toArray(colors,3*(base+j));
+      }
+      if (base) for(const j of spans) {
+        const a=base+j, b=a-strip.length;
+        indices.push(b,b+1,a,a,b+1,a+1);
+      }
+      if(base && (s-45)%(128*stride)===0) yield;
+    }
+    const surface = new THREE.BufferGeometry();
+    surface.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));
+    surface.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));
+    surface.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
+    surface.setIndex(indices); surface.computeVertexNormals();
+    const access = new THREE.Mesh(surface,M.field);
+    access.name = lane===entrance ? 'Spectator entrance' : 'Country road';
+    access.receiveShadow=true; g.add(access);
   }
   // Trees: copses around the circuit, keeping clear of the tarmac.
   const tree = (x, z, sc, kind, r = r0) => { if (VN.palm) put('palm', x, 0, z, r() * TAU, 0.8, 1.15 + r() * 0.55, 0.8, hsl(0.2 + r() * 0.06, 0.42, 0.22 + r() * 0.08)); else if (kind) put('broad', x, 0, z, r() * TAU, sc, sc * (0.85 + r() * 0.3), sc, hsl(0.2 + r() * 0.08, 0.52, 0.24 + r() * 0.1));
@@ -9041,14 +9316,21 @@ function* buildScenery(T, details) {   // yields between its biggest parts: a fr
   // Farmland: a patchwork of fields with hedgerows close in, bigger plain fields out to the hills.
   const rot = r() * Math.PI / 2, ca = Math.cos(rot), sa = Math.sin(rot), plots = [];
   let vertices = 0;
-  const toW = (u, v) => [V.cx + u * ca - v * sa, V.cz + u * sa + v * ca], nearR = V.ext + 1800;
+  // Survey the fields, tree rows and headlands on the same bent grid. The
+  // bends span several holdings, so adjoining parcels share their boundaries.
+  const nearR = V.ext + 1800;
+  const toW = (u, v) => {
+    const a = u + 33*Math.sin(.006*v + rot) + 16*Math.sin(.011*u + .005*v);
+    const b = v + 43*Math.sin(.005*u - rot) + 14*Math.sin(.012*v - .007*u);
+    return [V.cx + a * ca - b * sa, V.cz + a * sa + b * ca];
+  };
   const farm = (u0, v0, u1, v1, y, near) => {
     const pts = [[u0, v0], [u1, v0], [u0, v1], [u1, v1], [(u0 + u1) / 2, (v0 + v1) / 2]].map(p => toW(...p));
     if (!VN.fields || pts.some(([x, z]) => V.dist(x, z) < 150 || V.inside(x, z) || wet(x, z, 40) || (near && !free(x, z, 0)))) return;
     const wood = near && r() < VN.wood, col = new THREE.Color(wood ? 0x46602f : VN.fields[Math.floor(r() * VN.fields.length)]).offsetHSL(0, (r() - .5) * 0.08, (r() - .5) * 0.06), along = r() < 0.5;
     const e = near ? 2.5 : 6, a0 = u0 + e, a1 = u1 - e, b0 = v0 + e, b1 = v1 - e, hilly = T.land && Math.hypot(...toW((u0 + u1) / 2, (v0 + v1) / 2)) < T.land.r1 + 600;   // grass margins between fields
     const nu = hilly ? Math.ceil((a1 - a0) / (near ? 14 : 40)) : 1, nv = hilly ? Math.ceil((b1 - b0) / (near ? 14 : 40)) : 1;   // draped over the hills in small squares
-    plots.push({ a0, a1, b0, b1, nu, nv, along, col, y });
+    plots.push({ a0, a1, b0, b1, nu, nv, along, col, y, wood });
     vertices += 6 * nu * nv;
     if (!near) return;
     if (wood) for (let u = u0 + 8; u < u1 - 6; u += VN.cone ? 24 : 15) for (let v = v0 + 8; v < v1 - 6; v += VN.cone ? 24 : 15) { const jt = VN.cone ? 20 : 9, [x, z] = toW(u + (r() - .5) * jt, v + (r() - .5) * jt), sc = 7 + r() * 4; if (VN.cone) fir(x, z, 1.8); else put('lump', x, sc * 0.4, z, r() * TAU, sc, sc * (0.9 + r() * 0.5), sc, hsl(0.22 + r() * 0.1, 0.45, 0.13 + r() * 0.08)); }   // a wood is a rolling canopy (conifers: a stand of cones)
@@ -9067,23 +9349,29 @@ function* buildScenery(T, details) {   // yields between its biggest parts: a fr
   // the light still catches every crease. Write directly into the final mesh.
   const fp = new Float32Array(3 * vertices), fc = new Float32Array(3 * vertices), fu = new Float32Array(2 * vertices);
   let atVertex = 0, nextBatch = 8192, grid = new Float32Array(0);
-  for (const { a0, a1, b0, b1, nu, nv, along, col, y } of plots) {
-    if (grid.length < 5 * (nu + 1) * (nv + 1)) grid = new Float32Array(5 * (nu + 1) * (nv + 1));
-    const stride = 5 * (nv + 1);
+  for (const { a0, a1, b0, b1, nu, nv, along, col, y, wood } of plots) {
+    if (grid.length < 6 * (nu + 1) * (nv + 1)) grid = new Float32Array(6 * (nu + 1) * (nv + 1));
+    const stride = 6 * (nv + 1);
     for (let p = 0; p <= nu; p++) for (let q = 0; q <= nv; q++) {
-      const u = lerp(a0, a1, p / nu), v = lerp(b0, b1, q / nv), [x, z] = toW(u, v), i = p * stride + 5 * q;
+      const u = lerp(a0, a1, p / nu), v = lerp(b0, b1, q / nv), [x, z] = toW(u, v), i = p * stride + 6 * q;
       grid[i] = x; grid[i + 1] = T.groundAt(x, z) + y; grid[i + 2] = z;
-      grid[i + 3] = (along ? u : v) / 12; grid[i + 4] = (along ? v : u) / 12;
+      grid[i + 3] = wood ? .5 : (along ? u : v) / 12;
+      grid[i + 4] = wood ? .86 : (along ? v : u) / 24;
+      // Lower yields along the headland, darker hollows between dry rises.
+      const rim = (p === 0 || p === nu || q === 0 || q === nv) && nu > 2 && nv > 2;
+      const soil = .14*Math.sin(.043*x + .019*z) + .09*Math.sin(.09*z - .031*x);
+      grid[i + 5] = (wood ? .52 : rim ? .71 : 1) * (.93 + soil + .18*smooth(15,80,grid[i+1]));
     }
     const corner = i => {
       const j = atVertex * 3;
       fp[j] = grid[i]; fp[j + 1] = grid[i + 1]; fp[j + 2] = grid[i + 2];
-      col.toArray(fc, j);
+      const tone = grid[i + 5];
+      fc[j] = col.r * tone; fc[j + 1] = col.g * tone; fc[j + 2] = col.b * tone;
       fu[2 * atVertex] = grid[i + 3]; fu[2 * atVertex + 1] = grid[i + 4]; atVertex++;
     };
     for (let p = 0; p < nu; p++) for (let q = 0; q < nv; q++) {
-      const i = p * stride + 5 * q;
-      corner(i); corner(i + 5); corner(i + stride); corner(i + stride); corner(i + 5); corner(i + stride + 5);
+      const i = p * stride + 6 * q;
+      corner(i); corner(i + 6); corner(i + stride); corner(i + stride); corner(i + 6); corner(i + stride + 6);
     }
     if (atVertex >= nextBatch) { nextBatch = atVertex + 8192; yield; }
   }
@@ -9402,8 +9690,9 @@ function* buildScenery(T, details) {   // yields between its biggest parts: a fr
   // Heights are relative to the same ground as the paddock. Build away from
   // its bounds. In the bay only the inland half of the horizon is land.
   { const H = VN.hills, desert = VN.sand, coast = VN.hillside, alpine = H.ridge;
-    const A = alpine ? 648 : desert ? 456 : coast ? 336 : 180;
-    const rows = alpine ? 100 : desert ? 84 : coast ? 58 : 10;
+    const rural = VN.hedges || VN.forest;
+    const A = alpine ? 648 : desert ? 456 : coast ? 336 : rural && !LOW ? 384 : 180;
+    const rows = alpine ? 100 : desert ? 84 : coast ? 58 : rural ? (LOW ? 20 : 40) : 10;
     const stride = rows + 1, vertices = stride * (coast ? A + 1 : A);
     const pos = new Float32Array(3 * vertices), col = new Float32Array(pos.length), idx = new Uint16Array(6 * A * rows);
     const ph = [0, 1, 2, 3, 4].map(() => r() * TAU), c = new THREE.Color(), other = new THREE.Color();
@@ -9491,6 +9780,25 @@ function* buildScenery(T, details) {   // yields between its biggest parts: a fr
                .lerp(other.setHex(0xf2f5f8), smooth(H.snow * .95, H.snow * 1.1, h));
             }
           }
+        } else if (rural) {
+          // The original land flattens beyond the paddock. Start the first
+          // foothills behind the farms, then widen the spacing up the valley.
+          // Rotate each watershed separately so distant ridges overlap the gaps.
+          const u = t * (1. + t * 2.) / 3.;
+          d = V.ext + lerp(H.r[0], H.r[1], u);
+          const x = dx * d, z = dz * d;
+          const hollow = vn2(x / 810, z / 810);
+          const fold = vn2((x + .54*z) / 437, (z - .54*x) / 437);
+          const rill = vn2(x / 172 + .57*fold, z / 172 - .43*hollow);
+          const head = smooth(0., .092, u);
+          const spur = .59*hollow + .28*fold + .13*rill;
+          const pass = Math.sin(an - ph[1] + .47*spur + 1.94*u);
+          const ridge = .38 + .62*pass*pass;
+          const back = smooth(.18, .81, u);
+          h = head * smooth(1., .86, u) * lerp(H.h[0], H.h[1], back) *
+              (.21 + .79*ridge) * (.29 + 1.05*spur + .11*Math.cos(34*u + 3*hollow));
+          const timber = smooth(.26, .68, rill + .3*(fold - .5));
+          c.setHex(H.cols[0]).lerp(other.setHex(H.cols[1]), timber);
         } else {
           d = lerp(H.r[0], H.r[1], t);
           const n = .5 + .22 * Math.sin(3 * an + ph[0]) + .16 * Math.sin(7 * an + ph[1] + t * 2) + .1 * Math.sin(13 * an + ph[2]) + .06 * Math.sin(29 * an + ph[3] + t * 5);
@@ -9569,7 +9877,7 @@ function* buildScenery(T, details) {   // yields between its biggest parts: a fr
       for (let k=0;k<3;k++) {
         const d=2+rand()*4, angle=a+k*.58;
         const u=x+d*Math.cos(angle), v=z+d*Math.sin(angle);
-        if (!clearOf(u,v,edge+3) || wet(u,v,2) || (builtReach && !offBuilt(u,v,1.7))) continue;
+        if (!clearOf(u,v,edge+3) || wet(u,v,2) || (builtReach && !offBuilt(u,v,1.7)) || !offLane(u,v,2)) continue;
         shrubs.push([u,v,rand()*TAU,.65+1.45*rand(),rand()<.5?'imp_shrub1':'imp_shrub2']);
       }
     }
@@ -9663,7 +9971,7 @@ function* buildScenery(T, details) {   // yields between its biggest parts: a fr
     const age = (x, z) => .5 + .22 * Math.sin(.028*x + .018*z + phase) + .18 * Math.sin(.037*z - .014*x) + .1 * Math.sin(.074*x - .053*z);
     const seed = (x, z, kind, h) => {
       const scan = IMPOSTOR[kind], radius = h * scan.R / scan.h;
-      if (!clearOf(x, z, hw + 45) || !free(x, z, radius) || !offBuilt(x, z, radius)) return;
+      if (!clearOf(x, z, hw + 45) || !free(x, z, radius) || !offBuilt(x, z, radius) || !offLane(x,z,radius)) return;
       fringe.push([x, z, rand() * TAU, h, kind]);
     };
     for (const list of [L.pine, L.cone, L.broad]) for (let i = 0; i < list.length; i += 8) {
@@ -9698,6 +10006,38 @@ function* buildScenery(T, details) {   // yields between its biggest parts: a fr
         if (d < 156 && (VN.forest || rand() < .67)) {
           const spread = 3 + rand() * 6;
           seed(px - c*spread, pz - s*spread, rand() < .65 ? 'imp_shrub2' : 'imp_shrub1', 2.6 + rand() * 2.6);
+        }
+      }
+    }
+    // Field corners go to seed where the tractor cannot turn. Branch the
+    // windbreak along both edges, leaving open intervals between woodlots.
+    if (park) {
+      const coppice = rng(T.M*387+13), buds = [], start = fringe.length;
+      V.cells((x,z,d,inside)=>{
+        if (d<83 || d>260 || coppice()>(inside ? .025 : .016)*DENS) return;
+        const t = coppice()*TAU;
+        buds.push([x,z,Math.cos(t),Math.sin(t),false]);
+      });
+      for (const p of plots) {
+        if (p.wood || p.y<.1 || coppice()>.17*DENS) continue;
+        const [x,z]=toW(p.a0,p.b0);
+        if (Math.hypot(x-V.cx,z-V.cz)<V.ext+940) buds.push([x,z,ca,sa,true]);
+      }
+      for (let j=0;j<buds.length && fringe.length-start<2100*DENS;j++) {
+        if (!(j%14)) yield;
+        const next = j + Math.floor(coppice()*(buds.length-j));
+        [buds[next],buds[j]] = [buds[j],buds[next]];
+        const [x,z,c,s,corner] = buds[j];
+        const length=25+26*coppice(), tall=12+9*coppice(), fir=coppice()<.2;
+        const count = corner ? 16 : 23;
+        for(let k=0;k<count;k++) {
+          const u=(k+coppice())/count*2-1;
+          const a=length*u, b=(coppice()-.5)*(corner ? 15 : 33)*(1-.5*u*u);
+          const l=corner && a<0 ? b : a, w=corner && a<0 ? -a : b;
+          const tx=x+c*l-s*w, tz=z+s*l+c*w;
+          const kind = fir && coppice()<.77 ? 'imp_fir2' : coppice()<.55 ? 'imp_jac' : coppice()<.5 ? 'imp_broad1' : 'imp_broad2';
+          const h=tall*(1-.48*u*u)*(.7+.54*coppice());
+          seed(tx,tz,kind,h);
         }
       }
     }
@@ -9749,6 +10089,17 @@ function* buildScenery(T, details) {   // yields between its biggest parts: a fr
     g.add(fl); const flood = yield* floodMap(T, lamps, fixtures); T.stage.push(() => { fl.visible = TOD.t.night > 0; FLOOD.group = fl; flood(); }); }
   yield;
   props(PROP.canopy, M.steel, onGround(canopies), g);
+  if (aisleRails.length) {
+    const run = 4*tread/3, climb = 4*rise/3;
+    const tube = (len,r=.023) => new THREE.CylinderGeometry(r,r,len,6,1,true);
+    const rail = merge([
+      tube(.93).translate(0,.465,0),
+      tube(.93).translate(0,.465+climb,run),
+      tube(Math.hypot(run,climb)+.05).rotateX(Math.atan2(run,climb)).translate(0,.92+climb/2,run),
+      tube(.06,.066).translate(0,.03,0),tube(.06,.066).translate(0,.03+climb,run)
+    ]);
+    props(rail,M.steel,onGround(aisleRails),g,false);
+  }
   props(PROP.eave, M.steel, onGround(eaves), g);
   props(PROP.box, M.lamp, onGround(L.lamp), g, false); props(PROP.box, M.iron, onGround(L.iron), g, false); props(BIRD_GEO, M.bird, onGround(L.bird), g, false); props(PROP.box, M.pool, onGround(L.pool), g, false); props(PROP.disc, M.pool, onGround(L.basin), g, false);
   if (L.arc.length) props(districtOfficeEnvelope(), M.tower, onGround(L.arc), g);
@@ -9757,7 +10108,7 @@ function* buildScenery(T, details) {   // yields between its biggest parts: a fr
   yield;
   for (const [geo, mat, list] of [[PROP.box, M.built, L.paint], [PROP.box, M.door, L.door], [PROP.box, M.glaze, L.glaze], [PROP.box, M.steel, L.steel], [PROP.ibeam, M.steel, L.ibeam], [PROP.arm, M.steel, L.arm], [M.fanGeo, M.fan, L.fan], [M.fanGeo, M.crew, L.crew], [M.fanSitGeo, M.fanSit, tierSeats], [M.fanSitGeo, M.fanSit, L.fanSit], [M.fanGeo, M.walk, L.walk], [ROOF_GEO, M.roof, L.hip], [PROP.car, M.paint, L.car], [PROP.tent, M.paint, L.tent], ...(IMPOSTOR.imp_shrub1 ? [] : [[PROP.lump, mats.bush, L.lump]]),
     [TREE_GEO.trunk, mats.trunk, L.palm.map((v, k) => k % 8 === 7 ? 0xffffff : v)], [PROP.palm, M.frond, L.palm],
-    ...(yield* impostorLists(L, (x, z) => clearOf(x, z, edge + 4) && (!builtReach || offBuilt(x, z, 4)) ? (T.solid.push(hitCircle(x, z, 0.5, 0, 6)), true) : false, VN.hillside ? hillH : null)).map(([key, list]) => (key === NEAR.key && (nearList = list), (T.trees = T.trees || []).push(list), [M.impGeo[key], M[key], list])), ...Object.keys(YACHT).flatMap(t => [[PROP['yh_' + t], M.hull, L['yh_' + t]], [PROP['ys_' + t], M.deck, L['ys_' + t]]]), [PROP.box, M.tower, L.tower], [PROP.box, M.town, L.town], [PROP.box, M.block, L.block], [PROP.box, M.modern, L.modern], [PROP.disc, M.built, L.disc], [PROP.jet, M.steel, L.jet], [PROP.dome, M.built, L.dome]]) { if (list.length && mat.userData.want) want([mat.userData.want]); props(geo, mat, onGround(list), g, list !== tierSeats); yield; }
+    ...(yield* impostorLists(L, (x, z) => offLane(x,z,4) && clearOf(x, z, edge + 4) && (!builtReach || offBuilt(x, z, 4)) ? (T.solid.push(hitCircle(x, z, 0.5, 0, 6)), true) : false, VN.hillside ? hillH : null)).map(([key, list]) => (key === NEAR.key && (nearList = list), (T.trees = T.trees || []).push(list), [M.impGeo[key], M[key], list])), ...Object.keys(YACHT).flatMap(t => [[PROP['yh_' + t], M.hull, L['yh_' + t]], [PROP['ys_' + t], M.deck, L['ys_' + t]]]), [PROP.box, M.tower, L.tower], [PROP.box, M.town, L.town], [PROP.box, M.block, L.block], [PROP.box, M.modern, L.modern], [PROP.disc, M.built, L.disc], [PROP.jet, M.steel, L.jet], [PROP.dome, M.built, L.dome]]) { if (list.length && mat.userData.want) want([mat.userData.want]); props(geo, mat, onGround(list), g, list !== tierSeats); yield; }
   T.crowds = crowdSources(L.fan, L.fanSit, tierSeats);
   // Include the new crowns in the broadcast camera's line-of-sight test.
   if (L.palm.length) { T.palms = L.palm; (T.trees ??= []).push(T.palms); }
@@ -10087,19 +10438,49 @@ function buildBody(far, loftSection = loft) {
     for (let i = 0; i < pos.count; i++) {
       const x = pos.getX(i), z = pos.getZ(i), y = pos.getY(i);
       const r = ((x-.47)/.46)**4 + (z/.236)**4;
-      if (r < 1 && y > .4) pos.setY(i, y - .18*(1-smooth(.45,1,r)));
+      if (r < 1 && y > .4) pos.setY(i, y - (.18 + .095*smooth(.38,.58,x))*(1-smooth(.45,1,r)));
     }
     panel.computeVertexNormals();
+    // Reuse the recessed shell itself as the exposed carbon liner.
+    // A second shell a few mm above it flickers against the paint.
+    const shell=[], liner=[], ix=panel.index.array;
+    for(let i=0;i<ix.length;i+=3){
+      const a=ix[i], b=ix[i+1], c=ix[i+2];
+      const x=(pos.getX(a)+pos.getX(b)+pos.getX(c))/3;
+      const z=(pos.getZ(a)+pos.getZ(b)+pos.getZ(c))/3;
+      const inside=x>.075 && x<.907 && Math.abs(z)<.226 && pos.getY(a)+pos.getY(b)+pos.getY(c)>.89;
+      (inside?liner:shell).push(a,b,c);
+    }
+    panel.setIndex(shell);
+    if(liner.length){
+      const g=new THREE.BufferGeometry();
+      g.setAttribute('position',pos); g.setAttribute('normal',panel.attributes.normal);
+      g.setIndex(liner);
+      P.push([g,'carbon']);
+    }
   }
   { const lip = new THREE.CatmullRomCurve3([[.1,.63,.201],[.53,.644,.224],[.8,.654,.205],[.93,.654,.14],[.95,.65,0],
     [.93,.654,-.14],[.8,.654,-.205],[.53,.644,-.224],[.1,.63,-.201]].map(p=>new THREE.Vector3(...p)));
   P.push([new THREE.TubeGeometry(lip,far?14:44,.025,6),'carbon']); }
-  P.push([new THREE.BoxGeometry(.68,.12,.414).translate(.49,.495,0),'dark']);
-  P.push([new THREE.BoxGeometry(.073,.15,.35).translate(.85,.565,0),'dark']);
+  // The seat stops behind the wrists. At quarter lock the low hand
+  // sweeps through the footwell, 17 cm below the steering column.
+  P.push([new THREE.BoxGeometry(.34,.12,.392).translate(.32,.495,0),'dark']);
+  P.push([new THREE.BoxGeometry(.34,.06,.414).translate(.66,.381,0),'dark']);
+  const bulkhead=loftSection([[.919,.135,.409,.644,4,0],[.875,.169,.407,.64,4,0],
+    [.827,.164,.411,.618,4,.2],[.807,.105,.444,.601,3,.22]],16,2);
+  P.push([bulkhead.skin,'carbon'],[bulkhead.back,'carbon']);
   if (!far) {
+    // Padded side rails and the quick-release collar on the column.
+    const bolster=loft([[.85,.016,.523,.626,3,0],[.773,.021,.515,.632,4,0],
+      [.53,.023,.482,.625,4,0],[.385,.028,.488,.63,3,0]],12,2);
+    P.push([bolster.skin.translate(0,0,.207),'dark',true],
+      [rod([.81,.595,0],[.78,.601,0],.046),'carbon'],
+      [rod([.782,.601,0],[.769,.604,0],.041),'ti'],
+      [rod([.522,.617,.184],[.775,.625,.187],.004),'carbon',true]);
+    for(const x of [.586,.752])P.push([rod([x,.58,.189],[x,.58,.181],.006),'ti',true]);
     P.push([rod([1.48,.61,0],[1.48,.764,0],.003),'dark']);
     P.push([rod([1.48,.578,0],[1.48,.628,0],.009),'ti']);
-    P.push([rod([.84,.564,0],[.72,.584,0],.029),'ti']);
+    P.push([rod([.84,.592,0],[.72,.614,0],.029),'ti']);
   }
   // Mirrors: an aerofoil-shaped housing round a 150 x 50 mm glass (the rule-book minimum) facing back, so from the chase
   // camera you see the sky in them. Two stalks, one to the cockpit side and one down to the sidepod with its vane.
@@ -10137,7 +10518,7 @@ function buildBody(far, loftSection = loft) {
     P.push([rod([-2.448,.88,.031],[-2.531,.925,.031],.007),'ti',true]);
   }
   // Headrest: padded wings either side of the helmet and a cushion behind it, as the rules require round the cockpit.
-  for (const z of [0.17, -0.17]) P.push([loftSection([[0.62, 0.015, 0.6, 0.64, 2, 0], [0.5, 0.045, 0.6, 0.7, 3, 0], [0.12, 0.05, 0.6, 0.72, 3, 0], [0.05, 0.04, 0.6, 0.7, 3, 0]], 16, 2).skin.translate(0, 0, z), 'dark']);
+  for (const z of [0.17, -0.17]) P.push([loftSection([[0.535, 0.015, 0.59, 0.64, 2, 0], [0.46, 0.045, 0.6, 0.7, 3, 0], [0.12, 0.05, 0.6, 0.72, 3, 0], [0.05, 0.04, 0.6, 0.7, 3, 0]], 16, 2).skin.translate(0, 0, z), 'dark']);
   P.push([new THREE.BoxGeometry(0.08, 0.13, 0.3).translate(0.08, 0.66, 0), 'dark']);
   P.push([new THREE.BoxGeometry(0.03, 0.06, 0.12).translate(-2.33, 0.31, 0), 'lamp']);
   return bake(P);
@@ -10919,57 +11300,230 @@ function paintOf(color) {   // race liveries are deep and saturated: the band's 
   const hsl = new THREE.Color(color).getHSL({});
   return hsl.s < 0.2 ? new THREE.Color(color) : new THREE.Color().setHSL(hsl.h, Math.max(hsl.s, 0.8), Math.min(hsl.l, 0.42));   // white, silver and black stay as they are
 }
-// The close view can see the driver steering. Bake the grips, switches,
-// paddles and gloves into one mesh. Only the shift lights change colour.
+// The rigid grip, stitched palm and five bent digits share a draw.
+// Each sleeve pivots at its own wrist. Dimensions below are in mm.
 function steeringRig() {
-  const parts = [], leds = [], black = 0x171a20, steel = 0x81858b;
+  const parts = [], leds = [], cloth = {}, ink = 0x171922, steel = 0x81858b;
+  const chalk = 0xe0dfd6, ash = 0x515765, welt = 0x95989a, red = 0xdb3a22;
   const box = (x,y,z,l,h,w) => new THREE.BoxGeometry(l,h,w).translate(x,y,z);
-  const button = (y,z,r,face) => {
-    parts.push([rod([-.021,y,z],[-.027,y,z],r),steel],
-               [rod([-.027,y,z],[-.031,y,z],r*.73),face]);
-  };
-  parts.push([box(0,.005,0,.042,.125,.19),black],
-    [box(-.023,.021,0,.006,.07,.112),0x030608],
-    [box(0,.075,0,.03,.018,.136),black]);
-  for (const side of [-1,1]) {
-    const z = side*.114;
-    parts.push([box(.035,.01,z,.009,.118,.065),steel],
-      [rod([0,-.056,z],[0,.066,z],.017),black],
-      [box(0,.055,z*.86,.036,.026,.037),black],
-      [box(0,-.048,z*.86,.036,.026,.037),black]);
-    const glove=(x,y,w,h,d,tint)=>parts.push([new THREE.SphereGeometry(1,12,8).scale(w,h,d).translate(x,y,z),tint]);
-    glove(-.025,-.01,.053,.059,.041,0x262933);
-    glove(-.054,-.025,.032,.044,.039,0xbbbdba);
-    glove(-.04,.016,.035,.022,.046,0x40434d);
-    for(let i=0;i<3;i++) button(.048-i*.027,z*.65,.008,[0xff3420,0x15be89,0xf5bf32][side<0?i:2-i]);
-    button(-.033,z*.32,.016,0x1f4791);
-    for(let i=0;i<5;i++) parts.push([box(-.027,.043-i*.01,z*.27,.002,.004,.018+.002*i), i===0?0x60bcb3:steel]);
+  const dial = (x,y,z,r,h,rim=r) => new THREE.CylinderGeometry(r,rim,h,16).rotateZ(Math.PI/2).translate(x,y,z);
+  const face = (pts,d,x) => plate(pts,d).rotateY(-Math.PI/2).translate(x,0,0);
+  // Sweep elliptical cross sections along each finger. The outward
+  // normal follows the bend, keeping the stitched seam on the back.
+  function sew(rings, seam, side=1) {
+    const N=16, pos=[], uv=[], idx=[], line=[];
+    const path=rings.map(([x,y,z])=>new THREE.Vector3(x,y,z));
+    rings.forEach(([, , ,h,w,dye],i)=>{
+      const tangent=path[Math.min(i+1,path.length-1)].clone().sub(path[Math.max(0,i-1)]).normalize();
+      const out=new THREE.Vector3(-tangent.z,0,tangent.x).normalize();
+      const up=out.clone().cross(tangent);
+      for(let j=0;j<N;j++){
+        const a=j*TAU/N, c=Math.cos(a), s=Math.sin(a);
+        const p=path[i].clone().addScaledVector(out,w*c).addScaledVector(up,h*s);
+        // Finger pads flatten on the rubber grip. Keep the back of
+        // each knuckle round while conforming only the contact patch.
+        const radial=Math.hypot(p.x,p.z-116);
+        if(radial<16.5){
+          p.x*=16.5/radial;
+          p.z=116+(p.z-116)*16.5/radial;
+        }
+        pos.push(p.x,p.y,p.z);
+        // The grippy palm is dark. A narrow grey welt separates it
+        // from the fabric back and the folded sides catch less light.
+        uv.push(c*side<-.34 ? ink : c*side<.04 ? ash : dye, .55+.45*c*c);
+        if(j===(side===1?2:6)) line.push(p);
+        if(i){
+          const k=i*N+j, next=i*N+(j+1)%N;
+          idx.push(k-N,k,next-N,next-N,k,next);
+        }
+      }
+    });
+    const g=new THREE.BufferGeometry();
+    g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));
+    g.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));
+    g.setIndex(idx); g.computeVertexNormals();
+    parts.push([g,cloth,true]);
+    if(seam) parts.push([new THREE.TubeGeometry(new THREE.CatmullRomCurve3(line),rings.length*2,.82,5),seam,true]);
   }
-  for(let i=0;i<15;i++) leds.push([box(-.017,.075,.008*(i-7),.005,.005,.005),i]);
-  function colored(parts,mat) {
-    const {geo,keys}=bake(parts), color=new THREE.Float32BufferAttribute(new Float32Array(3*geo.attributes.position.count),3);
+  sew([[-100,-12,130,.1,.1,ink],[-95,-12,130,19,18,ink],[-88,-11,131,29,26,ink],
+       [-80,-9,131,32,27,ink],[-78,-9,131,33,27,red],
+       [-74,-8,132,33,27,red],[-72,-8,132,32,27,ink],[-67,-6,133,32,26,ink],
+       [-60,-4,134,35,26,chalk],[-46,0,136,41,25,chalk],[-34,2,137,44,24,chalk],
+       [-21,3,137,46,22,welt],[-11,3,138,43,18,ink],[-3,3,139,40,11,ink],[1,3,140,37,.1,ink]],ash);
+  // The index and middle fingers reach the paddle. The shorter little
+  // finger hooks around the lower grip. Each has a separate knuckle.
+  for(const [y,r,reach] of [[36,12,28],[12,12,31],[-11,11.5,29],[-32,10,25]]){
+    sew([[-29,y-2,143,r,11,ash],[-19,y,145,r+1,13,chalk],
+         [-10,y+1,143,r,13,chalk],[-4,y+1,143,r-1,11,welt],
+         [0,y+1,144,r,12,chalk],[reach*.55,y+1,139,r,11,chalk],
+         [reach*.75,y,135,r-1,10,ash],[reach*.88,y,129,r,11,ink],
+         [reach,y,115,r-1,10,ash],[reach-2,y,105,r-2,9,ink],
+         [reach-8,y,99,r-3,8,ink],[reach-14,y,97,.1,.1,ink]],ash);
+  }
+  // The opposed thumb comes across the driver's side of the grip.
+  sew([[-74,-8,128,17,13,ink],[-63,3,124,23,17,ink],[-46,14,120,23,18,ash],
+       [-35,24,117,19,18,chalk],[-29,30,108,16,16,chalk],[-29,31,100,13,13,ash],
+       [-31,30,93,13,13,chalk],[-29,26,86,12,12,chalk],[-28,22,81,8,9,ash],
+       [-27,20,78,.1,.1,ink]],ash,-1);
+
+  const shape=[[-91,47],[-71,72],[-57,77],[57,77],[71,72],[91,47],
+    [94,-36],[73,-63],[40,-67],[-40,-67],[-73,-63],[-94,-36]];
+  parts.push([face(shape,32,0),ink],[face(shape,2,-17),0x303339],
+    [box(-19,24,0,4,64,106),ink],[box(-21.4,24,0,1,57,99),0x030608],
+    [box(-18,66,0,4,13,122),ink],[dial(28,0,0,29,25),steel]);
+  parts.push([new THREE.CylinderGeometry(16.5,16.5,107,24).translate(0,1.5,116),ink,true],
+    [box(0,54,99,32,16,46),ink,true],[box(0,-49,98,32,16,46),ink,true],
+    [face([[30,31],[62,47],[128,46],[132,11],[125,-38],[67,-36]],5,42),0x41474c,true],
+    [rod([24,0,53],[44,0,68],8),steel,true]);
+  for(const side of [-1,1]){
+    for(let i=0;i<3;i++){
+      const z=side*(64+i*3), y=44-i*24;
+      const tint=[0xff4727,0x26c899,0xfcbd2e][side<0?i:2-i];
+      parts.push([dial(-20,y,z,9,5,10),ink],[dial(-23,y,z,7.8,2),steel],[dial(-26,y,z,6.3,5,7),tint]);
+    }
+    for(const y of [-44,57]) parts.push([dial(-19,y,side*58,3,3),steel],[dial(-21,y,side*58,1.5,2),ink]);
+  }
+  for(let d=-1;d<=1;d++){
+    const z=39*d,y=-30+4*Math.abs(d);
+    parts.push([dial(-20,y,z,18,4),ink],[dial(-25,y,z,11,10,12),d<0?red:d?0x1565aa:steel]);
+    for(let j=0;j<12;j++){
+      const a=j*TAU/12;
+      parts.push([box(-23,0,0,1,4,1.5).rotateX(a).translate(0,y+15*Math.cos(a),z+15*Math.sin(a)),j===0?red:chalk]);
+    }
+    parts.push([box(-31,0,0,4,21,6).rotateX(d*1.08-.3).translate(0,y,z),ink],
+      [dial(-33,y,z,2,1),chalk]);
+  }
+
+  // A single unlit vertex buffer holds the LEDs, gear, speed and
+  // pedal traces. Only upload it when a segment actually changes.
+  const light=(x,y,z,h,w,a=0)=>leds.push([new THREE.PlaneGeometry(w,h).rotateY(-Math.PI/2).rotateX(a).translate(x,y,z),leds.length]);
+  for(let i=0;i<15;i++) light(-20.5,66,(i-7)*8,6,6);
+  const digit=(z,s)=>{
+    for(const [y,x,h,w] of [[2,0,.57,1.9],[1,1,1.8,.54],[-1,1,1.8,.54],[-2,0,.57,1.9],
+                            [-1,-1,1.8,.54],[1,-1,1.8,.54],[0,0,.57,1.9]]) light(-22.3,25+y*s,z+x*s,h*s,w*s);
+  };
+  digit(0,9);
+  light(-22.15,25,0,39,4.5,-.46); // neutral
+  for(let i=0;i<3;i++) digit(-41+9*i,2.95);
+  for(let i=0;i<12;i++) light(-22.3,9+6*(i%6),i<6?27:39,4,9);
+  light(-22.05,24,0,56,98); // LCD black level behind the lit segments
+  // Bake the twill, interlocked cuff print and sleeve piping once.
+  // The top half wraps the arm. The bottom covers the wheel and hands.
+  function textile() {
+    const pixels=new Uint8Array(512*512*4);
+    let seed=19;
+    for(let j=0;j<512;j++)for(let i=0;i<512;i++){
+      const x=i*280/512-260, y=Math.abs(j-384)*.5, row=(i+j)&3;
+      seed=(Math.imul(seed,1664525)+1013904223)>>>0;
+      let dye=.89+.15*(seed/4294967296-.5) + (row<2?.06:-.06);
+      if(j>=256){
+        const badge=Math.abs(y-31);
+        const slash=x+.7*badge;
+        if(x>=-59 && x< -31 && badge<16 && slash>=-49 && slash< -32 && (slash+49)%7<4.8) dye*=.025;
+        if(x> -30){
+          // The reinforced patch over the wrist follows the hand.
+          // Two elastic channels take up slack where the driver bends it.
+          const rim=x+.35*badge;
+          if(rim>4 || rim< -12 || badge>20) dye*=.3;
+          if(Math.abs(rim+9)<.6 || Math.abs(rim-2)<.6) dye*=j%7<5 ? .15 : .75;
+          if(x< -14) dye*=.72+.23*Math.cos(x*1.7);
+        }else if(x< -82){
+          if(badge<2.4 || Math.abs(badge-9)<.6) dye*=.1;
+          if(Math.abs(badge-5)<.65 && i%7<5) dye*=.25;
+          const fold=Math.sin(.176*x+y*.06)+.34*Math.sin(.39*x-y*.18);
+          dye*=.8+.16*fold;
+        }else if(Math.abs(x+33)<.65 || Math.abs(x+57)<.65) dye*=i%2?.78:.38;
+      }
+      const at=(j*512+i)*4;
+      pixels[at]=pixels[at+1]=pixels[at+2]=Math.min(255,dye*255);
+      pixels[at+3]=255;
+    }
+    const map=new THREE.DataTexture(pixels,512,512);
+    map.generateMipmaps=true; map.minFilter=THREE.LinearMipmapLinearFilter;
+    map.magFilter=THREE.LinearFilter; map.needsUpdate=true;
+    return map;
+  }
+  function colored(parts,mat,suit=false) {
+    const {geo,keys}=bake(parts), {position,uv}=geo.attributes;
+    const color=new THREE.Float32BufferAttribute(new Float32Array(3*position.count),3);
     geo.setAttribute('color',color);
+    geo.scale(.001,.001,.001);
     const swatch=new THREE.Color();
     for(const g of geo.groups){
-      swatch.setHex(keys[g.materialIndex]);
-      for(let j=g.start;j<g.start+g.count;j++)color.setXYZ(geo.index.getX(j),swatch.r,swatch.g,swatch.b);
+      const dye=keys[g.materialIndex];
+      for(let j=g.start;j<g.start+g.count;j++){
+        const i=geo.index.getX(j);
+        if(dye===cloth) swatch.setHex(uv.getX(i)).multiplyScalar(uv.getY(i));
+        else swatch.setHex(dye);
+        color.setXYZ(i,swatch.r,swatch.g,swatch.b);
+      }
+    }
+    if(mat.map) for(let i=0;i<position.count;i++){
+      const x=position.getX(i), y=position.getY(i), z=position.getZ(i);
+      if(suit) uv.setXY(i,(.26+x)/.28,.5+Math.atan2(Math.abs(y),z)/TAU);
+      else uv.setXY(i,.5+z*2.8+x*1.2,.25+y*2.65);
     }
     return new THREE.Mesh(geo,mat);
   }
-  const wheel=colored(parts,new THREE.MeshStandardMaterial({vertexColors:true,roughness:.63}));
+  const wheel=colored(parts,new THREE.MeshStandardMaterial({vertexColors:true,map:textile(),roughness:.76}));
+  wheel.receiveShadow=true;
   const strip=colored(leds,new THREE.MeshBasicMaterial({vertexColors:true}));
-  wheel.position.set(.721,.602,0);
+  wheel.position.set(.721,.614,0);
+  wheel.rotation.set(0,0,-.18,'ZXY');
   wheel.add(strip);
-  let count=-1;
-  wheel.userData.setRevs=rpm=>{
-    const n=clamp(Math.floor((rpm-9300)/200),0,15);
-    if (count===n) return;
-    const g=strip.geometry, color=g.attributes.color;
-    for(const group of g.groups){
-      const k=group.materialIndex, v=k<n ? 4 : .01;
-      for(let j=group.start;j<group.start+group.count;j++)color.setXYZ(g.index.getX(j),k<5?.08:v,k<5?v:.04,k>=10?v:.02);
+  // The wrist follows the grip, but the elbow stays alongside the seat.
+  // Both forearms share one suit mesh with a gathered wrist and cuff.
+  const sleeve=colored([
+    [loft([[19,3,-5,5,2,0],[12,22,-23,23,2,0],[0,28,-29,29,2,0],[-11,31,-31,31,2,0],
+           [-13,32,-32,32,2,0],[-16,30,-30,30,2,0],[-18,32,-32,32,2,0],[-20,31,-31,31,2,0],
+           [-26,34,-34,34,2,0],[-29,32,-32,32,2,0],[-31,32,-32,32,2,0]],16,2).skin,0x676b73],
+    [loft([[-30,32,-32,32,2,0],[-69,39,-39,39,2,0],[-77,41,-41,41,2,0],[-80,39,-39,39,2,0]],16,2).skin,ink],
+    [loft([[-31,33,-33,33,2,0],[-36,35,-35,35,2,0],[-59,39,-39,39,2,0]],16,2).skin,chalk],
+    [dial(-65,0,0,40,4),red],
+    [loft([[-76,38,-38,38,2,0],[-84,43,-43,43,2,0],[-95,40,-40,40,2,0],
+           [-104,44,-44,44,2,0],[-115,42,-42,42,2,0],[-134,44,-40,44,2,0],
+           [-143,42,-42,39,2,0],[-151,45,-43,46,2,0],[-184,42,-42,42,2,0],
+           [-239,37,-36,36,2,0],[-255,.1,-.1,.1,2,0]],16,2).skin,0x303642]
+  ],wheel.material,true);
+  sleeve.receiveShadow=true;
+  const arms=[sleeve,sleeve.clone()];
+  arms.forEach((arm,i)=>{ arm.position.set(-.075,-.009,i?.131:-.131); wheel.add(arm); });
+  const axis=new THREE.Vector3(-1,0,0), elbow=new THREE.Vector3(), inverse=new THREE.Quaternion();
+  const digits=[63,6,91,79,102,109,125,7,127,111];
+  let last=-1;
+  wheel.userData.setRevs=(rpm,c)=>{
+    // Progressive rack keeps the forearms from winding through each
+    // other at parking lock. Around centre the ratio remains 10.5.
+    wheel.rotation.x=2.8*Math.tanh(3.75*c.steer);
+    inverse.copy(wheel.quaternion).invert();
+    for(let i=0;i<2;i++){
+      const arm=arms[i], side=i?1:-1;
+      elbow.set(-.248,-.136,side*.132).applyQuaternion(inverse).sub(arm.position);
+      arm.scale.x=elbow.length()/.231;
+      arm.quaternion.setFromUnitVectors(axis,elbow.normalize());
     }
-    color.needsUpdate=true; count=n;
+    const n=clamp(Math.floor((rpm-9300)/200),0,15), speed=Math.round(Math.abs(c.vx)*3.6);
+    const gear=c.vx<-.5 ? 10 : phase==='countdown' && c.box!=='clutch' ? 0 : c.gear||0;
+    const gas=Math.round((c.thr||0)*6), brake=Math.round((c.bp||0)*6);
+    const key=((((speed*11+gear)*16+n)*7+gas)*7+brake);
+    if(last===key) return;
+    const g=strip.geometry, color=g.attributes.color;
+    const mask=gear===10?80:gear?digits[gear]:182;
+    for(const group of g.groups){
+      const k=group.materialIndex;
+      let r=.001,b=.003,v=.002;
+      if(k<15){
+        if(k<n){r=k<5?.08:4; v=k<5?4:.04; b=k>=10?4:.02;}
+      }else if(k<23){
+        if(mask&(1<<(k-15))){ r=2.2; v=2.4; b=2.1; }
+      }else if(k<44){
+        const value=Math.floor(speed/10**Math.floor((43-k)/7));
+        if((value || k>=37) && (digits[value%10]&(1<<((k-23)%7)))){ r=.85; v=1.8; b=2.1; }
+      }else if(k<50){ if(k-44<brake) r=2; }
+      else if(k<56 && k-50<gas) v=1.6;
+      for(let j=group.start;j<group.start+group.count;j++)color.setXYZ(g.index.getX(j),r,v,b);
+    }
+    color.needsUpdate=true; last=key;
   };
   return wheel;
 }
@@ -12318,7 +12872,15 @@ if (isTouch) addEventListener('pointerdown', e => {
   else setDevice('touch');
 });
 addEventListener('pagehide', stopFeel);
-const CAM_NAMES = ['Chase camera', 'T-cam', 'Far chase'];
+const CAM_NAMES = ['Chase camera', 'T-cam', 'Far chase', 'Visor', 'Aerial'];
+const onboardView = () => camMode === 1 || camMode === 3;
+const aerial = { height: 72, target: 72 };
+canvas.addEventListener('wheel', e => {
+  if (camMode !== 4 || !phaseIs('racing','countdown') || e.ctrlKey) return;
+  e.preventDefault();
+  const dy = e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? innerHeight : 1);
+  aerial.target = clamp(aerial.target*Math.exp(.002*dy),22,185);
+}, { passive: false });
 // A stationary camera can pan without moving through barriers or the car.
 // Releasing the pointer, driving away or leaving the race ends the look.
 let pan = null;
@@ -15904,6 +16466,20 @@ function chasePose(dt, snap) {
   // A cut has no previous view. Reusing its velocity kicks the camera
   // on a short switch out of T-cam, and smears the track after a reset.
   snap = snap || !L.last || Math.hypot(c.x-L.last.x,c.z-L.last.z)>10;
+  if (camMode === 4) {
+    // Track the car along a broad arc. A spin must not swing the camera
+    // around the entire field in a fraction of a second.
+    const arc = angDiff(travel,camH)*follow(dt,1.55);
+    camH = snap ? travel : camH + clamp(arc,-dt,dt);
+    const h = aerial.height = lerp(aerial.height,aerial.target,snap || reducedMotion ? 1 : follow(dt,6));
+    const fx = Math.cos(camH), fz = Math.sin(camH);
+    const back = h*(STREET_VENUES.includes(track.venue) ? .46 : 1.42);
+    const pos = new THREE.Vector3(c.x-back*fx,c.y+h,c.z-back*fz);
+    const look = new THREE.Vector3(c.x+.27*h*fx,c.y,c.z+.27*h*fz);
+    L.last = {x:c.x,z:c.z};
+    camFov = 38;
+    return {pos,look,fov:camFov,rush:0,shutter:.3};
+  }
   camH = snap ? travel : camH + angDiff(travel, camH) * follow(dt, close ? 9 : 5);
   // Look into a bend only while travelling with the circuit. Ease out when
   // the driver spins or reverses, and never steer the camera with the assist.
@@ -15916,17 +16492,31 @@ function chasePose(dt, snap) {
   L.bend = lerp(L.bend,bend,ease);
   L.slope = lerp(L.slope,clamp(Math.tan(c.pitch || 0),-.15,.15),ease);
   const heading = camH + (far ? 0 : L.bend), fx=Math.cos(heading), fz=Math.sin(heading);
-  // Bolt the lens to the head above the airbox. Use exactly the body
-  // transform seen by the renderer, including its roll on a banked road.
-  if (camMode === 1) {
-    const body = carMesh.userData.body;
+  // Both mounts ride on the sprung mass. Only the visor turns with the
+  // driver. The head already follows lateral load, braking and steering.
+  if (onboardView()) {
+    const {body,head} = carMesh.userData, visor = camMode === 3;
     body.updateWorldMatrix(true, false);
-    const pos = new THREE.Vector3(.014, 1.04, -.081).applyMatrix4(body.matrixWorld);
-    const look = new THREE.Vector3(1, -.22, 0).transformDirection(body.matrixWorld);
-    const up = new THREE.Vector3(.22, 1, 0).transformDirection(body.matrixWorld);
+    const pos = new THREE.Vector3(.014, 1.04, -.081);
+    const down = visor ? .17 : .19;
+    const look = new THREE.Vector3(1, -down, 0), up = new THREE.Vector3(down, 1, 0);
+    if (visor) {
+      pos.set(.066,.161,-.052);
+      if (!reducedMotion) {
+        pos.applyQuaternion(head.quaternion);
+        // The eyes stabilise pitch and roll while tracking the apex.
+        const r = head.rotation, gaze = new THREE.Euler(.36*r.x,r.y,.32*r.z,'YXZ');
+        look.applyEuler(gaze); up.applyEuler(gaze);
+      }
+      pos.add(head.position);
+    }
+    pos.applyMatrix4(body.matrixWorld);
+    look.transformDirection(body.matrixWorld);
+    up.transformDirection(body.matrixWorld);
     L.last = null;
-    camFov = Math.max(49, Math.atan(.76/cam.aspect)*360/Math.PI);
-    return { pos, look: look.multiplyScalar(35).add(pos), up, fov: camFov, rush: 0 };
+    const minWidth = visor ? .85 : .79;
+    camFov = Math.min(115,Math.max(visor ? 68 : 58,Math.atan(minWidth/cam.aspect)*360/Math.PI));
+    return { pos, look: look.multiplyScalar(35).add(pos), up, fov: camFov, rush: 0, shutter: .34 };
   }
   // Speed (0 to 1) widens the lens: people judge their own speed from the edges streaming past at the sides of their
   // view, so a narrow view reads slow (Pretto 2009; SWOV), and a wider one raises perceived speed, the strongest effect
@@ -17121,11 +17711,12 @@ function frame(now) {
       if (fwd < -0.4 && car.vx > 5 && msgTimer <= 0) flash('Wrong way', true, 900);
       const time = placeCars();
       const pose = chasePose(dt);
-      if (camMode !== 1 && !reducedMotion && CAM_SHAKE.on && car.bump) {   // kerbs, grass and gravel jolt the camera; at speed it stays steady and the chassis chatters instead
+      const shake = (camMode === 0 || camMode === 2) && !reducedMotion && CAM_SHAKE.on;
+      if (shake && car.bump) {   // kerbs, grass and gravel jolt the camera; at speed it stays steady and the chassis chatters instead
         const a = car.bump * Math.min(1, Math.abs(car.vx) / 40) * 0.06, v = camShake(time);
         pose.pos.x += v[0] * a; pose.pos.y += v[1] * a; pose.look.y += v[3] * a * 0.5;
       }
-      if (!reducedMotion && CAM_SHAKE.on && camMode !== 1) {   // buffeting flat out, as DriveClub's chase cam: slow (1.5-4 Hz), a few cm and a quarter degree of roll, so far detail survives
+      if (shake) {   // buffeting flat out, as DriveClub's chase cam: slow (1.5-4 Hz), a few cm and a quarter degree of roll, so far detail survives
         const b = pose.rush * pose.rush, t = time, w = k => Math.sin(TAU * 1.7 * t + k) * 0.5 + Math.sin(TAU * 2.9 * t + 2 * k) * 0.3 + Math.sin(TAU * 4.1 * t + 3 * k) * 0.2;
         pose.pos.x += w(0) * 0.04 * b; pose.pos.y += w(1.3) * 0.03 * b; pose.roll = w(2.6) * 0.0045 * b;
       }
@@ -17343,10 +17934,9 @@ function placeCar(m, c0, time, slot) {
     ud.body.position.y += h * v[0]; ud.body.rotation.z += h * 0.25 * v[1]; ud.body.rotation.x += h * 0.15 * v[2];
   }
   if (c0 === car) {
-    steering.visible = camMode === 1 || cam.position.distanceToSquared(m.position) < 36;
+    steering.visible = onboardView() || cam.position.distanceToSquared(m.position) < 36;
     if (steering.visible) {
-      steering.rotation.x = c.steer * 10.5;
-      steering.userData.setRevs(motorRpm(c));
+      steering.userData.setRevs(motorRpm(c),c);
     }
   }
   if (c0 === car) { const turn = Math.abs(c.vx) / CARDIM.r / 120 / TAU; const k = !track.wx ? 0 : track.wx.tyre === TYRES.wet ? 2 : track.wx.tyre === TYRES.inter ? 1 : 0, T = TREAD[k], tm = carMats.tyre;

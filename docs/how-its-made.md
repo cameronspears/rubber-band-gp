@@ -48,7 +48,8 @@ A white arrow to your left or right means a car is close on that side. Two red a
 | Rewind (hold) | Backspace | Y | Rewind button |
 | Reset car | R | X | Pause → Reset car |
 | Braking line on or off | L | Left bumper in Automatic, D-pad up in manual modes | Pause menu |
-| Camera (chase, T-cam, far chase) | C | View, or right bumper in Automatic | Pause → Camera |
+| Camera (chase, T-cam, far chase, visor, aerial) | C | View, or right bumper in Automatic | Pause → Camera |
+| Aerial camera height | Scroll | | |
 | Sound on or off (volume in the pause menu) | M | | Pause menu |
 | Pause | Esc or P | Menu | Pause button |
 
@@ -344,7 +345,11 @@ Tried and dropped: brake discs that glow when hot. The heat model worked (discs 
 
 Press **C** for the T-cam. It sits on the airbox and tilts with the chassis. The lens stays fixed as you accelerate. We checked the framing against [Charles Leclerc's lap in Baku](https://www.youtube.com/watch?v=M56qZEbUL8Q). On WebGPU, the mirrors show nearby traffic as simplified shapes. The WebGL version uses reflections of the surroundings.
 
-Bring the car to a stop, then drag to look around. Let go to face forward again.
+**Visor** puts the lens just left of the driver's nose. The head turns into the corner and leans under braking. The wheel shows gear, speed, revs and pedal inputs. The gloves curl around the grips. The fingers keep their grip throughout the turn.
+
+**Aerial** follows the car from 72 meters up. Scroll to move between 22 and 185 meters. Stop the car and drag to look around in any view. Let go to face forward again.
+
+From high above, the game sometimes drew grass over the asphalt even though the road sat six centimeters higher. The WebGPU renderer now uses [reversed depth](https://developer.nvidia.com/blog/visualizing-depth-precision/) to keep distant surfaces separate.
 
 The chase cameras widen the view as you gain speed. The far camera’s field of view widens from 58° to 90° before it adjusts for braking or acceleration. It moves closer to keep the car in frame.
 

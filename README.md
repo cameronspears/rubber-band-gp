@@ -36,7 +36,7 @@ The game rendered the [4K title picture](textures/grid-storm.webp) on the starti
 
 ## What's new
 
-Press **C** for the onboard camera. It tilts with the car when you brake or hit a kerb. The front wheels make a sharper knock than the rears. Bring the car to a stop, then drag to look around.
+Press **C** to change cameras. In **Visor**, watch the driver turn the wheel and check the speed and gear on its display. In **Aerial**, scroll to change altitude. Stop the car and drag to look around.
 
 ![Onboard view from the blue car as the pack passes under a bridge at sunset on M-204](docs/onboard-m204.jpg)
 
@@ -82,7 +82,8 @@ Choose Club or Pro rivals in **Race setup**. Race at dawn, day, sunset or night,
 | Rewind (hold) | Backspace | Y | Rewind button |
 | Reset car | R | X | Pause → Reset car |
 | Braking line on or off | L | Left bumper in Automatic, D-pad up in manual modes | Pause menu |
-| Camera (chase, T-cam, far chase) | C | View, or right bumper in Automatic | Pause → Camera |
+| Camera (chase, T-cam, far chase, visor, aerial) | C | View, or right bumper in Automatic | Pause → Camera |
+| Aerial camera height | Scroll | | |
 | Look around when stopped | Drag with the mouse | | Drag the view |
 | Sound on or off (volume in the pause menu) | M | | Pause menu |
 | Pause | Esc or P | Menu | Pause button |
