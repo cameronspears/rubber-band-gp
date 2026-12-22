@@ -38,7 +38,7 @@ const E = run(selfThree(), [
      lap = { n:0, started:false, t:0, valid:true, secIdx:0, sectors:[null,null,null], bestSec:[null,null,null], curAt:new Float32Array(T.M) };
      return {car, race, lap, writes};
    }`
-].join('\n'), 'simulate, SIZES, setup, tap, rewindTiming, locate, raceStep, lapTick, respawn, snapshot, rewindStep, ROAD_Y, W, readInput, keys, input, wxInit, collide, CP, tyrePatch, surfaceOf, wheelContact, blindSpots, hud');
+].join('\n'), 'simulate, SIZES, setup, tap, rewindTiming, locate, raceStep, lapTick, respawn, snapshot, rewindStep, ROAD_Y, W, readInput, keys, input, wxInit, collide, CP, tyrePatch, surfaceOf, wheelContact, debrisStep, readSurface, blindSpots, hud');
 let checks = 0, failures = 0, decks = 0;
 const codes = process.argv.slice(3);
 for (const code of codes.length ? codes : ['m-204','s-573','l-53']) {
@@ -61,6 +61,23 @@ for (const code of codes.length ? codes : ['m-204','s-573','l-53']) {
     E.lapTick(dt,before);
   }
   function path(a,b) { for (let i=a; i<=b; i++) tick(i); }
+  // A loose stone belongs to the road until a wheel crosses it. Rewind
+  // must put it back and undo that wheel's grip loss, even across a seam.
+  restart();
+  {
+    const {race,car}=state;
+    Object.assign(car,between(1,0,0),{h:Math.atan2(T.TZ[1],T.TX[1]),vx:30,lat:0,sweep:.42});
+    const p=E.tyrePatch(T,car,Math.cos(car.h),Math.sin(car.h),1.9,-.8);
+    const patch={lat:p.lat,f:p.fraction,stone:true,t:0,lands:0,taken:Infinity};
+    race.loose[p.seg]=[patch];
+    E.snapshot();
+    const clean=E.readSurface(T,car).mu;
+    E.debrisStep(race,car,dt);
+    check(car.gritFL>0 && !car.gritFR && !car.gritRL && !car.gritRR &&
+      E.readSurface(T,car).muF<clean && patch.taken===dt,'stone missed the front left wheel');
+    race.t=dt; E.snapshot(); E.rewindStep();
+    check(!car.gritFL && patch.taken===Infinity,'rewind lost road debris');
+  }
   const short = E.tap(T, 8);
   check(short > 0 && short === E.tap(T, 1), 'a short steering tap changed between 30 and 240 fps');
   check(E.tap(T, 24) > 0, 'lost a steering tap during a 100 ms hitch');

@@ -907,7 +907,7 @@ const wake = () => { stillDraws = 24; };
 renderer.setPixelRatio(OUT_PR);
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
 const scene = new THREE.Scene();
-const cam = new THREE.PerspectiveCamera(55, 1, 0.5, 30000);
+const cam = new THREE.PerspectiveCamera(55, 1, 0.12, 30000);
 // What the finishing passes need to turn a depth sample back into view distance: -near for reversed depth, else the
 // logarithmic scale. DW_GLSL does the decoding.
 const DEPTH_K = REVZ ? -cam.near : Math.log2(cam.far + 1);
@@ -2501,6 +2501,7 @@ bigTex('textures/grass_card.webp', t => { t.colorSpace = THREE.SRGBColorSpace; t
   const m = lit(new THREE.MeshStandardMaterial({ roughness: 1, side: THREE.DoubleSide }), 'grasscard'), b = m.onBeforeCompile;
   m.onBeforeCompile = sh => { b(sh); Object.assign(sh.uniforms, GRASS.U, GROUND);
     sh.vertexShader = `attribute float aIdx; uniform sampler2D tGMask, tDist, tHgt; uniform vec4 uGWin, uDistWin, uHgtWin;
+      uniform float uTime, uCover; varying float vDry;
       float groundY(vec2 p) { vec2 t = (p - uHgtWin.xy) / uHgtWin.z, n = vec2(uHgtWin.w, textureSize(tHgt, 0).y), i = floor(t), f = t - i;   // the ground mesh's own two triangles per square (setLand), by hand: float textures don't filter everywhere
         if (any(lessThan(i, vec2(0.))) || any(greaterThanEqual(i + 1., n))) return 0.;
         float a = texture2D(tHgt, (i + .5) / n).r, b = texture2D(tHgt, (i + vec2(1.5, .5)) / n).r, c = texture2D(tHgt, (i + vec2(.5, 1.5)) / n).r, d = texture2D(tHgt, (i + 1.5) / n).r;
@@ -2523,19 +2524,29 @@ bigTex('textures/grass_card.webp', t => { t.colorSpace = THREE.SRGBColorSpace; t
         float bare = fr > 0. ? gmask(c) : max(max(gmask(c), gmask(c + dir)), gmask(c - dir));      // built on, or a card's end would be
         float ok = (1. - step(.04, bare)) * land;
         float tall = smoothstep(60., 110., dT + 30. * gh(floor(c / 40.)));                       // long grass only where the mowing stops
-        float s = ok * max(tall, fr) * (.75 + .5 * gh(cell + 9.7)) * fade, hgt = s * mix(.38, .2, fr * (1. - tall));
-        if (gl_InstanceID % 2 == 1) dir = fr > 0. ? mat2(.64, .77, -.77, .64) * dir : vec2(-dir.y, dir.x);   // pairs of cards cross, so a clump has body from any side (a fringe's at 50 degrees, to stay by its edge)
+        float low = .082*smoothstep(9.,21.,dT)*smoothstep(.48,.83,gh(cell+21.));
+        float hgt = ok * (.75 + .5 * gh(cell + 9.7)) * fade * (fr>0. ? mix(.16,.38,tall) : max(low,.38*tall));
+        // The root decides orientation. Instance numbers change as the camera moves.
+        if (mod(cell.x,2.)>0.) dir = fr > 0. ? mat2(.64, .77, -.77, .64) * dir : vec2(-dir.y, dir.x);
         float wf = mix(4., 2., fr);   // the strip's own 4:1 shape; a fringe tuft half as wide, or seen along the road it smears into a streak
         transformed = vec3(c.x + dir.x / .55 * position.x * hgt * wf, (position.y + .5) * hgt, c.y + dir.y / .55 * position.x * hgt * wf);
         transformed.xz += gn * (position.y + .5) * hgt * .55;   // leaning out over the edge
-        transformed.y += s > 0. ? groundY(c) : -10.;   // on the ground; cards with no grass go under it
+        transformed.y += hgt > 0. ? groundY(c) : -10.;
+        // A gust travels from the trees into the verge. Keep roots planted.
+        vec2 wind=vec2(15.,8.)/17.;
+        float phase=dot(c,wind)*.151, gust=.5+.5*sin(.91*uTime-phase);
+        float pulse=.18+.62*gust*gust+.20*sin(2.27*uTime+4.73*phase);
+        float bend=(.106+.224*uCover)*pulse;
+        transformed.xz+=wind*(bend*hgt*uv.y);
+        transformed.y-=.5*bend*bend*hgt*uv.y;
+        vDry=clamp(.35+.24*sin(.31*c.x+.13*c.y)*sin(.53*c.y-.24*c.x)+.45*(gh(cell+16.8)-.5)+.32*uSand,0.,1.);
         vGUv = vec2(uv.x * .35 * wf / 4. + gh(cell + 3.3) * .65, uv.y); vGRoot = uv.y;   // a random 42 cm stretch of the strip
         objectNormal = vec3(0., 1., 0.);`)
       .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\n objectNormal = vec3(0., 1., 0.);');
-    sh.fragmentShader = 'uniform sampler2D tGrass; varying vec2 vGUv; varying float vGRoot;\n' + sh.fragmentShader
+    sh.fragmentShader = 'uniform sampler2D tGrass; varying vec2 vGUv; varying float vGRoot, vDry;\n' + sh.fragmentShader
       .replace('#include <map_fragment>', `#include <map_fragment>
         vec4 gA = texture2D(tGrass, vGUv); if (gA.a < .5) discard;
-        diffuseColor.rgb = gA.rgb * vec3(.95, 1.25, 1.5) * (.6 + .4 * smoothstep(0., .6, vGRoot));`)   // matched to the turf's colour; roots in shade
+        diffuseColor.rgb = gA.rgb * mix(vec3(.81,1.16,1.39),vec3(1.68,1.27,.78),vDry*(.4+.6*vGRoot)) * (.6 + .4 * smoothstep(0., .6, vGRoot));`)   // matched to the turf's colour; roots in shade
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n normal = normalize((viewMatrix * vec4(0., 1., 0., 0.)).xyz);');   // both faces lit as the turf (three.js flips back faces)
   };
   m.customProgramCacheKey = () => 'grasscard';
@@ -5098,6 +5109,10 @@ function trackOK(T) {
   return true;
 }
 function kerbSide(T, i, sg) { return T.kerb[i] & (sg > 0 ? 1 : 2); }   // a kerb on the sg side of the road at sample i
+const KERB_PROFILE = [0, .18, 1.28, 1.5];
+function kerbCrown(T, i, side) {
+  return kerbSide(T, i, side) && kerbSide(T, (i + T.M - 1) % T.M, side) ? (T.venue === 'city' ? .054 : .03) : 0;
+}
 function simulate(seed, n, line) { const B = makeBand(seed, n); while (!B.settled) bandStep(B); return buildTrack(B, line); }
 // Record the same band the player requested, even when the road needs extra bridge work.
 function* prepSteps(seed, n) {
@@ -5191,11 +5206,11 @@ function strip(T, offs, yOff, vScale, inc, yAt) {
 function kerbStrip(T, side, starts) {
   const active = i => kerbSide(T, i, side);
   const inside = side * W / 2;
-  const pos = [], uv = [], widths = [0, .18, 1.28, 1.5];
+  const pos = [], uv = [];
   function vertex(k, column, dist) {
-    const t = widths[side > 0 ? column : 3 - column], offset = inside + side*t;
-    const raised = t > 0 && t < 1.5 && active(k) && active((k+T.M-1)%T.M);
-    pos.push(T.X[k]+offset*T.NX[k], T.E[k]+ROAD_Y+(raised ? (T.venue === 'city' ? .054 : .03) : 0), T.Z[k]+offset*T.NZ[k]);
+    const t = KERB_PROFILE[side > 0 ? column : 3 - column], offset = inside + side*t;
+    const rise = column === 1 || column === 2 ? kerbCrown(T, k, side) : 0;
+    pos.push(T.X[k]+offset*T.NX[k], T.E[k]+ROAD_Y+rise, T.Z[k]+offset*T.NZ[k]);
     uv.push(side > 0 ? t/1.5 : 1-t/1.5, dist/2);
   }
   for (let i=0;i<T.M;i++) if (active(i)) {
@@ -5998,6 +6013,14 @@ function fanGeo(sit) {
   // Crown and visor fold out of sight on bare heads.
   rings(0, 1, 3, 10, [[1.637,.11,.127],[1.705,.104,.122],[1.753,.072,.081],[1.768,.012,.012]]);
   rings(0, 1, 3, 8, [[1.62,.097,.081,.109],[1.636,.098,.082,.109]]);
+  // Body, telephoto barrel and flared hood. Rotate the rings to put the
+  // optical axis along +Z. The pose below brings the finder to the eye.
+  rings(0,1,6,8,[[1.50,.088,.057,.165],[1.61,.088,.057,.165]]);
+  const lens = part.length;
+  rings(.024,1,7,8,[[.18,.05,.05],[.346,.057,.057],[.385,.074,.074],[.489,.074,.074]]);
+  for (let i=lens*3;i<pos.length;i+=3) {
+    const depth=pos[i+1]; pos[i+1]=1.562-pos[i+2]; pos[i+2]=depth;
+  }
   if (sit) for (let i = 0; i < part.length; i++) if (mat[i] !== 1) pos[3*i+1] += dy;
   const g = new THREE.BufferGeometry().setIndex(idx);
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
@@ -6016,24 +6039,51 @@ const FAN_POSE = `
       p.yz = fanRot(p.yz-pivot,a)+pivot; n.yz = fanRot(n.yz,a);
     }
   }
-  void pose(inout vec3 p, inout vec3 n, float sit, float h, float crew, float turn, float raise, float beat) {
+  // A negative aim means no camera. Otherwise interpolate from chest to eye.
+  // Both hands solve for the same camera pose as the barrel.
+  vec3 grip(vec3 p, float aim, float pitch) {
+    return vec3(p.x,fanRot(p.yz-vec2(1.44,0.),pitch)+mix(vec2(1.06,.127),vec2(1.44,0.),aim));
+  }
+  void pose(inout vec3 p, inout vec3 n, float sit, float h, float crew, float turn, float raise, float beat, float aim, float pitch) {
     vMat = aMat; vH = h; vRest = p;
     float dy = -.37 * sit;
     if (aMat != 1.) vRest.y -= dy;
     float build = fract(h*17.3);
+    if (aMat >= 6. && aim < 0.) { p=vec3(0.,1.58+dy,0.); return; }
+    if (aim >= 0. && (aMat >= 6. || aPart > 1.5)) {
+      float tilt = mix(-.48,pitch,aim);
+      if (aMat >= 6.) {
+        p=grip(vRest,aim,tilt); n.yz=fanRot(n.yz,tilt);
+      } else {
+        float sd = aPart<2.5 ? -1. : 1.;
+        float ax = sd*mix(.198,.185,sit);
+        vec3 shoulder=vec3(ax,1.35,0.);
+        vec3 hand=grip(sd<0. ? vec3(-.077,1.546,.168) : vec3(.024,1.495,.322),aim,tilt);
+        vec3 delta=hand-shoulder, dir=normalize(delta), down=vec3(.72*sd,-1.,0.);
+        float a=(.276*.276-.347*.347+dot(delta,delta))/(2.*length(delta));
+        vec3 elbow=shoulder+a*dir+sqrt(max(0.,.276*.276-a*a))*normalize(down-dot(dir,down)*dir);
+        vec3 up=normalize(vRest.y<1.074 ? elbow-hand : shoulder-elbow);
+        vec3 forward=normalize(cross(vec3(1.,0.,0.),up));
+        mat3 basis=mat3(cross(up,forward),up,forward);
+        p=elbow+basis*(vRest-vec3(ax,1.074,0.)); n=basis*n;
+      }
+      p.y+=dy;
+    }
     if (aMat != 1.) {
-      p.y += (vRest.y-.84)*(.13*build-.065);
+      p.y += (p.y-dy-.84)*(.13*build-.065);
       p.x *= .87 + .22 * fract(h*6.8);
       p.z *= .88 + .26 * fract(h*6.8);
     }
-    if (aPart == 1.) {
+    if (aPart == 1. && aMat < 6.) {
       p.xz *= vec2(.84,.89);
       p.y += .18*(1.75-vRest.y)*smoothstep(1.41,1.46,vRest.y);
+      p.yz=fanRot(p.yz-vec2(1.44+dy,0.),pitch)+vec2(1.44+dy,0.);
+      n.yz=fanRot(n.yz,pitch);
     }
     if (aMat == 5. && h < .79 && crew < .5) { p=vec3(0.,1.58+dy,0.); return; }
     if (aMat == 4. && (fract(h*5.4) > .335 || crew > .5)) { p = vec3(0.,1.58+dy,0.); return; }
     if (aMat == 3. && h < .5 && crew < .5) { p = vec3(0.,1.62 + dy,0.); return; }
-    if (aPart > 1.5) {
+    if (aPart > 1.5 && aim < 0.) {
       float sd = aPart < 2.5 ? -1. : 1., shoulder = sd * mix(.198, .185, sit);
       float lift = raise * (sd < 0. && fract(h*9.) < .48 ? .08 : 1.);
       // Bend the forearm about the elbow, then rotate both around the shoulder.
@@ -6050,7 +6100,7 @@ const FAN_POSE = `
       p.xy = fanRot(p.xy-pivot, a)+pivot; n.xy = fanRot(n.xy, a);
     }
     if (aMat != 1.) {
-      float yaw = aPart == 1. ? turn : turn * mix(.47,.24,sit);
+      float yaw = aPart == 1. || aim>=0. ? turn : turn * mix(.47,.24,sit);
       p.x += .056 * sit * (p.y-.45)*sin(17.*h);
       p.xz = fanRot(p.xz,yaw); n.xz = fanRot(n.xz,yaw);
       float lean = (-.035 + .29*h) * sit + .042*sin(beat*.31);
@@ -6068,6 +6118,12 @@ const FAN_SURFACE = `
   vec4 fabric(float crew) {
     vec3 p = vRest; float h = vH, k = fract(h*7.13), j = fract(h*13.7);
     vec2 dx = dFdx(p.xy)*1.36, dy = dFdy(p.xy)*1.36;
+    if (vMat > 6.5) {
+      if (p.z>.488 && length(p.xy-vec2(.024,1.562))<.065) return vec4(.011,.034,.043,0.);
+      float white = step(.218,p.z)*(1.-step(.39,p.z))*step(.012,abs(p.z-.29));
+      return vec4(mix(vec3(.015),vec3(.65,.62,.56),white),0.);
+    }
+    if (vMat > 5.5) return vec4(.017,.018,.02,0.);
     vec3 skin = j < .24 ? vec3(.58,.35,.244) : j < .55 ? vec3(.41,.225,.136) : j < .78 ? vec3(.245,.115,.067) : vec3(.114,.054,.033);
     vec3 hair = k < .47 ? vec3(.017,.011,.009) : k < .78 ? vec3(.065,.029,.014) : vec3(.22,.13,.061);
     if (vMat > 4.5) return vec4(p.y > 1.61 ? vec3(.015) : vec3(.08,.072,.053),.48);
@@ -6129,15 +6185,21 @@ const FAN_SURFACE = `
 // for the actual sun and sky, and how much team colour each pixel takes.
 const FAN_STATE = `uniform vec4 uFanLook; uniform float uTime, uSit, uCrew, uWalk;
   varying vec3 vTint;
-  void reaction(vec3 io, mat3 im, out float h, out float turn, out float cheer, out float beat) {
-    h = fract(sin(dot(io.xz, vec2(12.9898,78.233)))*43758.55);
+  void reaction(vec3 io, mat3 im, out float h, out float turn, out float cheer, out float beat, out float aim, out float pitch) {
+    h = fract(sin(dot(io, vec3(12.9898,3.67,78.233)))*43758.55);
     vec3 toCar = uFanLook.xyz - io;
     float d = length(toCar.xz);
     vec3 local = transpose(im) * toCar;
     float watch = uFanLook.w * (1.-smoothstep(50.,160.,d));
-    turn = mix((h-.5)*.48, clamp(atan(local.x,local.z),-1.36,1.36),watch);
+    // Some photographers follow the approach along a straight. Don't aim
+    // through the stand at a car passing behind their backs.
+    float longShot = h<.023 ? 268.*smoothstep(.05,.3,local.z/max(d,1.)) : 0.;
+    aim = h<.09 && uCrew+uWalk<.5 ? uFanLook.w*(1.-smoothstep(49.+h*210.,109.+h*190.,d-longShot)) : -1.;
+    watch = max(watch,aim);
+    pitch = watch*clamp((toCar.y-1.05+.37*uSit)/max(4.,d),-.53,.3);
+    turn = mix((h-.5)*.48, clamp(atan(local.x,max(.5,local.z)),-1.36,1.36),watch);
     beat = uTime * (3.6+3.5*h) + h * 40.;
-    turn += .12 * sin(beat*.32 + h*7.);
+    turn += mix(.12,.008,max(0.,aim)) * sin(beat*.32 + h*7.);
     cheer = (1.-uCrew)*uFanLook.w*step(.32,h)*(1.-smoothstep(29.+17.*h,55.+25.*h,d)) * smoothstep(-.8,.48,sin(beat*.18+h*39.));
     #ifdef USE_INSTANCING_COLOR
       float dye = fract(h*23.31);
@@ -6150,18 +6212,18 @@ const FAN_STATE = `uniform vec4 uFanLook; uniform float uTime, uSit, uCrew, uWal
 const FAN_VERT = FAN_STATE + FAN_POSE + `
   void fan(vec3 pos, vec3 nor, out vec3 p, out vec3 n) {
     p = pos; n = nor; mat3 im = mat3(instanceMatrix);
-    float h, turn, cheer, beat;
-    reaction(instanceMatrix[3].xyz, im, h, turn, cheer, beat);
+    float h, turn, cheer, beat, aim, pitch;
+    reaction(instanceMatrix[3].xyz, im, h, turn, cheer, beat, aim, pitch);
     if (uWalk > .5) {
       float scale = length(im[0]), span = length(im[2]);
       float s = (1.15+.35*h)*uTime/span + h*7., phase = fract(s*.5), stride = sin(s*span*4.5);
-      pose(p,n,0.,h,0.,0.,0.,beat);
+      pose(p,n,0.,h,0.,0.,0.,beat,-1.,0.);
       stridePose(p,n,stride);
       p.y += abs(stride)*.03;
       if (phase >= .5) { p.xz = -p.xz; n.xz = -n.xz; }
       p.z = p.z*scale/span + .5-abs(phase*2.-1.); n.z *= span/scale;
     } else {
-      pose(p,n,uSit,h,uCrew,turn,cheer,beat);
+      pose(p,n,uSit,h,uCrew,turn,cheer,beat,aim,pitch);
       p.y += .095*(1.-uSit)*cheer*abs(sin(beat));
     }
   }
@@ -6200,7 +6262,10 @@ function fanAtlas(standing, seated) {
           float crew = step(24.,row);
           float h = crew > .5 ? (.375+.25*(row-24.)) : walking ? (row < 20. ? .375 : .625) : (floor(row/4.)+.5)*.25, wave = mod(row,4.);
           vec3 p = position, n = normal;
-          pose(p,n,sit,h,crew,0.,walking || crew > .5 ? 0. : min(wave*.55,1.),wave*2.8);
+          // Nobody in the first quarter cheers. Use those three spare rows
+          // for a photographer carrying, raising and bracing the camera.
+          float aim=row>=1. && row<=3. ? .5*(row-1.) : -1.;
+          pose(p,n,sit,h,crew,0.,walking || crew > .5 || aim>=0. ? 0. : min(wave*.55,1.),wave*2.8,aim,0.);
           if (walking) { stridePose(p,n,sin(wave*1.570796)); }
           if (row >= 16.) row += 16.;
           p.y -= 1.05 - sit*.18;
@@ -6249,11 +6314,11 @@ const CROWD_VERT = FAN_STATE + `
   varying vec2 vCell; varying vec3 vRight, vUp;
   vec3 crowdPoint() {
     mat3 im = mat3(instanceMatrix); vec3 io = instanceMatrix[3].xyz;
-    float h, turn, cheer, beat;
-    reaction(io,im,h,turn,cheer,beat);
+    float h, turn, cheer, beat, aim, pitch;
+    reaction(io,im,h,turn,cheer,beat,aim,pitch);
     float scale = length(im[0]), span = length(im[2]), travel = 0., lift = 0., reverse = 0.;
     float gesture = step(.28,cheer) + step(.8,cheer)*(1.+step(.0,sin(beat)));
-    float row = uSit*16.+4.*floor(h*4.)+gesture;
+    float row = uSit*16.+(aim>=0. ? 1.+floor(aim*2.+.5) : 4.*floor(h*4.)+gesture);
     if (uWalk > .5) {
       float s = (1.15+.35*h)*uTime/span + h*7., phase = fract(s*.5), stride = s*span*4.5;
       travel = .5-abs(phase*2.-1.); lift = abs(sin(stride))*.03;
@@ -6263,7 +6328,7 @@ const CROWD_VERT = FAN_STATE + `
     vec3 origin = vec3(0.,1.05-.18*uSit+lift,travel);
     vec3 toEye = isOrthographic ? vec3(viewMatrix[0].z,viewMatrix[1].z,viewMatrix[2].z) : normalize(cameraPosition-io-im*origin);
     vec3 local = transpose(im)*toEye;
-    float angle = atan(local.x/scale,local.z/span)-turn*mix(.47,.24,uSit)+reverse;
+    float angle = atan(local.x/scale,local.z/span)-turn*(aim>=0. ? 1. : mix(.47,.24,uSit))+reverse;
     float col = mod(floor(angle*1.27323954+.5),8.) + 8.*step(.49,toEye.y);
     vCell = (vec2(col,row)+uv)/vec2(16.,42.);
     vRight = normalize(vec3(toEye.z,0.,-toEye.x)+vec3(1e-6,0.,0.));
@@ -7491,7 +7556,7 @@ function* buildScenery(T, details) {   // yields between its biggest parts: a fr
   const rectClear = (x, z, yaw, sx, sz) => { const c = Math.cos(yaw), s = Math.sin(yaw), na = Math.ceil(sx / 3), nb = Math.ceil(sz / 3), pad = edge + Math.hypot(sx / na, sz / nb) / 2;
     for (let a = 0; a <= na; a++) for (let b = 0; b <= nb; b++) { const u = (a / na - 0.5) * sx, v = (b / nb - 0.5) * sz; if (!clearOf(x + c * u + s * v, z - s * u + c * v, pad)) return false; } return true; };
   const BOXY = new Set(['paint', 'door', 'glaze', 'steel']), GREEN = new Set(['pine', 'broad', 'palm', 'cone', 'lump']);   // boxes, told apart only by what they're made of; trees and hedges
-  let builtReach = null;   // set once the gravel, pits and tunnel are known (below)
+  let builtReach = null, publicSpace = null;   // set after grading, before placing the town
   let reachMax = 0;   // the deepest thing built beside the road (a run-off trap reaches 80 m): looking only 40 m out left trees standing in the far half of the deep ones
   const offBuilt = (x, z, rad) => { if (!reachMax) for (const side of builtReach) for (const v of side) reachMax = Math.max(reachMax, v); const R = Math.max(40, reachMax + 2) + rad;
     return T.gap(x, z, R, j => { const dx = x - T.X[j], dz = z - T.Z[j], l = dx * T.NX[j] + dz * T.NZ[j];
@@ -7508,6 +7573,7 @@ function* buildScenery(T, details) {   // yields between its biggest parts: a fr
     const foot = list === 'broad' && sy >= .95 ? 9.3 * sy : FOOT[list] * Math.max(sx, sz);   // a mature broadleaf is drawn as the jacaranda scan (IMP_USE): its crown spreads 9.3 m per unit of height scale
     if (BOXY.has(list) ? !rectClear(x, z, yaw, sx, sz) : !clearOf(x, z, edge + foot)) return false;
     if (list === 'car' && (!clearOf(x, z, hw + CAR_OFF) || inPits(x, z))) return false;
+    if (publicSpace && (BOXY.has(list) || list==='car') && !publicSpace(x,z,.55+(list==='car' ? foot : Math.hypot(sx,sz)/2))) return false;
     if (builtReach && (GREEN.has(list) || list === 'car' || list === 'tent') && !offBuilt(x, z, foot)) return false;   // nor parked or pitched on the service road
     L[list].push(x, y, z, yaw, sx, sy, sz, col);
     const S = T.solid;   // and whatever the car could reach is solid
@@ -7557,6 +7623,7 @@ function* buildScenery(T, details) {   // yields between its biggest parts: a fr
     if (!clearOf(x, z, edge + 0.3 * Math.max(1, h))) return;
     const u = r(), f = h * (0.94 + (u * 7.31 % 1) * 0.12);
     r() < 0.5 || r() < 0.5 || r();   // the draws the old head colour took: everything placed after a person keeps its spot
+    if (publicSpace && !publicSpace(x,z,.9)) return;
     (sit ? seats : own != null ? L.crew : L.fan).push(x, sit ? y - FAN.seat * f : y, z, yaw, f, f, f, col); T.solid.push(hitCircle(x, z, 0.3, y, y + 1.4 * f, 0.05)); };
   const face = (i, sg) => yawAt(i) + (sg > 0 ? Math.PI : 0);   // looking at the track from the sg side
   const box = (i, along, off, y, len, ht, dep, col, list = 'paint') => { const [x, z] = at(i, along, off); put(list, x, y, z, yawAt(i), len, ht, dep, col); };
@@ -7646,7 +7713,7 @@ function* buildScenery(T, details) {   // yields between its biggest parts: a fr
       canopies.push(x,top+5.13,z,stand.yaw+(sg<0?Math.PI:0),1,1,1,0xbac1c5);
     }
     for (let a = -19; a <= 19; a += 4.75) box(i, a, sg * (o + 3.6), top + 4.15, 0.22, 0.45, 11.4, 0x7a7f85, 'steel');   // roof rafters, seen from the track
-    if (nativeMode && VN.city) dressGrandstand(prints, L.steel, stand, at, T, top, clubs);
+    if (nativeMode) dressGrandstand(prints, L.steel, stand, at, T, top, clubs);
     // One foundation for people, concrete, seats, roof and collision shapes.
     for (const a of [-17,-11,-5,1,7,13,17]) for (const depth of [.75,6.5]) {
       const [x,z]=at(i,a,sg*(o+depth));
@@ -7683,7 +7750,7 @@ function* buildScenery(T, details) {   // yields between its biggest parts: a fr
       const i = wi(k), team = TEAM_COLS[(n >> 1) % TEAM_COLS.length];
       // Glazing, shutters, walls and roof all use the same datum as the
       // roof lights. Never re-level individual facade panels on a slope.
-      const plant = mark([L.paint, L.steel, L.fan, L.iron, L.glaze, L.door, eaves]);
+      const plant = mark([L.paint, L.steel, L.fan, L.crew, L.jet, L.iron, L.glaze, L.door, L.lamp, eaves]);
       // Keep the garage and shutter collision bounds. The workbench across an
       // open bay sits at the same threshold and all the equipment stays inside.
       const bay = (a, depth, y, w, h, d, color, list = 'paint') => {
@@ -7712,6 +7779,28 @@ function* buildScenery(T, details) {   // yields between its biggest parts: a fr
           bay(side * 2.45, 22.95, 3.83, .17, .1, 5.3, 0xcbd0d7, 'lamp');
         }
         bay(0, 21, 3.9, 8.9, .12, .2, 0xcbd0d7, 'lamp');
+        // A two-tier rack with a set per rail. Keep the wide rear pair
+        // together. Park against one cabinet and leave the central aisle open.
+        const side = n%2 ? 1 : -1, rack = 2.07*side;
+        for (const p of [-.82,.82]) bay(rack+p,21.35,.08,.05,1.88,.64,0x646973,'steel');
+        for (let row=0;row<2;row++) {
+          const y=.19+row*.88;
+          bay(rack,21.35,y,1.6,.066,.62,0x494d51,'steel');
+          for (let k=0;k<4;k++) {
+            const u=rack+side*[-.6,-.25,.12,.52][k], w=k<2 ? .306 : .38;
+            bay(u,21.35,y+.066,w,.716,.716,0x17191d,'jet');
+            bay(u,20.989,y+.39,w*.73,.074,.024,row ? 0xe0b52e : 0xe0dfde);
+          }
+        }
+        const shift = rng(T.M*839+n);
+        for (const a of [-side*1.13,-side*2.45,.38*side]) if (shift()<.8) {
+          const [x,z] = at(i,a,ps*(hw+21+shift()*.94));
+          L.crew.push(x,.08,z,face(i,ps)+(shift()-.5)*1.47,1,.94+.12*shift(),1,team);
+        }
+        // A monitor on a raised arm, turned toward the crew at the bench.
+        bay(-side*2.85,20.24,1.06,.07,.5,.08,0x494d51,'steel');
+        bay(-side*2.85,20.24,1.52,.73,.46,.075,0x18191e);
+        bay(-side*2.85,20.197,1.56,.66,.36,.018,0x415565,'glaze');
       }
       bay(0, 19.62, 4.6, 12.1, .52, 1.3, 0x23262b);
       bay(0, 18.94, 4.97, 12.1, .15, .07, team);
@@ -7723,7 +7812,7 @@ function* buildScenery(T, details) {   // yields between its biggest parts: a fr
       bay(0,17.58,5.29,11.94,1.04,.04,0x272e33,'iron');
       bay(0,17.58,6.33,12,.075,.09,0x98a2a8,'steel');
       for (const a of [-5.94,5.94]) bay(a,18.63,5.29,.06,1.1,2.1,0x41464b,'steel');
-      if (VN.city) {
+      {
         const visitors = rng(T.M*73+n);
         for (const a of [-4,-1,2,4.5]) if (visitors() < .67) {
           for (let k=0;k<2;k++) {
@@ -8014,12 +8103,14 @@ function* buildScenery(T, details) {   // yields between its biggest parts: a fr
     // Marshal posts: a white hut with a window band facing the track, an orange roof that overhangs it, and beside it the
     // light panel on a steel post that shows the flags, as along every F1 lap.
     for (let i = 20 + s * 35; i < T.M; i += 70) if (b.ok[i]) { const o = b.o[i] + 3.5;
+      const [hx,hz] = at(i,0,sg*o);
+      const hut = mark([L.paint,L.glaze,L.steel,T.solid]);
       box(i, 0, sg * o, 0, 2.4, 2.5, 2.4, 0xf2f2f2); box(i, 0, sg * (o - 1.21), 1.15, 2, 0.75, 0.04, 0xffffff, 'glaze'); box(i, 0, sg * (o - 0.15), 2.5, 2.9, 0.18, 3.1, 0xf28a1a);
       box(i, 1.9, sg * (o - 1.4), 0, 0.08, 2.4, 0.08, 0x9aa0a6, 'steel'); box(i, 1.9, sg * (o - 1.45), 2.2, 0.62, 0.62, 0.1, 0x202226, 'steel');
       info.push({ i, along: 1.9, off: sg * (o - 1.5), y: 2.9, w: 0.62, h: 0.46, text: String(Math.floor((i - 20) / 35) + 1), cap: 'POST', kind: 0 });   // its number, over the light panel
       // Window mullions, an approach-facing pane and a visor for the flag panel.
       // Directly instance these trims so they never enter the collision list.
-      if (T.street) {
+      {
         const trim = (list,a,d,y,w,h,t,col) => {
           const [x,z] = at(i,a,sg*(o+d));
           list.push(x,y,z,yawAt(i),w,h,t,col);
@@ -8028,12 +8119,27 @@ function* buildScenery(T, details) {   // yields between its biggest parts: a fr
         for(const a of [-1,0,1]) trim(L.steel,a,-1.24,1.1,.065,.86,.07,0x38414d);
         trim(L.steel,0,-1.24,1.07,2.17,.08,.18,0x465260);
         trim(L.steel,1.9,-1.52,2.82,.73,.055,.34,0x252a30);
+        // Radio whip, gutter and the contrasting frame of the access door.
+        trim(L.steel,-.9,.77,2.68,.032,1.38,.032,0x373942);
+        trim(L.steel,0,1.41,2.45,2.93,.08,.14,0x969fa3);
+        trim(L.steel,1.21,.37,0,.04,2.17,1.02,0x465260);
+        trim(L.paint,1.24,.37,0,.04,2.1,.9,0xe7e5df);
+        trim(L.glaze,1.27,.37,1.15,.03,.75,.64,0xffffff);
+        trim(L.steel,1.29,.65,.94,.05,.055,.17,0x393c40);
       }
+      ride({x:hx,z:hz,yaw:yawAt(i)},hut);
       // Its marshals, in orange overalls, watching from beside the hut (they turn to follow you but never cheer), and the
       // three 6 kg extinguishers every post must have (FIA Appendix H 2.3) in a row behind the hut. Their own random stream,
       // so nothing placed after them moves.
       for (const a of [-2.1, -2.9, 3.1]) { const [x, z] = at(i, a + (rm() - .5) * 0.4, sg * (o - 0.6 - rm() * 0.6)); person(x, 0, z, yawAt(i) + (sg > 0 ? Math.PI : 0) + (rm() - .5) * 0.6, 0.97 + rm() * 0.06, false, 0xf2661a, rm); }
-      for (const a of [-1.75, -1.5, -1.25]) box(i, a, sg * (o + 0.9), 0, 0.18, 0.6, 0.18, 0xc4161c); }
+      for (const a of [-1.96,-1.68,-1.4]) {
+        const [x,z] = at(i,a,sg*(o+.9));
+        if (!clearOf(x,z,edge+.2)) continue;
+        L.disc.push(x,0,z,yawAt(i),.088,.55,.088,0xc4161c,x,.31,z,yawAt(i),.089,.115,.089,0xeee5d6);
+        L.steel.push(x,.55,z,yawAt(i),.16,.08,.056,0x242327);
+        T.solid.push(hitCircle(x,z,.09,0,.63));
+      }
+    }
   });
   yield;
   g.children.forEach(m => { m.castShadow = true; m.receiveShadow = m.material !== M.fence; });   // the double-sided fence would shade itself in stripes
@@ -8173,6 +8279,47 @@ function* buildScenery(T, details) {   // yields between its biggest parts: a fr
   // corners, or else a bank of standing fans; a TV camera tower watches each of the first ten from beyond the apex.
   let nStand = 0, nBank = 0;
   const cranes = [];
+  // The carrier and all six collision boxes share the parking space's axes.
+  // Check both wheel tracks for a level pad and space for the hoist and mirrors.
+  function parkCrane(yaw, place) {
+    const [x,z] = place(0,0);
+    if (!free(x,z,6) || !rectClear(x,z,yaw,10,3)) return false;
+    const floor = T.groundAt(x,z);
+    for (const u of [-4.5,-2.48,1.1,4.9]) for (const v of [-1.3,1.3])
+      if (Math.abs(T.groundAt(...place(u,v))-floor) > .18) return false;
+    for (const s of T.solid) {
+      if ((s.x-x)**2+(s.z-z)**2 > (s.R+6)**2) continue;
+      for (let u=-4;u<=4;u+=2) if (contact(s,...place(u,0),1.8)) return false;
+    }
+    for (const [u,v,y,l,h,w] of [[0,0,0,9,1.1,2.5],[.6,0,1.1,7.6,1.3,2.5],[4,0,1.1,1.6,2.1,2.5],
+        [4.6,0,2.2,.5,.9,2.3],[-.6,.4,2.4,7.8,.7,.7],[-3.6,.4,2.4,1.4,1.5,1.5]]) {
+      T.solid.push(hitBox(...place(u,v),yaw,l/2,w/2,y,y+h));
+    }
+    cranes.push({yaw,place});
+    keep.push([x,z,6]);
+    return true;
+  }
+  function serviceBay(i,sg) {
+    const lane = svc[sg>0 ? 1 : 0];
+    if (!lane.on[i]) return false;
+    const offset = lane[i]+SVC.w/2;
+    const place = (u,v) => at(i,u,sg*(offset+v));
+    const [x,z] = place(0,0);
+    // A barrier can outlive the lane after grading. Follow the actual paving
+    // on both sides of the truck until past the bumper and clear of the gate.
+    for (const d of [-1,1]) {
+      let along = 0;
+      for (let k=1;k<=4 && along<6;k++) {
+        const j = wi(i+d*k);
+        if (!lane.on[j] || !lane.on[wi(j-1)]) return false;
+        const [a,b] = at(j,0,sg*(lane[j]+SVC.w/2));
+        if (Math.abs((a-x)*T.NX[i]+(b-z)*T.NZ[i]) > SVC.w/2-1.47) return false;
+        along = d*((a-x)*T.TX[i]+(b-z)*T.TZ[i]);
+      }
+      if (along<6) return false;
+    }
+    return parkCrane(yawAt(i),place);
+  }
   for (const [, ap] of apex.slice(0, 10)) {
     const sg = T.GS[ap], b = bars[sg > 0 ? 1 : 0];
     const o = b.o[ap] + SVC.from + SVC.w + 2, [sx, sz] = at(ap, 0, sg * (o + 4));   // behind the barrier, its debris fence, the marshals and the service road (FIA: spectators on the second line of protection)
@@ -8185,16 +8332,10 @@ function* buildScenery(T, details) {   // yields between its biggest parts: a fr
     }
     // A recovery crane waits behind the barrier before the six biggest stops, where cars end up: a mobile crane with
     // its boom stowed, parked on the service road behind the debris fence (recovery is by crane: FIA Appendix H 2.6).
-    if (cranes.length < 6) { const ki = wi(ap - 10), ko = b.o[ki] + SVC.from + SVC.w / 2, [kx, kz] = at(ki, 0, sg * ko);
-      if (b.ok[ki] && free(kx, kz, 6) && rectClear(kx, kz, yawAt(ki), 10, 3)) {
-        // Keep the six original contact volumes, including their individual clearance tests.
-        const yaw = yawAt(ki);
-        for (const [u,v,y,l,h,w] of [[0,0,0,9,1.1,2.5],[.6,0,1.1,7.6,1.3,2.5],[4,0,1.1,1.6,2.1,2.5],
-            [4.6,0,2.2,.5,.9,2.3],[-.6,.4,2.4,7.8,.7,.7],[-3.6,.4,2.4,1.4,1.5,1.5]]) {
-          const [x,z] = at(ki,u,sg*(ko+v));
-          if (rectClear(x,z,yaw,l,w)) T.solid.push(hitBox(x,z,yaw,l/2,w/2,y,y+h));
-        }
-        cranes.push([ki,ko,sg]); keep.push([kx, kz, 6]); } }
+    if (!T.street && cranes.length<6) for (let k=10;k<=30;k++) {
+      const i = wi(ap-k);
+      if (b.ok[i] && serviceBay(i,sg)) break;
+    }
     if (nBank >= 6 || T.stands.some(([x, z]) => Math.hypot(x - sx, z - sz) < 10)) continue;
     nBank++; const deep = 6 + r() * 12, inBank = i => b.ok[i] && Math.abs(lapGap(i, ap)) <= 20, sf = i => sg * (b.o[i] + SVC.from + SVC.w + 1);
     // A spectator fence 2 m tall, just behind the service road: everything in front of it is the marshals'.
@@ -8228,6 +8369,34 @@ function* buildScenery(T, details) {   // yields between its biggest parts: a fr
     return (h*(1-.25*smooth(f+w+300,f+w+1300,inl))+rock)*cut*smooth(110,300,V.distS(x,z)); };
   const occ = new Set(), cellsOf = (x, z, yaw, sx, sz, fn) => { const c = Math.cos(yaw), s = Math.sin(yaw), na = Math.ceil(sx / 2), nb = Math.ceil(sz / 2);
     for (let a = 0; a <= na; a++) for (let b = 0; b <= nb; b++) { const u = (a / na - 0.5) * sx, v = (b / nb - 0.5) * sz; if (fn(Math.floor((x + c * u + s * v) / 2) * 131071 + Math.floor((z - s * u + c * v) / 2)) === false) return false; } return true; };
+  // The pit exit pushes the fence well past a normal city pavement.
+  // Project its full width into each shop's local axes. Leave 6 m between
+  // the fence and the shop for fans, tables and walkers.
+  function frontage(mid,sg,len) {
+    const b = bars[sg>0 ? 1 : 0], n = Math.ceil(len/T.ds)+4;
+    let front = hw+12.5;
+    for (let k=-n;k<=n;k++) {
+      const j = wi(mid+k);
+      const [x,z] = at(j,0,sg*b.o[j]);
+      const dx=x-T.X[mid], dz=z-T.Z[mid];
+      if (Math.abs(dx*T.TX[mid]+dz*T.TZ[mid]) <= len/2+T.ds)
+        front = Math.max(front,sg*(dx*T.NX[mid]+dz*T.NZ[mid])+6);
+    }
+    return front;
+  }
+  // Check nearby stretches too. A long terrace can reach across the
+  // inside of a hairpin even when the building itself fits.
+  const boundary = bars.map((b,s)=>b.o.map((v,i)=>Math.max(v,builtReach[1-s][i])));
+  const radius = Math.max(...boundary[0],...boundary[1]);
+  if (T.street) publicSpace = (x,z,pad) => {
+    const R = radius+pad;
+    if (V.dist(x,z)>R+16) return true;
+    return T.gap(x,z,R,j=>{
+      const dx=x-T.X[j], dz=z-T.Z[j];
+      const side = dx*T.NX[j]+dz*T.NZ[j]>0 ? 1 : 0;
+      return dx*dx+dz*dz < (boundary[side][j]+pad)**2;
+    }) >= R;
+  };
   // A building is more than a box with windows painted on: what makes it read as built is what stands out of the wall
   // and throws a shadow on it. Town houses and city blocks get a stone plinth, a string course over the ground floor, a
   // cornice under the eaves; those facing the street (lvl 1: the frontage, 2: the row behind) get real balconies and
@@ -8372,7 +8541,10 @@ function* buildScenery(T, details) {   // yields between its biggest parts: a fr
   const walker = (x, z, yaw, len) => { if (DENS < 1 && rd() > DENS) return;   // phones: half the walkers
     const [ax, az] = [x - Math.sin(yaw) * len / 2, z - Math.cos(yaw) * len / 2], [bx, bz] = [x + Math.sin(yaw) * len / 2, z + Math.cos(yaw) * len / 2];
     if (!clearOf(ax, az, edge + 1) || !clearOf(bx, bz, edge + 1)) return;
-    rd(); const f = 0.94 + rd() * 0.12; L.walk.push(x, 0, z, yaw, f, f, len, shirt(rd)); };   // a block fan whose z scale is the stretch they walk
+    rd(); const f = 0.94 + rd() * 0.12, col = shirt(rd);
+    const steps = Math.ceil(len/2);
+    if (publicSpace) for (let i=0;i<=steps;i++) if (!publicSpace(lerp(ax,bx,i/steps),lerp(az,bz,i/steps),1.35)) return;
+    L.walk.push(x, 0, z, yaw, f, f, len, col); };   // a block fan whose z scale is the stretch they walk
   const yawOf = (tx, tz) => Math.atan2(-tz, tx);   // a box whose local x runs along (tx, tz)
   // The city beyond the frontage, laid out the way real ones are. Measured from OpenStreetMap (Dec 2026): Monaco for
   // the ocean town, Singapore's Downtown Core and Marina Bay for the city. Parks and gardens 7% / 14% of the land,
@@ -8583,7 +8755,6 @@ function* buildScenery(T, details) {   // yields between its biggest parts: a fr
       L.disc.push(x, 0, z, 0, 3.6, 0.55, 3.6, 0xcfc6b3); L.basin.push(x, 0.05, z, 0, 3.3, 0.45, 3.3, 0x2f7f8a); L.disc.push(x, 0, z, 0, 0.45, 2.2, 0.45, 0xcfc6b3); L.disc.push(x, 2.2, z, 0, 1.4, 0.25, 1.4, 0xcfc6b3); L.basin.push(x, 2.25, z, 0, 1.25, 0.22, 1.25, 0x2f7f8a); }
   }
   if (T.street) {
-    const front = hw + 12.5;
     for (const sg of [-1, 1]) {
       let previous;
       for (let i = 0; i < T.M; i += 8) { const b = bars[sg > 0 ? 1 : 0]; if (!b.ok[i]) continue;   // lamp posts every 32 m, arm over the road
@@ -8621,7 +8792,7 @@ function* buildScenery(T, details) {   // yields between its biggest parts: a fr
           if (run >= 50 + r() * 60) { run = 0; if (row === 0) sideStreet(wi(i + 2), sg); i += 4; continue; }   // a side street every 50-110 m
           const fu = r(), zq = Math.log(fu / (1 - fu)) * 0.5513, tall = len >= 12 && rd() < (VN.city ? 0.2 : 0.14);   // a logistic stand-in for the normal
           if (big && !tall) { big = false; len = 9 + 3 * Math.floor(r() * 6); dep = 13 + r() * 5; }
-          const mid = wi(i + Math.round(len / 2 / T.ds)), o = front + row * 30 + dep / 2, [x, z] = at(mid, 0, sg * o), yaw = yawAt(mid), wv = hWave(x, z), col = cols[Math.floor(r() * cols.length)];
+          const mid = wi(i + Math.round(len / 2 / T.ds)), o = frontage(mid,sg,len) + row * 30 + dep / 2, [x, z] = at(mid, 0, sg * o), yaw = yawAt(mid), wv = hWave(x, z), col = cols[Math.floor(r() * cols.length)];
           let ok = false;
           if (tall && VN.city) {   // an office tower on a base of shops
             const ht = Math.min(320, logn(75, 0.55) * Math.exp(wv)), pb = (2 + (rw() < 0.5)) * fh + 1.2;
@@ -8713,6 +8884,8 @@ function* buildScenery(T, details) {   // yields between its biggest parts: a fr
       }
       if (rd() < 0.35) { const [bx, bz] = P((rd() - .5) * (w - 2), 0.55); L.paint.push(bx, town ? 3.3 : 4.6, bz, by, 0.12, 1.3, 0.8, rd() < 0.5 ? sc : SIGN[Math.floor(rd() * SIGN.length)]); } }
     ride(b, m); if (lvl !== 1 || f.g > 25) return;
+    const samples = Math.ceil(w/2);
+    if (publicSpace) for (let k=0;k<=samples;k++) if (!publicSpace(...P((k/samples-.5)*w,3.2),2)) return;
     // The pavement in front: a cafe terrace outside some shops, otherwise a bench, a bin or a planter now and then.
     if (shop && rd() < 0.45) for (let u = -w / 2 + 2; u < w / 2 - 1.5; u += 2.6) { const [cx, cz] = P(u, 2.6);
       if (!put('paint', cx, 0, cz, by, 0.08, 0.72, 0.08, 0x2a2b2e)) continue; L.disc.push(cx, 0.72, cz, by, .35, .04, .35, 0xe8e4da);   // a table
@@ -8730,6 +8903,10 @@ function* buildScenery(T, details) {   // yields between its biggest parts: a fr
   for (let k = 0, n = fronts.length; k < n; k++) { dress(fronts[k]); if (k % 40 === 39) yield; }
   for (const st of streets) { const [i, sg, o0, oe] = st(); if (oe - o0 < 20) continue;   // the side streets
     const nx = T.NX[i] * sg, nz = T.NZ[i] * sg, tx = T.TX[i], tz = T.TZ[i], Q = (o, a) => { const [x, z] = at(i, a, sg * o); return [x, z]; }, along = yawOf(nx, nz);
+    // A closed side street serves as the access road in town. Leave the
+    // crossing, parked cars at ±3.75 m and both pavements clear.
+    if (cranes.length<6 && oe-o0>=32)
+      parkCrane(along+Math.PI,(u,v)=>Q(o0+11-u,sg*(1.1+v)));
     for (const e of [-1, 1]) {
       for (let o = o0 + 9; o < oe - 4; o += 5.4) { if (rd() < 0.3) continue; const [x, z] = Q(o, e * 3.75); put('car', x, 0.05, z, along + (e > 0 ? Math.PI : 0) + (rd() - .5) * 0.04, 1, 1, 1, CARS[Math.floor(rd() * CARS.length)]); }   // parked along both kerbs
       for (let o = o0 + 14; o < oe - 4; o += 22) { const [x, z] = Q(o, e * 5.4); put('paint', x, 0, z, along, 0.15, 6.5, 0.15, 0x3a3f44); const [ax, az] = Q(o, e * 4.7), ay = yawOf(tx, tz); L.paint.push(ax, 6.3, az, ay, 1.4, 0.15, 0.2, 0x3a3f44); L.lamp.push(ax, 6.2, az, ay, 0.5, 0.1, 0.25, 0xffffff); }   // lamps
@@ -9399,8 +9576,7 @@ function* buildScenery(T, details) {   // yields between its biggest parts: a fr
   }
   // Two-axle recovery crane in transport trim. LTM 1030-2.1 dimensions, p. 3.
   // Assemble after grading. Only the wheels follow the ground independently.
-  for (const [i,offset,side] of cranes) {
-    const yaw = yawAt(i), place = (u,v) => at(i,u,side*(offset+v));
+  for (const {yaw,place} of cranes) {
     const yellow = 0xe1ae36, black = 0x272b30, grey = 0x505961;
     const wheels = [];
     let deck = 0;
@@ -9606,7 +9782,7 @@ function* buildScenery(T, details) {   // yields between its biggest parts: a fr
         const A = [cx - nx, gy + q.y, cz - nz], B = [cx + nx, gy + q.y, cz + nz], C = [cx + nx, gy + q.y + q.h, cz + nz], D = [cx - nx, gy + q.y + q.h, cz - nz];   // +N is the driver's right
         pos.push(...A, ...B, ...C, ...A, ...C, ...D); uv.push(u0, v0, u1, v0, u1, v1, u0, v0, u1, v1, u0, v1); });
       tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping; const bm = new THREE.Mesh(geoFrom(pos, uv), std({ map: tex, side: THREE.DoubleSide, roughness: 0.6 }, 'board')); bm.castShadow = bm.receiveShadow = true; g.add(bm); } }
-  if (nativeMode && VN.city) hangSupporters(prints,M.print,g,teamPaint,T.color);
+  if (nativeMode) hangSupporters(prints,M.print,g,teamPaint,T.color);
   else hangPrints(prints,M.print,g);
   T.signs = brakeSigns(T, signs, M, g);
   if (VN.sea) { const rf = new Set([M.hull, M.deck, M.town, M.modern, M.block, M.tower, M.built, M.roof, M.coastRock, M.hills, FLOOD.head]); g.traverse(o => { if (o.isMesh && rf.has(o.material)) o.layers.enable(1); }); T.refl = sea.y; }   // what the harbour mirrors (REFL)
@@ -9904,20 +10080,40 @@ function buildBody(far, loftSection = loft) {
   P.push([plate([[-0.35, 0.9], [-1.95, 0.42], [-2.05, 0.42], [-2.05, 0.88], [-0.4, 0.95]], 0.012), 'paint']);   // shark fin, deep enough at the back to carry the race number, as the 2025-26 cars do
   const halo = new THREE.CatmullRomCurve3([[-0.12, 0.42, 0.3], [-0.06, 0.62, 0.31], [0.2, 0.8, 0.3], [0.55, 0.87, 0.2], [0.76, 0.88, 0], [0.55, 0.87, -0.2], [0.2, 0.8, -0.3], [-0.06, 0.62, -0.31], [-0.12, 0.42, -0.3]].map(p => new THREE.Vector3(...p)));
   P.push([new THREE.TubeGeometry(halo, far ? 16 : 40, 0.03, far ? 4 : 8), 'carbon'], [rod([0.76, 0.88, 0], [0.98, 0.63, 0], 0.03), 'carbon']);
-  P.push([new THREE.ExtrudeGeometry(new THREE.Shape().absellipse(0, 0, 0.38, 0.22, 0, TAU), { depth: 0.05, bevelEnabled: false, curveSegments: 24 }).rotateX(Math.PI / 2).translate(0.42, 0.617, 0), 'dark']);   // cockpit opening: a solid inset, not a paper disc
+  // Recess the top surfaces inside the cockpit rim. The sidepods extend
+  // through the centre of the car, so both skins must clear the wheel.
+  for (const panel of [tub.skin, pods.skin]) {
+    const pos = panel.attributes.position;
+    for (let i = 0; i < pos.count; i++) {
+      const x = pos.getX(i), z = pos.getZ(i), y = pos.getY(i);
+      const r = ((x-.47)/.46)**4 + (z/.236)**4;
+      if (r < 1 && y > .4) pos.setY(i, y - .18*(1-smooth(.45,1,r)));
+    }
+    panel.computeVertexNormals();
+  }
+  { const lip = new THREE.CatmullRomCurve3([[.1,.63,.201],[.53,.644,.224],[.8,.654,.205],[.93,.654,.14],[.95,.65,0],
+    [.93,.654,-.14],[.8,.654,-.205],[.53,.644,-.224],[.1,.63,-.201]].map(p=>new THREE.Vector3(...p)));
+  P.push([new THREE.TubeGeometry(lip,far?14:44,.025,6),'carbon']); }
+  P.push([new THREE.BoxGeometry(.68,.12,.414).translate(.49,.495,0),'dark']);
+  P.push([new THREE.BoxGeometry(.073,.15,.35).translate(.85,.565,0),'dark']);
+  if (!far) {
+    P.push([rod([1.48,.61,0],[1.48,.764,0],.003),'dark']);
+    P.push([rod([1.48,.578,0],[1.48,.628,0],.009),'ti']);
+    P.push([rod([.84,.564,0],[.72,.584,0],.029),'ti']);
+  }
   // Mirrors: an aerofoil-shaped housing round a 150 x 50 mm glass (the rule-book minimum) facing back, so from the chase
   // camera you see the sky in them. Two stalks, one to the cockpit side and one down to the sidepod with its vane.
   const mir = loftSection([[1.08, 0.025, 0.695, 0.712, 2, 0], [1.05, 0.072, 0.674, 0.73, 2.6, 0], [1.0, 0.092, 0.664, 0.737, 3.4, 0], [0.965, 0.092, 0.664, 0.737, 3.6, 0]], 24, 3);
-  for (const g of [mir.skin, mir.front, mir.back]) g.translate(0, 0, 0.52);
+  for (const g of [mir.skin, mir.front, mir.back]) g.translate(0, 0, 0.596);
   P.push([mir.skin, 'paint', true], [mir.front, 'paint', true], [mir.back, 'carbon', true]);
-  P.push([new THREE.PlaneGeometry(0.16, 0.054).rotateY(-Math.PI / 2).translate(0.962, 0.7005, 0.52), 'mirror', true]);
-  P.push([rod([1.0, 0.68, 0.44], [0.97, 0.62, 0.3], 0.011), 'carbon', true], [plate([[1.04, 0.665], [0.96, 0.665], [0.9, 0.5], [1.0, 0.5]], 0.012).translate(0, 0, 0.58), 'carbon', true]);
+  P.push([new THREE.PlaneGeometry(0.16, 0.054).rotateY(-Math.PI / 2).translate(0.962, 0.7005, 0.596), 'mirror', true]);
+  P.push([rod([1.0, 0.68, 0.51], [0.97, 0.62, 0.3], 0.011), 'carbon', true], [plate([[1.04, 0.665], [0.96, 0.665], [0.9, 0.5], [1.0, 0.5]], 0.012).translate(0, 0, 0.656), 'carbon', true]);
   // A narrow frame curls over the halo roots. Mirror vanes tie into the
   // outer strut rather than projecting from the glass.
   if (!far) {
     P.push([plate([[-.083,.589],[-.056,.691],[.079,.769],[.095,.749],[.007,.593]],.062).translate(0,0,.302),'carbon',true]);
-    P.push([plate([[1.044,.682],[1.04,.738],[.994,.757],[.95,.756],[.998,.738],[1.02,.686]],.011).translate(0,0,.583),'carbon',true]);
-    P.push([plate([[.963,.754],[1,.756],[1.02,.75],[.962,.745]],.159).translate(0,0,.511),'carbon',true]);
+    P.push([plate([[1.044,.682],[1.04,.738],[.994,.757],[.95,.756],[.998,.738],[1.02,.686]],.011).translate(0,0,.659),'carbon',true]);
+    P.push([plate([[.963,.754],[1,.756],[1.02,.75],[.962,.745]],.159).translate(0,0,.587),'carbon',true]);
   }
   // Shape the roll-hoop intake above the driver's head. The leading lip
   // surrounds a dark aperture with a central splitter.
@@ -9932,9 +10128,9 @@ function buildBody(far, loftSection = loft) {
   // The transverse camera head and lens above the airbox.
   P.push([rod([-.02,.976,0],[-.02,1.04,0],.022),'carbon']);
   P.push([rod([-.02,1.04,-.118],[-.02,1.04,.118],.023),'dark']);
-  P.push([rod([-.004,1.04,0],[.012,1.04,0],.014),'ti']);
+  P.push([rod([-.004,1.04,-.081],[.012,1.04,-.081],.014),'ti']);
   if (!far) {
-    P.push([rod([.012,1.04,0],[.014,1.04,0],.01),'dark'],
+    P.push([rod([.012,1.04,-.081],[.014,1.04,-.081],.01),'dark'],
       [rod([-.02,1.04,.081],[-.02,1.04,.098],.024),'paint',true]);
     // Hinge straps that carry the rear flap and its actuator linkage.
     P.push([plate([[-2.344,.818],[-2.39,.885],[-2.455,.898],[-2.455,.881],[-2.399,.832]],.013).translate(0,0,.399),'carbon',true]);
@@ -10627,7 +10823,7 @@ const CARBON_GLSL = `
   col *= 1. + floorMask*(lip*.9-.21);
   // The title sponsor on the rear wing: across the mainplane's top for cameras above, on the flap's trailing face for the one behind.
   vec3 d = smoothstep(.55, .8, on.y) * step(.7, o.y) * decal(o.zx, gx.zx, gy.zx, vec2(-.48, -2.36), vec2(.48, -2.113), uDec[6], 0.);
-  d = max(d, smoothstep(.2, .45, -on.x) * decal(o.zy, gx.zy, gy.zy, vec2(-.48, .856), vec2(.48, .952), uDec[3], 0.));
+  if (o.x < -1.9) d = max(d, smoothstep(.2, .45, -on.x) * decal(o.zy, gx.zy, gy.zy, vec2(-.48, .856), vec2(.48, .952), uDec[3], 0.));
   // Partners on the front wing (endplates, and either side of the nose read from ahead), the second sponsor along the halo.
   float fl = on.z > 0. ? 0. : 1., sideW = smoothstep(.5, .8, abs(on.z)), topW = smoothstep(.5, .8, on.y), sz = sign(o.z);
   if (abs(o.z) > .97) d = max(d, sideW * decal(o.xy, gx.xy, gy.xy, vec2(2.55, .14), vec2(2.95, .24), uDec[9], fl));
@@ -10723,6 +10919,61 @@ function paintOf(color) {   // race liveries are deep and saturated: the band's 
   const hsl = new THREE.Color(color).getHSL({});
   return hsl.s < 0.2 ? new THREE.Color(color) : new THREE.Color().setHSL(hsl.h, Math.max(hsl.s, 0.8), Math.min(hsl.l, 0.42));   // white, silver and black stay as they are
 }
+// The close view can see the driver steering. Bake the grips, switches,
+// paddles and gloves into one mesh. Only the shift lights change colour.
+function steeringRig() {
+  const parts = [], leds = [], black = 0x171a20, steel = 0x81858b;
+  const box = (x,y,z,l,h,w) => new THREE.BoxGeometry(l,h,w).translate(x,y,z);
+  const button = (y,z,r,face) => {
+    parts.push([rod([-.021,y,z],[-.027,y,z],r),steel],
+               [rod([-.027,y,z],[-.031,y,z],r*.73),face]);
+  };
+  parts.push([box(0,.005,0,.042,.125,.19),black],
+    [box(-.023,.021,0,.006,.07,.112),0x030608],
+    [box(0,.075,0,.03,.018,.136),black]);
+  for (const side of [-1,1]) {
+    const z = side*.114;
+    parts.push([box(.035,.01,z,.009,.118,.065),steel],
+      [rod([0,-.056,z],[0,.066,z],.017),black],
+      [box(0,.055,z*.86,.036,.026,.037),black],
+      [box(0,-.048,z*.86,.036,.026,.037),black]);
+    const glove=(x,y,w,h,d,tint)=>parts.push([new THREE.SphereGeometry(1,12,8).scale(w,h,d).translate(x,y,z),tint]);
+    glove(-.025,-.01,.053,.059,.041,0x262933);
+    glove(-.054,-.025,.032,.044,.039,0xbbbdba);
+    glove(-.04,.016,.035,.022,.046,0x40434d);
+    for(let i=0;i<3;i++) button(.048-i*.027,z*.65,.008,[0xff3420,0x15be89,0xf5bf32][side<0?i:2-i]);
+    button(-.033,z*.32,.016,0x1f4791);
+    for(let i=0;i<5;i++) parts.push([box(-.027,.043-i*.01,z*.27,.002,.004,.018+.002*i), i===0?0x60bcb3:steel]);
+  }
+  for(let i=0;i<15;i++) leds.push([box(-.017,.075,.008*(i-7),.005,.005,.005),i]);
+  function colored(parts,mat) {
+    const {geo,keys}=bake(parts), color=new THREE.Float32BufferAttribute(new Float32Array(3*geo.attributes.position.count),3);
+    geo.setAttribute('color',color);
+    const swatch=new THREE.Color();
+    for(const g of geo.groups){
+      swatch.setHex(keys[g.materialIndex]);
+      for(let j=g.start;j<g.start+g.count;j++)color.setXYZ(geo.index.getX(j),swatch.r,swatch.g,swatch.b);
+    }
+    return new THREE.Mesh(geo,mat);
+  }
+  const wheel=colored(parts,new THREE.MeshStandardMaterial({vertexColors:true,roughness:.63}));
+  const strip=colored(leds,new THREE.MeshBasicMaterial({vertexColors:true}));
+  wheel.position.set(.721,.602,0);
+  wheel.add(strip);
+  let count=-1;
+  wheel.userData.setRevs=rpm=>{
+    const n=clamp(Math.floor((rpm-9300)/200),0,15);
+    if (count===n) return;
+    const g=strip.geometry, color=g.attributes.color;
+    for(const group of g.groups){
+      const k=group.materialIndex, v=k<n ? 4 : .01;
+      for(let j=group.start;j<group.start+group.count;j++)color.setXYZ(g.index.getX(j),k<5?.08:v,k<5?v:.04,k>=10?v:.02);
+    }
+    color.needsUpdate=true; count=n;
+  };
+  return wheel;
+}
+const steering = steeringRig();
 function makeCar(color) {
   const g = new THREE.Group(), body = new THREE.Group();
   if (!paintCache.has(color)) {
@@ -10759,15 +11010,13 @@ function makeCar(color) {
   body.rotation.order = 'YZX';
   g.userData = { frame, body, shell, wheels, lamp, head, ao: g.userData.ao }; return g;
 }
-// Tarmac grip of the front tyres. The rears have `CP.rear` times as much (wider tyres, more load), so the car runs out of
-// front first and pushes wide when you ask too much, which keeps a controller driver out of spins. Both axles raised 8%
-// from 1.75 (the rear keeps its 20% margin) after a play tester found the car understeery on a pad, then the rear too
-// loose once only the fronts had gained: on the handling bench (36 laps a robot) a careful pad driver on Some spends
-// 0 s off the road (was 24 s), a clumsy one on Off 38 s (was 57 s), and every handling move stays under 7.1 deg.
-const MU = 1.75 * 1.08;
-// Car: 2024 F1 figures where they exist (798 kg minimum mass, ~1000 hp ICE + ERS), drag sized for ~345 km/h.
-// Downforce is deliberately about a fifth of a real F1's: measured on band tracks, real downforce makes them flat out.
-const CP = { m: 798, Iz: 1150, a: 1.8, b: 1.6, h: 0.3, P: 746000, CdA: 1.30, ClA: 0.9, B: 12.3, C: 1.6, rear: 1.2 };   // tyre curve: peak grip at 7° of slip, 83% left at 20°, so a slide fades in and can be caught
+// Keep the old nominal compound as a reference. Fit the grip and
+// wing together against the Monza and Miami stops on flat tarmac.
+// ClA is the equivalent area for a lap planner on a level road. The
+// springs carry the full load. Each newton above the static weight
+// supplies only loadGain times the grip of the first newton.
+const MU = 1.75 * .91;
+const CP = { m: 798, Iz: 1150, a: 1.8, b: 1.6, h: 0.3, P: 746000, CdA: 1.30, wingArea: 2.7, loadGain: .78, get ClA() { return this.wingArea * this.loadGain; }, B: 12.3, C: 1.6, rear: 1.2 };   // tyre curve: peak grip at 7° of slip, 83% left at 20°, so a slide fades in and can be caught
 // 8-speed seamless gearbox: road speed (km/h) at the 12,500 rpm reference in each gear. Seamless means the next gear
 // engages before the last lets go: zero torque loss on upshifts (Honda's F1 seamless shift paper), so shifting never costs drive.
 const GEAR_TOP = [108, 143, 177, 210, 243, 278, 313, 352], RPM_SHIFT = 12500, RPM_MIN = 4000, RPM_LIMIT = 12800, RPM_STALL = 1800;
@@ -10808,9 +11057,9 @@ const pedalTo = (p, down, dt) => clamp(p + (down ? dt / BOX.press : -dt / BOX.re
 // Brakes split front:rear by `bias`; a full pedal pushes `max` N, the tyres' limit in a straight line at about 300 km/h,
 // so slower than that a full pedal locks the wheels unless ABS holds them, and you bleed off pressure as the car slows.
 // Lifting gives up to `eb` N of engine braking at the rear.
-// Braking feels `cl` of downforce (m², as ClA) where corners feel the game's fifth: a real F1 stops on its full downforce,
-// hitting hardest at the top and easing as it slows. Measured against Brembo's figures for real stops (see tools/brake-bench.mjs).
-const BRAKE = { rise: 0.03, fall: 0.02, abs: 0.95, max: 28000, bias: 0.64, eb: 2200, knee: 0.75, at: 0.92, top: 0.99, cl: 2.0, ease: 1, release: 5, mu: 1.75 };   // mu: the grip braking plans count on, the car's grip before it rose 8%: braking at the new grip gained the rivals 0.1% and put one corner too fast on the line bench, so planned stops keep this margin   // rise, fall: line pressure time constants (s); abs: ABS target (share of grip, squared); knee, at, top: the controller brake (below)
+// Plan below the absolute braking limit to leave a margin for the
+// driver's reaction and the time it takes to build line pressure.
+const BRAKE = { rise: 0.03, fall: 0.02, abs: 0.95, max: 28000, bias: 0.64, eb: 2200, knee: 0.75, at: 0.92, top: 0.99, ease: 1, release: 5, margin: 1 / 1.08 };
 // A controller trigger or a key has a few millimetres of travel and no foot behind it. Pushing newtons, a soft squeeze
 // locked the wheels: with no aids the best stop sat at 65% of the trigger and a lock at 70%, and once locked they held
 // until you let off to 15%. So a trigger asks each axle for a share of the grip it has right now (load, downforce, rain):
@@ -10820,9 +11069,7 @@ const BRAKE = { rise: 0.03, fall: 0.02, abs: 0.95, max: 28000, bias: 0.64, eb: 2
 const padBrake = p => p < BRAKE.knee ? p * BRAKE.at / BRAKE.knee : BRAKE.at + (BRAKE.top - BRAKE.at) * smooth(BRAKE.knee, 1, p);
 // How hard the car can brake at speed v on tarmac using `grip` of its tyres, `share` of it left over from turning: tyres plus drag.
 // The CPU drivers and the braking line plan with this, so they brake where the car really can.
-const brakeAccel = (v, grip, share = 1, gN = 9.81) => (share * Math.sqrt(BRAKE.abs) * BRAKE.mu * grip * (CP.m * gN + 0.5 * 1.225 * BRAKE.cl * v * v) + 0.5 * 1.225 * CP.CdA * v * v) / CP.m;
-// How much more grip the tyres give braking than turning at speed v: the extra downforce braking feels (BRAKE.cl).
-const brakeGrip = v => (CP.m * 9.81 + 0.5 * 1.225 * BRAKE.cl * v * v) / (CP.m * 9.81 + 0.5 * 1.225 * CP.ClA * v * v);
+const brakeAccel = (v, grip, share = 1, gN = 9.81) => (share * Math.sqrt(BRAKE.abs) * MU * BRAKE.margin * grip * (CP.m * gN + 0.5 * 1.225 * CP.ClA * v * v) + 0.5 * 1.225 * CP.CdA * v * v) / CP.m;
 // Steering asks for a turn rate (full lock = `lim` of the grip) and the rack finds the angle, at `act` per second.
 // Full lock asks for 10% more than the grip (a real F1's wheel has more angle than any corner needs). The braking line
 // plans corners at 97% of the grip, so they sit near 88% of the stick, not at its stop: with full lock at exactly the grip,
@@ -11051,20 +11298,41 @@ function tyrePatch(T, c, ch, sh, x, z) {
   const lat = ((px - lerp(T.X[idx], T.X[j], f)) * nx + (pz - lerp(T.Z[idx], T.Z[j], f)) * nz) / (nx * nx + nz * nz);
   return { idx, lat, seg: u < 0 ? j : idx, fraction: u < 0 ? 1 - f : f, vx: c.vx };
 }
+// Average the kerb under the tread before splitting its road materials.
+// At an end bevel only one corner of the quad is high. Follow the same
+// diagonal as kerbStrip, mirrored on the other side of the circuit.
+function kerbSupport(T, p, width) {
+  const d = Math.abs(p.lat) - W / 2, i = p.seg, t = p.fraction;
+  if (d <= -width / 2 || d >= 1.5 + width / 2 || !kerbSide(T,i,p.lat)) return 0;
+  const a = kerbCrown(T,i,p.lat), b = kerbCrown(T,(i+1)%T.M,p.lat);
+  const [,inner,outer,end] = KERB_PROFILE;
+  if (d >= inner + width / 2 && d <= outer - width / 2) return lerp(a,b,t);
+  function height(x) {
+    const w = clamp(Math.min(x / inner, (end-x) / (end-outer)), 0, 1);
+    const start = (x < inner) === (p.lat > 0) ? Math.min(w, 1-t) : Math.max(0, w-t);
+    return a * start + b * (w-start);
+  }
+  const span = width * Math.sqrt(3/20);
+  return (5 * (height(d-span) + height(d+span)) + 8 * height(d)) / 18;
+}
 // Extra tread speed in m/s, shared by the visible rear axle and tyre recordings.
 function spinSpeed(c) {
   return c.flare && c.gear > 0 && c.vx >= 0 ? c.flare / gearRpm(c.gear, 1) : 0;
 }
-function aeroLoad(v) {
-  return .5 * 1.225 * CP.ClA * v * v / CP.m;
+function aeroLoad(c) {
+  return .5 * 1.225 * CP.wingArea * c.vx * c.vx / CP.m * (1 - (c.wakeLoss || 0));
 }
 function normalLoad(c) {
-  const flat = 9.81 + aeroLoad(c.vx);
+  const flat = 9.81 + aeroLoad(c);
   return Math.max(.2 * flat, flat + (c.kv || 0) * c.vx * c.vx);
 }
-// Positive lateral acceleration loads the negative-z wheel.
+// Four supports and three body motions leave one diagonal difference.
+// The high corner and its opposite load up together. Use the preceding
+// step as for lateral transfer. Each axle's total load stays unchanged.
+const HEAVE_TRAVEL = .00125; // metres per m/s²
 function loadSplit(c, halfTrack, normal) {
-  return clamp((c.ay || 0) * CP.h / (normal * halfTrack), -.65, .65);
+  const warp = (c.roadTwist || 0) * (halfTrack === CARDIM.trackF ? 1 : -1);
+  return clamp(((c.ay || 0) * CP.h / halfTrack + warp / HEAVE_TRAVEL) / normal, -.65, .65);
 }
 function wheelContact(T, c) {
   const hw = W / 2, wet = T.wx?.W;
@@ -11072,7 +11340,7 @@ function wheelContact(T, c) {
   // Keep the center material for race records. Each axle gets the grip
   // under its two tyres, even when just the nose has reached wet paint.
   const name = Math.abs(c.lat) <= hw ? 'tarmac' : surfaceOf(T, c).name;
-  const sf = { name, mu: 0, muF: 0, muR: 0, roll: 0, bump: 0, aq: 0, aqR: 0, W: 0, wetFront: 0, wetSide: 0 };
+  const sf = { name, mu: 0, muF: 0, muR: 0, roll: 0, bump: 0, aq: 0, aqR: 0, W: 0, wetFront: 0, wetSide: 0, roadF: 0, roadR: 0, roadRoll: 0, roadTwist: 0 };
   const normal = normalLoad(c);
   const splitF = loadSplit(c, CARDIM.trackF, normal), splitR = loadSplit(c, CARDIM.trackR, normal);
   function add(p, side, front, fraction) {
@@ -11084,25 +11352,43 @@ function wheelContact(T, c) {
     sf.roll += .5 * force * s.roll; sf.bump += w * s.bump;
     sf.W += w * (s.W || 0); sf.wetSide += side * w * (s.W || 0);
   }
-  tyreFootprint(T, c, add);
+  tyreFootprint(T, c, add, sf);
   sf.mu = (sf.muF + sf.muR) / 2;
   return sf;
 }
+const CRUMBS = ['bitsFL','bitsFR','bitsRL','bitsRR'];
+const PICKUP = ['gritFL','gritFR','gritRL','gritRR'];
 // The starting grid and a reset need the same tyre readings as a moving
 // car, before the first dashboard update and replay frame.
 function readSurface(T, c) {
   const sf = wheelContact(T, c);
+  c.roadF = sf.roadF || 0; c.roadR = sf.roadR || 0;
+  c.roadRoll = sf.roadRoll || 0; c.roadTwist = sf.roadTwist || 0;
   c.surf = sf.name;
   c.aq = sf.aq || 0; c.aqR = sf.aqR || 0;
   c.wet = sf.W || 0; c.wetFront = sf.wetFront || 0; c.wetSide = sf.wetSide || 0;
+  if (c.gritFL || c.gritFR || c.gritRL || c.gritRR || c.bitsFL || c.bitsFR || c.bitsRL || c.bitsRR) {
+    const normal = normalLoad(c);
+    const dirt = k => Math.min(1,(c[PICKUP[k]]||0)+.58*(c[CRUMBS[k]]||0));
+    const axle = (k,split) => 1-.11*(dirt(k)*(1+split)+dirt(k+1)*(1-split));
+    sf.muF = (sf.muF ?? sf.mu)*axle(0,loadSplit(c,CARDIM.trackF,normal));
+    sf.muR = (sf.muR ?? sf.mu)*axle(2,loadSplit(c,CARDIM.trackR,normal));
+    sf.mu = .5*(sf.muF+sf.muR);
+  }
   return sf;
 }
 // Water leaves the same patches the wheels get their grip from. A car
 // straddling a white line can still have two tyres drying the road.
-function tyreFootprint(T, c, add) {
+function tyreFootprint(T, c, add, support) {
   const ch = Math.cos(c.h), sh = Math.sin(c.h), hw = W / 2, wet = T.wx?.W;
   function tyre(x, z, width) {
     const p = tyrePatch(T, c, ch, sh, x, z), a = Math.abs(p.lat), side = Math.sign(z);
+    if (support && a > hw - width / 2) {
+      const h = kerbSupport(T, p, width);
+      if (x > 0) support.roadF += h / 2; else support.roadR += h / 2;
+      support.roadRoll -= h / (4 * z);
+      support.roadTwist += h * side * (x > 0 ? -.25 : .25);
+    }
     // Blend across the tread at the white line, the outside of a kerb,
     // and each metre-wide strip of standing water.
     const edge = wet && a < hw ? Math.round(a) : a < hw + 0.75 ? hw : hw + 1.5;
@@ -11129,13 +11415,17 @@ const SPIN_FADE = 0.2;   // a spinning rear tyre loses up to a fifth of its grip
 // move the car. It changes sign smoothly as the car backs up.
 const frontSlip = (c, v) => Math.atan2(c.vy + CP.a * c.r, v) - c.steer * (c.vx / v);
 function carStep(T, c, inp, dt, traffic = 0) {
-  const g = 9.81, rho = 1.225, L = CP.a + CP.b, sf = readSurface(T, c), mu = sf.mu, A = (inp.rig ? AIDS : AIDS_HAND)[inp.aids] || AIDS.cpu, kb = brakeGrip(c.vx);   // kb: braking grip over cornering grip
+  const g = 9.81, rho = 1.225, L = CP.a + CP.b, sf = readSurface(T, c), mu = sf.mu, A = (inp.rig ? AIDS : AIDS_HAND)[inp.aids] || AIDS.cpu;
   if (inp.thrKey !== undefined) inp.thr = Math.max(inp.thrPad || 0, inp.thrKey ? 1 : 0);   // keys and touch: all or nothing
-  const muF = (sf.muF ?? mu) * (1 - 0.9 * sf.aq), muR = (sf.muR ?? mu) * CP.rear * (1 - 0.9 * sf.aqR);   // aquaplaning tyres keep a tenth of their grip
   // The hill: gravity along the slope (gx, gz: rise per metre east and south under the car), and the load the road's
   // own curve adds (pressed into a dip, light over a crest) on top of the share of weight the slope leaves the tyres.
   const sx = c.gx || 0, sz = c.gz || 0, nl = Math.sqrt(1 + sx * sx + sz * sz), gN = Math.max(0, g / nl + c.vx * c.vx * (c.kv || 0));
-  const aLat = mu * (gN + aeroLoad(c.vx));
+  const normal = gN + aeroLoad(c), Fz = CP.m * normal;
+  // Braking, steering and wheelspin all share one load-sensitive limit.
+  const gain = normal > g ? CP.loadGain + (1 - CP.loadGain) * g / normal : 1;
+  const aLat = mu * gain * normal;
+  const muF = gain * (sf.muF ?? mu) * (1 - 0.9 * sf.aq);
+  const muR = gain * (sf.muR ?? mu) * CP.rear * (1 - 0.9 * sf.aqR);
   let target;
   if (c.vx > 3) {   // steer-by-wire: the wheel asks for a turn rate (full lock = the grip limit) and the rack finds the angle
     const sa = Math.abs(inp.steer), fast = A.calm ? smooth(A.calm.from, A.calm.to, c.vx) * straightAhead(T, c, A.calm) : 0;
@@ -11148,14 +11438,9 @@ function carStep(T, c, inp, dt, traffic = 0) {
     target = clamp(Math.atan(L * rWant / c.vx) + Math.sign(rWant) * (slipAt(use) - slipAt(use / CP.rear)) + correction, -0.38, 0.38);
   } else target = inp.steer * 0.38;
   c.steer += (target - c.steer) * Math.min(1, dt * STEER.act);
-  const down = CP.m * aeroLoad(c.vx);
-  const Fz = CP.m * gN + down;
-  // Braking shifts load forward by the deceleration, but the tyres feel braking's extra downforce (kb) too, so it shifts that
-  // share of a load kb times larger. Counted on cornering load alone, a 4 g stop took 57% off the rear and the car swapped
-  // ends under any brake in a turn: 213 of 229 slides on the handling bench (pad, no aids) started on the brakes, even at
-  // 20% trigger.
-  const Fzf = clamp(Fz * CP.b / L - CP.m * c.ax * CP.h / L / (c.ax < 0 ? kb : 1), Fz * 0.15, Fz * 0.85), Fzr = Fz - Fzf;
-  const vxs = Math.max(Math.abs(c.vx), 2.5), dir = c.vx >= 0 ? 1 : -1;
+  // Braking shifts weight forward. Downforce remains on both axles.
+  const Fzf = clamp(Fz * CP.b / L - CP.m * c.ax * CP.h / L, Fz * 0.15, Fz * 0.85), Fzr = Fz - Fzf;
+  const vxs = Math.max(Math.abs(c.vx), 2.5);
   const af = frontSlip(c, vxs);
   const ar = Math.atan2(c.vy - CP.b * c.r, vxs);
   // The tyre curve gives the sideways share of grip at each slip angle.
@@ -11224,7 +11509,7 @@ function carStep(T, c, inp, dt, traffic = 0) {
   if (inp.brk > 0 && c.vx <= 1 && inp.thr <= 0 && Math.abs(c.vy) < 3) dR -= inp.brk * 4500 * smooth(-6, -5.5, c.vx);
   // Apply the ABS margin to both directions. Subtracting the entire
   // cornering load first could leave no brakes at all near peak grip.
-  const brakeRoom = lat => kb * Math.sqrt(BRAKE.abs * (1 - BRAKE.abs * lat * lat));
+  const brakeRoom = lat => Math.sqrt(BRAKE.abs * (1 - BRAKE.abs * lat * lat));
   const rF = gripF * brakeRoom(latF), rR = gripR * brakeRoom(latR);
   const drive = dR;
   if (dR > tcCap && soft) {
@@ -11263,7 +11548,7 @@ function carStep(T, c, inp, dt, traffic = 0) {
     const torque = player ? dR : 0;
     if (A.esc || A.axle) { dF = -c.bp * rF; dR = -c.bp * rR; }
     else {
-      if (inp.brkGrip) { const s = padBrake(c.bp); dF = -s * muF * Fzf * kb; dR = -s * muR * Fzr * 0.7; }
+      if (inp.brkGrip) { const s = padBrake(c.bp); dF = -s * gripF; dR = -s * gripR * .7; }
       else { dF = -c.bp * BRAKE.max * BRAKE.bias; dR = -c.bp * BRAKE.max * (1 - BRAKE.bias); }
       const k = Math.min(1, rF / Math.max(-dF, 1), rR / Math.max(-dR, 1));
       // Keep the set brake bias in a straight line. As the car turns,
@@ -11272,7 +11557,7 @@ function carStep(T, c, inp, dt, traffic = 0) {
       dF = lerp(dF * k, Math.max(-rF, dF), split);
       dR = lerp(dR * k, Math.max(-rR, dR), split);
     }
-    c.abs = c.bp * (1 + (dF + dR) / (kb * (muF * Fzf + muR * Fzr)) / Math.max(c.bp, 1e-3));
+    c.abs = c.bp * (1 + (dF + dR) / (gripF + gripR) / Math.max(c.bp, 1e-3));
     dR = Math.max(-rR, dR + torque);
   }
   else if (dR < 0) dR = Math.max(dR, -rR);   // and engine braking never locks the rears
@@ -11280,9 +11565,8 @@ function carStep(T, c, inp, dt, traffic = 0) {
   // The tyres trade lateral grip for either braking or wheelspin.
   // Even at full lock the combined force stays inside the grip limit.
   const axle = (lat, grip, demand) => {
-    const k = demand * dir < 0 ? kb : 1;
-    const fx = clamp(demand, -k * grip, k * grip), used = fx / k;
-    const room = Math.sqrt(Math.max(0, grip * grip - used * used));
+    const fx = clamp(demand, -grip, grip);
+    const room = Math.sqrt(Math.max(0, grip * grip - fx * fx));
     return [fx, clamp(lat * grip, -room, room)];
   };
   const [Fxf, Fyf] = axle(latF, gripF, dF), [Fxr, Fyr] = axle(latR, driven, dR);
@@ -11593,7 +11877,7 @@ function makeRace(T, field, player, seed, grid, start = 0) {
     c.dist = (c.lapN-1)*T.len + T.s[c.idx] + c.along;
     if (c.drv) { newLap(T, c.drv); c.drv.off = c.lat - T.LO[c.idx]; }   // off the line in its own grid slot: the run to the first corner starts in lanes, not with everyone diving for the line
   });
-  return { T, field, laps, cars, player, t: 0, flag: false };
+  return { T, field, laps, cars, player, loose: new Array(T.M), t: 0, flag: false };
 }
 // Each lap a driver commits to slightly different corner speeds; the less cool, the more they vary and the likelier one is overcooked.
 function newLap(T, d, cool) {
@@ -11818,6 +12102,7 @@ function returnToRoad(T, c, traffic) {
   c.vx = c.vy = c.r = c.steer = c.brakeInput = c.bp = c.ax = c.axr = c.ay = 0;
   c.ws = c.wspin = c.spun = c.abs = c.understeer = c.lurch = c.flare = c.slip = 0;
   c.hit = c.scrape = c.shiftT = c.blipT = c.deny = c.thr = c.bump = 0;
+  c.tow = c.wakeLoss = 0;
   c.wall = c.wallRub = c.note = c.assist = c.prev = c.lapT = null;
   c.dist = n * T.ds;
   locate(T, c);
@@ -11828,12 +12113,97 @@ function outsideLimits(T, c) {
   const lat = Math.abs(c.lat), k = T.K[c.idx];
   return lat > W/2 + 5 || (lat > W/2 + 1 && c.lat*k > 0 && Math.abs(k) > 1/220);
 }
+// Drag recovers more slowly than the pressure under the floor. Fit the
+// downforce deficit to Formula 1's 2022 design targets (18% at 10 m and
+// 4% at 20 m, nose to nose). Use the strongest wake, even a lap apart.
+function followWake(T, c, cars, dt) {
+  let drag = 0, loss = 0;
+  for (const o of cars) {
+    if (o === c || o.vx <= 0) continue;
+    const ds = o.dist - c.dist, gap = ds - T.len * Math.round(ds / T.len);
+    if (gap <= 4 || gap >= AI.towR) continue;
+    const offset = Math.abs(o.lat - c.lat);
+    if (offset >= 3) continue;
+    const overlap = (1 - smooth(1, 3, offset)) * Math.min(1, o.vx / Math.max(10, c.vx));
+    drag = Math.max(drag, overlap * AI.tow * (1 - gap / AI.towR));
+    loss = Math.max(loss, overlap * .18 * Math.exp(Math.log(4.5) * (1 - gap / 10)));
+  }
+  const tow = c.tow || 0, wake = c.wakeLoss || 0;
+  c.tow = lerp(tow, drag, Math.min(1, dt * (drag > tow ? 5 : 2)));
+  // Roughly one car length for the flow under the floor to change.
+  c.wakeLoss = lerp(wake, loss, Math.min(1, dt * Math.max(10, c.vx) / 5.5));
+}
+// Wheel pickup is a fraction of the tread covered. Work in metres rolled,
+// not seconds. The pickup and release lengths are estimates. The road
+// owns loose material by segment so a bridge never soils the road below.
+function debrisStep(R, c, dt) {
+  const T = R.T, D = CARDIM, v = Math.hypot(c.vx, c.vy);
+  c.sweep = (c.sweep || 0) + v * dt;
+  if (c.sweep < .42) return;
+  const ds = c.sweep, t = R.t + dt, ch = Math.cos(c.h), sh = Math.sin(c.h);
+  c.sweep = 0;
+  const stress = smooth(9, 38, Math.abs(c.ay) + .65 * Math.abs(c.ax)) * (.34 + .66*smooth(.015,.13,c.slip));
+  const wet = Math.min(1, c.wet || 0);
+  c.soil = clamp((c.soil || 0) + ds * (.000012 * stress - .00045 * wet), 0, 1);
+  // No projection work on clean straights.
+  if (!stress && !c.gritFL && !c.gritFR && !c.gritRL && !c.gritRR && !c.bitsFL && !c.bitsFR && !c.bitsRL && !c.bitsRR && Math.abs(c.lat) < W/2 - 2.3 &&
+      !R.loose[c.idx] && !R.loose[(c.idx+1)%T.M] && !R.loose[(c.idx+T.M-1)%T.M]) return;
+  for (let k = 0; k < 4; k++) {
+    const front = k < 2, side = k%2 ? 1 : -1, key = PICKUP[k];
+    const p = tyrePatch(T,c,ch,sh,front ? D.front : D.rear,side * (front ? D.trackF : D.trackR));
+    const road = Math.abs(p.lat) <= W/2, s = road ? 'tarmac' : surfaceOf(T,p,0).name;
+    const stones = s === 'gravel', grass = s === 'grass', dirty = stones || grass;
+    const old = c[key] || 0;
+    const clear = Math.exp(-ds*(.037+.0008*v+.038*wet)), collect = 1-Math.exp(-ds/2.2);
+    let grit = stones ? lerp(old,1,collect) : old*clear;
+    const soft = c[CRUMBS[k]] || 0;
+    let bits = grass ? lerp(soft,.58,collect) : soft*clear;
+    if (dirty) c.soil = Math.min(1, c.soil + ds*(stones ? .008 : .004)*(1 + (T.wx?.soak || 0)));
+    const i = p.seg;
+    if (road) for (let d=-1; d<=1; d++) {
+      const row=R.loose[(i+d+T.M)%T.M];
+      if (!row) continue;
+      for (const m of row) {
+        if (m.taken <= t || t < m.lands || Math.abs(m.f+d-p.fraction)*T.ds > .35 ||
+            Math.abs(m.lat-p.lat) > .09 + (front ? D.tyreF : D.tyreR)*.5) continue;
+        m.taken = t;
+        if (m.stone) grit += (1-grit)*.19;
+        else bits += (1-bits)*.064;
+      }
+    }
+    c[key] = grit < .002 ? 0 : grit;
+    c[CRUMBS[k]] = bits < .002 ? 0 : bits;
+    // Counter-based scatter keeps the race RNG independent of the particles.
+    const stone = stones || old > .025;
+    if (!stone && !grass && (!road || !stress)) continue;
+    const n = Math.imul(Math.round(t*240)+1, 2654435761) ^ Math.imul(i*7+k,1597334677);
+    const u = (Math.imul(n ^ n>>>16, 2246822519)>>>0)/4294967296;
+    const rate = dirty ? .76 : stone ? old*.69 : stress*.048*(1-wet);
+    if (u >= ds*rate) continue;
+    const r = (Math.imul(n ^ n>>>13, 3266489917)>>>0)/4294967296;
+    // Scrubbed rubber travels to the outside of a loaded corner.
+    const out = -Math.sign(c.ay || -side);
+    const lat = stone || grass ? p.lat + (r-.5)*.42 : T.LO[i] + out*(1.6 + 3.8*r);
+    if (!dirty && Math.abs(lat) >= W/2-.08) continue;
+    const a = R.loose[i] ||= [];
+    a.push({ t, f:p.fraction, lat, start:p.lat, r, stone, grass, lands:t+.12+.28*r, taken:Infinity });
+    // Keep the busiest stretches bounded even during open practice.
+    if (!R.laps && a.length > 128 && t-a[0].t > 15) a.shift();
+  }
+}
+function rewindDebris(R) {
+  for (const row of R.loose) if (row) {
+    while (row.length && row.at(-1).t > R.t + 1e-8) row.pop();
+    for (const m of row) if (m.taken > R.t + 1e-8) m.taken = Infinity;
+  }
+}
 // One 240 Hz step of the whole field. `inp` drives the player's car until it takes the flag.
 function raceStep(R, inp, dt) {
   let crossed = 0;
   const T = R.T, M = T.M, pro = R.field !== 'solo' && inp && inp.aids && inp.aids !== 'full';   // rivals match your driving: on Experienced, they drive at the tyres' limit too
   for (const c of R.cars) {
     c.prev = { x: c.x, y: c.y, z: c.z, h: c.h, pitch: c.pitch, steer: c.steer, vx: c.vx, ax: c.ax, hit: c.hit };
+    if (R.loose) debrisStep(R,c,dt);
     const traffic = !c.drv && inp.brk > 0 ? trafficRisk(T, c, R.cars) : 0;
     carStep(T, c, c.drv ? (pro ? { ...aiInput(R, c, dt), aids: 'pro', rig: true } : aiInput(R, c, dt)) : inp, dt, traffic);
   }
@@ -11871,21 +12241,7 @@ function raceStep(R, inp, dt) {
     }
     const k = M + Math.round(c.dist/T.ds); if (k >= 0 && k < c.passT.length) c.passT[k] = R.t;
   }
-  if (R.cars.length > 1) {
-    // A narrow wake builds behind the leading car. Let it fall away
-    // gradually on pulling out, so a pass depends on exit speed and line.
-    for (const c of R.cars) {
-      let wake=0;
-      for (const o of R.cars) {
-        const gap=o.dist-c.dist;
-        if (gap<=4 || gap>=AI.towR) continue;
-        const offset=Math.abs(o.lat-c.lat);
-        if (offset<3) wake=Math.max(wake,AI.tow*(1-gap/AI.towR)*(1-smooth(1,3,offset)));
-      }
-      const tow=c.tow || 0;
-      c.tow=tow+(wake-tow)*Math.min(1,dt*(wake>tow ? 5 : 2));
-    }
-  }
+  if (R.cars.length > 1) for (const c of R.cars) followWake(T, c, R.cars, dt);
   wxStep(T, R.cars, dt);
   R.t += dt;
   R.animate?.(dt);
@@ -11963,9 +12319,29 @@ if (isTouch) addEventListener('pointerdown', e => {
 });
 addEventListener('pagehide', stopFeel);
 const CAM_NAMES = ['Chase camera', 'T-cam', 'Far chase'];
+// A stationary camera can pan without moving through barriers or the car.
+// Releasing the pointer, driving away or leaving the race ends the look.
+let pan = null;
+function endPan() {
+  if (!pan) return;
+  if (canvas.hasPointerCapture(pan.id)) canvas.releasePointerCapture(pan.id);
+  pan = null;
+  post.cut = post.taaReset = true;
+}
+canvas.addEventListener('pointerdown', e => {
+  if (phase !== 'racing' || e.button !== 0 || pan || Math.hypot(car.vx,car.vy)>1) return;
+  canvas.setPointerCapture(e.pointerId);
+  pan = { id:e.pointerId, x:e.clientX, y:e.clientY, yaw:0, tilt:0 };
+});
+canvas.addEventListener('pointermove', e => {
+  if (pan?.id !== e.pointerId) return;
+  pan.yaw = (pan.x-e.clientX)*TAU/innerWidth;
+  pan.tilt = (e.clientY-pan.y)*Math.PI/innerHeight;
+});
+canvas.addEventListener('lostpointercapture', e => { if (pan?.id === e.pointerId) endPan(); });
 let camMode = Math.max(0, CAM_NAMES.indexOf(store.get('rbgp-camera')));
 function cycleCam(next = (camMode + 1) % CAM_NAMES.length) {
-  camMode = next;
+  endPan(); camMode = next;
   store.set('rbgp-camera', CAM_NAMES[camMode]);
   camLag.last = null;
   post.cut = post.taaReset = true;
@@ -13333,7 +13709,8 @@ class TyrePair {
     this.skidF = new Tread(1 + 0.57 * side, 26900); this.skidR = new Tread(3 + 0.57 * side, 17200);
     this.side = side; this.roll = this.rub = this.thump = this.flut = this.rough = this.squeeze = this.gravel = 0;
     this.cavity = new SVF(); this.cavity.set(189 + side * 5, 2.9);
-    this.spring = new SVF(); this.spring.set(87 + side * 3, 1.25);
+    this.spring = new SVF(); this.nose = new SVF();
+    this.frontHit = this.riseF = this.riseR = this.turn = 0;
     this.tread = new SVF(); this.slide = new SVF(); this.pebble = new SVF();
     this.pebble.set(2340, 3); this.ring = 0;
     this.pad = new SVF(); this.pad.set(1720 + side * 95, 1.4);
@@ -13342,7 +13719,10 @@ class TyrePair {
     this.front = front; this.rear = rear;
     const grass = ((front === 2) + (rear === 2)) / 2, gravel = ((front === 3) + (rear === 3)) / 2;
     const paint = ((front === 4) + (rear === 4)) / 2, loose = grass + gravel;
-    const load = road.load * Math.sqrt(1 - this.side * road.weight);
+    const left = this.side < 0;
+    const loadF = road.load * (road.loadF ?? 1) * Math.sqrt(1 - this.side * road.weight);
+    const loadR = road.load * (road.loadR ?? 1) * Math.sqrt(1 - this.side * (road.weightR ?? road.weight));
+    const load = .5 * (loadF + loadR);
     const contact = (1 - road.lift * 0.8) * load;
     this.push = Math.min(1, v / 20) * contact;
     this.gravel += (gravel * this.push * recorded - this.gravel) * ease;
@@ -13360,20 +13740,50 @@ class TyrePair {
     const scrub = (1 - 0.56 * Math.min(1, 2 * (f + r))) * (0.52 + 0.48 * Math.max(road.spin, road.front, road.rear));
     this.rub += ((1 - loose) * load * slip * abs * scrub - this.rub) * ease;
     this.squeeze += ((road.brake || 0) * Math.min(1, v / 32) * abs * contact - this.squeeze) * ease;
-    this.stones = 5 * gravel * v / sr;
+    // Stones caught by the tread keep hitting the floor after the car
+    // rejoins. Only add them on pavement, outside the gravel recording.
+    const grit = (front === 0 ? left ? road.gritFL : road.gritFR : 0) || 0;
+    const aft = (rear === 0 ? left ? road.gritRL : road.gritRR : 0) || 0;
+    this.stones = (5 * gravel + 1.8 * (grit + aft)) * v / sr;
+    // A clump of grass or rubber comes round once per revolution.
+    this.clumpF = (left ? road.bitsFL : road.bitsFR) || 0;
+    this.clumpR = (left ? road.bitsRL : road.bitsRR) || 0;
+    this.turnStep = v / (sr * 6.2832 * .36);
     this.lumps = (1.7 * grass + 3.6 * gravel) * v / sr;
     // The tread and suspension transmit less high frequency energy on
     // loose ground. Weight transfer shifts the thud to the loaded side.
-    this.spring.set((87 + this.side * 3) * (1 + .12 * (load - 1)), 1.25 - .4 * loose);
+    // Two approximate structural modes. A strike through the steering
+    // rack is brighter than one through the rear upright and gearbox.
+    this.spring.set(77 * (1 + .12 * (loadR - 1)), 1.65 - .5 * loose);
+    this.nose.set(128 * (1 + .12 * (loadF - 1)), 2.3 - .6 * loose);
+    this.pushF = Math.min(1, v / 20) * loadF * (road.contact ?? 1);
+    this.pushR = Math.min(1, v / 20) * loadR * (road.contactR ?? 1);
+    // A climb or drop excites the wheel even between strip joints.
+    // A flat crown still transmits the smaller, repeating joint hits.
+    const hf = (left ? road.riseFL : road.riseFR) ?? (front === 1 ? 1 : 0);
+    const hr = (left ? road.riseRL : road.riseRR) ?? (rear === 1 ? 1 : 0);
+    this.frontHit += this.pushF * Math.abs(hf - (this.riseF ?? hf)) * 2;
+    this.thump += this.pushR * Math.abs(hr - (this.riseR ?? hr)) * 2.9;
+    this.riseF = hf; this.riseR = hr;
     this.tread.set((390 + 8 * v) * (1 - 0.55 * grass + 0.4 * paint), 0.8);
     // Front slip rasps higher. Spinning rears judder lower. ABS pulses the contact at the pad's 12 Hz.
     this.slide.set(700 + 320 * road.front - 180 * Math.max(road.spin, road.rear), 1.3 + slip);
   }
-  edge(surf, joint) {
-    if (surf === 1 || (surf === 0 && joint)) this.thump += (surf === 1 ? 1.48 : 0.27) * this.push * (1 + rnd() * 0.16);
+  edge(surf, joint, front) {
+    const height = front ? this.riseF : this.riseR;
+    if (!height && !(surf === 0 && joint)) return;
+    const strike = (height ? 1.16 * Math.sqrt(height) : .25) * (1 + rnd() * .16);
+    if (front) this.frontHit += strike * this.pushF * .72;
+    else this.thump += strike * this.pushR;
   }
   run(tyre) {
     const x = rnd(), y = rnd();
+    this.turn += this.turnStep;
+    if (this.turn >= 1) {
+      this.turn--;
+      this.frontHit += this.clumpF * this.pushF * .65;
+      this.thump += this.clumpR * this.pushR * .9;
+    }
     if (x > 1 - this.lumps) this.thump += (0.6 + y * 0.4) * this.push;
     // A stone hits, then the floor rings out between strikes. Both rate and force fall at walking speed.
     let stone = 0;
@@ -13383,6 +13793,7 @@ class TyrePair {
     }
     if (this.ring > 0) { this.ring--; this.pebble.run(stone); stone = this.pebble.bp; }
     this.spring.run(this.thump); this.thump *= PUNCH;
+    this.nose.run(this.frontHit); this.frontHit *= PUNCH;
     this.cavity.run(x); const grain = this.tread.run(y);
     this.flut += (x - this.flut) * FLECK;
     const rasp = Math.min(2, 12 * Math.abs(this.flut));
@@ -13396,7 +13807,7 @@ class TyrePair {
     if (tyre && this.squealF + this.squealR > 0.001) {
       squeal = sliding(tyre, this);
     }
-    return 1.33 * squeal + this.spring.bp + stone + ROAD_NOISE * (roll + brake + this.slide.bp * (0.67 + rasp) * this.rub);
+    return 1.33 * squeal + this.nose.bp + this.spring.bp + stone + ROAD_NOISE * (roll + brake + this.slide.bp * (0.67 + rasp) * this.rub);
   }
 }
 class Car extends AudioWorkletProcessor {
@@ -13531,6 +13942,8 @@ class Car extends AudioWorkletProcessor {
     this.crash.reset(); this.sound.reset();
     for (const t of [this.leftTyres, this.rightTyres]) {
       t.squealF = t.squealR = t.skidF.low = t.skidR.low = t.rub = t.gravel = t.thump = 0;
+      t.frontHit = t.nose.s1 = t.nose.s2 = t.spring.s1 = t.spring.s2 = 0;
+      t.riseF = t.riseR = undefined;
     }
     this.duck = this.duckS = this.knock = this.scrapeGain = this.wOn = 0;
     this.tv.buf.fill(0); this.tv.live = false; this.tv.g = this.tv.past.fade = this.tv.wake.gain = 0;
@@ -13961,8 +14374,8 @@ class Car extends AudioWorkletProcessor {
       const gear = mesh + (motor + clack) * mechM;
       // The rear axle follows the front by 3.6 m. One kerb stripe per metre, a road joint every 25 m (padFeel).
       this.travel += step;
-      if (this.travel >= this.frontMark) { const joint = this.frontMark++ % 25 === 0; tl.edge(tl.front, joint); tr.edge(tr.front, joint); }
-      if (this.travel >= this.rearMark + 3.6) { const joint = this.rearMark++ % 25 === 0; tl.edge(tl.rear, joint); tr.edge(tr.rear, joint); }
+      if (this.travel >= this.frontMark) { const joint = this.frontMark++ % 25 === 0; tl.edge(tl.front, joint, true); tr.edge(tr.front, joint, true); }
+      if (this.travel >= this.rearMark + 3.6) { const joint = this.rearMark++ % 25 === 0; tl.edge(tl.rear, joint, false); tr.edge(tr.rear, joint, false); }
       // The hit also goes to the place: it bounces back off the stands and trees as your engine does, so it sits out at
       // the car instead of at your ear (less dry, more sent, as Wwise and Unreal place a sound by its direct-to-reverb ratio).
       const impact = this.crash.run(foley) * exM, hx = tv.live ? 0 : impact;
@@ -14519,14 +14932,18 @@ const PEAK_SLIP = Math.tan(Math.PI / (2 * CP.C)) / CP.B;
 // Use the track's own material lookup. On a clean line all four are inside the white lines.
 function tyreFrame(T, c, fx, fz) {
   const ch = Math.cos(c.h), sh = Math.sin(c.h), v = Math.max(2.5, Math.abs(c.vx));
+  let riseFL = 0, riseFR = 0, riseRL = 0, riseRR = 0;
   const patch = (x, z) => {
     if (Math.abs(c.lat) < W / 2 - 2.3) return 0;
     const p = tyrePatch(T, c, ch, sh, x, z);
+    const h = kerbSupport(T, p, x > 0 ? CARDIM.tyreF : CARDIM.tyreR) / .03;
+    if (x > 0) { if (z < 0) riseFL = h; else riseFR = h; }
+    else if (z < 0) riseRL = h; else riseRR = h;
     return Math.abs(p.lat) <= W / 2 ? 0 : SURF_CODE[surfaceOf(T, p).name];
   };
   const af = Math.abs(frontSlip(c, v)), ar = Math.abs(Math.atan2(c.vy - CP.b * c.r, v));
   // Keep the speed curve on level ground. Crests unload the tyres, dips compress them and turns transfer load outwards.
-  const flat = 9.81 + aeroLoad(c.vx), normal = normalLoad(c);
+  const flat = 9.81 + aeroLoad(c), normal = normalLoad(c);
   const frontLift = c.aq || 0, rearLift = c.aqR ?? frontLift;
   // The car reports the mean depth under four tyres and under the front pair.
   // Spray from a car ahead changes the hiss, never the depth at the tread.
@@ -14536,7 +14953,7 @@ function tyreFrame(T, c, fx, fz) {
   const biteF = smooth(0.64, 1.19, af / PEAK_SLIP), biteR = smooth(0.64, 1.19, ar / PEAK_SLIP);
   // The suspension loads the front under braking and the rear under
   // power. Wheelspin adds tread speed even with the car standing still.
-  const ax = c.ax || 0, transfer = ax * CP.h / normal / (ax < 0 ? brakeGrip(c.vx) : 1);
+  const ax = c.ax || 0, transfer = ax * CP.h / normal;
   const loadF = Math.sqrt(clamp(1 - transfer / CP.b, 0.32, 1.8));
   const loadR = Math.sqrt(clamp(1 + transfer / CP.a, 0.28, 1.6));
   const excess = spinSpeed(c);
@@ -14544,6 +14961,9 @@ function tyreFrame(T, c, fx, fz) {
   return {
     lf: patch(CARDIM.front, -CARDIM.trackF), lr: patch(CARDIM.rear, -CARDIM.trackR),
     rf: patch(CARDIM.front, CARDIM.trackF), rr: patch(CARDIM.rear, CARDIM.trackR),
+    riseFL, riseFR, riseRL, riseRR, loadF, loadR, weightR: loadSplit(c, CARDIM.trackR, normal),
+    gritFL: c.gritFL, gritFR: c.gritFR, gritRL: c.gritRL, gritRR: c.gritRR,
+    bitsFL: c.bitsFL, bitsFR: c.bitsFR, bitsRL: c.bitsRL, bitsRR: c.bitsRR,
     pan: ch * fx + sh * fz, side: c.vy, weight: loadSplit(c, CARDIM.trackF, normal),
     waterPan: c.wetSide ? clamp(c.wetSide / Math.max(0.4, c.wet - WX.tex), -1, 1) * (T.NZ[c.idx] * fx - T.NX[c.idx] * fz) : 0,
     load: Math.sqrt(Math.min(1.8, normal / flat)),
@@ -14566,7 +14986,8 @@ function rivalTyres(fx, i, c, road) {
   const paved = s => s !== 2 && s !== 3;
   const gravel = ((lf === 3) + (lr === 3) + (rf === 3) + (rr === 3)) / 4;
   const rub = smooth(0.025, 0.2, c.slip || 0) * Math.min(contact, contactR);
-  fx[i] = Math.max(rub, 0.8 * gravel, c.surf === 'kerb' ? 0.38 : 0);
+  const crown = Math.max(road.riseFL, road.riseFR, road.riseRL, road.riseRR);
+  fx[i] = Math.max(rub, 0.8 * gravel, 0.38 * crown);
   fx[i + 1] = Math.min(1, (c.wet || 0) / 1.5);
   fx[i + 4] = 0.5 * (paved(lf) + paved(rf)) * load * road.squealF;
   fx[i + 5] = 0.5 * (paved(lr) + paved(rr)) * load * road.squealR;
@@ -14736,6 +15157,7 @@ function focusCard(p) {
 }
 function setPhase(p) {
   if (p !== 'racing') {
+    endPan();
     msgTimer = 0; $('#msg').className = '';
     $('#radio').hidden = true;
     if (race?.radio) race.radio.until = 0;
@@ -14859,7 +15281,7 @@ function disposeTrack() {
   }
   if (trackGroup) { scene.remove(trackGroup); trackGroup.traverse(o => { if (o.userData.tile) o.dispose(); else if (o.geometry) o.geometry.dispose(); }); trackGroup = null; }
   if (carMesh) { scene.remove(carMesh); carMesh = null; }
-  clearRivals(); track = null; car = null; race = null; lineMesh = null;
+  resetSkids(); clearRivals(); track = null; car = null; race = null; lineMesh = null;
 }
 function drop(format = 'free') {
   initAudio();
@@ -15020,6 +15442,7 @@ function startRace() {
   $('#replayBtn').textContent = 'Watch replay';
   for (const c of race.cars) if (c.drv) { c.mesh = makeCar(c.drv.color); scene.add(c.mesh); }
   if (!carMesh) { carMesh = prep.player || makeCar(track.color); prep.player = null; scene.add(carMesh); }
+  carMesh.userData.body.add(steering);
   CAR_AO.finish?.();   // a direct race start may have skipped the warm-up
   resetSkids(); hist = []; REC.f = [];
   waterTexture(track);
@@ -15034,7 +15457,7 @@ function startRace() {
   $('#hudDelta').textContent = '–'; $('#hudDelta').className = 'pill num idle'; splitT = 0;
   $('#posBox').hidden = !race.laps; towerT = 0; towerLap = 0;
   flyFrom = { pos: cam.position.clone(), look: camLook.clone() };
-  if (reducedMotion || knockout) applyPose(chasePose(0, true), 1);
+  if (reducedMotion || knockout) { placeCars(); applyPose(chasePose(0, true), 1); }
   setPhase(reducedMotion || knockout ? 'countdown' : 'flyin');
 }
 // The gate and timing line share the same sampled road station. Reuse each
@@ -15221,8 +15644,8 @@ function finishRace() {
 // Spray depends on the film at the tyre and whether it was still on the road.
 // Angles are unwrapped. A fast tyre turns more than once between samples.
 const MOTION_KEYS = ['spin', 'frontSpin', 'frontYaw', 'rearYaw', 'treadRun', 'dive', 'pitchR', 'heave', 'roll', 'lean', 'nod', 'gaze'];
-const REC_KEYS = ['x', 'y', 'z', 'h', 'pitch', 'vx', 'vy', 'steer', 'ax', 'ay', 'axr', 'kv', 'rpm', 'crank', 'flare', 'thr', 'pull', 'idx', 'wet', 'lat', 'shiftT', 'blipT', 'slip', 'ws', 'r', 'aq', 'aqR', 'wetFront', ...MOTION_KEYS];
-const REC_SOUND = ['abs', 'bp', 'tow', 'wetSide'];
+const REC_KEYS = ['x', 'y', 'z', 'h', 'pitch', 'vx', 'vy', 'steer', 'ax', 'ay', 'axr', 'kv', 'rpm', 'crank', 'flare', 'thr', 'pull', 'idx', 'wet', 'lat', 'shiftT', 'blipT', 'slip', 'ws', 'r', 'aq', 'aqR', 'wetFront', 'tow', 'wakeLoss', 'roadTwist', 'soil', ...PICKUP, ...CRUMBS, ...MOTION_KEYS];
+const REC_SOUND = ['abs', 'bp', 'wetSide'];
 const REC = { f: [], hz: 30, K: REC_KEYS.length, shift: REC_KEYS.indexOf('shiftT'), blip: REC_KEYS.indexOf('blipT') };
 let replay = null;   // while watching: { t: race time on screen, i: frame before it, save: every car as it was }
 function recordReplay(finish = false) {
@@ -15437,7 +15860,7 @@ const camLook = new THREE.Vector3(); let camSnap = true, flyFrom = null, flyEar 
 // chatter blurred the car more (37% of frames above 200 km/h) but made it bounce like a road car on a cobbled street.
 const CAM_SPRING = { w: 4.5, z: 0.7, max: 1.8 };
 const CLOSE_SPRING = { w: 7.2, z: .85, max: .8 };
-const CAM_FOV = [[51, 64], [68, 100], [58, 90]];   // vertical fov (deg) standing and flat out: chase, T-cam, far chase
+const CAM_FOV = [[51, 64], null, [58, 90]];   // chase lenses only
 const CAM_PUNCH = { acc: 6, brk: -5 };   // extra fov (deg) under full power (10 m/s^2 and up) and hard braking (40 m/s^2)
 let camFov = 0;   // natural frequency (rad/s), damping ratio, furthest lag (m)
 const CAM_SHAKE = { on: true, chatter: 0.005 };   // master switch for kerb jolts and chassis chatter (off for still captures); chatter heave at full speed (m): peaks about 4 mm, F1 ride height is about 30 mm
@@ -15493,10 +15916,18 @@ function chasePose(dt, snap) {
   L.bend = lerp(L.bend,bend,ease);
   L.slope = lerp(L.slope,clamp(Math.tan(c.pitch || 0),-.15,.15),ease);
   const heading = camH + (far ? 0 : L.bend), fx=Math.cos(heading), fz=Math.sin(heading);
-  // Three views, after the ones racing games keep because people can drive with them. T-cam (camMode 1): the F1 TV
-  // onboard on top of the airbox, the F1 games' favourite, high enough to see the apex over the nose and halo (the old
-  // cockpit view sat at 1.25 m, too low to judge a corner). Far chase (camMode 2): Gran Turismo's far view, higher and
-  // further back than the chase but on the same tight spring (the old TV camera trailed 26 m back on a slow lag).
+  // Bolt the lens to the head above the airbox. Use exactly the body
+  // transform seen by the renderer, including its roll on a banked road.
+  if (camMode === 1) {
+    const body = carMesh.userData.body;
+    body.updateWorldMatrix(true, false);
+    const pos = new THREE.Vector3(.014, 1.04, -.081).applyMatrix4(body.matrixWorld);
+    const look = new THREE.Vector3(1, -.22, 0).transformDirection(body.matrixWorld);
+    const up = new THREE.Vector3(.22, 1, 0).transformDirection(body.matrixWorld);
+    L.last = null;
+    camFov = Math.max(49, Math.atan(.76/cam.aspect)*360/Math.PI);
+    return { pos, look: look.multiplyScalar(35).add(pos), up, fov: camFov, rush: 0 };
+  }
   // Speed (0 to 1) widens the lens: people judge their own speed from the edges streaming past at the sides of their
   // view, so a narrow view reads slow (Pretto 2009; SWOV), and a wider one raises perceived speed, the strongest effect
   // in Holm, Skovhus & Kraus 2017. People notice change far more than a steady state, so the lens also punches out
@@ -15505,10 +15936,6 @@ function chasePose(dt, snap) {
   const punch = reducedMotion ? 0 : CAM_PUNCH.acc * smooth(0, 10, acc) + CAM_PUNCH.brk * smooth(0, 40, -acc), speedFov = F[0] + (F[1] - F[0]) * rush;
   const fovT = close ? clamp(speedFov + .4*punch, F[0], F[1]) : speedFov + punch;
   camFov = snap || !camFov ? fovT : lerp(camFov, fovT, follow(dt, 5));
-  if (camMode === 1) {
-    L.last = { x: c.x, z: c.z };
-    return { pos: new THREE.Vector3(c.x - f2x * 0.2, c.y + 1.55, c.z - f2z * 0.2), look: new THREE.Vector3(c.x + f2x * 35, c.y + 0.4 + 35*L.slope*.78, c.z + f2z * 35), fov: camFov, rush };
-  }
   // The car's acceleration in the world drives the spring: the camera lags behind it by about a / w^2.
   if (snap || dt <= 0) { L.off.set(0, 0, 0); L.vel.set(0, 0, 0); L.acc.set(0, 0, 0); L.carV = null; }
   else if (!L.carV) L.carV = new THREE.Vector3(c.x - L.last.x, 0, c.z - L.last.z).divideScalar(dt);   // first moving frame: just learn the speed
@@ -15602,6 +16029,7 @@ const follow = (dt, rate = 3) => 1 - Math.exp(-dt * rate);   // frame-rate indep
 function applyPose(p, k) {
   if (!isFinite(cam.position.x) || p.cut) k = 1; cam.position.lerp(p.pos, k); camLook.lerp(p.look, k);
   cam.up.set(0, 1, 0);
+  if (p.up) cam.up.copy(p.up);
   if (p.roll) { const f = _v.copy(camLook).sub(cam.position).normalize(); cam.up.multiplyScalar(Math.cos(p.roll)).addScaledVector(_s.crossVectors(f, cam.up), Math.sin(p.roll)); }
   cam.lookAt(camLook);
   post.lens = p.lens || null; post.shutter = p.shutter ?? 0.5; post.blurCap = p.blurCap ?? 56; post.barrel = p.barrel ?? 0; post.rush = p.rush ?? 0; if (p.cut) post.cut = true;
@@ -16429,13 +16857,57 @@ function weatherLook(dt) {
   }
   sprayStep(dt);
 }
+// A patch represents a handful of stones or rubber crumbs. They lose
+// vertical speed under gravity, bounce once and stay until a tyre passes.
+const grains = new THREE.InstancedMesh(new THREE.DodecahedronGeometry(1,0), new THREE.MeshStandardMaterial({ roughness:.92 }), 1500);
+grains.count = 0; grains.frustumCulled = false; grains.receiveShadow = true;
+grains.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+grains.setColorAt(0, new THREE.Color());
+grains.instanceColor.setUsage(THREE.DynamicDrawUsage);
+scene.add(grains);
+const gritTint = new THREE.Color();
+function showDebris(t) {
+  const T = race.T, field = race.loose, mesh = wheelSurfaces.get(T);
+  grains.count = 0;
+  if (!mesh) return;
+  // Walk outwards from the player in lap order. Never fold chips across a bridge.
+  const reach = Math.min(T.M, Math.ceil(130/T.ds));
+  for (let k=0; k<reach; k++) {
+    const i = (car.idx+(k%2 ? -(k+1)/2 : k/2)+T.M)%T.M, row = field[i];
+    if (!row) continue;
+    const j=(i+1)%T.M;
+    for (let a=row.length-1; a>=0 && grains.count<grains.instanceMatrix.count; a--) {
+      const m=row[a];
+      if (t<m.t || t>=m.taken) continue;
+      const life=m.lands-m.t, u=clamp((t-m.t)/life,0,1);
+      const lateral=lerp(m.start,m.lat,u);
+      const bounce=u<.78 ? u*(.78-u) : (u-.78)*(1-u);
+      const h=4.905*life*life*bounce;
+      for(let b=0;b<5;b++){
+        const r=(m.r*(b+1)*23.77)%1, f=clamp(m.f+(r-.5)*.62/T.ds,0,1);
+        const lat=lateral+Math.sin(37*r)*.12;
+        const x=lerp(T.X[i]+T.NX[i]*lat,T.X[j]+T.NX[j]*lat,f);
+        const z=lerp(T.Z[i]+T.NZ[i]*lat,T.Z[j]+T.NZ[j]*lat,f);
+        const y=stripHeight(mesh.road,i*18,i*18+18,x,z) ?? lerp(T.E[i],T.E[j],f)+ROAD_Y;
+        const size=(m.stone?.009:.006)+.011*r;
+        _q.setFromEuler(_e.set(r*6+u*14,r*9,r*2));
+        _m4.compose(_v.set(x,y+.48*size+h*(.55+.75*r),z),_q,_s.set(size*.72,size*.55,size*1.3));
+        grains.setMatrixAt(grains.count,_m4);
+        if (m.grass) gritTint.setRGB(.094,.12,.026).multiplyScalar(.4+r);
+        else gritTint.setRGB(.42,.315,.21).multiplyScalar(m.stone ? .42+r : .024+.05*r);
+        grains.setColorAt(grains.count++,gritTint);
+      }
+    }
+  }
+  if (grains.count) grains.instanceMatrix.needsUpdate = grains.instanceColor.needsUpdate = true;
+}
 // ---------- Skid marks ----------
 const SKIDS = 4000, skidGeo = new THREE.PlaneGeometry(CARDIM.tyreR, 1); skidGeo.rotateX(-Math.PI / 2);
 const skids = new THREE.InstancedMesh(skidGeo, new THREE.MeshBasicMaterial({ color: 0x15161a, transparent: true, opacity: 0.5, depthWrite: false }), SKIDS);
 skids.count = 0; skids.frustumCulled = false; scene.add(skids);
 const skidAt = new Float64Array(SKIDS), skidLast = [];
 const _m4 = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler(), _v = new THREE.Vector3(), _s = new THREE.Vector3();
-function resetSkids() { skids.count = skidLast.length = 0; }
+function resetSkids() { grains.count = skids.count = skidLast.length = 0; }
 function seekSkids(t, limit = skids.count) {
   skidLast.length = 0;
   while (skids.count && skidAt[skids.count - 1] > t + 1e-7) skids.count--;
@@ -16528,6 +17000,7 @@ function rewindStep(to = Infinity) {
     c.prev = race.rewind && Math.hypot(c.x - from.x, c.z - from.z) < 5 ? from : null;
   });
   race.t = sn.rt; race.flag = sn.flag;
+  if (race.loose) rewindDebris(race);
   track.signs?.reset(sn.signs);
   if (sn.guide) Object.assign(race.guide, sn.guide);
   if (!car.drv) fitGearbox(car);
@@ -16605,11 +17078,10 @@ function frame(now) {
     }
     case 'track': applyPose(overviewPose(dt), follow(dt)); break;
     case 'flyin': {
-      revGrid(race, dt, 0);
+      revGrid(race, dt, 0); placeCars();
       const t = Math.min(1, phaseT / 2.6), k = ease(t), to = chasePose(dt, true);
       flyEar = to.pos; cam.position.lerpVectors(flyFrom.pos, to.pos, k); camLook.lerpVectors(flyFrom.look, to.look, k); cam.position.y += Math.sin(k * Math.PI) * 120 * (1 - k); cam.lookAt(camLook);
       cam.fov = lerp(55, to.fov, k); cam.updateProjectionMatrix();
-      placeCars();
       if (t >= 1) setPhase('countdown');
       break;
     }
@@ -16623,7 +17095,7 @@ function frame(now) {
       else for (let k = 0; k < 4; k++) freeRev(car, input.thr, dt / 4);
       input.shift = 0; sayNote();
       if ((car.gear || out) && $('#msg').classList.contains('launch')) { msgTimer = 0; $('#msg').className = ''; }
-      applyPose(chasePose(dt), 1); placeCars(); updateHud(dt);
+      placeCars(); applyPose(chasePose(dt), 1); updateHud(dt);
       if (out) releaseGrid();
       break;
     }
@@ -16649,13 +17121,21 @@ function frame(now) {
       if (fwd < -0.4 && car.vx > 5 && msgTimer <= 0) flash('Wrong way', true, 900);
       const time = placeCars();
       const pose = chasePose(dt);
-      if (!reducedMotion && CAM_SHAKE.on && car.bump) {   // kerbs, grass and gravel jolt the camera; at speed it stays steady and the chassis chatters instead
+      if (camMode !== 1 && !reducedMotion && CAM_SHAKE.on && car.bump) {   // kerbs, grass and gravel jolt the camera; at speed it stays steady and the chassis chatters instead
         const a = car.bump * Math.min(1, Math.abs(car.vx) / 40) * 0.06, v = camShake(time);
         pose.pos.x += v[0] * a; pose.pos.y += v[1] * a; pose.look.y += v[3] * a * 0.5;
       }
       if (!reducedMotion && CAM_SHAKE.on && camMode !== 1) {   // buffeting flat out, as DriveClub's chase cam: slow (1.5-4 Hz), a few cm and a quarter degree of roll, so far detail survives
         const b = pose.rush * pose.rush, t = time, w = k => Math.sin(TAU * 1.7 * t + k) * 0.5 + Math.sin(TAU * 2.9 * t + 2 * k) * 0.3 + Math.sin(TAU * 4.1 * t + 3 * k) * 0.2;
         pose.pos.x += w(0) * 0.04 * b; pose.pos.y += w(1.3) * 0.03 * b; pose.roll = w(2.6) * 0.0045 * b;
+      }
+      if (pan && (Math.hypot(car.vx,car.vy)>1 || input.rew)) endPan();
+      if (pan) {
+        const axis = pose.look.sub(pose.pos);
+        const yaw = Math.atan2(axis.z,axis.x)+pan.yaw;
+        const tilt = clamp(Math.atan2(axis.y,Math.hypot(axis.x,axis.z))+pan.tilt,-1.54,1.54);
+        axis.set(Math.cos(yaw),Math.tan(tilt),Math.sin(yaw)).add(pose.pos);
+        pose.up = null;
       }
       applyPose(pose, 1);
       updateHud(dt);
@@ -16673,7 +17153,7 @@ function frame(now) {
     case 'setup': stepSetup(dt); if (setup && setup.back !== 'paused') applyPose(overviewPose(dt), follow(dt)); break;
   }
   if (document.hasFocus() && !document.hidden) padFeel(dt, now);
-  if (!phaseIs('flyin', 'racing', 'countdown', 'results', 'replay') && cam.fov !== 55) { cam.fov = 55; cam.updateProjectionMatrix(); }
+  if (!phaseIs('flyin', 'racing', 'countdown', 'results', 'replay', 'paused') && setup?.back !== 'paused' && cam.fov !== 55) { cam.fov = 55; cam.updateProjectionMatrix(); }
   if (car && track) updateLine(dt);
   updateAudio(phaseIs('countdown', 'racing', 'flyin', 'results', 'replay'));
   if (car) car.wallRub = null;
@@ -16702,7 +17182,7 @@ function frame(now) {
 // the suspension and the chase camera must not carry the impact across.
 function resetMotion(c) {
   c.poseCut = true;
-  c.dive = c.diveV = c.heave = c.heaveV = c.roll = c.pitchV = 0;
+  c.dive = c.diveV = c.heave = c.heaveV = c.roll = c.rollV = c.pitchV = 0;
   c.lean = c.nod = c.gaze = 0;
   c.pitchR = c.pitch;
   if (c === car) {
@@ -16745,6 +17225,7 @@ function placeCars() {
     race.t - (car.prev ? Math.max(0, 1 / 240 - carAcc) : 0));
   let slot = 0;
   for (const c of race.cars) placeCar(c === car ? carMesh : c.mesh, c, time, slot++);
+  showDebris(replay?.t ?? race.t);
   return time;
 }
 // @feel-start
@@ -16753,19 +17234,25 @@ function placeCars() {
 // Vertical stiffness per unit mass is the inverse of travel per m/s².
 const FEEL = {
   pitch: .00045, max: .018, w: 26, z: .68, roll: .00035, rollMax: .03,
-  heave: .002, sink: .02, rise: .035, hz: .65
+  heave: HEAVE_TRAVEL, sink: .02, rise: .035, hz: .65
 };
 function bodyFeel(s, c, dt) {
-  const want = clamp((c.axr ?? c.ax ?? 0) * FEEL.pitch, -FEEL.max, FEEL.max);
+  // Fit the body plane through the four tread supports, then let
+  // the springs follow it. Roll is positive when the left side rises.
+  const f = c.roadF || 0, r = c.roadR || 0, slope = (f-r) / (CARDIM.front-CARDIM.rear);
+  const want = clamp((c.axr ?? c.ax ?? 0) * FEEL.pitch + slope, -FEEL.max, FEEL.max);
+  const bank = clamp((c.roadRoll || 0) - (c.ay || 0) * FEEL.roll, -FEEL.rollMax, FEEL.rollMax);
   s.dive ??= 0; s.diveV ??= 0;
-  for (let n = Math.ceil(dt * 240), h = dt / n; n > 0; n--) { s.diveV += (FEEL.w * FEEL.w * (want - s.dive) - 2 * FEEL.z * FEEL.w * s.diveV) * h; s.dive += s.diveV * h; }
-  s.roll = lerp(s.roll ?? 0, clamp(-(c.ay || 0) * FEEL.roll, -FEEL.rollMax, FEEL.rollMax), 1 - Math.exp(-dt * 12));
+  s.roll ??= 0; s.rollV ??= 0;
   // Heave: the body sinks on its springs as a dip presses it down and rises as a crest lets it go light, then settles
   // with a bob, and its nose follows the road's slope a moment late, so a change of grade is felt, not snapped to.
   const hw = 1 / Math.sqrt(FEEL.heave);
-  const hv = clamp((9.81 - normalLoad(c)) * FEEL.heave, -FEEL.sink, FEEL.rise);
+  const hv = r - slope * CARDIM.rear + clamp((9.81 - normalLoad(c)) * FEEL.heave, -FEEL.sink, FEEL.rise);
   s.heave ??= 0; s.heaveV ??= 0; s.pitchR ??= c.pitch; s.pitchV ??= 0;
-  for (let n = Math.ceil(dt * 240), h = dt / n; n > 0; n--) { s.heaveV += (hw * hw * (hv - s.heave) - 2 * FEEL.hz * hw * s.heaveV) * h; s.heave += s.heaveV * h;
+  for (let n = Math.ceil(dt * 240), h = dt / n; n > 0; n--) {
+    s.diveV += (FEEL.w * FEEL.w * (want - s.dive) - 2 * FEEL.z * FEEL.w * s.diveV) * h; s.dive += s.diveV * h;
+    s.rollV += (FEEL.w * FEEL.w * (bank - s.roll) - 2 * FEEL.z * FEEL.w * s.rollV) * h; s.roll += s.rollV * h;
+    s.heaveV += (hw * hw * (hv - s.heave) - 2 * FEEL.hz * hw * s.heaveV) * h; s.heave += s.heaveV * h;
     s.pitchV += (FEEL.w * FEEL.w * (c.pitch - s.pitchR) - 2 * FEEL.hz * FEEL.w * s.pitchV) * h; s.pitchR += s.pitchV * h; }
   return s;
 }
@@ -16842,10 +17329,9 @@ function placeCar(m, c0, time, slot) {
   seatWheels(track, c, ud);
   ud.treadRun = c.treadRun || 0;
   // Wheel deflection follows vertical load even if camera shake is off.
-  // Scale each axle by its static share, including the brake balance
-  // limit in carStep. The render pass applies the side transfer.
+  // Scale each axle by its static share. The render pass applies the side transfer.
   const normal = normalLoad(c), ax = c.ax || 0, L = CP.a + CP.b;
-  const share = clamp((CP.b - ax * CP.h / normal / (ax < 0 ? brakeGrip(c.vx) : 1)) / L, .15, .85);
+  const share = clamp((CP.b - ax * CP.h / normal) / L, .15, .85);
   ud.frontLoad = normal / 9.81 * share * L / CP.b;
   ud.rearLoad = normal / 9.81 * (1 - share) * L / CP.a;
   ud.frontSplit = loadSplit(c, CARDIM.trackF, normal);
@@ -16855,6 +17341,13 @@ function placeCar(m, c0, time, slot) {
   if (m === carMesh) {   // chassis chatter: heave and pitch, growing with speed squared, so the car smears with its own motion
     const sp = Math.min(1, Math.abs(c.vx) / 90), h = CAM_SHAKE.on && !reducedMotion ? CAM_SHAKE.chatter * sp * sp : 0, v = camShake(time + 7.3);
     ud.body.position.y += h * v[0]; ud.body.rotation.z += h * 0.25 * v[1]; ud.body.rotation.x += h * 0.15 * v[2];
+  }
+  if (c0 === car) {
+    steering.visible = camMode === 1 || cam.position.distanceToSquared(m.position) < 36;
+    if (steering.visible) {
+      steering.rotation.x = c.steer * 10.5;
+      steering.userData.setRevs(motorRpm(c));
+    }
   }
   if (c0 === car) { const turn = Math.abs(c.vx) / CARDIM.r / 120 / TAU; const k = !track.wx ? 0 : track.wx.tyre === TYRES.wet ? 2 : track.wx.tyre === TYRES.inter ? 1 : 0, T = TREAD[k], tm = carMats.tyre;
     carMats.sidewall.map = SIDEWALL[k][nativeMode || turn < 0.02 ? 0 : turn < 0.08 ? 1 : turn < 0.4 ? 2 : 3]; if (tm.map !== T.map) { tm.map = T.map; tm.roughnessMap = tm.bumpMap = T.data; } }   // share of a turn a 1/120 s shutter smears the print over (shared by every car, so set from yours)

@@ -150,31 +150,33 @@ To check it, a test rig holds a strip out flat and measures how far it sags. The
 
 Short strips run a little soft because the band is made of discrete segments. At the lengths that shape a track, it is within about 10%. The rig also turned up two things: the obvious stiffness method barely responded to its stiffness setting, and the first ribbon solver needed heavier segment orientations before bending reached the band's shape. Both are fixed, and the constants that fix them are documented in the code.
 
-### The car is an F1 car in a straight line
+### Acceleration and braking
 
 The car uses 2024 F1 figures where they exist: 798 kg minimum mass, about 1,000 hp from the V6 and hybrid system, and an 8-speed seamless gearbox that loses no drive on upshifts, as [Honda measured on its own](https://global.honda/en/technical-review/papers/10003657/). The power curve comes from the rule book: under 10,500 rpm an F1 engine may burn at most 0.009 × rpm + 5.5 kg of fuel an hour (100 kg/h above), so its power follows that line, and the hybrid motor adds a flat 120 kW. It was tuned on a virtual 8 km straight until the numbers landed inside published ranges:
 
 | Test | Rubber Band GP | Real F1 |
 |---|---|---|
-| 0 to 100 km/h | 2.6 s | about 2.6 s |
+| 0 to 100 km/h | 2.75 s | about 2.6 s |
 | 0 to 200 km/h | 5.3 s | 4.5 to 5.5 s |
-| 0 to 300 km/h | 9.1 s | 8.4 to 10.6 s |
+| 0 to 300 km/h | 9.0 s | 8.4 to 10.6 s |
 | Top speed | 341 km/h (8th gear, 12,100 rpm) | about 345 km/h |
 
-One number is deliberately not real: downforce is about a fifth of an F1 car's. With real downforce, these flowing band-shaped tracks are flat out and braking stops mattering. A self-driving test car settled the value across six tracks:
+The same wings press the car down through corners and under braking. We use an effective wing area of 2.7 m². Once the load exceeds the car's resting weight, each extra newton adds 78% as much grip as it did below that point. We estimated that percentage.
 
-- Never braking: 10 to 40% slower, and it runs off the road a lot.
-- Following the braking line: safe, never leaves the track.
-- Braking a little later than the line: about 3% faster, so there is room for skill.
+Follow another car down a straight and you lose some of that downforce. The model uses [Formula 1's 2022 targets](https://www.formula1.com/en/latest/article/10-things-you-need-to-know-about-the-all-new-2022-f1-car.4OLg8DrXyzHzdoGrbqp6ye) of 18% less downforce at 10 m and 4% less at 20 m. Pull out of the slipstream and grip returns.
 
-Braking makes up the difference. In a straight line the tyres feel 2.0 m² of downforce instead of 0.9, so the car stops like a real F1 car: hardest at the top, easing as it slows. Measured against [Brembo's published figures](https://www.conceptcarz.com/a47712/brembo-formula-1-monza-2022.aspx) for real stops, with driving aids on:
+Run `node tools/brake-bench.mjs` to compare four stops with Brembo's figures. The game uses a flat, dry straight with full driving aids. We matched the entry and exit speeds. We didn't recreate each circuit's slope or wing settings.
 
-| Stop | Rubber Band GP | Real F1 |
+| Stop | Game | Brembo |
 |---|---|---|
-| Monza, 334 to 119 km/h | 118 m, 2.0 s, peak 4.8 g | 117 m, 2.1 s, peak 4.9 g |
-| [Miami](https://www.conceptcarz.com/a46269/brembo-formula-1-brake-miami.aspx), 326 to 77 km/h | 129 m, 2.5 s | 131 m, 2.8 s |
+| [Monza](https://www.conceptcarz.com/a47712/brembo-formula-1-monza-2022.aspx), 334 to 76 km/h | 133.7 m | 139 m |
+| [Miami](https://www.conceptcarz.com/a46269/brembo-formula-1-brake-miami.aspx), 326 to 77 km/h | 129.1 m | 131 m |
+| [Singapore](https://www.conceptcarz.com/a51549/brembo-formula-1-singapore-grand-prix.aspx), 289 to 90 km/h | 104.3 m | 96 m |
+| [Austria](https://www.conceptcarz.com/a42513/brembo-brake-facts-formula-1-austria.aspx), 342 to 122 km/h | 119.9 m | 141 m |
 
-Both land within 2% of the real distance. The braking line asks for 95% of that, so braking where it turns red is just short of the limit (`node tools/brake-bench.mjs`).
+Across these four stops, the average distance error fell from 19.38 m [in the previous version](https://github.com/cameronspears/rubber-band-gp/tree/a54d20c) to 9.15 m. We kept the same entry and exit speeds in both tests.
+
+Austria is the biggest miss. The car reaches 122 km/h about 21 m sooner than Brembo reports. Singapore got worse after we tuned the car for Monza and Miami.
 
 ### Three gearboxes, one engine
 
@@ -301,9 +303,9 @@ Run `node tools/line-bench.mjs` to repeat the six-driver test. It counts flashes
 
 ### Brakes that use every bit of grip
 
-Braking is where laps are won, so the brakes were rebuilt and measured on a test strip and on whole races:
+These figures come from an earlier brake test, before we changed tire grip and downforce. [See the current braking distances](#acceleration-and-braking).
 
-- **Each axle brakes to its own limit.** Under braking the weight moves onto the front tyres. The brakes follow it, so the fronts do more and the rears never lock. The car now uses 97% of its tyres' grip in a straight-line stop, up from 88%.
+- **Each axle brakes to its own limit.** When you brake, weight shifts to the front tires. The front brakes do more work. The test car used 97% of its tires' grip in a straight-line stop, up from 88%.
 - **Pressure builds like real hydraulics.** Full braking arrives in about 0.07 s instead of one instant step, so the nose dips into the stop instead of snapping.
 - **Braking into a corner turns the amount you ask.** Weight on the nose used to make the car turn up to a third more than you steered, tightening your line on its own. The steering now holds it to what you ask, with a slight natural turn-in.
 - **Downshifts blip.** Each downshift under braking gets a throttle blip you can hear, the brap-brap-brap of a car slowing for a hairpin.
@@ -322,14 +324,16 @@ The stopping distances were re-measured after the rear tyres were given 20% more
 
 ### Braking you can see and hear
 
-Watch the car ahead under braking. Its nose dips as weight shifts to the front tires. On a fast straight, downforce compresses the suspension at both ends. You can hear which side hits a curb, and the thud changes with the weight on those tires.
+Watch the car ahead under braking. Its nose dips as weight shifts to the front tires. On a fast straight, downforce compresses the suspension at both ends. You can hear which side hits a kerb. The front wheels make a sharper knock than the rears.
 
-The [brake test](../tools/brake-bench.mjs) applies full brakes at 252 km/h on six tracks. The smaller dip takes one extra frame to see at 60 fps. The nose comes back up sooner when you release the brake.
+If you run through gravel, the tires carry stones back onto the track. Grip falls until the tires shed them. A rival can pick them up, too. The game tracks patches of debris and draws several pieces per patch. We estimated how far each tire carries dirt and how much grip it loses.
+
+The [brake test](../tools/brake-bench.mjs) applies full brakes at 252 km/h on six tracks. The nose takes longer to dip. The nose comes back up sooner when you release the brake.
 
 | Median across six tracks | [Before](https://github.com/cameronspears/rubber-band-gp/tree/b424630) | Now |
 |---|---|---|
-| Time from pressing the brake to a 3 px dip at 1080p | 100 ms | 117 ms |
-| Deepest dip | 4.1 px (1.12°) | 3.6 px (0.98°) |
+| Time from pressing the brake to a 3 px dip at 1080p | 100 ms | 150 ms |
+| Deepest dip | 4.1 px (1.12°) | 3.2 px (0.87°) |
 | Time for the nose to rise after release | 150 ms | 83 ms |
 
 Run `node tools/brake-bench.mjs` to repeat the test.
@@ -338,15 +342,15 @@ Tried and dropped: brake discs that glow when hot. The heat model worked (discs 
 
 ### Speed you can see
 
-You judge your own speed from what streams past the edges of your view, not from the car in front of you. A narrow view makes people underestimate speed ([Pretto, 2009](https://www.research.unipd.it/bitstream/11577/3425122/1/PrettoP_Thesis_PhD.pdf)), and in a racing-game study a wider view raised perceived speed most, while strong blur everywhere lowered it ([Holm, Skovhus & Kraus, 2017](https://rd.springer.com/chapter/10.1007/978-3-319-55834-9_14)). So, as you speed up:
+Press **C** for the T-cam. It sits on the airbox and tilts with the chassis. The lens stays fixed as you accelerate. We checked the framing against [Charles Leclerc's lap in Baku](https://www.youtube.com/watch?v=M56qZEbUL8Q). On WebGPU, the mirrors show nearby traffic as simplified shapes. The WebGL version uses reflections of the surroundings.
 
-- **The lens widens** from 58° to 90° (the T-cam from 68° to 100°). People notice change far more than a steady state, so it also punches out 6° under full power and pulls in 5° under hard braking: every throttle and brake shows.
-- **The camera dollies in to match**, so the car stays the same size while the world stretches round it. Before, the view widened but the camera stayed back, and the car shrank 17% at full speed, which reads as further away, not faster. Now it holds within 3%.
-- **Streaks stretch towards the edges of the frame**, up to 3x at the rim flat out, and the corners darken a little, so your eye goes down the road. The middle and the car stay crisp.
-- **Air streaks.** Above about 150 km/h, a few faint specks hanging in the air (dust, pollen, a midge) smear into lines as you rush past, low down at the sides. They're the nearest moving thing you see, so they flick past fastest. Kept out of the sky, where they read as scratches on the lens.
-- **Buffeting.** Flat out the chase camera shakes gently, as DriveClub's does: slow (1.5 to 4 Hz), a few centimetres and a quarter of a degree, so far detail stays sharp.
+Bring the car to a stop, then drag to look around. Let go to face forward again.
 
-A bench drives a lap with the AI and logs, every frame, the car's height on screen and how fast the track edges in the outer fifth of each side move. At 75 m/s and up on `m-204`:
+The chase cameras widen the view as you gain speed. The far camera’s field of view widens from 58° to 90° before it adjusts for braking or acceleration. It moves closer to keep the car in frame.
+
+At full speed the chase camera shakes a few centimeters and rolls a quarter of a degree.
+
+An earlier test used a computer driver to record the car's height on screen and how fast the track edges in the outer fifth of each side move. Here’s what it found at 270 km/h and above on the parkland track `m-204`.
 
 | | Before | After |
 |---|---|---|

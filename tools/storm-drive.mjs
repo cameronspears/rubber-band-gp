@@ -291,14 +291,13 @@ try {
         return {t:race.t,d:car.dist,slip,speed:car.vx*3.6,lat:car.lat,impact,buttons,steer:car.steer};
       }
     })()`);
-    // Arrow keys held from each frame at 60 Hz. Launch, brake between
-    // two cars, catch the slide and accelerate out of the first turn.
+    // Arrow keys held from each frame at 60 Hz. Brake in a straight
+    // line, catch the slide on the outside and turn back to the apex.
     // KEYS=file.json plays an earlier recording in the same format.
     const events=new Map(process.env.KEYS ? JSON.parse(readFileSync(process.env.KEYS)) : [
-      [8,'U'],[160,'UR'],[172,'U'],[216,'UR'],[228,'U'],[324,'UR'],[332,'U'],[344,'UL'],[356,'U'],[360,'UR'],
-      [364,'UL'],[369,'DL'],[393,'L'],[396,'R'],[414,'DR'],[416,'DL'],[445,'L'],[448,'R'],[464,'DL'],[480,'L'],
-      [571,'UL'],[599,'L'],[616,''],[618,'U'],[634,''],[660,'L'],[664,'UL'],[676,'L'],[692,''],[698,'U'],
-      [711,''],[712,'L'],[732,''],[736,'U'],[748,'UL'],[750,'L'],[768,'UL'],[776,'U'],[796,'UL'],[808,'U'],[838,'UL'],[861,'U']
+      [8,'U'],[160,'UR'],[172,'U'],[216,'UR'],[228,'U'],[324,'UR'],[332,'U'],
+      [359,'D'],[422,'DL'],[437,''],[478,'L'],[563,'UL'],[623,'L'],
+      [632,'DL'],[653,'L'],[678,'U'],[700,'UL'],[760,'L'],[794,''],[827,'UL']
     ]);
     let held='';
     const log=[];

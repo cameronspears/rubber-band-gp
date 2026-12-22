@@ -18,7 +18,9 @@ Every drop is different. Every drop is a real physics simulation. Nothing about 
 
 Play at **<https://cameronspears.github.io/rubber-band-gp/>**. It runs in any modern browser, on a computer or a phone. On an iPhone, sound plays even with the silent switch on.
 
-To run it yourself, it's one HTML file with no build step:
+On a Mac with Python 3.9 or later, double-click [Play.command](Play.command) in the project folder. Press Control-C in Terminal when you finish playing.
+
+To run the game from a terminal, use these commands.
 
 ```bash
 git clone https://github.com/cameronspears/rubber-band-gp.git
@@ -31,6 +33,14 @@ cd rubber-band-gp && python3 -m http.server 8000
 Then open <http://localhost:8000>.
 
 The game rendered the [4K title picture](textures/grid-storm.webp) on the starting grid of S-25. [Recreate the shot](docs/how-its-made.md#the-title-picture).
+
+## What's new
+
+Press **C** for the onboard camera. It tilts with the car when you brake or hit a kerb. The front wheels make a sharper knock than the rears. Bring the car to a stop, then drag to look around.
+
+![Onboard view from the blue car as the pack passes under a bridge at sunset on M-204](docs/onboard-m204.jpg)
+
+Try [M-204](https://cameronspears.github.io/rubber-band-gp/#m-204) at sunset. On tracks with gravel traps, a car that runs wide can drop stones in your path. [See how gravel affects grip](docs/how-its-made.md#braking-you-can-see-and-hear).
 
 ## Race modes
 
@@ -73,6 +83,7 @@ Choose Club or Pro rivals in **Race setup**. Race at dawn, day, sunset or night,
 | Reset car | R | X | Pause → Reset car |
 | Braking line on or off | L | Left bumper in Automatic, D-pad up in manual modes | Pause menu |
 | Camera (chase, T-cam, far chase) | C | View, or right bumper in Automatic | Pause → Camera |
+| Look around when stopped | Drag with the mouse | | Drag the view |
 | Sound on or off (volume in the pause menu) | M | | Pause menu |
 | Pause | Esc or P | Menu | Pause button |
 
@@ -100,7 +111,7 @@ The grass now meets the tarmac and kerbs. [See how we checked the track edges](d
 The rule for this project: if the real world has a number for it, use the number, then check the game against it. A few examples:
 
 - **The band is real latex:** the lightest band in a typical 5-pack of mini exercise bands, 60 cm around and 0.35 mm thick, simulated as a ribbon that bends and twists.
-- **The car is an F1 car:** built from the 2024 FIA rules, with working suspension. It laps Monza in 1:16.9, against a real pole of about 1:18.8.
+- **Braking from 326 to 77 km/h** takes 129.1 m in the game. Brembo reports 131 m at Miami. [Compare four stops](docs/how-its-made.md#acceleration-and-braking).
 - **Rivals drive the same car you do,** and follow, pass and defend like racers.
 - **Your car and your rivals blend a live engine model with [recordings of seven V10s](audio/README.md).** Each team has its own exhaust note. You'll hear a sharper echo from a steel rail than from a tire wall.
 - **The light is measured,** and judges who didn't know which was which picked the new look in 12 of 14 pairs.

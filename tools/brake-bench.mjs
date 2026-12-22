@@ -58,3 +58,23 @@ console.log(`  nose visibly dips (3 px) by  ${med(tot.nose) ?? 'never'}${med(tot
 console.log(`  camera closes 0.25 m by      ${med(tot.cam)} ms`);
 console.log(`  deepest nose dive            ${med(tot.peakNose).toFixed(1)} px (${med(tot.peakDeg).toFixed(2)} deg)`);
 console.log(`  nose back up after release   ${med(tot.release)} ms`);
+// Match entry and exit speeds on a flat straight, with the same assists.
+// Interpolate the tick that crosses the exit speed.
+const flat = { M:1, ds:1e9, X:[0], Z:[0], E:[0], TX:[1], TZ:[0], NX:[0], NZ:[1], GR:[0], KV:[0], kerb:[0], GW:[0], GS:[0] };
+const stops = [['Monza',334,76,139],['Miami',326,77,131],['Singapore',289,90,96],['Austria',342,122,141]];
+let error = 0;
+for (const [name, from, to, reference] of stops) {
+  const c = {...E.newCarState(flat), x:0, z:0, idx:0, lat:0, vx:from/3.6, gear:8};
+  let t=0, peak=0, last;
+  while (c.vx > to/3.6 && t<7) {
+    last = c.vx;
+    E.carStep(flat,c,{aids:'full',steer:0,thr:0,brk:1,shift:0},1/240);
+    peak = Math.max(peak,-c.axr/9.81);
+    t += 1/240;
+  }
+  if (!(c.vx <= to/3.6)) throw Error('Failed to brake at '+name);
+  const extra=(to/3.6-c.vx)/(last-c.vx)/240, m=c.x-extra*c.vx;
+  error+=Math.abs(m-reference);
+  console.log(name, {from,to,reference,metres:m,seconds:t-extra,peak});
+}
+console.log('Mean distance error in metres', error/stops.length);
