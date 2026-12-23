@@ -40,7 +40,7 @@ Press **C** to change cameras. In **Visor**, watch the driver turn the wheel and
 
 ![Onboard view from the blue car as the pack passes under a bridge at sunset on M-204](docs/onboard-m204.jpg)
 
-Try [M-204](https://cameronspears.github.io/rubber-band-gp/#m-204) at sunset. On tracks with gravel traps, a car that runs wide can drop stones in your path. [See how gravel affects grip](docs/how-its-made.md#braking-you-can-see-and-hear).
+Try [M-204](https://cameronspears.github.io/rubber-band-gp/#m-204) at sunset. In Visor, watch the wheel move as you ride the kerb. On S-1990, run wide into the gravel and look back for the grooves each tire cut. [See how gravel affects grip](docs/how-its-made.md#braking-you-can-see-and-hear).
 
 ## Race modes
 
@@ -100,7 +100,7 @@ Choose Club or Pro rivals in **Race setup**. Race at dawn, day, sunset or night,
 1. **Hang and drop.** The band hangs pinched from one point, then falls under gravity onto the setting's hills, with self-contact and ground friction, until it settles.
 2. **Trace.** The band's center line is smoothed and resampled every 4 m.
 3. **Lay it out like a circuit.** Straights run along the band's straight stretches, and each corner is rounded with one arc, the way road engineers lay out a route. Every bend stays where the band put it. The track is 16 m wide.
-4. **Read the shape.** Curvature decides corners, kerbs and gravel traps. The calmest, flattest stretch becomes the start straight and grid.
+4. **Read the shape.** The game chooses a straight for the starting grid, places kerbs and estimates where a car could leave each bend. Those paths help set the width of the run-off.
 5. **Hills and bridges.** The road follows the ground the band lay on, no steeper than 18%. Crossings become bridges with decks, pillars and walls.
 6. **Racing line.** The game tries different paths through each corner and keeps the quickest one. [Follow the arrows](docs/how-its-made.md#how-to-read-the-arrows). Accelerate on green, coast on yellow and brake on red.
 7. **Dress it.** One of six settings, maybe a tunnel, grandstands, footbridges, a start gantry with five red lights, and a name.

@@ -766,7 +766,7 @@ const SOLVER_FIX = 1.5;   // with WQ 0.25: droop within 10% of the exact elastic
 // the real F1 range (README, "Laid out like a real circuit").
 const SEG = LATEX.C / SIZES.m;
 function bandCompliance() { const lg = LG_REAL / SEG; return 1 / (4 * lg * lg * lg * G_SIM * SOLVER_FIX); }   // Darboux form: alpha = ds / (4 EI)
-const RUNOFF = { blue: 0.55, angle: 20, slide: 0.7 * 9.81, min: 30, max: 100, reach: 80 };   // painted run-off (RUNOFF_GLSL, surfaceOf): the Blue Zone's share of each trap's depth, the Red Zone behind it. Run-off depth (buildTrack): a car leaving angle degrees out, sliding at the gravel's drag (surfaceOf, m/s^2), held to the FIA's min to max m; a trap reaches no more than reach m, inside the graded ground (groundSteps' R1)
+const RUNOFF = { blue: 0.55, reach: 80 };   // fraction of the painted apron in blue, and metres of bed inside groundSteps' graded shelf
 const BAND_COLORS = [0xd8423a, 0x2f6fd6, 0xe0a63a, 0x2fa36b, 0x9b59d0, 0xe0703a];
 
 // Start solving the first drop while the renderer and the venue textures initialise.
@@ -2912,21 +2912,18 @@ const KERB_GLSL = `vec2 P = vWorld.xz; diffuseColor.rgb *= (1. + grit(P, 4.8, .0
 // and a broken leafy pattern in world space breaks the surface up like foliage.
 const BUSH_GLSL = `vec2 Bq = vWorld.xz + vWorld.y * .7; diffuseColor.rgb *= .78 + .5 * fbm(Bq / 2.2) + grit(Bq, 1.6, .35);`;
 // Gravel traps (vGrav: x metres out from the kerb, y along the lap, z the trap's width): never one even tile. The scan
-// is laid again at 2.7x its size and turned, so its repeat never lines up; raked bands run along the trap; cars that ran
-// wide leave pairs of ruts curving out from the kerb, dark in the groove with a lip of turned-up stones; tarmac dust and
+// is laid again at 2.7x its size and turned, so its repeat never lines up. Raked bands run along the trap. Tarmac dust and
 // rubber stain the edge by the kerb, and the stones bank up dark against the tyre wall at the back.
 const GRAVEL_GLSL = `vec2 P = vWorld.xz; float gFw = length(fwidth(P)), gNear = 1. - smoothstep(.1, .3, gFw);
    if (uScan < 1.) diffuseColor.rgb *= 1. + (grit(P, 1.6, .3) + (vnoise(P * 9.) - .5) * .25 * gNear) * (1. - uScan);   // the scan carries this once loaded
    if (uScan > 0.) { vec2 g2 = mat2(.8, -.6, .6, .8) * vWorld.xz / 6.075; diffuseColor.rgb *= mix(1., textureGrad(tDet, g2, dFdx(g2), dFdy(g2)).g * 2., .45 * sFade); }
    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(.2126, .7152, .0722))) * vec3(1.06, 1., .9), .3);   // river pebbles, less sand than the scan
-   diffuseColor.rgb *= (.86 + .28 * fbm(P / 7.)) * (1. + .05 * sin(vGrav.x * 9. + 2. * fbm(P / 3.)) * gNear);
+   float rake = vGrav.x * 9. + 2. * fbm(P / 3.);
+   diffuseColor.rgb *= (.86 + .28 * fbm(P / 7.)) * (1. + .074 * sin(rake) * gNear
+     + .073 * sin(5. * rake) * (1. - smoothstep(.016,.085,gFw)));
    { vec2 pc = floor(P / .09), pf = fract(P / .09) - .5 - (vec2(hashp(pc), hashp(pc + 7.)) - .5) * .4; float ph = hashp(pc + 3.), pr = length(pf);   // loose stones, each lit from above
      diffuseColor.rgb *= 1. + (1. - smoothstep(.22, .34, pr)) * ((ph - .5) * .5 + .18 * (.2 - pf.y)) * (1. - smoothstep(.006, .02, gFw)); }
-   float gd = vGrav.x, gc = floor(vGrav.y / 19.), gh = hashp(vec2(gc, 11.)), ruts = 0.;
-   if (gh < .8) { float a = .25 + .6 * hashp(vec2(gc, 2.)), s0 = gc * 19. + 12. * hashp(vec2(gc, 5.)), len = vGrav.z * (.5 + .5 * hashp(vec2(gc, 9.)));
-     float u = vGrav.y - s0 - gd * gd * a / max(2., vGrav.z) * 3., t = min(abs(u - .8), abs(u + .8));
-     ruts = (1. - smoothstep(.12, .24 + gFw, t)) * (1. - smoothstep(len * .6, len, gd)) * step(-12., vGrav.y - s0);
-     diffuseColor.rgb *= 1. - .42 * ruts + .12 * (1. - smoothstep(.3, .45 + gFw, t)) * smoothstep(.2, .32, t) * (1. - smoothstep(len * .6, len, gd)); }
+   float gd = vGrav.x;
    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.23, .22, .21), .35 * (1. - smoothstep(.0, 1.6, gd + fbm(P) * .8)));    // tarmac dust and rubber by the kerb
    diffuseColor.rgb *= 1. - .3 * (1. - smoothstep(0., 1.2, vGrav.z - gd));                                                  // banked against the barrier`;
 // Trackside buildings (pit garages, grandstands, marshal posts, screens, gantry): weathered as real ones are. Paint
@@ -3011,9 +3008,8 @@ const FENCE_GLSL = `#define PT(x, w) (floor(x) * (w) + clamp(fract(x) - 1. + (w)
    float widthY = max(.001,fwidth(fp.y)); float rope = (1. - smoothstep(.012, .012 + widthY, band)) * min(1.,.024 / widthY);
    diffuseColor.a = max(max(mesh * .9, cab), rope * .86);`;
 const contactTex = canvasTex(64, 4, (g, w, h) => { const gr = g.createLinearGradient(0, 0, w, 0); gr.addColorStop(0, '#fff'); gr.addColorStop(0.3, '#999'); gr.addColorStop(1, '#000'); g.fillStyle = gr; g.fillRect(0, 0, w, h); });
-// Painted run-off on the modern circuits (PAINT_VENUES: parkland, desert), after Paul Ricard, where it was laid instead
-// of gravel traps: so it goes where the traps go (outside each corner, as deep as the bend asks, never onto other road),
-// and the straights and insides keep their grass. Near the track the Blue Zone, abrasive blue bands on black tarmac;
+// Painted run-off on the modern circuits (PAINT_VENUES: parkland, desert), after Paul Ricard. Severe departures
+// get gravel beyond the apron. Near the track the Blue Zone, abrasive blue bands on black tarmac;
 // past RUNOFF.blue of the depth the deeper, more abrasive Red Zone (Wikipedia, Circuit Paul Ricard). surfaceOf: run-off.
 const RUNOFF_GLSL = `vec2 P = vWorld.xz; float rq = vGrav.x / max(vGrav.z, 1.), red = step(${RUNOFF.blue.toFixed(2)}, rq);
    float u = vGrav.x - red * ${RUNOFF.blue.toFixed(2)} * vGrav.z, q = u / mix(3., 2.4, red), f = fract(q), fq = max(fwidth(q), 1e-4);
@@ -4402,6 +4398,89 @@ function gradeClamp(G, GL, w) {   // no stretch steeper than its limit, both way
   const M = G.length; for (let i = 1; i < 2 * M; i++) { const c = GL[w(i)]; G[w(i)] = clamp(G[w(i)], G[w(i - 1)] - c, G[w(i - 1)] + c); } for (let i = 2 * M; i > 0; i--) { const c = GL[w(i - 1)]; G[w(i - 1)] = clamp(G[w(i - 1)], G[w(i)] - c, G[w(i)] + c); }
 }
 const ALIGN = { sm: 6, k0: 1 / 1000, gap: 12, split: 0.4, minA: 0.35, maxTurn: 2.6, minTurn: 0.3, c: 1.0, cHi: 1.5, a0: 55, a1: 120, rmin: 40, rmax: 1500, share: 0.5 };
+function pavedWidth(T, i, j, t) {
+  return T.apron ? lerp(T.GW[i] * T.apron[i], T.GW[j] * T.apron[j], t) : T.paint ? lerp(T.GW[i], T.GW[j], t) : 0;
+}
+// A cut for an abutment or a neighbouring shelf must not leave a wall across the car's path. Close at
+// 1 in 2 in both directions. The ordinary wall is 9 m out, versus 5.5 m beyond the bed's stated width.
+function easeBeds({ M, ds, GW, GS, apron }) {
+  for (const dir of [-1, 1]) for (let n = 0; n < 2 * M; n++) {
+    const i = dir > 0 ? n % M : M - 1 - n % M, j = (i - dir + M) % M;
+    if (!GW[i]) continue;
+    const prev = GS[j] === GS[i] && GW[j] ? GW[j] : 3.5;
+    GW[i] = Math.min(GW[i], prev + ds / 2);
+    if (apron && GW[j] && GS[j]===GS[i]) apron[i]=Math.min(apron[i],(GW[j]*apron[j]+ds/2)/GW[i]);
+  }
+}
+// Trace a fan of departures through the actual bends. The planning pass asks where the car would go without
+// barriers. Run again against the fitted layout to site impact protection. A point mass in the horizontal plane,
+// with the lap planner's braking, power, drag and grade. The incident impulses and residual grip are scenarios,
+// not crash data. Distances are measured along the departing car's path, not along the track.
+function departureAudit(T, fan) {
+  const { M, ds, X, Z, K, GR, TX, TZ, NX, NZ, GW, GS } = T, hw = W / 2, w = i => (i + M) % M;
+  const line = T.LK ? T : { ...T, LK: K, LS: new Float32Array(M).fill(ds) };
+  const dry = new Float64Array(M), wet = new Float64Array(M), rows = [];
+  planLap({ ...line, wg: null, aqk: null }, dry);
+  planLap({ ...line, wg: new Float32Array(M).fill(.72), aqk: null }, wet);
+  const cd = .5 * 1.225 * CP.CdA / CP.m;
+  const barrier = (j, side) => T.bars?.[side > 0 ? 1 : 0].o[j] ??
+    (hw + (T.L[j] > DECK ? 2.2 : T.street ? 3.5 : GS[j] === side && GW[j] ? GW[j] + 5.5 : 9));
+  // mode, outward velocity angle (degrees), fraction of available braking after reaction, reaction time, wet.
+  const cases = [['failure',0,0,0], ['late',0,1,.65], ['lock',2,.68,.2], ['push',4,.8,.35],
+    ['spin',19,.56,0], ['contact',11,.9,.5], ['oversteer',-10,.72,.25], ['wet',7,.66,.55,true]];
+  for (let i = 0; i < M; i += 5) {
+    let bend = K[i];
+    for (let k = 4; Math.abs(bend) < 1 / 900 && k <= 40; k += 4) bend = K[w(i + k)];
+    if (Math.abs(bend) < 1 / 900) continue;
+    const a = w(i - 1), b = w(i + 1);
+    const h = T.LX ? Math.atan2(T.LZ[b] - T.LZ[a], T.LX[b] - T.LX[a]) : Math.atan2(TZ[i], TX[i]);
+    for (const [mode, kick, brake, delay, rain] of cases) {
+      const approach = (rain ? wet : dry)[i], heading = h - Math.sign(bend) * kick * Math.PI / 180;
+      let vx = Math.cos(heading), vz = Math.sin(heading), x = T.LX?.[i] ?? X[i], z = T.LZ?.[i] ?? Z[i];
+      let j = i, speed = approach, elapsed = 0, exit = -1, side = 0, angle = 0, outcome = 'open';
+      for (let step = 0; step < 120; step++) {
+        const dl = Math.min(3, speed * .12);
+        if (mode === 'push' && elapsed < 1) {   // front washout: only part of the requested lateral force remains
+          const turn = clamp(K[j], -.4 * 9.81 / (speed * speed), .4 * 9.81 / (speed * speed)) * dl;
+          const c = Math.cos(turn), s = Math.sin(turn), tx = vx * c - vz * s; vz = vx * s + vz * c; vx = tx;
+        }
+        x += vx * dl; z += vz * dl;
+        // Follow adjacent sections only. A folded band can have an entirely different corner closer in plan.
+        const along = (x - X[j]) * TX[j] + (z - Z[j]) * TZ[j];
+        if (Math.abs(along) > ds * .5) j = w(j + Math.sign(along));
+        const lat = (x - X[j]) * NX[j] + (z - Z[j]) * NZ[j], d = Math.abs(lat) - hw;
+        if (exit < 0 && d > 0) { exit = j; side = Math.sign(lat); }
+        if (exit >= 0 && side * lat <= hw) { outcome = 'return'; break; }
+        const u = speed * speed, slope = GR[j] * (vx * TX[j] + vz * TZ[j]);
+        const effort = elapsed >= delay ? brake : 0;
+        let decel = brakeAccel(speed, rain ? .52 : 1, effort) + .012 * 9.81;
+        if (d > 0) {
+          if (fan) {
+            if (GS[j] === side && T.L[j] < 4 && !T.over[j]) fan[j] = Math.max(fan[j], Math.min(RUNOFF.reach, d + 1));
+            if (d > RUNOFF.reach) break;
+          } else if (Math.abs(lat) >= barrier(j, side)) {
+            const p = w(j - 1), q = w(j + 1), l = barrier(p, side), r = barrier(q, side);
+            const dx = X[q] - X[p] + side * (NX[q] * r - NX[p] * l), dz = Z[q] - Z[p] + side * (NZ[q] * r - NZ[p] * l);
+            const normal = Math.min(1, Math.abs(vx * dz - vz * dx) / (Math.hypot(dx, dz) || 1));
+            angle = Math.asin(normal) * 180 / Math.PI; outcome = 'wall';
+            break;
+          }
+          const width = fan ? RUNOFF.reach : GS[j] === side ? GW[j] : 0;
+          const paved = fan || !width ? 0 : pavedWidth(T, j, j, 0);
+          if (T.street || d < 1.5 && kerbSide(T,j,side)) decel *= rain ? .63 : .94;
+          else if (d <= width + 1.5 && d > 1.5 + paved) decel = cd * u + 9.81 * ((rain ? .7 : .6) + .32 * effort);
+          else if (paved && d <= 1.5 + paved && (T.paint || d > 1.5)) decel = .9 * decel + 9.81 * (T.paint ? (d < 1.5 + paved * RUNOFF.blue ? .1 : .25) : .015);
+          else decel = cd * u + 9.81 * (.06 + (rain ? .45 : .9) * effort);
+        }
+        elapsed += dl / speed;
+        speed = Math.sqrt(Math.max(0, u - 2 * dl * (decel + 9.81 * slope)));
+        if (speed < 2) { outcome = 'stop'; speed = 0; break; }
+      }
+      if (!fan && exit >= 0) rows.push({ i, mode, side, approach, exit, hit: j, speed, angle, outcome });
+    }
+  }
+  return rows;
+}
 function buildTrack(B, line = true) {   // line: false skips the racing line, for tracks only built to be checked
   const n = B.n; let P = []; for (let i = 0; i < n; i++) P.push([B.x[i], B.y[i], B.z[i]]);
   for (let pass = 0; pass < 2; pass++) P = P.map((p, i) => { const a = P[(i - 1 + n) % n], b = P[(i + 1) % n]; return [p[0] * .5 + (a[0] + b[0]) * .25, p[1] * .5 + (a[1] + b[1]) * .25, p[2] * .5 + (a[2] + b[2]) * .25]; });
@@ -4558,15 +4637,21 @@ function buildTrack(B, line = true) {   // line: false skips the racing line, fo
       if (tight || turn < 10 * Math.PI / 180) continue;
       for (let k = 0; k < n; k++) kerb[w(i + k)] |= side(sg);                           // the inside, all along it: the line holds the inside of a sweeper from end to end (round its middle half only, a quarter of that was bare)
       for (let k = n >> 1; k < n + 10; k++) kerb[w(i + k)] |= side(-sg); } }           // the outside, from its middle to 40 m past its exit: a fast corner's exit runs out further
-  // Run-off on the outside of every corner, as deep as its speed asks (FIA Appendix O 7.8: "principally on the exterior
-  // of the corners", typically 30 to 100 m by approach and cornering speed). The FIA sizes it with its own simulation
-  // (CSAS); the same idea in one line: a car leaving at its speed RUNOFF.angle degrees out (past 20 a barrier must
-  // absorb, not deflect: Safety Bulletin 41), sliding on gravel, needs v^2 sin(angle) / (2 slide) to stop. The trap is
-  // that, less the kerb (1.5 m) and the tyre wall's 4 m, the deepest stretch of the corner held across it. A corner: a
-  // bend under 500 m radius, easing out to 900 m.
-  const Vr = rot(V), cSm = gauss(Kr.map(k => smooth(1 / 900, 1 / 500, Math.abs(k))), 8), Kside = gauss(Kr, 10), sa = Math.sin(RUNOFF.angle * Math.PI / 180);
-  const deep = Vr.map(v => Math.min(RUNOFF.reach, clamp(v * v * sa / (2 * RUNOFF.slide), RUNOFF.min, RUNOFF.max) - 5.5));
-  for (let i = 0; i < M; i++) { let d = 0; for (let k = -8; k <= 8; k++) d = Math.max(d, deep[w(i + k)]); GW[i] = cSm[i] > 0.06 && Lr[i] < 4 && !ov[i] ? d * Math.min(1, cSm[i] * 1.6) : 0; GS[i] = -Math.sign(Kside[i] || 1); }
+  const { name, venue } = trackRoll(B.seed), street = STREET_VENUES.includes(venue);
+  const s = Float32Array.from({ length: M }, (_, i) => i * ds);
+  const T = { M, ds, len, refit, X, Z, E, G, L: Lr, GR, KV, land, gMid: G.reduce((a, b) => a + b, 0) / M, from, K: Kr, NX, NZ, TX: Tx, TZ: Tz, kerb, GW, GS, over: ov, s, name, venue, street, paint: PAINT_VENUES.includes(venue), bridges, color: B.color };
+  // Start with a 30 m reserve outside substantive bends (Appendix O 7.8 typical range). Enlarge the shelf
+  // where the departure paths cross it. The wall and kerb use 5.5 m. Sizing precedes racing-line refinement.
+  const cSm = gauss(Kr.map(k => smooth(1 / 900, 1 / 500, Math.abs(k))), 8), Kside = gauss(Kr, 10);
+  for (let i = 0; i < M; i++) GS[i] = -Math.sign(Kside[i] || 1);
+  const fan = new Float32Array(M);
+  if (!street) departureAudit(T, fan);
+  for (let i = 0; i < M; i++) {
+    if (street || Lr[i] >= 4 || ov[i]) continue;
+    let d = 24.5 * Math.min(1, cSm[i] * 1.6);
+    for (let k = -6; k <= 6; k++) if (GS[i] === GS[w(i + k)]) d = Math.max(d, fan[w(i + k)]);
+    GW[i] = d;
+  }
   // Run-off tapers back to the barrier line along the straights either side, 1 m in every 2 m, as at real corner exits
   // and entries, instead of ending in a wall across it: never onto raised road, and never onto a bend's inside.
   for (const dir of [1, -1]) for (let n = 0; n < 2 * M; n++) { const i = w(dir > 0 ? n : -n), j = w(i - dir), t = GW[j] - ds / 2;
@@ -4575,10 +4660,7 @@ function buildTrack(B, line = true) {   // line: false skips the racing line, fo
   let turns = 0, sign = 0, gap = 99;
   for (let i = 0; i < M; i++) { const k = Kr[i]; if (Math.abs(k) > 1 / 300) { if (Math.sign(k) !== sign || gap > 12) turns++; sign = Math.sign(k); gap = 0; } else gap++; }
   let longest = 0, run = 0; for (let i = 0; i < 2 * M; i++) { if (Math.abs(Kr[w(i)]) < 1 / 450) { run++; longest = Math.max(longest, Math.min(run, M)); } else run = 0; }
-  const s = Float32Array.from({ length: M }, (_, i) => i * ds);
-  const { name, venue } = trackRoll(B.seed), street = STREET_VENUES.includes(venue);
-  if (street) GW.fill(0);   // street circuits run between walls: no gravel traps
-  const T = { M, ds, len, refit, X, Z, E, G, L: Lr, GR, KV, land, gMid: G.reduce((a, b) => a + b, 0) / M, from, K: Kr, NX, NZ, TX: Tx, TZ: Tz, kerb, GW, GS, over: ov, s, name, venue, street, paint: PAINT_VENUES.includes(venue), turns: Math.max(turns, 3), longest: longest * ds, bridges, color: B.color };
+  T.turns = Math.max(turns, 3); T.longest = longest * ds;
   T.pads = []; trackFns(T);
   // Gravel stops where another part of the lap needs the ground: 3 m short of one at the same height, instead of spilling
   // across its tarmac, and short of room for a grass bank to one higher or lower.
@@ -4596,6 +4678,13 @@ function buildTrack(B, line = true) {   // line: false skips the racing line, fo
   { const fitD = Float32Array.from(GW, (g, i) => { let d = 0; while (d < g && wallFits(i, d)) d++; return d - 1; });   // the deepest trap a wall behind fits at, sample by sample
     for (let i = 0; i < M; i++) for (let k = -3; k <= 3; k++) if (GS[w(i + k)] === GS[i] && GW[w(i + k)] > 0) cap[i] = Math.min(cap[i], Math.max(0, fitD[w(i + k)])); }   // the barrier takes the closest of 3 samples either side
   for (let i = 0; i < M; i++) { let m = Infinity; for (let k = -6; k <= 6; k++) m = Math.min(m, cap[w(i + k)] + (Math.abs(k) > 4 ? 0 : Math.abs(k) * 2), GS[w(i + k)] === GS[i] ? cap[w(i + k)] : Infinity); GW[i] = m < 4 || GS[w(i + 1)] !== GS[i] ? 0 : m; }   // never wider than the room 6 samples either side (the ground's shelf behind the tyre wall takes the widest trap that near: groundSteps); eased in and out, no slivers, and never bridged across the road where it changes sides
+  // Leave room for a controlled recovery across the painted apron. Where a runaway still needs the full
+  // depth, back it with gravel. On predominantly gravel circuits use a short sealed apron at fast exits.
+  const ask = gauss(Array.from(fan), 12);
+  T.apron = Float32Array.from(GW, (d, i) => !d ? 0 : T.paint ?
+    1 - .65 * smooth(25, 65, ask[i]) * smooth(9, 25, d) :
+    (2.5 / d) * smooth(42, 75, ask[i]) * smooth(17, 38, d));
+  easeBeds(T);
   if (line) racingLine(T);
   return T;
 }
@@ -4908,7 +4997,7 @@ function* groundSteps(T) {   // groundOf in slices of 64 road samples, so the la
     for (let k = 0; k < n; k++) { const ex = EMB[k] - CAP[k], i = EI[k]; if (ex < 1 || !(T.GW[i] > 0) || T.trapMask && !T.trapMask[i] || Math.min(Math.abs(i - CI[k]), T.M - Math.abs(i - CI[k])) <= 12) continue;
       const x = x0 + (k % nx) * c, z = z0 + Math.floor(k / nx) * c; if (Math.sign((x - T.X[i]) * T.NX[i] + (z - T.Z[i]) * T.NZ[i]) !== T.GS[i]) continue;
       const g = Math.max(0, T.GW[i] - 2 * ex - 2); for (let q = -6; q <= 6; q++) { const j = (i + q + T.M) % T.M; if (T.GS[j] === T.GS[i] && T.GW[j] > 0) cut.set(j, Math.min(cut.get(j) ?? Infinity, g + 2 * Math.max(0, Math.abs(q) - 4))); } }
-    if (cut.size) { for (const [j, g] of cut) T.GW[j] = g < 4 ? 0 : Math.min(T.GW[j], g); T.trapFit = (T.trapFit || 0) + 1; T.gAcc = null; yield* groundSteps(T); return; } }
+    if (cut.size) { for (const [j, g] of cut) T.GW[j] = g < 4 ? 0 : Math.min(T.GW[j], g); easeBeds(T); T.trapFit = (T.trapFit || 0) + 1; T.gAcc = null; yield* groundSteps(T); return; } }
   const LO = new Float64Array(n), HI = new Float64Array(n);   // the limits, as one pair: a far cutting never digs under another road's bank, and where a bank and a cutting meet, the cutting wins (never land over a road)
   for (let k = 0; k < n; k++) { HI[k] = Math.min(CAP[k], Math.max(CUT[k], EMB[k])); LO[k] = Math.min(EMB[k], HI[k]); }
   T.dbg = { EMB, CAP, CUT, EI, CI };   // which stretch set each square's limits: for tools that ask why the ground is where it is
@@ -5069,9 +5158,9 @@ function* fastSteps(T, o, lim) {
 // times a trial (corner and braking caps, flat out between them on power or rear grip) and scaled by what it leaves out
 // (shifts, steering corrections). Measured on 30 tracks in three weathers against driving the lap in the car itself:
 // within 1.1% either way, in 0.6 ms instead of 140 ms.
-function planLap(T) {
+function planLap(T, F = new Float64Array(T.M)) {
   const M = T.M, w = i => (i % M + M) % M, g = 9.81, ca = 0.5 * 1.225 * CP.ClA / CP.m, cd = 0.5 * 1.225 * CP.CdA / CP.m;
-  const V = speedProfile(T, FAST.grip, FAST.brake), F = new Float64Array(M), wg = i => T.wg ? T.wg[i] : 1;
+  const V = speedProfile(T, FAST.grip, FAST.brake), wg = i => T.wg ? T.wg[i] : 1;
   let s0 = 0; for (let i = 0; i < M; i++) if (V[i] < V[s0]) s0 = i; F[s0] = V[s0];
   for (let k = 0; k < M - 1; k++) {
     const i = w(s0 + k), v = F[i], fz = Math.max(0.1, g + (ca + T.KV[i]) * v * v), u = Math.min(1, v * v * Math.abs(T.LK[i]) / (MU * FAST.grip * wg(i) * fz));
@@ -5116,7 +5205,10 @@ function trackOK(T) {
 function kerbSide(T, i, sg) { return T.kerb[i] & (sg > 0 ? 1 : 2); }   // a kerb on the sg side of the road at sample i
 const KERB_PROFILE = [0, .18, 1.28, 1.5];
 function kerbCrown(T, i, side) {
-  return kerbSide(T, i, side) && kerbSide(T, (i + T.M - 1) % T.M, side) ? (T.venue === 'city' ? .054 : .03) : 0;
+  if (!kerbSide(T, i, side) || !kerbSide(T, (i + T.M - 1) % T.M, side)) return 0;
+  if (T.venue === 'city') return .054;
+  // Flat exits and fast sweepers, stronger deterrent on slow inside cuts. Both tyre and mesh read this.
+  return .022 + .028 * smooth(1 / 300, 1 / 64, Math.sign(side) * T.K[i]);
 }
 function simulate(seed, n, line) { const B = makeBand(seed, n); while (!B.settled) bandStep(B); return buildTrack(B, line); }
 // Record the same band the player requested, even when the road needs extra bridge work.
@@ -5174,7 +5266,7 @@ function builderMain() {
       }
       groundOf(T);
       const { gg, gAcc, gFirst, dbg, span, spanLow, spanBase, abut, L, GW, trapFit } = T;
-      const grade = { gg, gAcc, gFirst, span, spanLow, spanBase, abut, L, GW, trapFit };
+      const grade = { gg, gAcc, gFirst, span, spanLow, spanBase, abut, L, GW, apron:T.apron, trapFit };
       if (dbg) grade.dbg = dbg;
       postMessage({ id: data.id, grade }, [...buildBuffers(grade)]);
       return;
@@ -5359,6 +5451,7 @@ function addTurf(T, details, turf) {
 // of a kerb rises. A change of surface never changes either edge's height.
 function vergeMesh(T, side, details) {
   const hw = W / 2, shoulder = hw + 1.5, turf = [], gravel = [], uv = [], attr = [], lane = [], laneUV = [];
+  const paint = [], paintUV = [], paintAttr = [], apron = T.paint ? paint : lane;
   const width = i => T.GS[i] === side ? T.GW[i] : 0;
   const pits = T.pitPaved && Array.from({ length: T.M }, (_, i) => {
     const p = T.pitPaved(i);
@@ -5383,7 +5476,11 @@ function vergeMesh(T, side, details) {
         if (pos === turf) return;
         const along = T.s[i] + (k === j ? T.ds : 0);
         if (pos === lane) laneUV.push(u, along / 14);
-        else { attr.push(offset - shoulder, along, width(k)); uv.push(u, along / 8); }
+        else {
+          const paved = width(k) * T.apron[k];
+          if (pos === paint) { paintAttr.push(offset - shoulder, along, paved); paintUV.push(u, along / 8); }
+          else { attr.push(offset - shoulder - paved, along, width(k) - paved); uv.push(u, along / 8); }
+        }
       };
       if (a !== b) { put(i, a, 0); put(i, b, 1); put(j, c, 0); }
       if (c !== d) { put(i, b, 1); put(j, d, 1); put(j, c, 0); }
@@ -5394,26 +5491,31 @@ function vergeMesh(T, side, details) {
     let a0 = shoulder, b0 = shoulder;
     if (pi && pj) {
       const ai = Math.max(start, side * pi[0]), bj = Math.max(start, side * pj[0]);
-      band(run && T.paint ? gravel : turf, start, ai, start, bj);
+      band(run && T.paint ? paint : turf, start, ai, start, bj);
       a0 = side * pi[1]; b0 = side * pj[1];
       band(lane, ai, a0, bj, b0);
-    } else band(run && T.paint ? gravel : turf, start, shoulder, start, shoulder);
+    } else band(run && T.paint ? paint : turf, start, shoulder, start, shoulder);
     // At the last sample fill the approach to the trap or pit with grass.
     const oi = Math.max(shoulder + wi, pi ? side * pi[1] : 0);
     const oj = Math.max(shoulder + wj, pj ? side * pj[1] : 0);
-    if (oi > a0 || oj > b0) for (let q = 0; q < 7; q++) {
-      band(run ? gravel : turf, lerp(a0, oi, q / 7), lerp(a0, oi, (q + 1) / 7),
-        lerp(b0, oj, q / 7), lerp(b0, oj, (q + 1) / 7));
+    function fill(pos, a, b, c, d, n) {
+      if (a === b && c === d) return;
+      for (let q = 0; q < n; q++) band(pos, lerp(a, b, q / n), lerp(a, b, (q + 1) / n),
+        lerp(c, d, q / n), lerp(c, d, (q + 1) / n));
     }
+    // Identical subdivisions on both sides of every transverse join, including the final grass wedge.
+    const ai = Math.max(a0, shoulder + wi * T.apron[i]), bj = Math.max(b0, shoulder + wj * T.apron[j]);
+    fill(run ? apron : turf, a0, ai, b0, bj, T.paint ? 5 : 2);
+    fill(run ? gravel : turf, ai, oi, bj, oj, T.paint ? 5 : 7);
     const a = point(i, oi), b = point(j, oj);
     const c = point(i, oi + 2), d = point(j, oj + 2);
     groundBank(T, turf, a, b, c, d);
   }
   if (lane.length) details.add(new THREE.Mesh(geoFrom(lane, laneUV), mats.tarmac));
-  if (gravel.length) {
-    const g = geoFrom(gravel, uv);
-    g.setAttribute('aGrav', new THREE.Float32BufferAttribute(attr, 3));
-    details.add(new THREE.Mesh(g, T.paint ? mats.runoff : mats.gravel));
+  for (const [pos, tex, data, mat] of [[paint, paintUV, paintAttr, mats.runoff], [gravel, uv, attr, mats.gravel]]) if (pos.length) {
+    const g = geoFrom(pos, tex);
+    g.setAttribute('aGrav', new THREE.Float32BufferAttribute(data, 3));
+    details.add(new THREE.Mesh(g, mat));
   }
   addTurf(T, details, turf);
 }
@@ -7639,7 +7741,7 @@ function* gradeScenery(T) {
   if (!worker || b?.T !== T) return yield* groundSteps(T);
   const { M, X, Z, E, K, GR, NX, NZ, GS, GW, L, span, spanLow, spanRoad, spanBase, abut,
     R1, pads, reach, trapFirst, trapFit, trapMask, shore, gFirst, gAcc } = T;
-  const grade = { M, X, Z, E, K, GR, NX, NZ, GS, GW, L, span, spanLow, spanRoad, spanBase, abut,
+  const grade = { M, ds:T.ds, apron:T.apron, X, Z, E, K, GR, NX, NZ, GS, GW, L, span, spanLow, spanRoad, spanBase, abut,
     R1, pads, reach, trapFirst, trapFit, trapMask, shore, gFirst, gAcc, stage: true };
   worker.postMessage({ id: b.id, seed: b.seed, n: b.n, grade }, [...buildBuffers([gFirst, gAcc])]);
   T.gFirst = T.gAcc = null;
@@ -8051,6 +8153,16 @@ function* buildScenery(T, details) {   // yields between its biggest parts: a fr
       if (sg === ps && pitWin(i)) d = Math.max(d, hw + 20.5);   // round the end of the garages: it runs two samples on past the lane's outer edge to their end wall (it stopped where the pit lane widens, and a car crossed the lane and left by its far side)
       return d; });   // smoothed, but never in front of its own trap
     const ok = o.map((d, i) => { const [x, z] = at(i, 0, sg * d), [bx, bz] = at(i, 0, sg * (d + 1.5)); return !(T.L[i] > DECK && T.L[wi(i - 1)] > DECK && T.L[wi(i + 1)] > DECK) && !(inTun[i] && inTun[wi(i - 1)] && inTun[wi(i + 1)]) && !(sg === ps && pitWin(i) && pitWin(wi(i - 2)) && pitWin(wi(i + 2))) && clearUnder(i, x, z, d - 0.5) && clearUnder(i, bx, bz, d + 1); });   // front and back both closer to this road than any other. On a parapet's (and a tunnel's) first and last sample too, so every stretch without one has the barrier: it ran to the sample before the parapet began, and the stretch between had neither
+    // Round off the ends of traps where the shelf permits. Never pull a wall
+    // through the bed to satisfy an angle target. Fit each proposed move on
+    // both faces, then use the same line for the fence, collision and access.
+    if (!T.street) for (const step of [1,-1]) for (let n=0;n<T.M+32;n++) {
+      const i=wi(step*n), j=wi(i-step);
+      if (!ok[i] || !ok[j] || inTun[i] || T.span[i] || T.L[i]>DECK || sg===ps && pitWin(i)) continue;
+      const d=o[j]-T.ds*.31;
+      if (d<=o[i] || d>hw+RUNOFF.reach+5.5) continue;
+      if (clearUnder(i,...at(i,0,sg*d),d-.5) && clearUnder(i,...at(i,0,sg*(d+1.5)),d+1) && level(i,sg,d)) o[i]=d;
+    }
     return { o, ok, tyre: i => ok[i] && T.GW[i] > 0 && T.GS[i] === sg };
   });
   const bars = mkBars(); T.bars = bars;   // the broadcast cameras stand behind them
@@ -8081,7 +8193,7 @@ function* buildScenery(T, details) {   // yields between its biggest parts: a fr
   // laid), the service road gives way there, as a trap does (trap fit), and the ground is graded again.
   T.R1 = T.gAcc.R1;   // graded as far out as when the road was built: a wider reach moved every bank's limits, and bridges with them, all round the lap
   { const dip = () => Float32Array.from({ length: 2 * T.M }, (_, q) => { const i = q >> 1, sg = q & 1 ? 1 : -1; let d = 0; if (T.L[i] > DECK || T.span[i] === 1) return 0; { const b = bars[sg > 0 ? 1 : 0], lim = b.ok[i] ? b.o[i] - 1 : hw + 9; for (const o of [hw + 2, hw + 5, hw + 8]) { if (o > lim) continue; const [x, z] = at(i, 0, sg * o); d = Math.max(d, T.E[i] - T.groundAt(x, z)); } } return d; });   // how far the verge lies under the road, each side (a deck has none: the ground under a bridge may move; and only inside the barrier, where a car can be)
-    const was = { span: T.span.slice(), L: T.L.slice(), GW: T.GW.slice(), base: T.spanBase.map(a => a.slice()), fit: T.trapFit, dip: dip() };
+    const was = { span: T.span.slice(), L: T.L.slice(), GW: T.GW.slice(), apron:T.apron.slice(), base: T.spanBase.map(a => a.slice()), fit: T.trapFit, dip: dip() };
     // What gives way, in order: the service road and the paddock near the trouble (rounds 0 and 1: a trap narrowing there
     // counts as trouble, so the gravel stays); then, if a road still changed, traps may narrow as well (round 2 on:
     // T.trapFirst, and the trap fit starts again). That last is the pit lane's case: its level ground stays, and the trap
@@ -8091,7 +8203,7 @@ function* buildScenery(T, details) {   // yields between its biggest parts: a fr
       const bad = [], now = dip(); for (let i = 0; i < T.M; i++) if ((T.span[i] === 1) !== (was.span[i] === 1) || !last && T.GW[i] !== was.GW[i] || [0, 1].some(k => now[2 * i + k] > 0.6 && now[2 * i + k] > was.dip[2 * i + k] + 0.3)) bad.push(i);   // or its verge dug away: the shelf of a lower road beside it, grown by its service road, made a ditch inside the barrier
       T.shelfFit = [round, bad.length, bad.slice(0, 8).map(i => [i, (T.span[i] === 1) !== (was.span[i] === 1) ? 'span' : 'verge']), bad.filter(i => (T.span[i] === 1) === (was.span[i] === 1)).length];   // rounds it took, road samples left changed (0 unless nothing gave way), the first few (which, and how), and how many of them are a verge dug away (the rest: a bridge that grew, which groundEdges walls)
       if (!bad.length || round === 3) { T.regravel = T.GW.some((g, i) => g !== was.GW[i]); break; }
-      for (let i = 0; i < T.M; i++) { T.L[i] = was.L[i]; T.GW[i] = was.GW[i]; } T.spanBase.forEach((a, k) => a.set(was.base[k])); T.trapFit = was.fit; spansOf(T, []); T.gAcc = null;
+      for (let i = 0; i < T.M; i++) { T.L[i] = was.L[i]; T.GW[i] = was.GW[i]; T.apron[i]=was.apron[i]; } T.spanBase.forEach((a, k) => a.set(was.base[k])); T.trapFit = was.fit; spansOf(T, []); T.gAcc = null;
       const by = new Uint8Array(T.M); for (const i of bad) T.gap(T.X[i], T.Z[i], [60, 150, 400][round], j => { by[j] = 1; return false; });   // every stretch near (60 m, then further), whichever part of the lap: it is the shelf of the road beside that takes a bank's room
       T.trapMask = by;   // and only the traps there may narrow, if it comes to that (T.trapFirst): the rest of the lap keeps its gravel
       for (let j = 0; j < T.M; j++) if (by[j]) { for (const ro of svc) { ro[j] = 0; ro.on[j] = 0; } if (padk[0][j] || padk[1][j]) { padk[0].fill(0); padk[1].fill(0); }   // the paddock's ground fits whole or not at all: given up a stretch at a time, it took the pit lane's with it
@@ -8221,6 +8333,72 @@ function* buildScenery(T, details) {   // yields between its biggest parts: a fr
       mark(i); } }
   // Keep pole positions for wet-road glints before the tunnel fixtures join the list.
   T.roadLamps = lamps.slice();
+  // Recheck the final wall, after the shelf and pit lane have moved it.
+  // The thresholds select game props, not safety ratings. Spread a strike
+  // across the neighbouring modules rather than protecting one sample.
+  const protection = bars.map(() => new Float32Array(T.M));
+  for (const r of departureAudit(T)) if (r.outcome === 'wall') {
+    const hit = r.speed*Math.sin(r.angle*Math.PI/180), side = protection[r.side>0?1:0];
+    for (let n=-3; n<=3; n++) {
+      const i=wi(r.hit+n);
+      side[i]=Math.max(side[i],hit);
+    }
+  }
+  T.recoveryGates=[];
+  bars.forEach((b,s)=>{
+    const bed=b.tyre;
+    b.normalSpeed=protection[s];
+    b.modules=i=>b.ok[i] && b.normalSpeed[i]>17 && !inTun[i] && T.L[i]<DECK &&
+      b.o[i]>=hw+3 && !(s===(ps>0?1:0) && pitWin(i));
+    b.tyre=i=>bed(i) || b.modules(i);
+  });
+  // A removable panel stays locked during racing. The hardstanding behind
+  // it must meet an actual length of service road and clear the light poles.
+  function recoveryGate(i,s) {
+    const sg=s?1:-1,b=bars[s],road=svc[s];
+    for (let m=6;m<=45;m++) {
+      const d=m%2 ? -Math.ceil(m/2) : m/2;
+      const j=wi(i+d), k=wi(j+1);
+      if(T.recoveryGates.some(g=>g.s===s && lapGap(g.i,j)<18)) continue;
+      if (![wi(j-1),j,k,wi(k+1)].every(h=>road.on[h] && b.ok[h] && !b.tyre(h) &&
+          b.normalSpeed[h]<14 && !lampAt.includes(h) && Math.abs(b.o[h]-b.o[j])<.25)) continue;
+      const [x,z]=at(j,0,sg*b.o[j]), [u,v]=at(k,0,sg*b.o[k]);
+      const w=Math.hypot(u-x,v-z), yaw=-Math.atan2(v-z,u-x);
+      if (w<3.75 || w>4.5 || Math.abs(T.E[j]-T.E[k])>.22) continue;
+      const corners=[j,k].flatMap(h=>[b.o[h],road[h]].map(o=>at(h,0,sg*o)));
+      const heights=corners.map(([a,c])=>T.groundAt(a,c));
+      if(Math.max(...heights)-Math.min(...heights)>.26 || Math.abs(T.E[j]-heights[0])>.13) continue;
+      const p=(q,t)=>[lerp(x,u,q)+sg*t*Math.sin(yaw),lerp(z,v,q)+sg*t*Math.cos(yaw)];
+      const trim=(q,t,y,a,h,c,col)=>{
+        const [px,pz]=p(q,t);
+        L.paint.push(px,y+lerp(T.E[j],T.E[k],q)-T.groundAt(px,pz),pz,yaw,a,h,c,col);
+      };
+      // Galvanised frame, edge markers, lower infill and retaining pins.
+      for(const q of [.025,.975]) {
+        trim(q,.22,0,.13,3.65,.16,0x4b4f51);
+        trim(q,-.045,.05,.16,1.4,.075,0xf3701f);
+        for(const y of [.28,.78,1.22]) trim(q,-.09,y,.185,.082,.035,0xf6efe0);
+      }
+      trim(.5,.25,3.51,w,.11,.11,0x414447);
+      trim(.5,-.022,.015,w-.17,1,.06,0x92979c);
+      for(const y of [.25,.58,.91]) trim(.5,-.073,y,w-.2,.085,.07,0xc0c3c4);
+      // Follow the grade, with the two ends at the same height as the lane.
+      const pt=m=>[corners[m][0],heights[m]+ROAD_Y,corners[m][1]];
+      const ids=sg===1?[0,1,2,2,1,3]:[0,2,1,2,3,1];
+      recoveryPaving.push(...ids.flatMap(pt));
+      const foot=(h,l,o)=>{
+        const [x,z]=at(h,l,sg*o);
+        return [x,0,z];
+      };
+      const left=foot(j,-.6,b.o[j]-.6), right=foot(k,.6,b.o[k]-.6);
+      groundBank(T,recoveryTurf,pt(0),pt(2),left,right);
+      groundBank(T,recoveryTurf,pt(0),pt(1),left,foot(j,-.6,road[j]));
+      groundBank(T,recoveryTurf,pt(2),pt(3),right,foot(k,.6,road[k]));
+      T.recoveryGates.push({i:j,s,post:i,width:w});
+      return;
+    }
+  }
+  const recoveryPaving=[], recoveryTurf=[];
   // Sponsor banners zip-tied over a steel guardrail (BANNER), as at most Grand Prix circuits: a double W-beam from 25 cm
   // to 1 m on posts every 2 m, open underneath; on street circuits, over concrete blocks down to the road. A whole
   // number of six-banner runs fits the lap, so no banner is cut in half at the line.
@@ -8247,13 +8425,42 @@ function* buildScenery(T, details) {   // yields between its biggest parts: a fr
     g.add(new THREE.Mesh(trackFace(T, off, 0, 1.1, b.tyre, 4, sg > 0), M.tyres), new THREE.Mesh(strip(T, i => b.tyre(i) ? [sg * b.o[i], sg * (b.o[i] + 1.2)].sort((p, q) => p - q) : null, 1.1, 4), M.tyres));
     // Tops follow the road where the ground falls away at a bridge. Extend the foot below ground so a car climbing a bank can't slip under.
     wallAlong(T, i => sg * (b.o[i] + 0.075), 0.1, () => -3, () => 1, ads, undefined, i => T.E[i] + 1, T.street ? 'concrete' : 'rail');
+    const firstWall=T.solid.length;
     wallAlong(T, i => sg * (b.o[i] + 0.6), 0.6, () => -3, () => 1.1, b.tyre, 0.05, i => T.E[i] + 1.1, 'tyre');
+    // Low-rebound moulded units with a second row and dark bands. Follow
+    // the actual barrier chord so the joints stay closed around a bend.
+    let wall=firstWall;
+    for (let i=0;i<T.M;i++) {
+      const j=wi(i+1);
+      if (!b.tyre(i) || !b.tyre(j)) continue;
+      const collider=T.solid[wall++];
+      if (!b.modules(i) || !b.modules(j)) continue;
+      collider.e=.015;
+      collider.top+=.1;
+      collider.y1+=.1;
+      const [x,z]=at(i,0,off(i)), [u,v]=at(j,0,off(j));
+      const len=Math.hypot(u-x,v-z), count=Math.max(1,Math.round(len/1.5));
+      const yaw=-Math.atan2(v-z,u-x);
+      for(let n=0;n<count;n++) {
+        const f=(n+.5)/count, a=lerp(x,u,f), c=lerp(z,v,f), w=len/count;
+        const tint=(i*7+n)%13, col=(Math.floor(T.s[i]/8)%2) ?
+          (tint<3?0xb72c23:0xd8342a) : (tint<3?0xc9c6bd:0xe1dfd7);
+        const block=(d,y,h,width,depth,color)=>{
+          const px=a+sg*d*Math.sin(yaw), pz=c+sg*d*Math.cos(yaw);
+          L.paint.push(px,lerp(T.E[i],T.E[j],f)+y-T.groundAt(px,pz),pz,yaw,width,h,depth,color);
+        };
+        block(.28,-.10,1.30,w*.989,.62,col);
+        block(.90,1.08,.114,w*.991,.57,0x48494c);
+        for(const y of [.32,.85]) block(-.037,y,.075,w,.018,0x292a2c);
+      }
+    }
     debris(sg, i => sg * (b.o[i] + 1.2), b.tyre, 4.4);   // behind the tyres
     debris(sg, i => sg * (b.o[i] + 0.3), ads, T.street ? 6 : 3.6);   // street circuits: the FIA's 6 m fence, homologated for 2025
     // Marshal posts: a white hut with a window band facing the track, an orange roof that overhangs it, and beside it the
     // light panel on a steel post that shows the flags, as along every F1 lap.
     for (let i = 20 + s * 35; i < T.M; i += 70) if (b.ok[i]) { const o = b.o[i] + 3.5;
       const [hx,hz] = at(i,0,sg*o);
+      recoveryGate(i,s);
       const hut = mark([L.paint,L.glaze,L.steel,T.solid]);
       box(i, 0, sg * o, 0, 2.4, 2.5, 2.4, 0xf2f2f2); box(i, 0, sg * (o - 1.21), 1.15, 2, 0.75, 0.04, 0xffffff, 'glaze'); box(i, 0, sg * (o - 0.15), 2.5, 2.9, 0.18, 3.1, 0xf28a1a);
       box(i, 1.9, sg * (o - 1.4), 0, 0.08, 2.4, 0.08, 0x9aa0a6, 'steel'); box(i, 1.9, sg * (o - 1.45), 2.2, 0.62, 0.62, 0.1, 0x202226, 'steel');
@@ -8292,6 +8499,27 @@ function* buildScenery(T, details) {   // yields between its biggest parts: a fr
     }
   });
   yield;
+  if(recoveryPaving.length) details.add(new THREE.Mesh(geoFrom(recoveryPaving),mats.tarmac));
+  addTurf(T,details,recoveryTurf);
+  // Flush catch basins at sags on the low shoulder. Use the same outlets
+  // for the wet-track calculation. A raised kerb needs a larger setback.
+  T.inlets = new Int8Array(T.M);
+  for(let i=0;i<T.M;i++) {
+    const sg=drainSide(T,i);
+    if(!sg || T.L[i]>DECK || inTun[i] || T.over[i] || pitWin(i)) continue;
+    const offset=hw+(kerbSide(T,i,sg) || kerbSide(T,wi(i-1),sg) ? 1.73 : .26);
+    if(T.GW[i] && T.GS[i]===sg && offset>hw+1.5 && pavedWidth(T,i,i,0)<.5) continue;
+    const [x,z]=at(i,0,sg*offset);
+    if(Math.abs(T.groundAt(x,z)-T.E[i])>.075) continue;
+    T.inlets[i]=sg;
+    const grate=(along,width,depth,top,col)=>{
+      const [u,v]=at(i,along,sg*offset);
+      L.steel.push(u,T.E[i]+ROAD_Y+top-.06-T.groundAt(u,v),v,yawAt(i),width,.06,depth,col);
+    };
+    grate(0,1.17,.4,.003,0x8b8982);
+    grate(0,1.07,.31,.006,0x191c1b);
+    for(let k=-8;k<=8;k++) grate(k*.061,.028,.314,.009,0x5f6466);
+  }
   g.children.forEach(m => { m.castShadow = true; m.receiveShadow = m.material !== M.fence; });   // the double-sided fence would shade itself in stripes
   // Contact shade along the foot of every barrier, both faces, and the pit wall (mats.contact): drawn, never shadowing.
   const foot = (offs, inc, base = T.groundAt) => g.add(new THREE.Mesh(strip(T, offs, (base ? 0 : ROAD_Y) + .003, 4, inc, base), mats.contact));
@@ -10438,7 +10666,7 @@ function buildBody(far, loftSection = loft) {
     for (let i = 0; i < pos.count; i++) {
       const x = pos.getX(i), z = pos.getZ(i), y = pos.getY(i);
       const r = ((x-.47)/.46)**4 + (z/.236)**4;
-      if (r < 1 && y > .4) pos.setY(i, y - (.18 + .095*smooth(.38,.58,x))*(1-smooth(.45,1,r)));
+      if (r < 1 && y > .4) pos.setY(i, lerp(y, .303, 1-smooth(.52,1,r)));
     }
     panel.computeVertexNormals();
     // Reuse the recessed shell itself as the exposed carbon liner.
@@ -10462,10 +10690,10 @@ function buildBody(far, loftSection = loft) {
   { const lip = new THREE.CatmullRomCurve3([[.1,.63,.201],[.53,.644,.224],[.8,.654,.205],[.93,.654,.14],[.95,.65,0],
     [.93,.654,-.14],[.8,.654,-.205],[.53,.644,-.224],[.1,.63,-.201]].map(p=>new THREE.Vector3(...p)));
   P.push([new THREE.TubeGeometry(lip,far?14:44,.025,6),'carbon']); }
-  // The seat stops behind the wrists. At quarter lock the low hand
-  // sweeps through the footwell, 17 cm below the steering column.
-  P.push([new THREE.BoxGeometry(.34,.12,.392).translate(.32,.495,0),'dark']);
-  P.push([new THREE.BoxGeometry(.34,.06,.414).translate(.66,.381,0),'dark']);
+  // Reclined seat back with side recesses for the elbows. The low
+  // wrist sweeps through the footwell under the steering column.
+  P.push([plate([[.118,.575],[.21,.595],[.394,.358],[.382,.329],[.128,.329]],.19),'dark']);
+  P.push([new THREE.BoxGeometry(.49,.027,.366).translate(.584,.322,0),'dark']);
   const bulkhead=loftSection([[.919,.135,.409,.644,4,0],[.875,.169,.407,.64,4,0],
     [.827,.164,.411,.618,4,.2],[.807,.105,.444,.601,3,.22]],16,2);
   P.push([bulkhead.skin,'carbon'],[bulkhead.back,'carbon']);
@@ -11310,8 +11538,9 @@ function steeringRig() {
   const face = (pts,d,x) => plate(pts,d).rotateY(-Math.PI/2).translate(x,0,0);
   // Sweep elliptical cross sections along each finger. The outward
   // normal follows the bend, keeping the stitched seam on the back.
-  function sew(rings, seam, side=1) {
-    const N=16, pos=[], uv=[], idx=[], line=[];
+  const glove=[];
+  function sew(rings, seam, side=1, target=glove) {
+    const N=target===glove?32:16, pos=[], uv=[], idx=[], line=[];
     const path=rings.map(([x,y,z])=>new THREE.Vector3(x,y,z));
     rings.forEach(([, , ,h,w,dye],i)=>{
       const tangent=path[Math.min(i+1,path.length-1)].clone().sub(path[Math.max(0,i-1)]).normalize();
@@ -11319,19 +11548,27 @@ function steeringRig() {
       const up=out.clone().cross(tangent);
       for(let j=0;j<N;j++){
         const a=j*TAU/N, c=Math.cos(a), s=Math.sin(a);
-        const p=path[i].clone().addScaledVector(out,w*c).addScaledVector(up,h*s);
+        const dorsal=side===1 && h>30;
+        const tendon=dorsal?Math.cos(s*12.5+2.25)*Math.max(0,c)**2:0;
+        const ridge=dorsal?2.1*tendon*smooth(-71,-20,path[i].x):0;
+        const p=path[i].clone().addScaledVector(out,w*c+ridge).addScaledVector(up,h*s);
         // Finger pads flatten on the rubber grip. Keep the back of
         // each knuckle round while conforming only the contact patch.
         const radial=Math.hypot(p.x,p.z-116);
-        if(radial<16.5){
-          p.x*=16.5/radial;
-          p.z=116+(p.z-116)*16.5/radial;
+        if(radial<16.85){
+          p.x*=16.85/radial;
+          p.z=116+(p.z-116)*16.85/radial;
         }
         pos.push(p.x,p.y,p.z);
         // The grippy palm is dark. A narrow grey welt separates it
         // from the fabric back and the folded sides catch less light.
-        uv.push(c*side<-.34 ? ink : c*side<.04 ? ash : dye, .55+.45*c*c);
-        if(j===(side===1?2:6)) line.push(p);
+        const pad=c*side<-.34;
+        const rubber=pad && j%3===0 && i%2 ? 0x424349 : ink;
+        const logo=dorsal && c>.48 && i>=10 && i<=14 && (j+i-10)%4<2;
+        const piping=side===-1 && i>=6 && (j===12||j===20);
+        const tone=pad ? rubber : piping ? welt : c*side<.04 ? ash : logo ? ink : dye;
+        uv.push(tone, (.4+.56*c*c+.15*tendon)*(.55+.45*smooth(16,23,radial)));
+        if(seam && j===N/8)line.push(p.lerp(path[i],i<3?.14:.035));
         if(i){
           const k=i*N+j, next=i*N+(j+1)%N;
           idx.push(k-N,k,next-N,next-N,k,next);
@@ -11342,56 +11579,131 @@ function steeringRig() {
     g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));
     g.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));
     g.setIndex(idx); g.computeVertexNormals();
-    parts.push([g,cloth,true]);
-    if(seam) parts.push([new THREE.TubeGeometry(new THREE.CatmullRomCurve3(line),rings.length*2,.82,5),seam,true]);
+    target.push([g,cloth,true]);
+    if(seam) target.push([new THREE.TubeGeometry(new THREE.CatmullRomCurve3(line),rings.length*2,.64,5),seam,true]);
   }
-  sew([[-100,-12,130,.1,.1,ink],[-95,-12,130,19,18,ink],[-88,-11,131,29,26,ink],
-       [-80,-9,131,32,27,ink],[-78,-9,131,33,27,red],
-       [-74,-8,132,33,27,red],[-72,-8,132,32,27,ink],[-67,-6,133,32,26,ink],
-       [-60,-4,134,35,26,chalk],[-46,0,136,41,25,chalk],[-34,2,137,44,24,chalk],
-       [-21,3,137,46,22,welt],[-11,3,138,43,18,ink],[-3,3,139,40,11,ink],[1,3,140,37,.1,ink]],ash);
-  // The index and middle fingers reach the paddle. The shorter little
-  // finger hooks around the lower grip. Each has a separate knuckle.
-  for(const [y,r,reach] of [[36,12,28],[12,12,31],[-11,11.5,29],[-32,10,25]]){
-    sew([[-29,y-2,143,r,11,ash],[-19,y,145,r+1,13,chalk],
+  sew([[-96,-11,130,.1,.1,ink],[-88,-11,131,24,20,ink],[-80,-9,131,29,22,ink],
+       [-76,-9,131,29,23,ink],[-73,-9,131,30,23,ash],[-70,-8,132,28,21,ink],
+       [-67,-7,133,30,23,ash],[-64,-6,134,32,23,ink],[-61,-5,135,33,23,red],
+       [-58,-4,136,34,23,red],[-56,-3,136,35,23,chalk],[-51,-2,136,37,23,chalk],
+       [-46,0,136,40,23,chalk],[-41,1,137,42,23,chalk],[-36,2,137,44,23,chalk],
+       [-30,3,137,45,22,chalk],[-22,3,138,45,21,welt],[-16,3,138,44,19,ash],
+       [-11,3,138,43,17,ink],[-9,3,138,42,15,ink],[-7,3,138,41,13,ink],
+       [-5,3,138,40,11,ink],[-3,3,138,39,10,ink],[1,3,138,37,.1,ink]],null);
+  // Ring and little fingers stay wrapped around the grip during shifts.
+  const resting=[];
+  for(const [y,r,reach] of [[-11,11,29],[-32,9.8,25]]){
+    sew([[-29,y-2,141,.1,.1,ash],[-19,y,144,r-1,11,chalk],
          [-10,y+1,143,r,13,chalk],[-4,y+1,143,r-1,11,welt],
-         [0,y+1,144,r,12,chalk],[reach*.55,y+1,139,r,11,chalk],
+         [0,y+1,144,r,12,chalk],[reach*.18,y+1,143,r,12,chalk],
+         [reach*.36,y+1,141,r,11.5,chalk],[reach*.55,y+1,139,r,11,chalk],
          [reach*.75,y,135,r-1,10,ash],[reach*.88,y,129,r,11,ink],
-         [reach,y,115,r-1,10,ash],[reach-2,y,105,r-2,9,ink],
-         [reach-8,y,99,r-3,8,ink],[reach-14,y,97,.1,.1,ink]],ash);
+         [reach*.94,y,124,r,11,ink],[reach*.98,y,120,r,10,ash],
+         [reach,y,115,r-1,10,ash],[reach-.5,y,110,r-2,10,ink],[reach-2,y,105,r-2,9,ink],
+         [reach-7,y,100,r-3,7,ink],[reach-10,y,98,.1,.1,ink]],ash,1,resting);
+  }
+  // Two fixed-length phalanges solve to the last joint. The distal
+  // pad rolls over the paddle as the switch travels towards the driver.
+  // Bake the open and pressed poses, including their normal fields.
+  function shifting(pull){
+    const moving=[];
+    for(const [y,r,L,M,tip] of [[34,10.4,36,25,90],[11.6,11,39,27,86]]){
+      const x=-7,z=144, pad=37-5*pull, dx=pad+4-x, dz=tip+21-z;
+      const d=Math.hypot(dx,dz), q=(L*L+d*d-M*M)/(2*d), t=Math.sqrt(L*L-q*q);
+      const px=x+(q*dx-t*dz)/d, pz=z+(q*dz+t*dx)/d;
+      sew([[-30,y-3,141,.1,.1,ash],[-21,y,144,r-1,11,chalk],[x,y,z,r,12,chalk],
+        [-2,y+1,144,r-1,10,ash],[5,y+1,143,r,11,chalk],
+        [9,y+1,142,r,11,chalk],[13,y+1,140,r,11,chalk],[17,y+1,138,r,10,chalk],
+        [px-6,y+1,pz+2,r-1,10,chalk],[px,y,pz,r,11,chalk],
+        [px+4,y,pz-5,r,10,welt],[pad+3,y,tip+27,r-1,9,ash],
+        [pad+4,y,tip+21,r-1,9,ink],[pad+4,y,tip+14,r-2,8,ash],
+        [pad+1,y,tip+6,r-2,9,ink],[pad,y,tip,r-2,9,ash],
+        [pad-2,y,tip-5,6,6,ink],[pad-2,y,tip-8,.1,.1,ink]],ash,1,moving);
+    }
+    moving.push([face([[58,39],[88,46],[97,42],[97,1],[94,-1],[60,2]],4,26-5*pull),0x363842,true]);
+    return moving;
   }
   // The opposed thumb comes across the driver's side of the grip.
-  sew([[-74,-8,128,17,13,ink],[-63,3,124,23,17,ink],[-46,14,120,23,18,ash],
-       [-35,24,117,19,18,chalk],[-29,30,108,16,16,chalk],[-29,31,100,13,13,ash],
-       [-31,30,93,13,13,chalk],[-29,26,86,12,12,chalk],[-28,22,81,8,9,ash],
-       [-27,20,78,.1,.1,ink]],ash,-1);
+  // The web runs from the heel up to the first knuckle. The thumb
+  // folds across it. Its tip rests inboard of the grip, by the keys.
+  sew([[-73,-4,133,19,16,ink],[-56,8,128,24,16,ink],[-46,13,126,26,16,ash],
+       [-36,17,125,25,16,ash],[-23,19,124,22,14,ink],[-14,21,124,16,11,ink]],null,-1);
+  sew([[-73,-8,129,10,10,ink],[-64,1,124,16,14,ink],[-54,10,122,19,15,ash],
+       [-45,17,121,17,15,ash],[-42,20,120,16,15,red],[-40,22,119,15.5,14.5,red],
+       [-36,24,118,15.5,14.5,ink],[-33,28,115,14,14,chalk],[-30,32,111,13.4,14,chalk],
+       [-29,34,108,13,13.6,chalk],[-29,35,106,12.4,13.2,chalk],[-29.5,35,103,11.7,12.5,ash],
+       [-30,34,101,11.3,11.8,ash],[-31,33,99,11.7,12.3,welt],[-32.5,32,97,12,12.8,chalk],
+       [-34,30,94,11.6,12.1,chalk],[-35,28,91,11,11.4,chalk],[-35,26,88,10.5,10.6,welt],
+       [-35,24,86,10,10,ash],[-35,22,84,9,8.6,ink],[-35,20,82,7,6,ink],
+       [-35,19,81,4,4,ink],[-35,18,80,.1,.1,ink]],null,-1);
 
   const shape=[[-91,47],[-71,72],[-57,77],[57,77],[71,72],[91,47],
     [94,-36],[73,-63],[40,-67],[-40,-67],[-73,-63],[-94,-36]];
-  parts.push([face(shape,32,0),ink],[face(shape,2,-17),0x303339],
-    [box(-19,24,0,4,64,106),ink],[box(-21.4,24,0,1,57,99),0x030608],
+  const composite={};
+  function twill(){
+    const pixels=new Uint8Array(32*32*4);
+    for(let j=0;j<32;j++)for(let i=0;i<32;i++){
+      const over=((i>>3)+(j>>3))%4<2;
+      const tow=over?i:j, sheen=Math.sin((.5+(tow%8))*Math.PI/8);
+      const k=4*(i+32*j), c=117+sheen*(over?116:68)+11*(tow%2);
+      pixels[k]=pixels[k+1]=pixels[k+2]=c; pixels[k+3]=255;
+    }
+    const map=new THREE.DataTexture(pixels,32,32);
+    map.generateMipmaps=true; map.minFilter=THREE.LinearMipmapLinearFilter;
+    map.wrapS=map.wrapT=THREE.RepeatWrapping;
+    map.magFilter=THREE.LinearFilter; map.needsUpdate=true;
+    return map;
+  }
+  parts.push([face(shape,32,0),ink],[face(shape,2,-17),composite],
+    [box(-19,24,0,3,65,107),0x484b4e],[box(-20,24,0,3,63.5,105.5),ink],
+    [box(-21.4,24,0,1,57,99),0x030608],
     [box(-18,66,0,4,13,122),ink],[dial(28,0,0,29,25),steel]);
+  // Print the legends on the actual caps and carbon, behind the
+  // driver's fingers. The glyphs and steel sockets share the wheel draw.
+  const stamps={P:'75544',N:'57775',R:'75765',S:'74617','+':'02720','−':'00700',
+    B:'65656',A:'25755',L:'44447',D:'65556',F:'74744',I:'72227',M:'57755'};
+  function stamp(s,x,y,z,size,color){
+    for(let i=0;i<s.length;i++)for(let row=0;row<5;row++){
+      const bits=+stamps[s[i]][row];
+      for(let col=0;col<3;col++)if(bits&(4>>col)){
+        const width=bits===7?3:1;
+        const off=4*i-2*(s.length-1)+col+(width-3)/2;
+        parts.push([new THREE.PlaneGeometry(width*size,size).rotateY(-Math.PI/2)
+          .translate(x,y+(2-row)*size,z+off*size),color]);
+        col+=width-1;
+      }
+    }
+  }
   parts.push([new THREE.CylinderGeometry(16.5,16.5,107,24).translate(0,1.5,116),ink,true],
-    [box(0,54,99,32,16,46),ink,true],[box(0,-49,98,32,16,46),ink,true],
-    [face([[30,31],[62,47],[128,46],[132,11],[125,-38],[67,-36]],5,42),0x41474c,true],
-    [rod([24,0,53],[44,0,68],8),steel,true]);
+    [box(0,56,99,32,16,46),ink,true],[box(0,-51,98,32,16,46),ink,true],
+    [rod([16,18,51],[24,18,66],7),steel,true]);
   for(const side of [-1,1]){
     for(let i=0;i<3;i++){
       const z=side*(64+i*3), y=44-i*24;
       const tint=[0xff4727,0x26c899,0xfcbd2e][side<0?i:2-i];
-      parts.push([dial(-20,y,z,9,5,10),ink],[dial(-23,y,z,7.8,2),steel],[dial(-26,y,z,6.3,5,7),tint]);
+      parts.push([dial(-20,y,z,9,5,10),ink],[dial(-22.8,y,z,8,1.5,8.7),steel],
+        [dial(-23.7,y,z,7.3,.9),0x090a0b],[dial(-25.6,y,z,6.3,4,7),tint],
+        [dial(-28,y,z,5.4,1,6.3),tint]);
+      stamp((side<0?'PR−':'NS+')[i],-28.65,y,z,1.12,ink);
     }
     for(const y of [-44,57]) parts.push([dial(-19,y,side*58,3,3),steel],[dial(-21,y,side*58,1.5,2),ink]);
   }
   for(let d=-1;d<=1;d++){
     const z=39*d,y=-30+4*Math.abs(d);
-    parts.push([dial(-20,y,z,18,4),ink],[dial(-25,y,z,11,10,12),d<0?red:d?0x1565aa:steel]);
+    const tint=d<0?red:d?0x1565aa:steel;
+    stamp(['BAL','MAP','DIF'][1+d],-18.25,-55,z,1.16,chalk);
+    parts.push([dial(-19,y,z,18,2.5,19),ash],[dial(-20.9,y,z,17.5,1.5),0x090b0d],
+      [dial(-23,y,z,11,3,12),0x515356],[dial(-27,y,z,10,7,10.5),tint],
+      [dial(-30.5,y,z,8.5,1.5,10),ink]);
     for(let j=0;j<12;j++){
       const a=j*TAU/12;
-      parts.push([box(-23,0,0,1,4,1.5).rotateX(a).translate(0,y+15*Math.cos(a),z+15*Math.sin(a)),j===0?red:chalk]);
+      parts.push([box(-21.9,0,0,.4,j%3?2.9:4.6,j%3?1:1.9).rotateX(a).translate(0,y+15*Math.cos(a),z+15*Math.sin(a)),j===0?red:chalk],
+        [box(-27,0,0,6,2.1,2.5).rotateX(a).translate(0,y+10*Math.cos(a),z+10*Math.sin(a)),tint]);
     }
-    parts.push([box(-31,0,0,4,21,6).rotateX(d*1.08-.3).translate(0,y,z),ink],
-      [dial(-33,y,z,2,1),chalk]);
+    const angle=(d*2-1)*TAU/12;
+    parts.push([box(-32,0,0,4,21,6).rotateX(angle).translate(0,y,z),ink],
+      [box(-34.2,7,0,.5,6,2.2).rotateX(angle).translate(0,y,z),chalk],
+      [dial(-34,y,z,2.4,.7),steel],[dial(-34.5,y,z,1.4,.5),ink]);
   }
 
   // A single unlit vertex buffer holds the LEDs, gear, speed and
@@ -11416,7 +11728,12 @@ function steeringRig() {
       const x=i*280/512-260, y=Math.abs(j-384)*.5, row=(i+j)&3;
       seed=(Math.imul(seed,1664525)+1013904223)>>>0;
       let dye=.89+.15*(seed/4294967296-.5) + (row<2?.06:-.06);
-      if(j>=256){
+      if(j<256){
+        // Alternating rows of knitted honeycomb and a slightly
+        // discoloured palm at the grip. Filtered out at a distance.
+        const cell=(i+((j>>2)&1)*3)%6;
+        dye*=cell===0 || j%4===0 ? .83 : 1.07;
+      }else{
         const badge=Math.abs(y-31);
         const slash=x+.7*badge;
         if(x>=-59 && x< -31 && badge<16 && slash>=-49 && slash< -32 && (slash+49)%7<4.8) dye*=.025;
@@ -11449,24 +11766,57 @@ function steeringRig() {
     geo.setAttribute('color',color);
     geo.scale(.001,.001,.001);
     const swatch=new THREE.Color();
+    const assigned=new Uint8Array(position.count);
     for(const g of geo.groups){
       const dye=keys[g.materialIndex];
       for(let j=g.start;j<g.start+g.count;j++){
         const i=geo.index.getX(j);
+        if(assigned[i]) continue;
+        assigned[i]=1;
         if(dye===cloth) swatch.setHex(uv.getX(i)).multiplyScalar(uv.getY(i));
-        else swatch.setHex(dye);
+        else swatch.setHex(dye===composite?0x393e44:dye);
+        if(mat.map===weave){
+          const y=position.getY(i),z=position.getZ(i);
+          if(dye===composite)uv.setXY(i,(z+y)*76,(y-z)*76);
+          else uv.setXY(i,3.5/32,3.5/32);
+        }
         color.setXYZ(i,swatch.r,swatch.g,swatch.b);
       }
     }
-    if(mat.map) for(let i=0;i<position.count;i++){
+    if(mat.map && mat.map!==weave) for(let i=0;i<position.count;i++){
       const x=position.getX(i), y=position.getY(i), z=position.getZ(i);
       if(suit) uv.setXY(i,(.26+x)/.28,.5+Math.atan2(Math.abs(y),z)/TAU);
       else uv.setXY(i,.5+z*2.8+x*1.2,.25+y*2.65);
     }
     return new THREE.Mesh(geo,mat);
   }
-  const wheel=colored(parts,new THREE.MeshStandardMaterial({vertexColors:true,map:textile(),roughness:.76}));
+  const weave=twill();
+  const wheel=colored(parts,new THREE.MeshStandardMaterial({vertexColors:true,map:weave,roughness:.54}));
   wheel.receiveShadow=true;
+  const fabric=new THREE.MeshStandardMaterial({vertexColors:true,map:textile(),roughness:.88});
+  const palms=colored([...glove,...resting],fabric), fingers=colored(shifting(0),fabric);
+  const closed=colored(shifting(1),fabric).geometry.attributes;
+  palms.receiveShadow=fingers.receiveShadow=true;
+  wheel.add(palms,fingers);
+  // Both graphics backends read the same indexed mesh. Keep its
+  // topology and UVs fixed when the knuckles flex.
+  const positions=mesh=>mesh.geometry.attributes.position.array.slice();
+  const normals=mesh=>mesh.geometry.attributes.normal.array.slice();
+  const hand=positions(palms), handN=normals(palms), open=positions(fingers), openN=normals(fingers);
+  const pulls=wheel.userData.pulls=[0,0];
+  function flex(left,right){
+    if(left===pulls[0] && right===pulls[1])return;
+    pulls[0]=left; pulls[1]=right;
+    const {position:p,normal:n}=fingers.geometry.attributes;
+    for(let j=0;j<open.length;j+=3){
+      const f=open[j+2]>0?right:left;
+      for(let k=j;k<j+3;k++){
+        p.array[k]=lerp(open[k],closed.position.array[k],f);
+        n.array[k]=lerp(openN[k],closed.normal.array[k],f);
+      }
+    }
+    p.needsUpdate=n.needsUpdate=true;
+  }
   const strip=colored(leds,new THREE.MeshBasicMaterial({vertexColors:true}));
   wheel.position.set(.721,.614,0);
   wheel.rotation.set(0,0,-.18,'ZXY');
@@ -11474,9 +11824,10 @@ function steeringRig() {
   // The wrist follows the grip, but the elbow stays alongside the seat.
   // Both forearms share one suit mesh with a gathered wrist and cuff.
   const sleeve=colored([
-    [loft([[19,3,-5,5,2,0],[12,22,-23,23,2,0],[0,28,-29,29,2,0],[-11,31,-31,31,2,0],
-           [-13,32,-32,32,2,0],[-16,30,-30,30,2,0],[-18,32,-32,32,2,0],[-20,31,-31,31,2,0],
-           [-26,34,-34,34,2,0],[-29,32,-32,32,2,0],[-31,32,-32,32,2,0]],16,2).skin,0x676b73],
+    [loft([[25,3,-5,5,2,0],[17,21,-21,21,2,0],[8,27,-26,26,2,0],[0,30,-27,27,2,0],
+           [-4,31,-28,28,2,0],[-8,29,-27,27,2,0],[-11,33,-31,31,2,0],
+           [-13,34,-32,32,2,0],[-16,32,-30,30,2,0],[-18,34,-32,32,2,0],[-20,32,-31,31,2,0],
+           [-26,35,-34,34,2,0],[-29,33,-32,32,2,0],[-31,33,-32,32,2,0]],24,2).skin,0x343741],
     [loft([[-30,32,-32,32,2,0],[-69,39,-39,39,2,0],[-77,41,-41,41,2,0],[-80,39,-39,39,2,0]],16,2).skin,ink],
     [loft([[-31,33,-33,33,2,0],[-36,35,-35,35,2,0],[-59,39,-39,39,2,0]],16,2).skin,chalk],
     [dial(-65,0,0,40,4),red],
@@ -11484,24 +11835,90 @@ function steeringRig() {
            [-104,44,-44,44,2,0],[-115,42,-42,42,2,0],[-134,44,-40,44,2,0],
            [-143,42,-42,39,2,0],[-151,45,-43,46,2,0],[-184,42,-42,42,2,0],
            [-239,37,-36,36,2,0],[-255,.1,-.1,.1,2,0]],16,2).skin,0x303642]
-  ],wheel.material,true);
+  ],fabric,true);
   sleeve.receiveShadow=true;
-  const arms=[sleeve,sleeve.clone()];
-  arms.forEach((arm,i)=>{ arm.position.set(-.075,-.009,i?.131:-.131); wheel.add(arm); });
-  const axis=new THREE.Vector3(-1,0,0), elbow=new THREE.Vector3(), inverse=new THREE.Quaternion();
+  const bicep=colored([
+    [loft([[34,1,-1,1,2,0],[28,23,-22,23,2,0],[15,35,-34,36,2,0],[0,38,-39,40,2,0],
+      [-22,40,-38,40,2,0],[-29,37,-37,38,2,0],[-42,40,-39,40,2,0],
+      [-124,45,-47,48,2,0],[-217,48,-45,50,2,0],[-275,47,-44,47,2,0],
+      [-301,27,-29,27,2,0],[-310,1,-1,1,2,0]],12,2).skin,0x272b33]
+  ],fabric,true);
+  const V=THREE.Vector3, Q=THREE.Quaternion;
+  const arms=wheel.userData.arms=[-1,1].map(side=>{
+    const lower=side<0?sleeve:sleeve.clone(), upper=side<0?bicep:bicep.clone();
+    wheel.add(lower,upper);
+    const wrist=lower.position, elbow=upper.position, knuckle=new V(-.01,0,side*.143);
+    const rest=new V(-.075,-.009,side*.131).sub(knuckle).normalize();
+    return {side,lower,upper,wrist,elbow,knuckle,rest,shoulder:new V(),bend:new Q()};
+  });
+  const axis=new V(-1,0,0), inverse=new Q(), span=new V(), pole=new V(), v=new V();
+  // Intersect spheres about the shoulder and wrist. Project the elbow
+  // down into the seat pocket. Everything here is in the wheel frame.
+  function solve(arm,end,forearm){
+    const {elbow,shoulder,side}=arm;
+    const d=span.subVectors(end,shoulder).length();
+    const along=(.288**2+d*d-forearm**2)/(2*d);
+    span.multiplyScalar(1/d);
+    pole.set(0,-1,arm.out*side).applyQuaternion(inverse);
+    pole.addScaledVector(span,-pole.dot(span)).normalize();
+    elbow.copy(shoulder).addScaledVector(span,along).addScaledVector(pole,Math.sqrt(Math.max(0,.288**2-along*along)));
+  }
+  function pose(){
+    inverse.copy(wheel.quaternion).invert();
+    for(const arm of arms){
+      const {lower,upper,side,wrist,elbow,shoulder,knuckle,rest,bend}=arm;
+      // The raised arm protracts at the shoulder. Without this reach
+      // the elbow comes up under the chin as the wrist crosses centre.
+      const lift=v.copy(knuckle).applyQuaternion(wheel.quaternion).y;
+      arm.out=-.034+.31*smooth(.01,.13,-lift)+.19*smooth(.06,.141,lift)+.30*smooth(1.3,2,Math.abs(wheel.rotation.x));
+      shoulder.set(.198+.067*smooth(0,.136,lift),.612-.075*smooth(-.04,.136,lift),side*.146)
+        .sub(wheel.position).applyQuaternion(inverse);
+      solve(arm,knuckle,.334);
+      // Share the free angle between the wrist and forearm. The palm
+      // rolls on the grip, leaving the thumb pad and fingertips planted.
+      v.subVectors(elbow,knuckle).normalize().lerp(rest,.46).normalize();
+      bend.setFromUnitVectors(rest,v);
+      wrist.copy(knuckle).addScaledVector(v,.081);
+      solve(arm,wrist,.253);
+      lower.quaternion.setFromUnitVectors(axis,v.subVectors(elbow,wrist).normalize());
+      lower.rotateX(-.32*wheel.rotation.x);
+      upper.quaternion.setFromUnitVectors(axis,v.subVectors(shoulder,elbow).normalize());
+    }
+    const {position:p,normal:n}=palms.geometry.attributes;
+    for(let j=0;j<hand.length;j+=3){
+      const arm=arms[hand[j+2]>0?1:0], k=arm.knuckle;
+      const w=smooth(.03,.074,-hand[j]);
+      if(!w)continue;
+      v.fromArray(hand,j).sub(k).applyQuaternion(arm.bend).add(k);
+      v.x=Math.min(-.032,v.x-.014*w);
+      for(let i=0;i<3;i++)p.array[j+i]=lerp(hand[j+i],v.getComponent(i),w);
+      v.fromArray(handN,j).applyQuaternion(arm.bend);
+      for(let i=0;i<3;i++)n.array[j+i]=lerp(handN[j+i],v.getComponent(i),w);
+    }
+    p.needsUpdate=n.needsUpdate=true;
+  }
   const digits=[63,6,91,79,102,109,125,7,127,111];
-  let last=-1;
-  wheel.userData.setRevs=(rpm,c)=>{
+  let last=-1, prevGear=0, previous=-Infinity, shift=0, started=0, angle;
+  wheel.userData.setRevs=(rpm,c,time=0)=>{
     // Progressive rack keeps the forearms from winding through each
     // other at parking lock. Around centre the ratio remains 10.5.
-    wheel.rotation.x=2.8*Math.tanh(3.75*c.steer);
-    inverse.copy(wheel.quaternion).invert();
-    for(let i=0;i<2;i++){
-      const arm=arms[i], side=i?1:-1;
-      elbow.set(-.248,-.136,side*.132).applyQuaternion(inverse).sub(arm.position);
-      arm.scale.x=elbow.length()/.231;
-      arm.quaternion.setFromUnitVectors(axis,elbow.normalize());
+    // Recover the front right-minus-left height from roll and twist.
+    // The axles are different widths. A rear-only bump must cancel.
+    const {trackF,trackR}=CARDIM;
+    const split=-4*trackF*(trackR*(c.roadRoll||0)+(c.roadTwist||0))/(trackF+trackR);
+    const kick=wheel.userData.kick=clamp(split*1.55+(c.gravelYaw||0)*.000012,-.068,.068)*smooth(1,12,Math.abs(c.vx));
+    wheel.rotation.x=1.83*Math.tanh(10.5*c.steer/1.83)+kick;
+    if(angle!==wheel.rotation.x){ angle=wheel.rotation.x; pose(); }
+    if(time<previous || time-previous>.2)shift=0;
+    else if(prevGear && c.gear && prevGear!==c.gear){
+      shift=Math.sign(c.gear-prevGear);
+      started=time-.018;
     }
+    previous=time; prevGear=c.gear;
+    const elapsed=time-started;
+    if(elapsed>.145)shift=0;
+    const f=shift?smooth(0,.037,elapsed)*(1-smooth(.058,.145,elapsed)):0;
+    flex(shift<0?f:0,shift>0?f:0);
     const n=clamp(Math.floor((rpm-9300)/200),0,15), speed=Math.round(Math.abs(c.vx)*3.6);
     const gear=c.vx<-.5 ? 10 : phase==='countdown' && c.box!=='clutch' ? 0 : c.gear||0;
     const gas=Math.round((c.thr||0)*6), brake=Math.round((c.bp||0)*6);
@@ -11829,11 +12246,15 @@ function surfaceOf(T, c, span = 0.8) {
   if (pj && pi[0] * side > 0 && pj[0] * side > 0 && a >= side * lerp(pi[0], pj[0], t) && a <= side * lerp(pi[1], pj[1], t))
     return { name: 'tarmac', mu: MU * (wx ? wx.tyre.dry : 1), roll: 0.012, bump: 0, aq: 0, aqR: 0 };
   const trap = T.GS[i] === side && T.GS[j] === side && T.GW[i] > 0 && T.GW[j] > 0;
-  const g = trap && (T.paint || a > hw + 1.5) ? (a - hw - 1.5) / lerp(T.GW[i], T.GW[j], t) : 2;
-  if (g < 1 && T.paint) return { name: 'runoff', mu: MU * 0.9 * lerp(1, 0.6, damp), roll: g < RUNOFF.blue ? 0.1 : 0.25, bump: 0.15 };   // abrasive paint: the deeper red zone drags hardest
+  const paved = trap ? pavedWidth(T, i, j, t) : 0, dist = a - hw - 1.5;
+  if (paved > 0 && dist <= paved && (T.paint || dist > 0))
+    return { name: 'runoff', mu: MU * .9 * lerp(1, .6, damp), roll: T.paint ? dist < paved * RUNOFF.blue ? .1 : .25 : .015, bump: .15 };
+  const stoneDepth = dist - paved, stoneWidth = trap ? lerp(T.GW[i], T.GW[j], t) - paved : 0;
+  const g = stoneDepth > 0 && stoneWidth > 0 ? stoneDepth / stoneWidth : 2;
   // A trap catches a fast car, but at walking speed its drag must be
   // below the force the driven wheels can supply, even in reverse.
-  if (g < 1) return { name: 'gravel', mu: 0.8, roll: lerp(0.16, 0.6 + 0.1 * damp, smooth(3, 13, Math.abs(c.vx))), bump: 1 };
+  if (g < 1) return { name: 'gravel', mu: 0.8, roll: lerp(0.16, 0.6 + 0.1 * damp, smooth(3, 13, Math.abs(c.vx))), bump: 1,
+    bed: .025 + .225*smooth(0,1.8,Math.min(stoneDepth,stoneWidth-stoneDepth)) };
   if (T.street) return { name: 'runoff', mu: MU * 0.9 * lerp(1, 0.6, damp), roll: 0.015, bump: 0.15 };   // a street's own tarmac and pavement
   return { name: 'grass', mu: 0.9 * lerp(1, 0.5, damp), roll: 0.06, bump: 0.5 };
 }
@@ -11850,7 +12271,7 @@ function tyrePatch(T, c, ch, sh, x, z) {
   const f = clamp(u / (u - v || 1), 0, 1);
   const nx = lerp(T.NX[idx], T.NX[j], f), nz = lerp(T.NZ[idx], T.NZ[j], f);
   const lat = ((px - lerp(T.X[idx], T.X[j], f)) * nx + (pz - lerp(T.Z[idx], T.Z[j], f)) * nz) / (nx * nx + nz * nz);
-  return { idx, lat, seg: u < 0 ? j : idx, fraction: u < 0 ? 1 - f : f, vx: c.vx };
+  return { idx, lat, seg: u < 0 ? j : idx, fraction: u < 0 ? 1 - f : f, vx: c.vx, px, pz };
 }
 // Average the kerb under the tread before splitting its road materials.
 // At an end bevel only one corner of the quad is high. Follow the same
@@ -11888,19 +12309,79 @@ function loadSplit(c, halfTrack, normal) {
   const warp = (c.roadTwist || 0) * (halfTrack === CARDIM.trackF ? 1 : -1);
   return clamp(((c.ay || 0) * CP.h / halfTrack + warp / HEAVE_TRAVEL) / normal, -.65, .65);
 }
-function wheelContact(T, c) {
+const SINK = ['sinkFL','sinkFR','sinkRL','sinkRR'];
+// Each pass leaves a trough bounded by a pair of low ridges. Sample the
+// nearest part of each cut in world metres, restricted to this track deck.
+// Ignore a wheel's own trailing footprint until it clears the contact patch.
+function bedContact(T, c, p, s, sf, race, k, load, weight) {
+  const front = k < 2, width = front ? CARDIM.tyreF : CARDIM.tyreR;
+  let depth = 0, ridge = 0;
+  if (race?.ruts) for (let n = -1; n <= 1; n++) {
+    const row = race.ruts.rows[(p.seg+n+T.M)%T.M];
+    if (!row) continue;
+    for (const m of row) {
+      if (m.slot === c.gridSlot && m.k === k && race.t - m.t < .22) continue;
+      const x = p.px - m.x, z = p.pz - m.z;
+      if (Math.abs(x)>1.6 || Math.abs(z)>1.6) continue;
+      const f = clamp((x*m.dx + z*m.dz) / m.len2, 0, 1);
+      const d = Math.sqrt((x-f*m.dx)**2 + (z-f*m.dz)**2);
+      depth = Math.max(depth, m.cut * (1-smooth(.04,m.width*.5+.09,d)));
+      ridge = Math.max(ridge, m.cut * .38 * (1-smooth(0,.13,Math.abs(d-m.width*.5-.055))));
+    }
+  }
+  sf.rutDepth = Math.max(sf.rutDepth, depth);
+  const packed = smooth(0,.048,depth), wet = T.wx?.soak || 0;
+  // Pressure-sinkage approximation. 2 kN on a 34 cm tread is the reference
+  // load. A fast contact has less time to settle. Coefficients are estimates.
+  const speed = Math.hypot(c.vx, c.vy || 0), skip = smooth(14,72,speed);
+  const pressure = load / 2000 * (.34/width);
+  const dig = .044 * Math.min(1.8, Math.pow(pressure,.66)) * (1-.53*skip) *
+    (1-.61*packed) * (1+.18*wet+(front ? 0 : .52*(c.ws||0)));
+  const cover = smooth(0,.16,s.bed);
+  const sink = Math.min(.088, s.bed, depth + dig - ridge) * cover;
+  sf[SINK[k]] += sink * weight;
+  const side = k%2 ? 1 : -1;
+  const z = side * (front ? CARDIM.trackF : CARDIM.trackR);
+  const h = weight * sink;
+  if (front) sf.roadF -= h/2; else sf.roadR -= h/2;
+  sf.roadRoll += h/(4*z);
+  sf.roadTwist += h*side*(front ? .25 : -.25);
+  // Only fresh displaced aggregate piles against the tyre. A compacted
+  // rut offers less resistance, its loose shoulder more. The floor ploughs
+  // once the rise of the bed exceeds the clearance left under aero load.
+  const free = Math.max(.026,.054 - HEAVE_TRAVEL * aeroLoad(c));
+  const scrape = smooth(free,free+.026,sink) * smooth(1,9,speed);
+  const floor = Math.min(load,2500)*.12*scrape;
+  const pile = clamp((dig + ridge)/.044,.16,1.65);
+  const drag = s.roll * Math.min(load,2800) * lerp(.22,.43+.57*pile,cover);
+  const v = c.vx - (c.r || 0)*z, slip = (c.vy || 0) + (c.r || 0)*(front ? CP.a : -CP.b);
+  const den = Math.max(1, Math.hypot(v,slip));
+  const fx = weight*(drag+floor)*v/den, fy = weight*(.55*drag+floor)*slip/den;
+  sf.floorDrag += weight * floor;
+  sf.gravelX += fx; sf.gravelY += fy;
+  sf.gravelYaw += z*fx - (front ? CP.a : -CP.b)*fy;
+  s.roll = 0;
+  s.mu *= (1-.18*wet)*(1+.06*packed-.09*scrape);
+}
+function wheelContact(T, c, race) {
   const hw = W / 2, wet = T.wx?.W;
   if (!wet && Math.abs(c.lat) < hw - 2.3) return surfaceOf(T, c);
   // Keep the center material for race records. Each axle gets the grip
   // under its two tyres, even when just the nose has reached wet paint.
   const name = Math.abs(c.lat) <= hw ? 'tarmac' : surfaceOf(T, c).name;
-  const sf = { name, mu: 0, muF: 0, muR: 0, roll: 0, bump: 0, aq: 0, aqR: 0, W: 0, wetFront: 0, wetSide: 0, roadF: 0, roadR: 0, roadRoll: 0, roadTwist: 0 };
+  const sf = { name, mu: 0, muF: 0, muR: 0, roll: 0, bump: 0, aq: 0, aqR: 0, W: 0, wetFront: 0, wetSide: 0, roadF: 0, roadR: 0, roadRoll: 0, roadTwist: 0,
+    sinkFL:0, sinkFR:0, sinkRL:0, sinkRR:0, floorDrag:0, rutDepth:0, gravelX:0, gravelY:0, gravelYaw:0 };
   const normal = normalLoad(c);
   const splitF = loadSplit(c, CARDIM.trackF, normal), splitR = loadSplit(c, CARDIM.trackR, normal);
   function add(p, side, front, fraction) {
     const s = surfaceOf(T, p, 0), w = fraction * 0.25;
     // Weight forces by load. Keep water depth and surface coverage geometric.
     const force = 2 * w * (1 - side * (front ? splitF : splitR));
+    if (s.name === 'gravel') {
+      const share = clamp((CP.b - (c.ax || 0) * CP.h / normal)/(CP.a+CP.b),.15,.85);
+      const load = CP.m * normal * (front ? share : 1-share) * force / fraction;
+      bedContact(T,c,p,s,sf,race,(front ? 0 : 2)+(side>0),load,fraction);
+    }
     if (front) { sf.muF += force * s.mu; sf.aq += force * (s.aq || 0); sf.wetFront += 2 * w * (s.W || 0); }
     else { sf.muR += force * s.mu; sf.aqR += force * (s.aqR || 0); }
     sf.roll += .5 * force * s.roll; sf.bump += w * s.bump;
@@ -11914,8 +12395,11 @@ const CRUMBS = ['bitsFL','bitsFR','bitsRL','bitsRR'];
 const PICKUP = ['gritFL','gritFR','gritRL','gritRR'];
 // The starting grid and a reset need the same tyre readings as a moving
 // car, before the first dashboard update and replay frame.
-function readSurface(T, c) {
-  const sf = wheelContact(T, c);
+function readSurface(T, c, race) {
+  const sf = wheelContact(T, c, race);
+  c.sinkFL = sf.sinkFL || 0; c.sinkFR = sf.sinkFR || 0;
+  c.sinkRL = sf.sinkRL || 0; c.sinkRR = sf.sinkRR || 0;
+  c.floorDrag = sf.floorDrag || 0; c.rutDepth = sf.rutDepth || 0; c.gravelYaw = sf.gravelYaw || 0;
   c.roadF = sf.roadF || 0; c.roadR = sf.roadR || 0;
   c.roadRoll = sf.roadRoll || 0; c.roadTwist = sf.roadTwist || 0;
   c.surf = sf.name;
@@ -11945,7 +12429,13 @@ function tyreFootprint(T, c, add, support) {
     }
     // Blend across the tread at the white line, the outside of a kerb,
     // and each metre-wide strip of standing water.
-    const edge = wet && a < hw ? Math.round(a) : a < hw + 0.75 ? hw : hw + 1.5;
+    let edge = wet && a < hw ? Math.round(a) : a < hw + 0.75 ? hw : hw + 1.5;
+    if (a > hw+1.5 && T.GS[p.seg]*p.lat>0) {
+      const i = p.seg, j = (i+1)%T.M;
+      const lip = hw+1.5+pavedWidth(T,i,j,p.fraction), back = hw+1.5+lerp(T.GW[i],T.GW[j],p.fraction);
+      if (Math.abs(a-lip)<Math.abs(a-edge)) edge = lip;
+      if (Math.abs(a-back)<Math.abs(a-edge)) edge = back;
+    }
     const outside = 0.5 + (a - edge) / width;
     if (outside <= 0 || outside >= 1) return add(p, side, x > 0, 1);
     const sg = Math.sign(p.lat) || 1;
@@ -11968,8 +12458,8 @@ const SPIN_FADE = 0.2;   // a spinning rear tyre loses up to a fifth of its grip
 // Scale the steering term with it so turning the wheel at rest can't
 // move the car. It changes sign smoothly as the car backs up.
 const frontSlip = (c, v) => Math.atan2(c.vy + CP.a * c.r, v) - c.steer * (c.vx / v);
-function carStep(T, c, inp, dt, traffic = 0) {
-  const g = 9.81, rho = 1.225, L = CP.a + CP.b, sf = readSurface(T, c), mu = sf.mu, A = (inp.rig ? AIDS : AIDS_HAND)[inp.aids] || AIDS.cpu;
+function carStep(T, c, inp, dt, traffic = 0, race) {
+  const g = 9.81, rho = 1.225, L = CP.a + CP.b, sf = readSurface(T, c, race), mu = sf.mu, A = (inp.rig ? AIDS : AIDS_HAND)[inp.aids] || AIDS.cpu;
   if (inp.thrKey !== undefined) inp.thr = Math.max(inp.thrPad || 0, inp.thrKey ? 1 : 0);   // keys and touch: all or nothing
   // The hill: gravity along the slope (gx, gz: rise per metre east and south under the car), and the load the road's
   // own curve adds (pressed into a dip, light over a crest) on top of the share of weight the slope leaves the tyres.
@@ -12134,7 +12624,9 @@ function carStep(T, c, inp, dt, traffic = 0) {
   let ax = (Fxr + Fxf * cs - Fyf * sn - drag) / CP.m + c.vy * c.r - g * (sx * hc + sz * hs) / nl;
   const prevVy = c.vy, slope = g * (sz * hc - sx * hs) / nl;
   let ay = (Fyr + Fyf * cs + Fxf * sn) / CP.m - c.vx * c.r - slope;
-  const rd = (CP.a * (Fyf * cs + Fxf * sn) - CP.b * Fyr) / CP.Iz;
+  ax -= (sf.gravelX || 0) / CP.m;
+  ay -= (sf.gravelY || 0) / CP.m;
+  const rd = (CP.a * (Fyf * cs + Fxf * sn) - CP.b * Fyr + c.gravelYaw) / CP.Iz;
   // The brake alone backs out of trouble. Both pedals hold the car on
   // a hill. Letting go of reverse slows it to rest within the grip left
   // at the tyres. Never push it through zero and back the other way.
@@ -12312,6 +12804,14 @@ const aqK = (t, W) => { const ex = W - WX.tex - wxClear(t); return ex <= 0 ? 0 :
 const aqLift = (t, W, v) => Math.min(1, aqK(t, W) * v * v);
 // Gallaway's water depth (mm, texture included) for rain I mm/h, without the rain term: depth = F * (I / 25.4)^0.59.
 const gallaway = (L, S) => 25.4 * 3.38e-3 * (WX.tex / 25.4) ** 0.11 * (L * 3.281) ** 0.43 * S ** -0.42;
+function drainSide(T,i) {
+  const w=d=>(i+T.M+d)%T.M, e=T.E[i];
+  const a=T.E[w(-1)]-e,b=T.E[w(1)]-e;
+  if(Math.min(a,b)<-.002 || Math.max(a,b)<=.002) return 0;
+  let turn=0;
+  for(let d=-10;d<=10;d++) turn+=(T.LK || T.K)[w(d)];
+  return turn>=0?1:-1;
+}
 function wxInit(T, kind, seed) {
   const M = T.M, N = WX.lanes, w = i => (i % M + M) % M, wk = WEATHERS[kind] || WEATHERS.dry;
   T.wg = null;
@@ -12319,7 +12819,7 @@ function wxInit(T, kind, seed) {
   const wx = T.wx = { kind, tyre: TYRES[wk.tyre], ph: (seed % 997) / 997 * TAU, t: 0, I: 0, acc: 0, plan: 0, soak: 0, W: new Float32Array(M * N), F: new Float32Array(M * N), rub: new Uint8Array(M * N) };
   const run = new Float32Array(M), up = (i, d) => T.E[w(i + d)] > T.E[i] + 0.002;
   for (let i = 0; i < M; i++) {   // the foot of a slope: nothing lower either side, and something runs down into it
-    if (T.E[w(i + 1)] < T.E[i] - 0.002 || T.E[w(i - 1)] < T.E[i] - 0.002 || !(up(i, 1) || up(i, -1))) continue;
+    if (!drainSide(T,i)) continue;
     let b = 0, f = 0; for (let j = i; b < 80 && up(j, -1); j = w(j - 1)) b += T.ds; for (let j = i; f < 80 && up(j, 1); j = w(j + 1)) f += T.ds;
     for (let k = -1; k <= 1; k++) run[w(i + k)] = Math.max(run[w(i + k)], Math.min(80, b + f));
   }
@@ -12338,7 +12838,10 @@ function wxInit(T, kind, seed) {
     const g = (T.E[w(i + 1)] - T.E[w(i - 1)]) / (2 * T.ds), S = Math.hypot(WX.cross, g);
     for (let l = 0; l < N; l++) {
       const x = l + 0.5 - W / 2, d = low[i] > 0 ? x + W / 2 : W / 2 - x;   // how far the water has run across
-      wx.F[i * N + l] = covered[i * N + l] ? 0 : gallaway(d * S / WX.cross + run[i], S);
+      // The grate intercepts part of the longitudinal inflow on its
+      // own side. The 65% capture is an estimate, not a pipe-flow model.
+      const capture=T.inlets?.[i]===low[i] ? .65*smooth(W/2,W,d) : 0;
+      wx.F[i * N + l] = covered[i * N + l] ? 0 : gallaway(d * S / WX.cross + run[i]*(1-capture), S);
       wx.rub[i * N + l] = Math.abs(x - T.LO[i]) < 1.3 ? 1 : 0;
     }
   }
@@ -12424,14 +12927,14 @@ function makeRace(T, field, player, seed, grid, start = 0) {
     cars.sort((a,b) => grid.indexOf(id(a))-grid.indexOf(id(b)));
   }
   cars.forEach((c, k) => {   // two staggered columns, 8 m apart, behind the line
-    Object.assign(c, gridSlot(T, k, start), { lapN: 0, fin: null, best: null, lapT: null, passT: new Float32Array((laps + 3) * T.M) });
+    Object.assign(c, gridSlot(T, k, start), { gridSlot:k, lapN: 0, fin: null, best: null, lapT: null, passT: new Float32Array((laps + 3) * T.M) });
     locate(T, c);
     readSurface(T, c);
     c.lapN = T.s[c.idx] > T.s[start] + T.len/2 ? 0 : 1;
     c.dist = (c.lapN-1)*T.len + T.s[c.idx] + c.along;
     if (c.drv) { newLap(T, c.drv); c.drv.off = c.lat - T.LO[c.idx]; }   // off the line in its own grid slot: the run to the first corner starts in lanes, not with everyone diving for the line
   });
-  return { T, field, laps, cars, player, loose: new Array(T.M), t: 0, flag: false };
+  return { T, field, laps, cars, player, loose: new Array(T.M), ruts: { rows:new Array(T.M) }, t: 0, flag: false };
 }
 // Each lap a driver commits to slightly different corner speeds; the less cool, the more they vary and the likelier one is overcooked.
 function newLap(T, d, cool) {
@@ -12690,6 +13193,22 @@ function followWake(T, c, cars, dt) {
 // Wheel pickup is a fraction of the tread covered. Work in metres rolled,
 // not seconds. The pickup and release lengths are estimates. The road
 // owns loose material by segment so a bridge never soils the road below.
+const CUT = ['cutFL','cutFR','cutRL','cutRR'];
+function cutBed(R,c,p,k,t) {
+  const T = R.T, a = c[CUT[k]], x = p.px, z = p.pz, i = p.seg;
+  const y = lerp(T.E[i],T.E[(i+1)%T.M],p.fraction) + ROAD_Y;
+  c[CUT[k]] = {x,y,z};
+  if (!a) return;
+  const dx = x-a.x, dz = z-a.z, len2 = dx*dx+dz*dz;
+  if (len2 > 1 || len2 < .0025) return;
+  const row = R.ruts.rows[i] ||= [], width = k < 2 ? CARDIM.tyreF : CARDIM.tyreR;
+  // The bed springs back a little once the tyre leaves. Keep endpoints
+  // immutable so a rewind can cut off the future and resume on any lap.
+  const cut = .82*Math.max(0,c[SINK[k]] || 0);
+  if (cut < .002) return;
+  row.push({t,k,slot:c.gridSlot,x:a.x,y:a.y,z:a.z,dx,dy:y-a.y,dz,len2,width,cut});
+  if (!R.laps && row.length>320 && t-row[0].t>16) row.shift();
+}
 function debrisStep(R, c, dt) {
   const T = R.T, D = CARDIM, v = Math.hypot(c.vx, c.vy);
   c.sweep = (c.sweep || 0) + v * dt;
@@ -12707,6 +13226,8 @@ function debrisStep(R, c, dt) {
     const p = tyrePatch(T,c,ch,sh,front ? D.front : D.rear,side * (front ? D.trackF : D.trackR));
     const road = Math.abs(p.lat) <= W/2, s = road ? 'tarmac' : surfaceOf(T,p,0).name;
     const stones = s === 'gravel', grass = s === 'grass', dirty = stones || grass;
+    if (stones && R.ruts) cutBed(R,c,p,k,t);
+    else if (c[CUT[k]]) c[CUT[k]] = null;
     const old = c[key] || 0;
     const clear = Math.exp(-ds*(.037+.0008*v+.038*wet)), collect = 1-Math.exp(-ds/2.2);
     let grit = stones ? lerp(old,1,collect) : old*clear;
@@ -12732,20 +13253,26 @@ function debrisStep(R, c, dt) {
     if (!stone && !grass && (!road || !stress)) continue;
     const n = Math.imul(Math.round(t*240)+1, 2654435761) ^ Math.imul(i*7+k,1597334677);
     const u = (Math.imul(n ^ n>>>16, 2246822519)>>>0)/4294967296;
-    const rate = dirty ? .76 : stone ? old*.69 : stress*.048*(1-wet);
+    const blast = stones ? smooth(2,36,v+(front ? 0 : spinSpeed(c))) *
+      (.59+Math.min(.54,(c[SINK[k]]||0)*10)+.25*(front ? c.abs||0 : c.ws||0)) * (1-.5*(T.wx?.soak||0)) : 0;
+    const rate = dirty ? .76+1.4*blast : stone ? old*.69 : stress*.048*(1-wet);
     if (u >= ds*rate) continue;
     const r = (Math.imul(n ^ n>>>13, 3266489917)>>>0)/4294967296;
     // Scrubbed rubber travels to the outside of a loaded corner.
     const out = -Math.sign(c.ay || -side);
-    const lat = stone || grass ? p.lat + (r-.5)*.42 : T.LO[i] + out*(1.6 + 3.8*r);
+    const lat = stone || grass ? p.lat + (r-.5)*(.42+2.2*blast) : T.LO[i] + out*(1.6 + 3.8*r);
     if (!dirty && Math.abs(lat) >= W/2-.08) continue;
     const a = R.loose[i] ||= [];
-    a.push({ t, f:p.fraction, lat, start:p.lat, r, stone, grass, lands:t+.12+.28*r, taken:Infinity });
+    if (blast && R.ruts) R.ruts.last=t;
+    a.push({ t, f:p.fraction, lat, start:p.lat, r, stone, grass, blast, carry:blast ? Math.min(48,v) * (front?.31:.18) : 0,
+      lands:t+.12+.28*r+blast*(.35+.52*u), taken:Infinity });
     // Keep the busiest stretches bounded even during open practice.
     if (!R.laps && a.length > 128 && t-a[0].t > 15) a.shift();
   }
 }
 function rewindDebris(R) {
+  if (R.ruts) for (const row of R.ruts.rows) if (row)
+    while (row.length && row.at(-1).t > R.t + 1e-8) row.pop();
   for (const row of R.loose) if (row) {
     while (row.length && row.at(-1).t > R.t + 1e-8) row.pop();
     for (const m of row) if (m.taken > R.t + 1e-8) m.taken = Infinity;
@@ -12759,7 +13286,7 @@ function raceStep(R, inp, dt) {
     c.prev = { x: c.x, y: c.y, z: c.z, h: c.h, pitch: c.pitch, steer: c.steer, vx: c.vx, ax: c.ax, hit: c.hit };
     if (R.loose) debrisStep(R,c,dt);
     const traffic = !c.drv && inp.brk > 0 ? trafficRisk(T, c, R.cars) : 0;
-    carStep(T, c, c.drv ? (pro ? { ...aiInput(R, c, dt), aids: 'pro', rig: true } : aiInput(R, c, dt)) : inp, dt, traffic);
+    carStep(T, c, c.drv ? (pro ? { ...aiInput(R, c, dt), aids: 'pro', rig: true } : aiInput(R, c, dt)) : inp, dt, traffic, R);
   }
   if (R.cars.length > 1) collide(R);
   for (const c of R.cars) {
@@ -14306,12 +14833,14 @@ class TyrePair {
     // rejoins. Only add them on pavement, outside the gravel recording.
     const grit = (front === 0 ? left ? road.gritFL : road.gritFR : 0) || 0;
     const aft = (rear === 0 ? left ? road.gritRL : road.gritRR : 0) || 0;
-    this.stones = (5 * gravel + 1.8 * (grit + aft)) * v / sr;
+    const depth = left ? road.sinkL : road.sinkR;
+    const scrape = Math.min(1,(road.floorDrag || 0)/600);
+    this.stones = ((2.4+Math.min(5,(depth ?? .045)*60)+scrape*4)*gravel + 1.8*(grit + aft)) * v / sr;
     // A clump of grass or rubber comes round once per revolution.
     this.clumpF = (left ? road.bitsFL : road.bitsFR) || 0;
     this.clumpR = (left ? road.bitsRL : road.bitsRR) || 0;
     this.turnStep = v / (sr * 6.2832 * .36);
-    this.lumps = (1.7 * grass + 3.6 * gravel) * v / sr;
+    this.lumps = (1.7 * grass + (3.6 + 2.6*scrape) * gravel) * v / sr;
     // The tread and suspension transmit less high frequency energy on
     // loose ground. Weight transfer shifts the thud to the loaded side.
     // Two approximate structural modes. A strike through the steering
@@ -15524,6 +16053,7 @@ function tyreFrame(T, c, fx, fz) {
     lf: patch(CARDIM.front, -CARDIM.trackF), lr: patch(CARDIM.rear, -CARDIM.trackR),
     rf: patch(CARDIM.front, CARDIM.trackF), rr: patch(CARDIM.rear, CARDIM.trackR),
     riseFL, riseFR, riseRL, riseRR, loadF, loadR, weightR: loadSplit(c, CARDIM.trackR, normal),
+    sinkL: Math.max(c.sinkFL||0,c.sinkRL||0), sinkR: Math.max(c.sinkFR||0,c.sinkRR||0), floorDrag: c.floorDrag,
     gritFL: c.gritFL, gritFR: c.gritFR, gritRL: c.gritRL, gritRR: c.gritRR,
     bitsFL: c.bitsFL, bitsFR: c.bitsFR, bitsRL: c.bitsRL, bitsRR: c.bitsRR,
     pan: ch * fx + sh * fz, side: c.vy, weight: loadSplit(c, CARDIM.trackF, normal),
@@ -16206,7 +16736,7 @@ function finishRace() {
 // Spray depends on the film at the tyre and whether it was still on the road.
 // Angles are unwrapped. A fast tyre turns more than once between samples.
 const MOTION_KEYS = ['spin', 'frontSpin', 'frontYaw', 'rearYaw', 'treadRun', 'dive', 'pitchR', 'heave', 'roll', 'lean', 'nod', 'gaze'];
-const REC_KEYS = ['x', 'y', 'z', 'h', 'pitch', 'vx', 'vy', 'steer', 'ax', 'ay', 'axr', 'kv', 'rpm', 'crank', 'flare', 'thr', 'pull', 'idx', 'wet', 'lat', 'shiftT', 'blipT', 'slip', 'ws', 'r', 'aq', 'aqR', 'wetFront', 'tow', 'wakeLoss', 'roadTwist', 'soil', ...PICKUP, ...CRUMBS, ...MOTION_KEYS];
+const REC_KEYS = ['x', 'y', 'z', 'h', 'pitch', 'vx', 'vy', 'steer', 'ax', 'ay', 'axr', 'kv', 'rpm', 'crank', 'flare', 'thr', 'pull', 'idx', 'wet', 'lat', 'shiftT', 'blipT', 'slip', 'ws', 'r', 'aq', 'aqR', 'wetFront', 'tow', 'wakeLoss', 'roadRoll', 'roadTwist', 'soil', 'gravelYaw', 'floorDrag', ...SINK, ...PICKUP, ...CRUMBS, ...MOTION_KEYS];
 const REC_SOUND = ['abs', 'bp', 'wetSide'];
 const REC = { f: [], hz: 30, K: REC_KEYS.length, shift: REC_KEYS.indexOf('shiftT'), blip: REC_KEYS.indexOf('blipT') };
 let replay = null;   // while watching: { t: race time on screen, i: frame before it, save: every car as it was }
@@ -17115,6 +17645,7 @@ const spray = (() => {
         float forward = max(0.,dot(normalize(inst.xyz-cameraPosition),uSunDir));
         vec3 day = vec3(.69,.735,.8) + vec3(.34,.30,.25)*forward*forward;
         vMist = mix(day,night,uFlood) * (1. + .33*vQ.y);
+        if (alpha.y<0.) { vMist *= vec3(.94,.79,.58); vWake.z=0.; }
         gl_Position = projectionMatrix * mv;
       }`,
     fragmentShader: OVER_GLSL + `uniform sampler2D tWake; varying vec3 vWake; varying float vA; varying vec2 vQ; varying vec3 vMist;
@@ -17141,9 +17672,39 @@ function resetSpray() {
   spray.age.fill(SPRAY.life+1);
   spray.mesh.geometry.instanceCount = spray.next = 0;
 }
+// Reuse the lit spray cards for fine dry particles. Negative seeds distinguish
+// dust from water. Read the same ejections on a replay and in reverse.
+function dustWake(R,c,t,P,n) {
+  const T=R.T, rows=R.loose, I=P.inst.array, A=P.alpha.array;
+  const reach=Math.min(T.M,Math.ceil(154/T.ds));
+  for (let k=0;k<reach && n<SPRAY.n;k++) {
+    const i=(c.idx+(k%2 ? -(k+1)/2 : k/2)+T.M)%T.M, row=rows[i];
+    if (!row) continue;
+    const j=(i+1)%T.M;
+    for(let a=row.length-1;a>=0 && n<SPRAY.n;a--) {
+      const m=row[a], age=t-m.t;
+      if (age>1.45) break;
+      if (age<0 || !m.blast || m.r<.32) continue;
+      const r=m.r, u=age/1.45, lift=(1-Math.exp(-3*age))/3;
+      const size=.52+age*(1.7+2*r);
+      const spread=m.start+lift*(m.lat-m.start)*4;
+      const carry=m.carry*lift*(.55+.89*r);
+      I[4*n]=lerp(T.X[i]+T.NX[i]*spread,T.X[j]+T.NX[j]*spread,m.f)+T.TX[i]*carry;
+      I[4*n+1]=lerp(T.E[i],T.E[j],m.f)+ROAD_Y+.13+lift*(1.1+2.7*r)*m.blast;
+      I[4*n+2]=lerp(T.Z[i]+T.NZ[i]*spread,T.Z[j]+T.NZ[j]*spread,m.f)+T.TZ[i]*carry;
+      I[4*n+3]=size;
+      A[2*n]=.21*m.blast*(1-u)*smooth(0,.06,age);
+      A[2*n+1]=-1-r*496;
+      n++;
+    }
+  }
+  return n;
+}
 function sprayStep(dt) {
   const s = spray, wx = track && track.wx, g = s.mesh.geometry, P = g.attributes, live = race && wx && wx.W && phaseIs('countdown', 'racing', 'results', 'flyin', 'replay');
-  if (!live && !g.instanceCount) return;
+  const t=race && (replay?.t ?? race.t);
+  const dust = race?.ruts && !wx?.soak && t<=race.ruts.last+1.45 && phaseIs('racing','results','replay');
+  if (!live && !g.instanceCount && !dust) return;
   if (live && dt>0) for (const c of race.cars) {
     const v = Math.abs(c.vx), film = Math.max(0, (c.wet || 0) - WX.tex * 0.5);
     if (v < 8 || !film || Math.abs(c.lat) > W / 2) { s.tracks.delete(c); continue; }
@@ -17194,6 +17755,7 @@ function sprayStep(dt) {
     I[n * 4 + 3] = 0.6 + a * 4; P.alpha.array[2*n] = .24 * (1 - a / SPRAY.life) * Math.min(1, a * 15);
     P.alpha.array[2*n+1] = k; n++;   // stable even as older particles expire
   }
+  if (dust) n=dustWake(race,car,t,P,n);
   g.instanceCount = n;
   if (!n) return;
   P.inst.clearUpdateRanges(); P.inst.addUpdateRange(0, 4 * n);
@@ -17449,15 +18011,62 @@ function weatherLook(dt) {
 }
 // A patch represents a handful of stones or rubber crumbs. They lose
 // vertical speed under gravity, bounce once and stay until a tyre passes.
-const grains = new THREE.InstancedMesh(new THREE.DodecahedronGeometry(1,0), new THREE.MeshStandardMaterial({ roughness:.92 }), 1500);
+const grains = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1,0), new THREE.MeshStandardMaterial({ roughness:.92 }), 2200);
 grains.count = 0; grains.frustumCulled = false; grains.receiveShadow = true;
 grains.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
 grains.setColorAt(0, new THREE.Color());
 grains.instanceColor.setUsage(THREE.DynamicDrawUsage);
 scene.add(grains);
 const gritTint = new THREE.Color();
+// One cross-section per tyre stroke. The darker compacted surface lets
+// the scan beneath show through. The loose lips stand proud of it.
+function rutMesh() {
+  const g = new THREE.BufferGeometry(), pos = [], col = [], ids = [];
+  const section = [[-.86,-.15,.34],[-.69,.42,.52],[-.51,.18,.14],[-.43,0,.057],
+    [-.19,0,.095],[.21,0,.087],[.43,0,.064],[.52,.15,.13],[.68,.41,.52],[.86,-.15,.34]];
+  const n = section.length;
+  for (let j=0; j<=5; j++) for (let k=0; k<n; k++) {
+    const [x,h,l] = section[k], a = j*n+k, r = Math.sin(83.3*k+14.7*j);
+    const v = l*(1+.16*r);
+    pos.push(x+.038*r,h*(1+.36*r),j/5);
+    col.push(v,v*.83,v*.62);
+    if(j<5 && k<n-1) ids.push(a,a+n,a+1,a+1,a+n,a+n+1);
+  }
+  g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));
+  g.setAttribute('color',new THREE.Float32BufferAttribute(col,3));
+  g.setIndex(ids); g.computeVertexNormals();
+  const m = new THREE.InstancedMesh(g,new THREE.MeshStandardMaterial({
+    vertexColors:true, roughness:1, transparent:true, opacity:.72, depthWrite:false
+  }),2048);
+  m.count=0; m.frustumCulled=false; m.receiveShadow=true;
+  m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  scene.add(m);
+  return m;
+}
+const furrows = rutMesh();
+function showRuts(T,t) {
+  furrows.count = 0;
+  if (!race.ruts) return;
+  const rows = race.ruts.rows, reach = Math.min(T.M,Math.ceil(660/T.ds));
+  for(let k=0; k<reach; k++) {
+    const i = (car.idx+(k%2 ? -(k+1)/2 : k/2)+T.M)%T.M, row=rows[i];
+    if(!row) continue;
+    for(let a=row.length-1; a>=0 && furrows.count<furrows.instanceMatrix.count; a--) {
+      const m=row[a];
+      if (t<m.t) continue;
+      const w=m.width/Math.sqrt(m.len2);
+      _m4.set(m.dz*w,0,1.045*m.dx,m.x-.022*m.dx,
+              0,m.cut,1.045*m.dy,m.y+.004-.022*m.dy,
+              -m.dx*w,0,1.045*m.dz,m.z-.022*m.dz,
+              0,0,0,1);
+      furrows.setMatrixAt(furrows.count++,_m4);
+    }
+  }
+  if (furrows.count) furrows.instanceMatrix.needsUpdate=true;
+}
 function showDebris(t) {
   const T = race.T, field = race.loose, mesh = wheelSurfaces.get(T);
+  showRuts(T,t);
   grains.count = 0;
   if (!mesh) return;
   // Walk outwards from the player in lap order. Never fold chips across a bridge.
@@ -17473,18 +18082,20 @@ function showDebris(t) {
       const lateral=lerp(m.start,m.lat,u);
       const bounce=u<.78 ? u*(.78-u) : (u-.78)*(1-u);
       const h=4.905*life*life*bounce;
-      for(let b=0;b<5;b++){
+      const eject = (m.blast || 0)*(1-u);
+      for(let b=0;b<5+Math.floor(38*eject) && grains.count<grains.instanceMatrix.count;b++){
         const r=(m.r*(b+1)*23.77)%1, f=clamp(m.f+(r-.5)*.62/T.ds,0,1);
-        const lat=lateral+Math.sin(37*r)*.12;
-        const x=lerp(T.X[i]+T.NX[i]*lat,T.X[j]+T.NX[j]*lat,f);
-        const z=lerp(T.Z[i]+T.NZ[i]*lat,T.Z[j]+T.NZ[j]*lat,f);
+        const lat=lateral+Math.sin(37*r)*(.12+4.8*u*eject);
+        const drift=b>=5 ? m.carry*(t-m.t)*(.3+1.6*r) : 0;
+        const x=lerp(T.X[i]+T.NX[i]*lat,T.X[j]+T.NX[j]*lat,f)+T.TX[i]*drift;
+        const z=lerp(T.Z[i]+T.NZ[i]*lat,T.Z[j]+T.NZ[j]*lat,f)+T.TZ[i]*drift;
         const y=stripHeight(mesh.road,i*18,i*18+18,x,z) ?? lerp(T.E[i],T.E[j],f)+ROAD_Y;
-        const size=(m.stone?.009:.006)+.011*r;
+        const size=(m.stone?.008:.006)+.009*r+(b>=5?.005:0);
         _q.setFromEuler(_e.set(r*6+u*14,r*9,r*2));
-        _m4.compose(_v.set(x,y+.48*size+h*(.55+.75*r),z),_q,_s.set(size*.72,size*.55,size*1.3));
+        _m4.compose(_v.set(x,y+.48*size+h*(.48+1.07*r)+drift*T.GR[i],z),_q,_s.set(size*.72,size*.55,size*1.3));
         grains.setMatrixAt(grains.count,_m4);
         if (m.grass) gritTint.setRGB(.094,.12,.026).multiplyScalar(.4+r);
-        else gritTint.setRGB(.42,.315,.21).multiplyScalar(m.stone ? .42+r : .024+.05*r);
+        else gritTint.setRGB(.42,.315,.21).multiplyScalar(m.stone ? .21+1.3*((r*17)%1) : .024+.05*r);
         grains.setColorAt(grains.count++,gritTint);
       }
     }
@@ -17497,7 +18108,7 @@ const skids = new THREE.InstancedMesh(skidGeo, new THREE.MeshBasicMaterial({ col
 skids.count = 0; skids.frustumCulled = false; scene.add(skids);
 const skidAt = new Float64Array(SKIDS), skidLast = [];
 const _m4 = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler(), _v = new THREE.Vector3(), _s = new THREE.Vector3();
-function resetSkids() { grains.count = skids.count = skidLast.length = 0; }
+function resetSkids() { furrows.count = grains.count = skids.count = skidLast.length = 0; }
 function seekSkids(t, limit = skids.count) {
   skidLast.length = 0;
   while (skids.count && skidAt[skids.count - 1] > t + 1e-7) skids.count--;
@@ -17904,7 +18515,8 @@ function seatWheels(T, c, ud) {
     const along = cp * x + sp * sa * z, across = ca * z;
     const travel = uprightTravel(T, c, c.x + ch * along - sh * across,
       c.y + sp * x - cp * sa * z, c.z + sh * along + ch * across);
-    w.pivot.position.y = CARDIM.r + travel * ca * cp;
+    const sink = w.front ? z < 0 ? c.sinkFL : c.sinkFR : z < 0 ? c.sinkRL : c.sinkRR;
+    w.pivot.position.y = CARDIM.r + (travel-(sink || 0)) * ca * cp;
     w.wm.rotation.z = w.front ? z * c.frontYaw - c.frontSpin : z * c.rearYaw - c.spin;
     // The inner wheel traces the smaller circle at parking speeds.
     // Blend to parallel steer as lateral slip takes over.
@@ -17936,7 +18548,7 @@ function placeCar(m, c0, time, slot) {
   if (c0 === car) {
     steering.visible = onboardView() || cam.position.distanceToSquared(m.position) < 36;
     if (steering.visible) {
-      steering.userData.setRevs(motorRpm(c),c);
+      steering.userData.setRevs(motorRpm(c),c,time);
     }
   }
   if (c0 === car) { const turn = Math.abs(c.vx) / CARDIM.r / 120 / TAU; const k = !track.wx ? 0 : track.wx.tyre === TYRES.wet ? 2 : track.wx.tyre === TYRES.inter ? 1 : 0, T = TREAD[k], tm = carMats.tyre;

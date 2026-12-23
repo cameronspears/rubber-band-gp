@@ -17,6 +17,17 @@ process.on('exit', close);
 // A vertical wall can hide daylight and still leave a black stripe. Every road
 // edge must also meet an opaque surface along the whole segment, at both ends.
 function seams(T, objects) {
+  // The browser grades a second time in a worker. A missing sample
+  // spacing once turned every bed width into NaN, skipping every edge.
+  for(let i=0;i<T.M;i++){
+    const d=T.GW[i], p=T.apron[i];
+    if(!(Number.isFinite(d) && d>=0 && p>=0 && p<=1))
+      throw Error('Invalid graded bed at sample '+i);
+  }
+  for(const {i,s} of T.recoveryGates){
+    if(!T.svc[s].on[i] || !T.bars[s].ok[i] || T.bars[s].tyre(i))
+      throw Error('Recovery gate misses its lane at sample '+i);
+  }
   const joined = new Map(), hw = W / 2;
   const key = (a, b) => a < b ? a + '/' + b : b + '/' + a;
   const point = (i, o) => [T.X[i] + T.NX[i] * o, T.E[i] + ROAD_Y, T.Z[i] + T.NZ[i] * o].map(Math.fround).join();
