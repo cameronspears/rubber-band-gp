@@ -4401,16 +4401,65 @@ const ALIGN = { sm: 6, k0: 1 / 1000, gap: 12, split: 0.4, minA: 0.35, maxTurn: 2
 function pavedWidth(T, i, j, t) {
   return T.apron ? lerp(T.GW[i] * T.apron[i], T.GW[j] * T.apron[j], t) : T.paint ? lerp(T.GW[i], T.GW[j], t) : 0;
 }
-// A cut for an abutment or a neighbouring shelf must not leave a wall across the car's path. Close at
-// 1 in 2 in both directions. The ordinary wall is 9 m out, versus 5.5 m beyond the bed's stated width.
-function easeBeds({ M, ds, GW, GS, apron }) {
+// The ordinary wall is 9 m out, versus 5.5 m beyond the bed's stated width.
+// Limit the flare of the bed separately from the shallower line of the barrier.
+function easeBeds({ M, ds, GW, GS, apron }, flare=1, closure=flare) {
   for (const dir of [-1, 1]) for (let n = 0; n < 2 * M; n++) {
     const i = dir > 0 ? n % M : M - 1 - n % M, j = (i - dir + M) % M;
     if (!GW[i]) continue;
-    const prev = GS[j] === GS[i] && GW[j] ? GW[j] : 3.5;
-    GW[i] = Math.min(GW[i], prev + ds / 2);
-    if (apron && GW[j] && GS[j]===GS[i]) apron[i]=Math.min(apron[i],(GW[j]*apron[j]+ds/2)/GW[i]);
+    const connected = GW[j] && GS[j] === GS[i];
+    const step = Math.min(5.5, ds * (dir === 1 ? flare : closure));
+    GW[i] = Math.min(GW[i], connected ? GW[j] + step : Math.min(5.5, 3.5 + step));
+    if (apron && connected) apron[i]=Math.min(apron[i],(GW[j]*apron[j]+ds/2)/GW[i]);
   }
+}
+// Compare complete layouts after the racing line settles, before moving earth.
+// Keep each continuous trap together. A slow corner with recoverable overshoots
+// benefits from braking room. A car arriving with no brakes needs loose stone.
+function* fitRunoff(T) {
+  if (!T.bedRoom) return;
+  const {M,GS,GW,apron,bedRoom}=T, w=i=>(i+M)%M;
+  const pocket=new Int32Array(M);
+  let count=0, start=0;
+  while(start<M && GW[start] && GS[start]===GS[w(start-1)]) start++;
+  for(let n=0;n<M;n++) {
+    const i=w(start+n), j=w(i-1);
+    if(!GW[i]) continue;
+    if(!n || !GW[j] || GS[i]!==GS[j]) count++;
+    pocket[i]=count;
+  }
+  const best=new Float64Array(count+1).fill(Infinity);
+  const width=GW.slice(), paved=apron.slice();
+  // An exit taper faces the arriving car. Try longer, shallower returns
+  // as well as symmetric pockets that preserve more stopping distance.
+  for(const [flare,share,closure] of [[.5,null],[1,.18],[1,.78],[.66,.58],[.5,.8],[.9,.66,.36],[1,.12,.36]]) {
+    const d=bedRoom.slice(), a=share===null ? apron.slice() :
+      Float32Array.from(d,u=>u>0 ? Math.max(0,Math.min(share,1-3/u)) : 0);
+    const test={...T,GW:d,apron:a};
+    easeBeds(test,flare,closure);
+    const score=new Float64Array(count+1);
+    for(const r of departureAudit(test)) {
+      if(r.outcome==='return'||r.outcome==='stop') continue;
+      let id=0;
+      const step=w(r.hit-r.exit)>M/2 ? -1 : 1;
+      for(let i=r.exit;i!==w(r.hit+step);i=w(i+step)) {
+        if(pocket[i] && GS[i]===r.side) {id=pocket[i];break;}
+      }
+      if(!id) continue;
+      // Game design weights. Count unresolved paths as costly failures and
+      // give extra weight to the tail above twice the severe speed.
+      const v=r.speed*Math.sin(r.angle*Math.PI/180);
+      score[id]+=r.outcome==='open' ? 100 : 1+(v/25)**2+(v>30 ? 4 : 0)+(Math.max(0,v-60)/2)**2;
+    }
+    for(let i=0;i<M;i++) {
+      const id=pocket[i];
+      if(id && score[id]<best[id]) {width[i]=d[i];paved[i]=a[i];}
+    }
+    for(let id=1;id<=count;id++) best[id]=Math.min(best[id],score[id]);
+    yield;
+  }
+  GW.set(width); apron.set(paved);
+  delete T.bedRoom;
 }
 // Trace a fan of departures through the actual bends. The planning pass asks where the car would go without
 // barriers. Run again against the fitted layout to site impact protection. A point mass in the horizontal plane,
@@ -4638,6 +4687,23 @@ function buildTrack(B, line = true) {   // line: false skips the racing line, fo
       for (let k = 0; k < n; k++) kerb[w(i + k)] |= side(sg);                           // the inside, all along it: the line holds the inside of a sweeper from end to end (round its middle half only, a quarter of that was bare)
       for (let k = n >> 1; k < n + 10; k++) kerb[w(i + k)] |= side(-sg); } }           // the outside, from its middle to 40 m past its exit: a fast corner's exit runs out further
   const { name, venue } = trackRoll(B.seed), street = STREET_VENUES.includes(venue);
+  // Backfill isolated low ramps. If the entire rise sits below the minimum
+  // bridge height and crosses no other road, carry the bank up to road level.
+  // Leave the road and its grade untouched, including the approach to a deck.
+  if (!street) for(let i=0;i<M;i++) {
+    if(Lr[i]<=0 || Lr[w(i-1)]>0) continue;
+    let n=0, peak=0, crossing=false;
+    while(n<M && Lr[w(i+n)]>0) {
+      const j=w(i+n++);
+      peak=Math.max(peak,Lr[j]);
+      crossing ||= !!ov[j];
+    }
+    if (!crossing && peak>DECK && peak<SPAN_MIN) for(let k=0;k<n;k++) {
+      const j=w(i+k);
+      Lr[j]=0; G[j]=E[j];
+    }
+    i+=n;
+  }
   const s = Float32Array.from({ length: M }, (_, i) => i * ds);
   const T = { M, ds, len, refit, X, Z, E, G, L: Lr, GR, KV, land, gMid: G.reduce((a, b) => a + b, 0) / M, from, K: Kr, NX, NZ, TX: Tx, TZ: Tz, kerb, GW, GS, over: ov, s, name, venue, street, paint: PAINT_VENUES.includes(venue), bridges, color: B.color };
   // Start with a 30 m reserve outside substantive bends (Appendix O 7.8 typical range). Enlarge the shelf
@@ -4684,7 +4750,8 @@ function buildTrack(B, line = true) {   // line: false skips the racing line, fo
   T.apron = Float32Array.from(GW, (d, i) => !d ? 0 : T.paint ?
     1 - .65 * smooth(25, 65, ask[i]) * smooth(9, 25, d) :
     (2.5 / d) * smooth(42, 75, ask[i]) * smooth(17, 38, d));
-  easeBeds(T);
+  if(!street) T.bedRoom=GW.slice();
+  easeBeds(T,.5);
   if (line) racingLine(T);
   return T;
 }
@@ -4913,6 +4980,11 @@ function* retainSteps(T) {
 const SITE_PAD = 600, SITE_C = 20, SITE_REACH = 400, SITE_BLEND = 25;
 function groundOf(T) { for (const _ of groundSteps(T)); }
 function* groundSteps(T) {   // groundOf in slices of 64 road samples, so the landing can spread it over frames
+  // Leave at least three metres of stone in graded mixed beds, including tapers.
+  if (T.apron) for (let i=0;i<T.M;i++) {
+    const width=T.GW[i];
+    if (width && T.apron[i]<1) T.apron[i]=Math.min(T.apron[i],Math.max(0,1-3/width));
+  }
   // A gravel trap and the tyre wall 4 m behind it (buildScenery's barriers, smoothed over 13 samples) stand on the level
   // shelf, so a car that runs out of gravel meets the wall at its own height: the widest trap within 6 samples, each side.
   const trap = Float32Array.from({ length: T.M }, (_, i) => { let w = 0; for (let k = -6; k <= 6; k++) { const j = ((i + k) % T.M + T.M) % T.M; if (T.GS[j] === T.GS[i]) w = Math.max(w, T.GW[j]); } return w; });
@@ -4996,8 +5068,28 @@ function* groundSteps(T) {   // groundOf in slices of 64 road samples, so the la
   if ((T.trapFit || 0) < (T.trapFirst ? 10 : 4)) { const cut = new Map();
     for (let k = 0; k < n; k++) { const ex = EMB[k] - CAP[k], i = EI[k]; if (ex < 1 || !(T.GW[i] > 0) || T.trapMask && !T.trapMask[i] || Math.min(Math.abs(i - CI[k]), T.M - Math.abs(i - CI[k])) <= 12) continue;
       const x = x0 + (k % nx) * c, z = z0 + Math.floor(k / nx) * c; if (Math.sign((x - T.X[i]) * T.NX[i] + (z - T.Z[i]) * T.NZ[i]) !== T.GS[i]) continue;
-      const g = Math.max(0, T.GW[i] - 2 * ex - 2); for (let q = -6; q <= 6; q++) { const j = (i + q + T.M) % T.M; if (T.GS[j] === T.GS[i] && T.GW[j] > 0) cut.set(j, Math.min(cut.get(j) ?? Infinity, g + 2 * Math.max(0, Math.abs(q) - 4))); } }
-    if (cut.size) { for (const [j, g] of cut) T.GW[j] = g < 4 ? 0 : Math.min(T.GW[j], g); easeBeds(T); T.trapFit = (T.trapFit || 0) + 1; T.gAcc = null; yield* groundSteps(T); return; } }
+      // The offending shelf belongs to the widest bed within six samples.
+      // Subtracting the cut from the local width can erase a whole taper.
+      const g = Math.max(0, trap[i] - 2 * ex - 2);
+      for (let q = -6; q <= 6; q++) {
+        const j = (i + q + T.M) % T.M;
+        if (T.GS[j] === T.GS[i] && T.GW[j] > g) cut.set(j, Math.min(cut.get(j) ?? Infinity, g));
+      }
+    }
+    if (cut.size) {
+      for (const [j, g] of cut) {
+        const before=T.GW[j], width=T.GW[j]=g<4 ? 0 : g;
+        // Keep stone close on deeply cut shelves. A halving of the room
+        // quarters the sealed share. Fully paved areas stay paved.
+        if (T.apron && T.apron[j]<1) T.apron[j]*=(width/before)**2;
+      }
+      easeBeds(T);
+      T.trapFit = (T.trapFit || 0) + 1;
+      T.gAcc = null;
+      yield* groundSteps(T);
+      return;
+    }
+  }
   const LO = new Float64Array(n), HI = new Float64Array(n);   // the limits, as one pair: a far cutting never digs under another road's bank, and where a bank and a cutting meet, the cutting wins (never land over a road)
   for (let k = 0; k < n; k++) { HI[k] = Math.min(CAP[k], Math.max(CUT[k], EMB[k])); LO[k] = Math.min(EMB[k], HI[k]); }
   T.dbg = { EMB, CAP, CUT, EI, CI };   // which stretch set each square's limits: for tools that ask why the ground is where it is
@@ -5086,6 +5178,7 @@ function* lineSteps(T) {
   }
   Object.assign(T, { LO: o, LX, LZ, LS, LK });
   T.VC = cornerSpeeds(T, 0.97); T.VT = speedProfile(T, 0.97, 0.95);   // the braking line: a small margin inside the limit, so it marks where the car really has to brake
+  yield* fitRunoff(T);
 }
 // The fastest line, found the way a driver finds one in practice: take a stretch of the line a little wider or tighter,
 // time the lap, keep it if it was quicker. Laps are timed on the car's own limits (grip, braking, power, drag, tyres
@@ -5351,6 +5444,36 @@ function* groundEdges(T, details) {
     const drop = Float32Array.from({ length: T.M }, (_, i) => onGround(i) ? top(i) - foot(i) : 0), wall = i => { if (!onGround(i)) return false; for (let k = -2; k <= 2; k++) if (drop[((i + k) % T.M + T.M) % T.M] > 0.5) return true; return false; };
     details.add(new THREE.Mesh(sweep(T, i => { const o = edge(i), t = sg * 0.4, y1 = top(i) + 1, y0 = Math.min(foot(i), top(i)) - 0.3; return [[o, y0], [o, y1], [o + t, y1], [o + t, y0]]; }, wall), mats.concrete));
     wallAlong(T, i => edge(i) + sg * 0.2, 0.2, i => Math.min(foot(i), top(i)) - 0.3, i => top(i) + 1, wall);
+    // Close the exposed upstream end against the outer rail. A rounded
+    // collision cap alone can still take a nearly head-on strike. Keep the
+    // same line for the visible concrete and the contact capsules.
+    if (!T.street && T.bars) {
+      const side = sg > 0 ? 1 : 0, b = T.bars[side], lead = new Float32Array(T.M);
+      const wrap = i => (i + T.M) % T.M;
+      for (let i = 0; i < T.M; i++) {
+        const prev = wrap(i - 1), next = wrap(i + 1);
+        const deck = !onGround(i) && onGround(prev) && !onGround(next);
+        if (!deck && !(wall(i) && wall(next) && !wall(prev))) continue;
+        const nose = deck ? hw + 1.6 : Math.abs(edge(i));
+        if (nose > hw + 2 || trap(i)) continue;
+        for (let n = 1; n <= 10; n++) {
+          const j = wrap(i - n), pit = T.pitPaved?.(j);
+          if (!onGround(j) || wall(j) || trap(j) || !b.ok[j] || lead[j] ||
+              (pit && pit[0] * sg > 0) || T.recoveryGates?.some(g => g.s === side && g.i === j)) break;
+          const end = b.o[j];
+          if (end < nose || end > nose + n * T.ds * .30) continue;
+          for (let k = 0; k <= n; k++) lead[wrap(i - k)] = lerp(nose, end, k / n);
+          break;
+        }
+      }
+      const join = i => lead[i] > 0, start = i => sg * lead[i];
+      const base = i => Math.min(T.E[i], T.groundAt(T.X[i]+T.NX[i]*start(i), T.Z[i]+T.NZ[i]*start(i))) - .15;
+      details.add(new THREE.Mesh(sweep(T, i => {
+        const a = start(i), b = a + sg * .4, y = T.E[i] + 1, f = base(i);
+        return [[a,f],[a,y],[b,y],[b,f]];
+      }, join), mats.wall));
+      wallAlong(T, i => start(i) + sg * .2, .2, base, i => T.E[i] + 1, join);
+    }
   }
   // Walls under a deck built as a block (not on girders) wherever there is air under its edge, 40 cm of concrete from its
   // slab's foot into the ground: behind an abutment (approachWalls), and where the scenery's grading lengthened a bridge
@@ -8162,6 +8285,18 @@ function* buildScenery(T, details) {   // yields between its biggest parts: a fr
       const d=o[j]-T.ds*.31;
       if (d<=o[i] || d>hw+RUNOFF.reach+5.5) continue;
       if (clearUnder(i,...at(i,0,sg*d),d-.5) && clearUnder(i,...at(i,0,sg*(d+1.5)),d+1) && level(i,sg,d)) o[i]=d;
+    }
+    // Smoothing outwards from a wide bed can undo the bridge approach
+    // above. Reserve a continuous return to the parapet on bare verges.
+    if (!T.street) for (let i=0; i<T.M; i++) {
+      if (!(T.L[i]>DECK) || T.L[wi(i-1)]>DECK) continue;
+      for (let n=1; n<=10; n++) {
+        const j=wi(i-n), d=hw+2.2+.24*n*T.ds;
+        if (!ok[j] || T.L[j]>DECK || T.GW[j] && T.GS[j]===sg ||
+            sg===ps && (pitWin(j) || T.pitLane?.(j))) break;
+        if (d<o[j] && clearUnder(j,...at(j,0,sg*d),d-.5) &&
+            clearUnder(j,...at(j,0,sg*(d+1.5)),d+1) && level(j,sg,d)) o[j]=d;
+      }
     }
     return { o, ok, tyre: i => ok[i] && T.GW[i] > 0 && T.GS[i] === sg };
   });
@@ -11541,17 +11676,30 @@ function steeringRig() {
   const glove=[];
   function sew(rings, seam, side=1, target=glove) {
     const N=target===glove?32:16, pos=[], uv=[], idx=[], line=[];
+    const thumb=side<0 && rings.length>10, finger=N===16, binding=[[],[]];
+    const index=finger && rings[1][1]>24, pinky=finger && rings[1][1]<-24;
     const path=rings.map(([x,y,z])=>new THREE.Vector3(x,y,z));
     rings.forEach(([, , ,h,w,dye],i)=>{
-      const tangent=path[Math.min(i+1,path.length-1)].clone().sub(path[Math.max(0,i-1)]).normalize();
+      const span=thumb ? 3 : 1;
+      const tangent=path[Math.min(i+span,path.length-1)].clone().sub(path[Math.max(0,i-span)]).normalize();
       const out=new THREE.Vector3(-tangent.z,0,tangent.x).normalize();
       const up=out.clone().cross(tangent);
       for(let j=0;j<N;j++){
         const a=j*TAU/N, c=Math.cos(a), s=Math.sin(a);
         const dorsal=side===1 && h>30;
         const tendon=dorsal?Math.cos(s*12.5+2.25)*Math.max(0,c)**2:0;
-        const ridge=dorsal?2.1*tendon*smooth(-71,-20,path[i].x):0;
+        const fold=thumb && i>6 && i<18 ? (.45*Math.sin(i*2.2+s*1.4)-.24)*Math.max(0,-c) : 0;
+        const ridge=dorsal?2.1*tendon*smooth(-71,-20,path[i].x):fold;
         const p=path[i].clone().addScaledVector(out,w*c+ridge).addScaledVector(up,h*s);
+        if(finger){
+          // Dorsal skin stretches over the first two joints. The
+          // intervening narrow section carries the extensor tendon.
+          const pip=i===9?1:i===10||i===8?.22:0;
+          const bulge=1.65*pip-.9*smooth(4,7,i)*(1-smooth(7,9,i));
+          p.addScaledVector(out,Math.max(0,c)**2*(bulge+.64*Math.cos(s*7+.28)*smooth(2,6,i)*(1-smooth(9,12,i))));
+          p.y-=s*(.84*smooth(3,7,i)+.65*smooth(10,13,i)+(pinky?.45:0)-.72*pip);
+          p.y+=(index?.45:pinky?.85:.15)*Math.sin(Math.PI*i/(path.length-1));
+        }
         // Finger pads flatten on the rubber grip. Keep the back of
         // each knuckle round while conforming only the contact patch.
         const radial=Math.hypot(p.x,p.z-116);
@@ -11564,10 +11712,17 @@ function steeringRig() {
         // from the fabric back and the folded sides catch less light.
         const pad=c*side<-.34;
         const rubber=pad && j%3===0 && i%2 ? 0x424349 : ink;
-        const logo=dorsal && c>.48 && i>=10 && i<=14 && (j+i-10)%4<2;
-        const piping=side===-1 && i>=6 && (j===12||j===20);
-        const tone=pad ? rubber : piping ? welt : c*side<.04 ? ash : logo ? ink : dye;
-        uv.push(tone, (.4+.56*c*c+.15*tendon)*(.55+.45*smooth(16,23,radial)));
+        const guard=thumb && i>6 && (j===10 || j===22);
+        const band=finger && (i===7 || i===8);
+        const tone=pad ? rubber : guard ? ink : c*side<.04 ? ash :
+          band ? index||pinky ? red : ink : finger && i===9 ? chalk : dye;
+        const shadow=finger && !(index && s>0 || pinky && s<0) ? 1-.91*smooth(.49,.97,Math.abs(s)) : 1;
+        const light=(.4+.56*c*c+.15*tendon)*(.55+.45*smooth(16,23,radial))*shadow;
+        // A negative shade carries the unfolded fabric pattern through
+        // mirroring, retaining the same stitch spacing on both sides.
+        uv.push(tone,thumb||finger ? -((finger?1024:0)+i*N+j+.5*light) : light);
+        if(thumb && (j===11 || j===21) && i>=5 && i<=20)
+          binding[j===11?0:1].push(p.clone().lerp(path[i],.009));
         if(seam && j===N/8)line.push(p.lerp(path[i],i<3?.14:.035));
         if(i){
           const k=i*N+j, next=i*N+(j+1)%N;
@@ -11581,6 +11736,7 @@ function steeringRig() {
     g.setIndex(idx); g.computeVertexNormals();
     target.push([g,cloth,true]);
     if(seam) target.push([new THREE.TubeGeometry(new THREE.CatmullRomCurve3(line),rings.length*2,.64,5),seam,true]);
+    if(thumb) for(const path of binding) target.push([new THREE.TubeGeometry(new THREE.CatmullRomCurve3(path),32,.52,6),welt,true]);
   }
   sew([[-96,-11,130,.1,.1,ink],[-88,-11,131,24,20,ink],[-80,-9,131,29,22,ink],
        [-76,-9,131,29,23,ink],[-73,-9,131,30,23,ash],[-70,-8,132,28,21,ink],
@@ -11604,16 +11760,17 @@ function steeringRig() {
   }
   // Two fixed-length phalanges solve to the last joint. The distal
   // pad rolls over the paddle as the switch travels towards the driver.
-  // Bake the open and pressed poses, including their normal fields.
+  // Solve the knuckle arc at 1.25 mm intervals. Normals and folded
+  // fabric follow the bent joint rather than the straight chord.
   function shifting(pull){
     const moving=[];
-    for(const [y,r,L,M,tip] of [[34,10.4,36,25,90],[11.6,11,39,27,86]]){
+    for(const [y,r,L,M,tip] of [[34,10.1,36,25,91],[11.6,11,39,27,84]]){
       const x=-7,z=144, pad=37-5*pull, dx=pad+4-x, dz=tip+21-z;
       const d=Math.hypot(dx,dz), q=(L*L+d*d-M*M)/(2*d), t=Math.sqrt(L*L-q*q);
       const px=x+(q*dx-t*dz)/d, pz=z+(q*dz+t*dx)/d;
       sew([[-30,y-3,141,.1,.1,ash],[-21,y,144,r-1,11,chalk],[x,y,z,r,12,chalk],
         [-2,y+1,144,r-1,10,ash],[5,y+1,143,r,11,chalk],
-        [9,y+1,142,r,11,chalk],[13,y+1,140,r,11,chalk],[17,y+1,138,r,10,chalk],
+        [9,y+1,142,r,11,chalk],[13,y+1,140,r,11,chalk],[17,y+1,138,r,10.5,chalk],
         [px-6,y+1,pz+2,r-1,10,chalk],[px,y,pz,r,11,chalk],
         [px+4,y,pz-5,r,10,welt],[pad+3,y,tip+27,r-1,9,ash],
         [pad+4,y,tip+21,r-1,9,ink],[pad+4,y,tip+14,r-2,8,ash],
@@ -11630,10 +11787,10 @@ function steeringRig() {
        [-36,17,125,25,16,ash],[-23,19,124,22,14,ink],[-14,21,124,16,11,ink]],null,-1);
   sew([[-73,-8,129,10,10,ink],[-64,1,124,16,14,ink],[-54,10,122,19,15,ash],
        [-45,17,121,17,15,ash],[-42,20,120,16,15,red],[-40,22,119,15.5,14.5,red],
-       [-36,24,118,15.5,14.5,ink],[-33,28,115,14,14,chalk],[-30,32,111,13.4,14,chalk],
-       [-29,34,108,13,13.6,chalk],[-29,35,106,12.4,13.2,chalk],[-29.5,35,103,11.7,12.5,ash],
+       [-36,24,118,15.5,14.5,red],[-33,28,115,14,14,chalk],[-30,32,111,13.4,14,chalk],
+       [-29,34,108,13,13.6,chalk],[-29,35,106,12.4,13.2,chalk],[-29.5,35,103,11.7,12.5,welt],
        [-30,34,101,11.3,11.8,ash],[-31,33,99,11.7,12.3,welt],[-32.5,32,97,12,12.8,chalk],
-       [-34,30,94,11.6,12.1,chalk],[-35,28,91,11,11.4,chalk],[-35,26,88,10.5,10.6,welt],
+       [-34,30,94,11.6,12.1,chalk],[-35,28,91,11,11.4,chalk],[-35,26,88,10.5,10.6,chalk],
        [-35,24,86,10,10,ash],[-35,22,84,9,8.6,ink],[-35,20,82,7,6,ink],
        [-35,19,81,4,4,ink],[-35,18,80,.1,.1,ink]],null,-1);
 
@@ -11688,6 +11845,11 @@ function steeringRig() {
     }
     for(const y of [-44,57]) parts.push([dial(-19,y,side*58,3,3),steel],[dial(-21,y,side*58,1.5,2),ink]);
   }
+  const balance=[], roller=[[new THREE.CylinderGeometry(5.5,5.5,12,20).rotateX(Math.PI/2),ink]];
+  for(let j=0;j<12;j++){
+    const a=j*TAU/12;
+    roller.push([box(-5.5,0,0,1.2,1,11).rotateZ(a),j%3?red:chalk]);
+  }
   for(let d=-1;d<=1;d++){
     const z=39*d,y=-30+4*Math.abs(d);
     const tint=d<0?red:d?0x1565aa:steel;
@@ -11700,10 +11862,12 @@ function steeringRig() {
       parts.push([box(-21.9,0,0,.4,j%3?2.9:4.6,j%3?1:1.9).rotateX(a).translate(0,y+15*Math.cos(a),z+15*Math.sin(a)),j===0?red:chalk],
         [box(-27,0,0,6,2.1,2.5).rotateX(a).translate(0,y+10*Math.cos(a),z+10*Math.sin(a)),tint]);
     }
-    const angle=(d*2-1)*TAU/12;
-    parts.push([box(-32,0,0,4,21,6).rotateX(angle).translate(0,y,z),ink],
-      [box(-34.2,7,0,.5,6,2.2).rotateX(angle).translate(0,y,z),chalk],
-      [dial(-34,y,z,2.4,.7),steel],[dial(-34.5,y,z,1.4,.5),ink]);
+    const angle=d<0?0:(d*2-1)*TAU/12;
+    for(const [g,color] of [[box(-32,0,0,4,21,6),ink],[box(-34.2,7,0,.5,6,2.2),chalk]]){
+      if(d<0)balance.push([g,color]);
+      else parts.push([g.rotateX(angle).translate(0,y,z),color]);
+    }
+    parts.push([dial(-34,y,z,2.4,.7),steel],[dial(-34.5,y,z,1.4,.5),ink]);
   }
 
   // A single unlit vertex buffer holds the LEDs, gear, speed and
@@ -11733,7 +11897,26 @@ function steeringRig() {
         // discoloured palm at the grip. Filtered out at a distance.
         const cell=(i+((j>>2)&1)*3)%6;
         dye*=cell===0 || j%4===0 ? .83 : 1.07;
-      }else{
+        if(i<248){
+          const width=Math.abs(i-128);
+          // A bound edge, backstitch, two screen-printed cuff marks
+          // and elastic ribbing on the inside of the first joint.
+          if(width>34)dye*=.17;
+          else if(width>31)dye*=.38;
+          else if(width>29 && j%8<5)dye*=.45;
+          const mark=j-.58*width;
+          if(width<22 && mark>=72 && mark<=94 && (mark-72)%12<7)dye*=.035;
+          if(j>119 && j<147)dye*=.8+.16*Math.sin((j+.17*width)*.9);
+          if(j>164)dye*=.82+.2*(seed/4294967296);
+        }else if(i<382){
+          const across=Math.abs(i-313), chevron=j+.65*across;
+          if(across>21)dye*=.12;
+          else if(across>18)dye*=.45;
+          else if(across>16 && j%9<6)dye*=.34;
+          else if(across<12 && chevron>74 && chevron<92 && (chevron-74)%10<6)dye*=.035;
+          if(j>135 && j<170)dye*=.73+.24*Math.cos(.9*j+.3*i);
+        }
+        }else{
         const badge=Math.abs(y-31);
         const slash=x+.7*badge;
         if(x>=-59 && x< -31 && badge<16 && slash>=-49 && slash< -32 && (slash+49)%7<4.8) dye*=.025;
@@ -11773,7 +11956,12 @@ function steeringRig() {
         const i=geo.index.getX(j);
         if(assigned[i]) continue;
         assigned[i]=1;
-        if(dye===cloth) swatch.setHex(uv.getX(i)).multiplyScalar(uv.getY(i));
+        if(dye===cloth){
+          const shade=uv.getY(i), stitch=Math.floor(-shade);
+          swatch.setHex(uv.getX(i)).multiplyScalar(shade<0 ? 2*(-shade-stitch) : shade);
+          if(stitch>=1024)uv.setXY(i,(257+7*((stitch+8)%16))/512,-(15+13*((stitch-1024)>>4))/512);
+          else if(shade<0)uv.setXY(i,(16+7*(stitch%32))/512,-(13+10*(stitch>>5))/512);
+        }
         else swatch.setHex(dye===composite?0x393e44:dye);
         if(mat.map===weave){
           const y=position.getY(i),z=position.getZ(i);
@@ -11786,7 +11974,8 @@ function steeringRig() {
     if(mat.map && mat.map!==weave) for(let i=0;i<position.count;i++){
       const x=position.getX(i), y=position.getY(i), z=position.getZ(i);
       if(suit) uv.setXY(i,(.26+x)/.28,.5+Math.atan2(Math.abs(y),z)/TAU);
-      else uv.setXY(i,.5+z*2.8+x*1.2,.25+y*2.65);
+      else if(uv.getY(i)<0)uv.setXY(i,uv.getX(i),-uv.getY(i));
+      else uv.setXY(i,.875+z*.53+x*.26,.25+y*2.65);
     }
     return new THREE.Mesh(geo,mat);
   }
@@ -11795,7 +11984,7 @@ function steeringRig() {
   wheel.receiveShadow=true;
   const fabric=new THREE.MeshStandardMaterial({vertexColors:true,map:textile(),roughness:.88});
   const palms=colored([...glove,...resting],fabric), fingers=colored(shifting(0),fabric);
-  const closed=colored(shifting(1),fabric).geometry.attributes;
+  const poses=[fingers.geometry.attributes,...[.25,.5,.75,1].map(t=>colored(shifting(t),fabric).geometry.attributes)];
   palms.receiveShadow=fingers.receiveShadow=true;
   wheel.add(palms,fingers);
   // Both graphics backends read the same indexed mesh. Keep its
@@ -11809,10 +11998,11 @@ function steeringRig() {
     pulls[0]=left; pulls[1]=right;
     const {position:p,normal:n}=fingers.geometry.attributes;
     for(let j=0;j<open.length;j+=3){
-      const f=open[j+2]>0?right:left;
+      const travel=4*(open[j+2]>0?right:left), a=Math.min(3,Math.floor(travel)), f=travel-a;
+      const prev=poses[a], next=poses[a+1];
       for(let k=j;k<j+3;k++){
-        p.array[k]=lerp(open[k],closed.position.array[k],f);
-        n.array[k]=lerp(openN[k],closed.normal.array[k],f);
+        p.array[k]=lerp(a?prev.position.array[k]:open[k],next.position.array[k],f);
+        n.array[k]=lerp(a?prev.normal.array[k]:openN[k],next.normal.array[k],f);
       }
     }
     p.needsUpdate=n.needsUpdate=true;
@@ -11821,6 +12011,10 @@ function steeringRig() {
   wheel.position.set(.721,.614,0);
   wheel.rotation.set(0,0,-.18,'ZXY');
   wheel.add(strip);
+  const selector=colored(balance,wheel.material), thumbwheel=colored(roller,wheel.material);
+  selector.position.set(0,-.026,-.039);
+  thumbwheel.position.set(-.019,.015,-.084);
+  wheel.add(selector,thumbwheel);
   // The wrist follows the grip, but the elbow stays alongside the seat.
   // Both forearms share one suit mesh with a gathered wrist and cuff.
   const sleeve=colored([
@@ -11844,8 +12038,14 @@ function steeringRig() {
       [-301,27,-29,27,2,0],[-310,1,-1,1,2,0]],12,2).skin,0x272b33]
   ],fabric,true);
   const V=THREE.Vector3, Q=THREE.Quaternion;
+  // Flatten the inside of the sleeve where the helmet crowds the
+  // bicep. Fit the tangent to the actual shell in its neutral pose.
+  const backing=positions(bicep), shell=helmetGeo.geo.attributes.position;
+  let rim=-Infinity;
+  for(let i=0;i<shell.count;i++)rim=Math.max(rim,.1*(HEAD.x+shell.getX(i))-.57*(HEAD.y+shell.getY(i))+.82*Math.abs(shell.getZ(i)));
   const arms=wheel.userData.arms=[-1,1].map(side=>{
     const lower=side<0?sleeve:sleeve.clone(), upper=side<0?bicep:bicep.clone();
+    if(side>0)upper.geometry=bicep.geometry.clone();
     wheel.add(lower,upper);
     const wrist=lower.position, elbow=upper.position, knuckle=new V(-.01,0,side*.143);
     const rest=new V(-.075,-.009,side*.131).sub(knuckle).normalize();
@@ -11859,66 +12059,98 @@ function steeringRig() {
     const d=span.subVectors(end,shoulder).length();
     const along=(.288**2+d*d-forearm**2)/(2*d);
     span.multiplyScalar(1/d);
-    pole.set(0,-1,arm.out*side).applyQuaternion(inverse);
+    pole.set(0,arm.poleY,arm.out*side).applyQuaternion(inverse);
     pole.addScaledVector(span,-pole.dot(span)).normalize();
     elbow.copy(shoulder).addScaledVector(span,along).addScaledVector(pole,Math.sqrt(Math.max(0,.288**2-along*along)));
   }
-  function pose(){
+  function pose(reach,lag){
     inverse.copy(wheel.quaternion).invert();
     for(const arm of arms){
       const {lower,upper,side,wrist,elbow,shoulder,knuckle,rest,bend}=arm;
       // The raised arm protracts at the shoulder. Without this reach
       // the elbow comes up under the chin as the wrist crosses centre.
       const lift=v.copy(knuckle).applyQuaternion(wheel.quaternion).y;
-      arm.out=-.034+.31*smooth(.01,.13,-lift)+.19*smooth(.06,.141,lift)+.30*smooth(1.3,2,Math.abs(wheel.rotation.x));
-      shoulder.set(.198+.067*smooth(0,.136,lift),.612-.075*smooth(-.04,.136,lift),side*.146)
+      // Past a quarter turn, the rising elbow passes above its
+      // opposite. Keep the inside arm low through the crossover.
+      const raised=wheel.rotation.x*side<0;
+      const cross=smooth(Math.PI/2,Math.PI,Math.abs(wheel.rotation.x));
+      arm.poleY=lerp(-1,raised?-.1:-1,cross);
+      arm.out=lerp(-.034+.31*smooth(.01,.13,-lift)+.19*smooth(.06,.141,lift)+.30*smooth(1.3,2,Math.abs(wheel.rotation.x)),raised?1.30:.65,cross);
+      shoulder.set(lerp(.198+.067*smooth(0,.136,lift),raised?.274:.265,cross),
+        lerp(.612-.075*smooth(-.04,.136,lift),raised?.53:.582,cross),
+        side*lerp(.146-.003*smooth(.035,.08,lift),raised?.129:.146,cross))
         .sub(wheel.position).applyQuaternion(inverse);
       solve(arm,knuckle,.334);
       // Share the free angle between the wrist and forearm. The palm
       // rolls on the grip, leaving the thumb pad and fingertips planted.
-      v.subVectors(elbow,knuckle).normalize().lerp(rest,.46).normalize();
+      v.subVectors(elbow,knuckle).normalize().lerp(rest,.46);
+      v.y+=side*Math.sin(wheel.rotation.x/2)*cross*(raised?.463:.616);
+      v.normalize();
       bend.setFromUnitVectors(rest,v);
       wrist.copy(knuckle).addScaledVector(v,.081);
       solve(arm,wrist,.253);
       lower.quaternion.setFromUnitVectors(axis,v.subVectors(elbow,wrist).normalize());
-      lower.rotateX(-.32*wheel.rotation.x);
+      lower.rotateX(-.32*wheel.rotation.x-lag);
       upper.quaternion.setFromUnitVectors(axis,v.subVectors(shoulder,elbow).normalize());
+      if(raised && cross || arm.pressed){
+        const p=upper.geometry.attributes.position, q=arm.bendSleeve??=new Q();
+        q.multiplyQuaternions(wheel.quaternion,upper.quaternion);
+        const normal=span.set(.1,-.57,.82*side);
+        const height=rim+.006-normal.dot(pole.copy(elbow).applyQuaternion(wheel.quaternion).add(wheel.position));
+        const load=raised?smooth(0,.075,cross):0;
+        normal.applyQuaternion(q.invert());
+        arm.pressed=false;
+        for(let j=0;j<backing.length;j+=3){
+          v.fromArray(backing,j);
+          const push=height-v.dot(normal);
+          if(push>0 && load){ v.addScaledVector(normal,push*load); arm.pressed=true; }
+          v.toArray(p.array,j);
+        }
+        p.needsUpdate=true;
+      }
     }
     const {position:p,normal:n}=palms.geometry.attributes;
     for(let j=0;j<hand.length;j+=3){
       const arm=arms[hand[j+2]>0?1:0], k=arm.knuckle;
-      const w=smooth(.03,.074,-hand[j]);
-      if(!w)continue;
+      const w=smooth(.045-.015*smooth(.107,.13,Math.abs(hand[j+2])),.074,-hand[j]);
+      const thumb=hand[j+2]<0 && hand[j]<-.021 ? 1-smooth(.088,.112,-hand[j+2]) : 0;
+      if(!w && !thumb)continue;
       v.fromArray(hand,j).sub(k).applyQuaternion(arm.bend).add(k);
       v.x=Math.min(-.032,v.x-.014*w);
       for(let i=0;i<3;i++)p.array[j+i]=lerp(hand[j+i],v.getComponent(i),w);
+      p.array[j]+=.002*thumb*reach;
+      p.array[j+1]-=.006*thumb*reach;
+      if(thumb && Math.abs(p.array[j+2]+.084)<.006){
+        // Compress the pad against the knurled rim at full reach.
+        const dy=p.array[j+1]-.015;
+        if(Math.abs(dy)<.0061)p.array[j]=Math.min(p.array[j],-.019-Math.sqrt(.0061**2-dy*dy));
+      }
       v.fromArray(handN,j).applyQuaternion(arm.bend);
       for(let i=0;i<3;i++)n.array[j+i]=lerp(handN[j+i],v.getComponent(i),w);
     }
     p.needsUpdate=n.needsUpdate=true;
   }
   const digits=[63,6,91,79,102,109,125,7,127,111];
-  let last=-1, prevGear=0, previous=-Infinity, shift=0, started=0, angle;
+  let last=-1, previous=-Infinity, filtered=0, angle, lastReach, lastLag;
   wheel.userData.setRevs=(rpm,c,time=0)=>{
-    // Progressive rack keeps the forearms from winding through each
-    // other at parking lock. Around centre the ratio remains 10.5.
     // Recover the front right-minus-left height from roll and twist.
     // The axles are different widths. A rear-only bump must cancel.
     const {trackF,trackR}=CARDIM;
     const split=-4*trackF*(trackR*(c.roadRoll||0)+(c.roadTwist||0))/(trackF+trackR);
     const kick=wheel.userData.kick=clamp(split*1.55+(c.gravelYaw||0)*.000012,-.068,.068)*smooth(1,12,Math.abs(c.vx));
-    wheel.rotation.x=1.83*Math.tanh(10.5*c.steer/1.83)+kick;
-    if(angle!==wheel.rotation.x){ angle=wheel.rotation.x; pose(); }
-    if(time<previous || time-previous>.2)shift=0;
-    else if(prevGear && c.gear && prevGear!==c.gear){
-      shift=Math.sign(c.gear-prevGear);
-      started=time-.018;
+    // 10.5:1 on centre, a half-turn at either rack stop.
+    const rack=clamp(c.steer/.38,-1,1);
+    wheel.rotation.x=clamp((3.99-(3.99-Math.PI)*rack*rack)*rack+kick,-Math.PI,Math.PI);
+    // Sleeve inertia takes up the wrist twist after a bump.
+    const dt=time-previous, reach=c.biasReach||0;
+    filtered=dt<0||dt>.2 ? kick : lerp(kick,filtered,Math.exp(-dt/.05));
+    const lag=.6*(kick-filtered);
+    previous=time;
+    if(angle!==wheel.rotation.x||reach!==lastReach||lag!==lastLag){
+      angle=wheel.rotation.x; lastReach=reach; lastLag=lag; pose(reach,lag);
     }
-    previous=time; prevGear=c.gear;
-    const elapsed=time-started;
-    if(elapsed>.145)shift=0;
-    const f=shift?smooth(0,.037,elapsed)*(1-smooth(.058,.145,elapsed)):0;
-    flex(shift<0?f:0,shift>0?f:0);
+    flex(c.paddleL||0,c.paddleR||0);
+    selector.rotation.x=thumbwheel.rotation.z=(c.biasStep||0)*TAU/12;
     const n=clamp(Math.floor((rpm-9300)/200),0,15), speed=Math.round(Math.abs(c.vx)*3.6);
     const gear=c.vx<-.5 ? 10 : phase==='countdown' && c.box!=='clutch' ? 0 : c.gear||0;
     const gas=Math.round((c.thr||0)*6), brake=Math.round((c.bp||0)*6);
@@ -12107,6 +12339,7 @@ function gridSlot(T, k, start = 0) {
 }
 function newCarState(T, box = 'auto') {
   return { ...gridSlot(T, 0), vx: 0, vy: 0, r: 0, steer: 0, ax: 0, pitch: 0, spin: 0, slip: 0, surf: 'tarmac', rpm: RPM_MIN, crank: RPM_MIN, thr: 0, pull: 0, brakeInput: 0, bp: 0, slowUntil: 0, scrape: 0,
+    stroke: 0, paddleL: 0, paddleR: 0, biasTarget: 0, biasStep: 0, dialTime: 0, biasReach: 0,
     box, gear: box === 'clutch' ? 0 : 1, eng: 'run', drive: 'locked', shifted: 0 };   // a clutch car waits on the grid in neutral
 }
 const refuse = (c, why) => { c.note = why; c.deny = 0.15; };   // the gearbox says no: a message, and a buzz in the pad
@@ -12114,11 +12347,46 @@ const refuse = (c, why) => { c.note = why; c.deny = 0.15; };   // the gearbox sa
 // and thump (40 ms), not a torque cut. The automatic shifts on the lights (SHIFT_AT) and drops a gear at RPM_DOWN.
 // Paddles: a downshift clicked early waits (c.pend gears; c.pendT seconds once off the brakes) and goes in as soon as the revs allow, one
 // blip at a time. Drivers click every downshift for a corner as they hit the brakes; refusing them was 20 refusals a lap.
+// One signed stroke clock per driver, sampled in physics time. The switch
+// closes partway through the pull. Releasing the blade cannot fire it again.
+function paddleSwitch(c, inp, dt) {
+  const auto=c.box==='auto', v=c.vx, g=c.gear, contact=.025;
+  const target=speed=>g<8 && inp.thr>0 && gearRpm(g,speed)>SHIFT_AT ? 1 :
+    g>1 && gearRpm(g-1,speed)<RPM_DOWN ? -1 : 0;
+  let age=Math.abs(c.stroke||0), side=Math.sign(c.stroke||0);
+  if (!side) {
+    side=auto ? target(v) || target(v+(c.ax||0)*contact) : Math.sign(inp.shift||0);
+    if (!side) return 0;
+    if (!auto) inp.shift-=side;
+  }
+  const prev=age;
+  age+=dt;
+  if (auto && prev<contact && age+1e-9>=contact && target(v)!==side) {
+    // Keep a finger loaded near the change point if acceleration varies.
+    // A cancelled request relaxes without touching the switch.
+    age=target(v+(c.ax||0)*dt*2)===side ? contact-.001 : .075;
+  }
+  const click=prev<contact && age+1e-9>=contact && age<.075;
+  if (click) age=Math.max(age,contact);
+  const travel=smooth(0,.038,age)*(1-smooth(.047,.102,age));
+  c.paddleL=side<0?travel:0;
+  c.paddleR=side>0?travel:0;
+  c.stroke=age>=.102?0:side*age;
+  return click?side:0;
+}
+function balanceDial(c,dt) {
+  const next=c.biasTarget??0;
+  if (!c.dialTime && next===(c.biasStep||0)) return;
+  const t=c.dialTime=(c.dialTime||0)+dt;
+  c.biasReach=smooth(0,.12,t)*(1-smooth(.21,.34,t));
+  if(t>=.15 && t-dt<.15) c.biasStep=(c.biasStep||0)+Math.sign(next-(c.biasStep||0));
+  if(t>=.34) c.dialTime=0;
+}
 function seamlessShift(c, inp, want, dt) {
   const v = c.vx, up = () => { c.gear++; c.shiftT = 0.04; c.shifted++; }, down = () => { c.gear--; c.blipT = 0.07; };   // downshifts blip to match revs
   if (c.box === 'auto') {
-    if (c.gear < 8 && gearRpm(c.gear, v) > SHIFT_AT && inp.thr > 0) up();
-    else if (c.gear > 1 && gearRpm(c.gear - 1, v) < RPM_DOWN) down();
+    if (want>0) up();
+    else if (want<0) down();
   } else {
     if (want > 0) { c.pend = 0; if (c.gear < 8) up(); }
     else if (want < 0) { c.pend = Math.min(c.gear - 1, (c.pend || 0) + 1); c.pendT = 1.5; }
@@ -12498,7 +12766,8 @@ function carStep(T, c, inp, dt, traffic = 0, race) {
   const driven = muR * (1 - SPIN_FADE * (c.ws || 0)) * Fzr;
   const tcCap = driven * A.tc * Math.sqrt(Math.max(0, BRAKE.abs - latR * latR));
   const player = inp.aids === 'full' || inp.aids === 'some';
-  const want = Math.sign(inp.shift || 0); inp.shift -= want;   // shift presses are used one gear at a time
+  const want=paddleSwitch(c,inp,dt);
+  balanceDial(c,dt);
   c.wspin = c.lurch = 0;
   let dF = 0, dR = 0;
   if (c.box === 'clutch') {
@@ -12594,6 +12863,15 @@ function carStep(T, c, inp, dt, traffic = 0, race) {
     else {
       if (inp.brkGrip) { const s = padBrake(c.bp); dF = -s * gripF; dR = -s * gripR * .7; }
       else { dF = -c.bp * BRAKE.max * BRAKE.bias; dR = -c.bp * BRAKE.max * (1 - BRAKE.bias); }
+    }
+    // Each click transfers one percentage point of the current brake
+    // request between axles, before the existing individual grip limits.
+    if (c.biasStep) {
+      const transfer=clamp((dF+dR)*.01*c.biasStep,dR,-dF);
+      dF+=transfer; dR-=transfer;
+      if (A.esc || A.axle) { dF=Math.max(dF,-rF); dR=Math.max(dR,-rR); }
+    }
+    if (!(A.esc || A.axle)) {
       const k = Math.min(1, rF / Math.max(-dF, 1), rR / Math.max(-dR, 1));
       // Keep the set brake bias in a straight line. As the car turns,
       // a saturated front tyre must not also release the rear brakes.
@@ -13159,6 +13437,8 @@ function returnToRoad(T, c, traffic) {
   c.vx = c.vy = c.r = c.steer = c.brakeInput = c.bp = c.ax = c.axr = c.ay = 0;
   c.ws = c.wspin = c.spun = c.abs = c.understeer = c.lurch = c.flare = c.slip = 0;
   c.hit = c.scrape = c.shiftT = c.blipT = c.deny = c.thr = c.bump = 0;
+  c.stroke=c.paddleL=c.paddleR=c.dialTime=c.biasReach=0;
+  c.biasTarget=c.biasStep||0;
   c.tow = c.wakeLoss = 0;
   c.wall = c.wallRub = c.note = c.assist = c.prev = c.lapT = null;
   c.dist = n * T.ds;
@@ -13381,6 +13661,8 @@ addEventListener('keydown', e => {
   if (e.code === 'Escape' || e.code === 'KeyP') togglePause();
   if (e.code === 'KeyR' && phase === 'racing') respawn();
   if (e.code === 'KeyE' || e.code === 'KeyQ') driveControl(null, 'shift', e.code === 'KeyE' ? 1 : -1, e.timeStamp);
+  if (phase==='racing' && (e.code==='BracketLeft' || e.code==='BracketRight'))
+    driveControl(null,'balance',e.code==='BracketRight'?1:-1,e.timeStamp);
   if (e.code === 'KeyL' && phaseIs('racing', 'countdown', 'paused')) toggleLine();
   if (e.code === 'KeyC' && phaseIs('racing', 'countdown')) cycleCam();
   if (e.code === 'KeyM') { setSound(volume, !muted); flash(muted ? 'Sound off' : 'Sound on', false, 900); }
@@ -13479,6 +13761,7 @@ function sampleControls(until) {
     driveEvents.shift();
     if (value) pressed.push(key);
     if (source) source[key] = value;
+    else if(key==='balance') car.biasTarget=clamp((car.biasTarget||0)+value,-4,4);
     else queueShift(value);
   }
 }
@@ -16736,7 +17019,7 @@ function finishRace() {
 // Spray depends on the film at the tyre and whether it was still on the road.
 // Angles are unwrapped. A fast tyre turns more than once between samples.
 const MOTION_KEYS = ['spin', 'frontSpin', 'frontYaw', 'rearYaw', 'treadRun', 'dive', 'pitchR', 'heave', 'roll', 'lean', 'nod', 'gaze'];
-const REC_KEYS = ['x', 'y', 'z', 'h', 'pitch', 'vx', 'vy', 'steer', 'ax', 'ay', 'axr', 'kv', 'rpm', 'crank', 'flare', 'thr', 'pull', 'idx', 'wet', 'lat', 'shiftT', 'blipT', 'slip', 'ws', 'r', 'aq', 'aqR', 'wetFront', 'tow', 'wakeLoss', 'roadRoll', 'roadTwist', 'soil', 'gravelYaw', 'floorDrag', ...SINK, ...PICKUP, ...CRUMBS, ...MOTION_KEYS];
+const REC_KEYS = ['x', 'y', 'z', 'h', 'pitch', 'vx', 'vy', 'steer', 'ax', 'ay', 'axr', 'kv', 'rpm', 'crank', 'flare', 'thr', 'pull', 'idx', 'wet', 'lat', 'shiftT', 'blipT', 'slip', 'ws', 'r', 'aq', 'aqR', 'wetFront', 'tow', 'wakeLoss', 'paddleL', 'paddleR', 'biasStep', 'biasReach', 'roadRoll', 'roadTwist', 'soil', 'gravelYaw', 'floorDrag', ...SINK, ...PICKUP, ...CRUMBS, ...MOTION_KEYS];
 const REC_SOUND = ['abs', 'bp', 'wetSide'];
 const REC = { f: [], hz: 30, K: REC_KEYS.length, shift: REC_KEYS.indexOf('shiftT'), blip: REC_KEYS.indexOf('blipT') };
 let replay = null;   // while watching: { t: race time on screen, i: frame before it, save: every car as it was }
@@ -18924,7 +19207,8 @@ function setGearbox(b) {
 function fitGearbox(c) {   // the car takes on the chosen gearbox, mid-race too
   if (c.box === gearbox) return;
   Object.assign(c, { box: gearbox, gear: gearbox === 'clutch' ? (c.vx < 1 ? 0 : c.gear) : Math.max(1, c.gear),
-    eng: 'run', drive: 'slip', rpm: Math.max(RPM_MIN, c.crank), pend: 0, shiftT: 0, blipT: 0 });
+    eng: 'run', drive: 'slip', rpm: Math.max(RPM_MIN, c.crank), pend: 0, shiftT: 0, blipT: 0,
+    paddleL: 0, paddleR: 0, stroke: 0 });
 }
 function syncBox() {
   document.querySelectorAll('#boxSeg button').forEach(x => x.setAttribute('aria-pressed', String(x.dataset.box === gearbox)));

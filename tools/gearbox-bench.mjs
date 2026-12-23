@@ -11,18 +11,32 @@ const make = straight => run(THREE, code + (straight ? '\nfunction locate(T, c) 
 const S = make(true), E = make(false), { clamp } = E, dt = 1 / 240;
 const FLAT = { kerb: [0], GW: [0], GS: [0], X: [0], Z: [0], TX: [1], TZ: [0], NX: [0], NZ: [1], E: [0], GR: [0], KV: [0], M: 1 };
 
+// A request starts a finger stroke. Check the actual gearbox each physics tick.
+for (const direction of [-1,1]) {
+  const c = Object.assign(S.newCarState(FLAT, 'paddles'), {gear:4, vx:44, biasTarget:1});
+  const input = {shift:direction, thr:0, brk:0, steer:0, clutch:0};
+  for(let step=1; step<=84; step++){
+    S.carStep(FLAT,c,input,dt);
+    const [pull,other] = direction>0 ? [c.paddleR,c.paddleL] : [c.paddleL,c.paddleR];
+    if(c.gear!==(step<6?4:4+direction) || other || (step<=5 && !(pull>0 && pull<.72)) ||
+       (step===6 && !(pull>.72)) || (step>=25 && pull)) throw Error('Paddle timing at tick '+step);
+    if(c.biasStep!==+(step>=36)) throw Error('Brake balance detent at tick '+step);
+  }
+}
+
 // A robot's hands and feet. shiftAt(g) is its upshift rpm; clutch cars press, shift, blip or lift, and let out the clutch.
 function hands(box, { lift = true, blip = true, pedal = 'digital' } = {}) {
-  const h = { stage: 'drive', to: 0, p: 0 };   // stage: drive | in (clutch going in) | out (clutch coming out)
+  const h = { stage: 'drive', to: 0, p: 0 };   // drive | in | hold until switch closes | out
   h.step = (c, inp, wantThr, wantGear) => {
     inp.shift = 0;
     if (box === 'auto') { inp.thr = wantThr; return; }
     if (box === 'paddles') { inp.thr = wantThr; if (wantGear !== c.gear) inp.shift = Math.sign(wantGear - c.gear); return; }
     if (h.stage === 'drive' && wantGear !== c.gear) { h.stage = 'in'; h.to = wantGear; }
-    const down = h.stage === 'in';
+    if (h.stage === 'hold' && (Math.abs(c.stroke) >= .025 || !c.stroke)) h.stage = 'out';
+    const down = h.stage === 'in' || h.stage === 'hold';
     h.p = pedal === 'digital' ? S.pedalTo(h.p, down, dt) : clamp(h.p + (down ? dt / 0.05 : -dt / pedal), 0, 1);
     inp.clutch = h.p;
-    if (h.stage === 'in' && h.p >= 0.75) { inp.shift = Math.sign(h.to - c.gear); h.stage = 'out'; }
+    if (h.stage === 'in' && h.p >= 0.75 && !c.stroke) { inp.shift = Math.sign(h.to - c.gear); h.stage = 'hold'; }
     else if (h.stage === 'out' && h.p === 0) h.stage = 'drive';
     const target = h.stage !== 'drive' && c.gear ? S.gearRpm(c.gear, c.vx) : 0;   // rev-match: the engine speed the road wants in the new gear
     inp.thr = h.stage === 'drive' || c.vx < 8 || (h.stage === 'out' && c.drive === 'locked') ? wantThr : blip && target ? (c.rpm < target - 150 ? 1 : 0) : lift ? 0 : wantThr;
@@ -118,7 +132,7 @@ for (const [name, kmh, from, to, blip, box] of [['180 km/h, 5th to 4th, blipped'
 // Laps: a perfect driver of the CPU drivers' full-pace plan, standing start then two timed laps.
 function lap(T, box, opt) {
   const V = E.speedProfile(T, 0.97, 1.12), c = E.newCarState(T, box), M = T.M, h = hands(box, opt), inp = { steer: 0, thr: 0, brk: 0, clutch: 0, shift: 0 };
-  if (box === 'clutch') { inp.clutch = 1; inp.shift = 1; E.carStep(T, c, inp, dt); h.p = 1; h.stage = 'out'; }
+  if (box === 'clutch') { inp.clutch = 1; inp.shift = 1; E.carStep(T, c, inp, dt); h.p = 1; h.stage = 'hold'; }
   let t = 0, laps = -1, last = c.idx, t0 = 0, times = [], shifts = 0, stalls = 0, g0 = c.gear;
   while (laps < 2 && t < 600) {
     const e = V[(c.idx + Math.round(Math.max(c.vx, 2) * 0.1 / T.ds) + 1) % M] - c.vx, thr = e > 0 ? clamp(e * 2, 0, 1) : 0;

@@ -44,6 +44,7 @@ A white arrow to your left or right means a car is close on that side. Two red a
 | Accelerate | Up or W | Right trigger, or A in Automatic and Manual | Gas |
 | Brake and reverse | Down, S or Space | Left trigger (or B) | Brake |
 | Shift up, down (manual gearboxes) | E, Q | Right bumper, left bumper | + and − |
+| Move brake balance toward the rear or front | [ or ] | — | — |
 | Clutch (hold, clutch gearbox) | Shift | A | Clutch |
 | Rewind (hold) | Backspace | Y | Rewind button |
 | Reset car | R | X | Pause → Reset car |
@@ -200,8 +201,8 @@ The [gearbox test](../tools/gearbox-bench.mjs) uses the same computer driver for
 | Clutch, holding the gas down | 2.44 s | 5.17 s | 9.26 s | 341 km/h |
 
 - **Aim to shift at 11,800 rpm.** The blue lights come on early to give you time to react. We tried eight shift points from 11,400 to 12,800 rpm. At 11,800 the car reached 300 km/h fastest. Automatic shifts there too.
-- **Tap the gas when you shift down with the clutch.** It brings the engine up to the speed the lower gear needs. Shifting from third to first at 100 km/h locked the rear tires for 0.38 s without the tap. With it, the tires kept turning.
-- **Pick the right gear.** Shifting from sixth to second at 250 km/h sent the engine to 15,500 rpm and locked the rear tires for 0.82 s. Manual makes you wait until the car slows down. Clutch lets you make that mistake.
+- **Tap the gas when you shift down with the clutch.** It brings the engine up to the speed the lower gear needs. Shifting from third to first at 100 km/h locked the rear tires for 0.64 s without the tap. With it, the tires kept turning.
+- **Pick the right gear.** Shifting from sixth to second at 250 km/h sent the engine to 15,500 rpm and locked the rear tires for 0.49 s. Manual makes you wait until the car slows down. Clutch lets you make that mistake.
 
 | Gearbox | Median lap time compared with Automatic on 10 tracks |
 |---|---|
@@ -345,7 +346,11 @@ Tried and dropped: brake discs that glow when hot. The heat model worked (discs 
 
 Press **C** for the T-cam. It sits on the airbox and tilts with the chassis. The lens stays fixed as you accelerate. We checked the framing against [Charles Leclerc's lap in Baku](https://www.youtube.com/watch?v=M56qZEbUL8Q). On WebGPU, the mirrors show nearby traffic as simplified shapes. The WebGL version uses reflections of the surroundings.
 
-**Visor** puts the lens just left of the driver's nose. Behind the wheel, the driver's index and middle fingers pull a paddle while the other fingers hold the grip. Each arm bends at the elbow as the wrist turns. The game fits the hands to the grips and blends two finger poses for each shift. The rotary switches are decorative.
+**Visor** puts the lens just left of the driver's nose. The driver can turn the wheel half a turn each way. Hit a kerb with one front tire and the wheel kicks before the sleeve catches up.
+
+The fingers pull the paddle 5 mm. The switch closes 25 milliseconds into the pull. The gearbox can delay a downshift to protect the engine. Run `node tools/gearbox-bench.mjs` to check the timing.
+
+Press **[** to move brake pressure toward the rear or **]** to move it forward. Watch the left thumb turn the control marked BAL. Each click moves one percentage point of the braking force between axles, up to four either way. Tire grip limits the actual change. MAP and DIF are for show.
 
 **Aerial** follows the car from 72 meters up. Scroll to move between 22 and 185 meters. Stop the car and drag to look around in any view. Let go to face forward again.
 
@@ -1042,7 +1047,9 @@ Every circuit is built in one of six settings, each made from what famous circui
 - **City (street circuit):** stone and brick blocks with shop fronts, signs and awnings, plane trees and lamp posts along the pavement, side streets, a downtown of glass and stone towers, and solid blocks out to the horizon.
 - **Alpine:** pasture and conifer woods in a valley ringed by ridged, snow-capped mountains.
 
-**Painted run-off.** Parkland and desert circuits use blue and red bands inspired by [Paul Ricard](https://en.wikipedia.org/wiki/Circuit_Paul_Ricard). The red paint slows the car more than the blue. Where the game predicts a longer slide, gravel can follow the painted apron.
+**Painted run-off.** Parkland and desert circuits use blue and red bands inspired by [Paul Ricard](https://en.wikipedia.org/wiki/Circuit_Paul_Ricard). The red paint slows the car more than the blue. Gravel can follow the paint. For each stretch of run-off, the game tries seven layouts. It varies how quickly the bed widens and narrows and how far a car travels before reaching gravel.
+
+The game projects eight ways a car can leave the road. It favors layouts with fewer hits and lower speeds into the barrier. It counts a slide that runs past the end of the test against the layout. The ground and the final walls can still change the result.
 
 Street circuits run between 1 m walls with the FIA's 6 m debris fence on top (homologated for 2025), fans along the pavement behind them, and no gravel. They're the city's own roads closed for the weekend, as at Monaco, Baku or Singapore: side streets with pavements, lane lines and traffic lights run off the circuit and stop at its barrier, and the circuit keeps the public road's worn centre line and zebra crossings. Every setting gets sponsor footbridges over the fastest straights, grandstands round the outside of the biggest braking zones, TV camera towers and a big screen showing the circuit map.
 
