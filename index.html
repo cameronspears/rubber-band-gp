@@ -692,6 +692,7 @@ window.addEventListener('error', startupError);
 </script>
 <script src="lib/three.min.js"></script>
 <script src="lib/helmet.js"></script>
+<script src="lib/hands.js"></script>
 <script>
 'use strict';
 const $ = s => document.querySelector(s);
@@ -11666,134 +11667,11 @@ function paintOf(color) {   // race liveries are deep and saturated: the band's 
 // The rigid grip, stitched palm and five bent digits share a draw.
 // Each sleeve pivots at its own wrist. Dimensions below are in mm.
 function steeringRig() {
-  const parts = [], leds = [], cloth = {}, ink = 0x171922, steel = 0x81858b;
-  const chalk = 0xe0dfd6, ash = 0x515765, welt = 0x95989a, red = 0xdb3a22;
+  const parts = [], leds = [], ink = 0x171922, steel = 0x81858b;
+  const chalk = 0xe0dfd6, ash = 0x515765, red = 0xdb3a22;
   const box = (x,y,z,l,h,w) => new THREE.BoxGeometry(l,h,w).translate(x,y,z);
   const dial = (x,y,z,r,h,rim=r) => new THREE.CylinderGeometry(r,rim,h,16).rotateZ(Math.PI/2).translate(x,y,z);
   const face = (pts,d,x) => plate(pts,d).rotateY(-Math.PI/2).translate(x,0,0);
-  // Sweep elliptical cross sections along each finger. The outward
-  // normal follows the bend, keeping the stitched seam on the back.
-  const glove=[];
-  function sew(rings, seam, side=1, target=glove) {
-    const N=target===glove?32:16, pos=[], uv=[], idx=[], line=[];
-    const thumb=side<0 && rings.length>10, finger=N===16, binding=[[],[]];
-    const index=finger && rings[1][1]>24, pinky=finger && rings[1][1]<-24;
-    const path=rings.map(([x,y,z])=>new THREE.Vector3(x,y,z));
-    rings.forEach(([, , ,h,w,dye],i)=>{
-      const span=thumb ? 3 : 1;
-      const tangent=path[Math.min(i+span,path.length-1)].clone().sub(path[Math.max(0,i-span)]).normalize();
-      const out=new THREE.Vector3(-tangent.z,0,tangent.x).normalize();
-      const up=out.clone().cross(tangent);
-      for(let j=0;j<N;j++){
-        const a=j*TAU/N, c=Math.cos(a), s=Math.sin(a);
-        const dorsal=side===1 && h>30;
-        const tendon=dorsal?Math.cos(s*12.5+2.25)*Math.max(0,c)**2:0;
-        const fold=thumb && i>6 && i<18 ? (.45*Math.sin(i*2.2+s*1.4)-.24)*Math.max(0,-c) : 0;
-        const ridge=dorsal?2.1*tendon*smooth(-71,-20,path[i].x):fold;
-        const p=path[i].clone().addScaledVector(out,w*c+ridge).addScaledVector(up,h*s);
-        if(finger){
-          // Dorsal skin stretches over the first two joints. The
-          // intervening narrow section carries the extensor tendon.
-          const pip=i===9?1:i===10||i===8?.22:0;
-          const bulge=1.65*pip-.9*smooth(4,7,i)*(1-smooth(7,9,i));
-          p.addScaledVector(out,Math.max(0,c)**2*(bulge+.64*Math.cos(s*7+.28)*smooth(2,6,i)*(1-smooth(9,12,i))));
-          p.y-=s*(.84*smooth(3,7,i)+.65*smooth(10,13,i)+(pinky?.45:0)-.72*pip);
-          p.y+=(index?.45:pinky?.85:.15)*Math.sin(Math.PI*i/(path.length-1));
-        }
-        // Finger pads flatten on the rubber grip. Keep the back of
-        // each knuckle round while conforming only the contact patch.
-        const radial=Math.hypot(p.x,p.z-116);
-        if(radial<16.85){
-          p.x*=16.85/radial;
-          p.z=116+(p.z-116)*16.85/radial;
-        }
-        pos.push(p.x,p.y,p.z);
-        // The grippy palm is dark. A narrow grey welt separates it
-        // from the fabric back and the folded sides catch less light.
-        const pad=c*side<-.34;
-        const rubber=pad && j%3===0 && i%2 ? 0x424349 : ink;
-        const guard=thumb && i>6 && (j===10 || j===22);
-        const band=finger && (i===7 || i===8);
-        const tone=pad ? rubber : guard ? ink : c*side<.04 ? ash :
-          band ? index||pinky ? red : ink : finger && i===9 ? chalk : dye;
-        const shadow=finger && !(index && s>0 || pinky && s<0) ? 1-.91*smooth(.49,.97,Math.abs(s)) : 1;
-        const light=(.4+.56*c*c+.15*tendon)*(.55+.45*smooth(16,23,radial))*shadow;
-        // A negative shade carries the unfolded fabric pattern through
-        // mirroring, retaining the same stitch spacing on both sides.
-        uv.push(tone,thumb||finger ? -((finger?1024:0)+i*N+j+.5*light) : light);
-        if(thumb && (j===11 || j===21) && i>=5 && i<=20)
-          binding[j===11?0:1].push(p.clone().lerp(path[i],.009));
-        if(seam && j===N/8)line.push(p.lerp(path[i],i<3?.14:.035));
-        if(i){
-          const k=i*N+j, next=i*N+(j+1)%N;
-          idx.push(k-N,k,next-N,next-N,k,next);
-        }
-      }
-    });
-    const g=new THREE.BufferGeometry();
-    g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));
-    g.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));
-    g.setIndex(idx); g.computeVertexNormals();
-    target.push([g,cloth,true]);
-    if(seam) target.push([new THREE.TubeGeometry(new THREE.CatmullRomCurve3(line),rings.length*2,.64,5),seam,true]);
-    if(thumb) for(const path of binding) target.push([new THREE.TubeGeometry(new THREE.CatmullRomCurve3(path),32,.52,6),welt,true]);
-  }
-  sew([[-96,-11,130,.1,.1,ink],[-88,-11,131,24,20,ink],[-80,-9,131,29,22,ink],
-       [-76,-9,131,29,23,ink],[-73,-9,131,30,23,ash],[-70,-8,132,28,21,ink],
-       [-67,-7,133,30,23,ash],[-64,-6,134,32,23,ink],[-61,-5,135,33,23,red],
-       [-58,-4,136,34,23,red],[-56,-3,136,35,23,chalk],[-51,-2,136,37,23,chalk],
-       [-46,0,136,40,23,chalk],[-41,1,137,42,23,chalk],[-36,2,137,44,23,chalk],
-       [-30,3,137,45,22,chalk],[-22,3,138,45,21,welt],[-16,3,138,44,19,ash],
-       [-11,3,138,43,17,ink],[-9,3,138,42,15,ink],[-7,3,138,41,13,ink],
-       [-5,3,138,40,11,ink],[-3,3,138,39,10,ink],[1,3,138,37,.1,ink]],null);
-  // Ring and little fingers stay wrapped around the grip during shifts.
-  const resting=[];
-  for(const [y,r,reach] of [[-11,11,29],[-32,9.8,25]]){
-    sew([[-29,y-2,141,.1,.1,ash],[-19,y,144,r-1,11,chalk],
-         [-10,y+1,143,r,13,chalk],[-4,y+1,143,r-1,11,welt],
-         [0,y+1,144,r,12,chalk],[reach*.18,y+1,143,r,12,chalk],
-         [reach*.36,y+1,141,r,11.5,chalk],[reach*.55,y+1,139,r,11,chalk],
-         [reach*.75,y,135,r-1,10,ash],[reach*.88,y,129,r,11,ink],
-         [reach*.94,y,124,r,11,ink],[reach*.98,y,120,r,10,ash],
-         [reach,y,115,r-1,10,ash],[reach-.5,y,110,r-2,10,ink],[reach-2,y,105,r-2,9,ink],
-         [reach-7,y,100,r-3,7,ink],[reach-10,y,98,.1,.1,ink]],ash,1,resting);
-  }
-  // Two fixed-length phalanges solve to the last joint. The distal
-  // pad rolls over the paddle as the switch travels towards the driver.
-  // Solve the knuckle arc at 1.25 mm intervals. Normals and folded
-  // fabric follow the bent joint rather than the straight chord.
-  function shifting(pull){
-    const moving=[];
-    for(const [y,r,L,M,tip] of [[34,10.1,36,25,91],[11.6,11,39,27,84]]){
-      const x=-7,z=144, pad=37-5*pull, dx=pad+4-x, dz=tip+21-z;
-      const d=Math.hypot(dx,dz), q=(L*L+d*d-M*M)/(2*d), t=Math.sqrt(L*L-q*q);
-      const px=x+(q*dx-t*dz)/d, pz=z+(q*dz+t*dx)/d;
-      sew([[-30,y-3,141,.1,.1,ash],[-21,y,144,r-1,11,chalk],[x,y,z,r,12,chalk],
-        [-2,y+1,144,r-1,10,ash],[5,y+1,143,r,11,chalk],
-        [9,y+1,142,r,11,chalk],[13,y+1,140,r,11,chalk],[17,y+1,138,r,10.5,chalk],
-        [px-6,y+1,pz+2,r-1,10,chalk],[px,y,pz,r,11,chalk],
-        [px+4,y,pz-5,r,10,welt],[pad+3,y,tip+27,r-1,9,ash],
-        [pad+4,y,tip+21,r-1,9,ink],[pad+4,y,tip+14,r-2,8,ash],
-        [pad+1,y,tip+6,r-2,9,ink],[pad,y,tip,r-2,9,ash],
-        [pad-2,y,tip-5,6,6,ink],[pad-2,y,tip-8,.1,.1,ink]],ash,1,moving);
-    }
-    moving.push([face([[58,39],[88,46],[97,42],[97,1],[94,-1],[60,2]],4,26-5*pull),0x363842,true]);
-    return moving;
-  }
-  // The opposed thumb comes across the driver's side of the grip.
-  // The web runs from the heel up to the first knuckle. The thumb
-  // folds across it. Its tip rests inboard of the grip, by the keys.
-  sew([[-73,-4,133,19,16,ink],[-56,8,128,24,16,ink],[-46,13,126,26,16,ash],
-       [-36,17,125,25,16,ash],[-23,19,124,22,14,ink],[-14,21,124,16,11,ink]],null,-1);
-  sew([[-73,-8,129,10,10,ink],[-64,1,124,16,14,ink],[-54,10,122,19,15,ash],
-       [-45,17,121,17,15,ash],[-42,20,120,16,15,red],[-40,22,119,15.5,14.5,red],
-       [-36,24,118,15.5,14.5,red],[-33,28,115,14,14,chalk],[-30,32,111,13.4,14,chalk],
-       [-29,34,108,13,13.6,chalk],[-29,35,106,12.4,13.2,chalk],[-29.5,35,103,11.7,12.5,welt],
-       [-30,34,101,11.3,11.8,ash],[-31,33,99,11.7,12.3,welt],[-32.5,32,97,12,12.8,chalk],
-       [-34,30,94,11.6,12.1,chalk],[-35,28,91,11,11.4,chalk],[-35,26,88,10.5,10.6,chalk],
-       [-35,24,86,10,10,ash],[-35,22,84,9,8.6,ink],[-35,20,82,7,6,ink],
-       [-35,19,81,4,4,ink],[-35,18,80,.1,.1,ink]],null,-1);
-
   const shape=[[-91,47],[-71,72],[-57,77],[57,77],[71,72],[91,47],
     [94,-36],[73,-63],[40,-67],[-40,-67],[-73,-63],[-94,-36]];
   const composite={};
@@ -11892,31 +11770,7 @@ function steeringRig() {
       const x=i*280/512-260, y=Math.abs(j-384)*.5, row=(i+j)&3;
       seed=(Math.imul(seed,1664525)+1013904223)>>>0;
       let dye=.89+.15*(seed/4294967296-.5) + (row<2?.06:-.06);
-      if(j<256){
-        // Alternating rows of knitted honeycomb and a slightly
-        // discoloured palm at the grip. Filtered out at a distance.
-        const cell=(i+((j>>2)&1)*3)%6;
-        dye*=cell===0 || j%4===0 ? .83 : 1.07;
-        if(i<248){
-          const width=Math.abs(i-128);
-          // A bound edge, backstitch, two screen-printed cuff marks
-          // and elastic ribbing on the inside of the first joint.
-          if(width>34)dye*=.17;
-          else if(width>31)dye*=.38;
-          else if(width>29 && j%8<5)dye*=.45;
-          const mark=j-.58*width;
-          if(width<22 && mark>=72 && mark<=94 && (mark-72)%12<7)dye*=.035;
-          if(j>119 && j<147)dye*=.8+.16*Math.sin((j+.17*width)*.9);
-          if(j>164)dye*=.82+.2*(seed/4294967296);
-        }else if(i<382){
-          const across=Math.abs(i-313), chevron=j+.65*across;
-          if(across>21)dye*=.12;
-          else if(across>18)dye*=.45;
-          else if(across>16 && j%9<6)dye*=.34;
-          else if(across<12 && chevron>74 && chevron<92 && (chevron-74)%10<6)dye*=.035;
-          if(j>135 && j<170)dye*=.73+.24*Math.cos(.9*j+.3*i);
-        }
-        }else{
+      if(j>=256){
         const badge=Math.abs(y-31);
         const slash=x+.7*badge;
         if(x>=-59 && x< -31 && badge<16 && slash>=-49 && slash< -32 && (slash+49)%7<4.8) dye*=.025;
@@ -11956,13 +11810,7 @@ function steeringRig() {
         const i=geo.index.getX(j);
         if(assigned[i]) continue;
         assigned[i]=1;
-        if(dye===cloth){
-          const shade=uv.getY(i), stitch=Math.floor(-shade);
-          swatch.setHex(uv.getX(i)).multiplyScalar(shade<0 ? 2*(-shade-stitch) : shade);
-          if(stitch>=1024)uv.setXY(i,(257+7*((stitch+8)%16))/512,-(15+13*((stitch-1024)>>4))/512);
-          else if(shade<0)uv.setXY(i,(16+7*(stitch%32))/512,-(13+10*(stitch>>5))/512);
-        }
-        else swatch.setHex(dye===composite?0x393e44:dye);
+        swatch.setHex(dye===composite?0x393e44:dye);
         if(mat.map===weave){
           const y=position.getY(i),z=position.getZ(i);
           if(dye===composite)uv.setXY(i,(z+y)*76,(y-z)*76);
@@ -11983,29 +11831,55 @@ function steeringRig() {
   const wheel=colored(parts,new THREE.MeshStandardMaterial({vertexColors:true,map:weave,roughness:.54}));
   wheel.receiveShadow=true;
   const fabric=new THREE.MeshStandardMaterial({vertexColors:true,map:textile(),roughness:.88});
-  const palms=colored([...glove,...resting],fabric), fingers=colored(shifting(0),fabric);
-  const poses=[fingers.geometry.attributes,...[.25,.5,.75,1].map(t=>colored(shifting(t),fabric).geometry.attributes)];
+  // The authored right hand has one closed surface. Mirror positions,
+  // normals and winding together. All poses share the same UV islands.
+  const mode=new URLSearchParams(globalThis.location?.search).get('hands');
+  const bare=mode==='bare', contact=mode==='contact', clay=mode==='clay';
+  const hand={}, geo=new THREE.BufferGeometry();
+  for(const [key,encoded] of Object.entries(DRIVER_HAND)){
+    const bytes=Uint8Array.from(atob(encoded),c=>c.charCodeAt(0));
+    hand[key]=key==='region'||key==='compression'||key==='nail'?bytes:key==='normals'?new Int8Array(bytes.buffer)
+      :key==='index'||key==='uv'?new Uint16Array(bytes.buffer):new Int16Array(bytes.buffer);
+  }
+  const count=hand.region.length, index=[], shade=new THREE.Color(), nail=new THREE.Color(0xf3bfa8);
+  const attr=(name,size,values=new Float32Array(count*2*size))=>{
+    const a=new THREE.BufferAttribute(values,size);
+    geo.setAttribute(name,a);
+    return a;
+  };
+  const pos=attr('position',3), normal=attr('normal',3), tint=attr('color',3), uv=attr('uv',2);
+  const region=attr('region',1,new Uint8Array(2*count));
+  for(let i=0;i<hand.index.length;i+=3)index.push(hand.index[i+2],hand.index[i+1],hand.index[i]);
+  for(const i of hand.index)index.push(i+count);
+  geo.setIndex(index);
+  for(let i=0;i<count*2;i++){
+    const j=i%count;
+    uv.setXY(i,hand.uv[2*j]/65535,hand.uv[2*j+1]/65535);
+    region.setX(i,hand.region[j]);
+    if(bare)shade.setHex(0xbc7858).lerp(nail,hand.nail[j]/255);
+    else shade.setHex(clay?0xa8a8a8:0xffffff);
+    tint.setXYZ(i,shade.r,shade.g,shade.b);
+  }
+  const cloth=new THREE.MeshStandardMaterial({vertexColors:true,roughness:bare?.62:.85});
+  if(!bare&&!contact&&!clay&&typeof document!=='undefined'){
+    cloth.map=new THREE.TextureLoader().load('textures/gauntlet.webp');
+    cloth.map.flipY=false;
+    cloth.map.colorSpace=THREE.SRGBColorSpace;
+    cloth.map.anisotropy=4;
+  }
+  const palms=new THREE.Mesh(geo,cloth);
+  const fingers=colored([[face([[58,39],[88,46],[97,42],[97,1],[94,-1],[60,2]],4,26),0x363842,true]],wheel.material);
   palms.receiveShadow=fingers.receiveShadow=true;
   wheel.add(palms,fingers);
-  // Both graphics backends read the same indexed mesh. Keep its
-  // topology and UVs fixed when the knuckles flex.
   const positions=mesh=>mesh.geometry.attributes.position.array.slice();
-  const normals=mesh=>mesh.geometry.attributes.normal.array.slice();
-  const hand=positions(palms), handN=normals(palms), open=positions(fingers), openN=normals(fingers);
-  const pulls=wheel.userData.pulls=[0,0];
+  const open=positions(fingers), pulls=wheel.userData.pulls=[0,0];
   function flex(left,right){
-    if(left===pulls[0] && right===pulls[1])return;
+    if(left===pulls[0] && right===pulls[1])return false;
     pulls[0]=left; pulls[1]=right;
-    const {position:p,normal:n}=fingers.geometry.attributes;
-    for(let j=0;j<open.length;j+=3){
-      const travel=4*(open[j+2]>0?right:left), a=Math.min(3,Math.floor(travel)), f=travel-a;
-      const prev=poses[a], next=poses[a+1];
-      for(let k=j;k<j+3;k++){
-        p.array[k]=lerp(a?prev.position.array[k]:open[k],next.position.array[k],f);
-        n.array[k]=lerp(a?prev.normal.array[k]:openN[k],next.normal.array[k],f);
-      }
-    }
-    p.needsUpdate=n.needsUpdate=true;
+    const p=fingers.geometry.attributes.position;
+    for(let j=0;j<open.length;j+=3)p.array[j]=open[j]-.005*(open[j+2]>0?right:left);
+    p.needsUpdate=true;
+    return true;
   }
   const strip=colored(leds,new THREE.MeshBasicMaterial({vertexColors:true}));
   wheel.position.set(.721,.614,0);
@@ -12015,6 +11889,12 @@ function steeringRig() {
   selector.position.set(0,-.026,-.039);
   thumbwheel.position.set(-.019,.015,-.084);
   wheel.add(selector,thumbwheel);
+  if(contact){
+    wheel.material=wheel.material.clone();
+    wheel.material.transparent=true;
+    wheel.material.depthWrite=false;
+    wheel.material.opacity=.18;
+  }
   // The wrist follows the grip, but the elbow stays alongside the seat.
   // Both forearms share one suit mesh with a gathered wrist and cuff.
   const sleeve=colored([
@@ -12063,7 +11943,7 @@ function steeringRig() {
     pole.addScaledVector(span,-pole.dot(span)).normalize();
     elbow.copy(shoulder).addScaledVector(span,along).addScaledVector(pole,Math.sqrt(Math.max(0,.288**2-along*along)));
   }
-  function pose(reach,lag){
+  function pose(reach,lag,squeeze){
     inverse.copy(wheel.quaternion).invert();
     for(const arm of arms){
       const {lower,upper,side,wrist,elbow,shoulder,knuckle,rest,bend}=arm;
@@ -12109,29 +11989,44 @@ function steeringRig() {
         p.needsUpdate=true;
       }
     }
-    const {position:p,normal:n}=palms.geometry.attributes;
-    for(let j=0;j<hand.length;j+=3){
-      const arm=arms[hand[j+2]>0?1:0], k=arm.knuckle;
-      const w=smooth(.045-.015*smooth(.107,.13,Math.abs(hand[j+2])),.074,-hand[j]);
-      const thumb=hand[j+2]<0 && hand[j]<-.021 ? 1-smooth(.088,.112,-hand[j+2]) : 0;
-      if(!w && !thumb)continue;
-      v.fromArray(hand,j).sub(k).applyQuaternion(arm.bend).add(k);
-      v.x=Math.min(-.032,v.x-.014*w);
-      for(let i=0;i<3;i++)p.array[j+i]=lerp(hand[j+i],v.getComponent(i),w);
-      p.array[j]+=.002*thumb*reach;
-      p.array[j+1]-=.006*thumb*reach;
-      if(thumb && Math.abs(p.array[j+2]+.084)<.006){
-        // Compress the pad against the knurled rim at full reach.
-        const dy=p.array[j+1]-.015;
-        if(Math.abs(dy)<.0061)p.array[j]=Math.min(p.array[j],-.019-Math.sqrt(.0061**2-dy*dy));
+    for(let side=0;side<2;side++){
+      const arm=arms[side], k=arm.knuckle, r=side?0:reach, pull=pulls[side];
+      const force=clamp(squeeze+.22*r+.13*pull,0,1);
+      for(let i=0;i<count;i++){
+        const j=i*3, at=(side*count+i)*3;
+        for(let d=0;d<3;d++){
+          const a=j+d, sign=d===2&&!side?-1:1;
+          pos.array[at+d]=sign*.00001*(hand.base[a]+hand.pull[a]*pull+hand.reach[a]*r+
+            hand.squeeze[a]*force+(bare?hand.skin[a]:0));
+          normal.array[at+d]=sign*(hand.normals[a]/127+.01*(hand.pullN[a]*pull+
+            hand.reachN[a]*r+hand.squeezeN[a]*force));
+        }
+        const w=.56*smooth(.032,.086,-pos.array[at]);
+        if(w){
+          v.fromArray(pos.array,at).sub(k);
+          v.x+=.028;
+          v.applyQuaternion(arm.bend).add(k);
+          v.x-=.028;
+          for(let d=0;d<3;d++)pos.array[at+d]=lerp(pos.array[at+d],v.getComponent(d),w);
+          v.fromArray(normal.array,at).applyQuaternion(arm.bend);
+          for(let d=0;d<3;d++)normal.array[at+d]=lerp(normal.array[at+d],v.getComponent(d),w);
+        }
+        if(contact){
+          const x=pos.array[at],z=Math.abs(pos.array[at+2]);
+          const gap=Math.hypot(x,z-.116)-.0165;
+          const pad=(hand.region[i]===2||hand.region[i]===3)&&z<.097&&x>.020;
+          const distance=pad?x-.028+.005*pull:gap;
+          shade.setHex(distance<0?0xff1340:distance<.0005?0xffad20:distance<.001?0x14e2bc:0x374259);
+          if(distance<.001)shade.g*=1-force*hand.compression[i]/255;
+          tint.setXYZ(at/3,shade.r,shade.g,shade.b);
+        }
       }
-      v.fromArray(handN,j).applyQuaternion(arm.bend);
-      for(let i=0;i<3;i++)n.array[j+i]=lerp(handN[j+i],v.getComponent(i),w);
     }
-    p.needsUpdate=n.needsUpdate=true;
+    pos.needsUpdate=normal.needsUpdate=true;
+    if(contact)tint.needsUpdate=true;
   }
   const digits=[63,6,91,79,102,109,125,7,127,111];
-  let last=-1, previous=-Infinity, filtered=0, angle, lastReach, lastLag;
+  let last=-1, previous=-Infinity, filtered=0, angle, lastReach, lastLag, lastSqueeze;
   wheel.userData.setRevs=(rpm,c,time=0)=>{
     // Recover the front right-minus-left height from roll and twist.
     // The axles are different widths. A rear-only bump must cancel.
@@ -12146,10 +12041,11 @@ function steeringRig() {
     filtered=dt<0||dt>.2 ? kick : lerp(kick,filtered,Math.exp(-dt/.05));
     const lag=.6*(kick-filtered);
     previous=time;
-    if(angle!==wheel.rotation.x||reach!==lastReach||lag!==lastLag){
-      angle=wheel.rotation.x; lastReach=reach; lastLag=lag; pose(reach,lag);
+    const squeeze=clamp((c.bp||0)*.78+Math.abs(kick)*4+Math.abs(rack)*.22,0,1);
+    if(flex(c.paddleL||0,c.paddleR||0)||angle!==wheel.rotation.x||reach!==lastReach||lag!==lastLag||lastSqueeze!==squeeze){
+      angle=wheel.rotation.x; lastReach=reach; lastLag=lag; lastSqueeze=squeeze;
+      pose(reach,lag,squeeze);
     }
-    flex(c.paddleL||0,c.paddleR||0);
     selector.rotation.x=thumbwheel.rotation.z=(c.biasStep||0)*TAU/12;
     const n=clamp(Math.floor((rpm-9300)/200),0,15), speed=Math.round(Math.abs(c.vx)*3.6);
     const gear=c.vx<-.5 ? 10 : phase==='countdown' && c.box!=='clutch' ? 0 : c.gear||0;
@@ -12174,6 +12070,7 @@ function steeringRig() {
     }
     color.needsUpdate=true; last=key;
   };
+  pose(0,0,0);
   return wheel;
 }
 const steering = steeringRig();
