@@ -6657,14 +6657,14 @@ function impostorMat(key, S = IMPOSTOR[key], shade = TREE_SHADE) {
 const FAN = { seat: .45 };
 function fanGeo(sit) {
   const pos = [], part = [], mat = [], idx = [], dy = sit ? FAN.seat - .82 : 0;
-  // Each section is [height, half width, half depth, forward offset].
+  // Each section is [height, half width, half depth, forward offset, lateral offset].
   function rings(x, joint, fabric, sides, sections) {
     let prev;
-    for (const [y, w, d, z = 0] of sections) {
+    for (const [y, w, d, z = 0, shift = 0] of sections) {
       const start = part.length;
       for (let i = 0; i < sides; i++) {
         const a = TAU * i / sides;
-        pos.push(x + w * Math.sin(a), y, z + d * Math.cos(a));
+        pos.push(x + shift + w * Math.sin(a), y, z + d * Math.cos(a));
         part.push(joint); mat.push(fabric);
         if (prev !== undefined) {
           const j = (i + 1) % sides;
@@ -6675,30 +6675,56 @@ function fanGeo(sit) {
     }
     for (let i = 1; i < sides - 1; i++) idx.push(prev, prev + i, prev + i + 1);
   }
+  function fanHands(x, arm, side) {
+    // The four digits curl towards the palm. Keep the contact point
+    // at the same height as the two-handed camera and radio grips.
+    for (let finger=0;finger<4;finger++) {
+      const z=.021*finger-.017, tip=[.661,.643,.635,.646][finger];
+      rings(x,arm,-1,5,[[tip,.006,.006,z,-side*.018],[tip+.019,.011,.011,z,-side*.008],
+        [.699,.012,.011,z],[.723,.01,.009,z]]);
+    }
+    rings(x,arm,-1,7,[[.686,.017,.039,.015],[.712,.026,.048,.011],
+      [.76,.029,.041,.006],[.795,.029,.035]]);
+    rings(x,arm,-1,6,[[.687,.009,.011,.055,-side*.031],[.714,.015,.016,.052,-side*.027],
+      [.75,.02,.022,.027,-side*.013]]);
+  }
   for (const side of [-1, 1]) {
     const x = .094 * side, ankle = sit ? .34 + .034*side : .062*side;
-    rings(x, 0, 1, 6, [[0,.061,.136,ankle+.054],[.062,.059,.125,ankle+.05],[.107,.046,.064,ankle]]);
-    rings(x, 0, 1, 6, [[.072,.046,.053,ankle],[.305,.063,.078,ankle-.014],
-      ...(sit ? [[.429,.066,.076,.327],[.466,.087,.242,.155],[.588,.078,.211,.142]]
-              : [[.49,.062,.068,.032],[.745,.092,.099],[.917,.084,.112,-.018]])]);
+    rings(x,0,1,8,[[0,.059,.138,ankle+.053],[.024,.064,.143,ankle+.055],
+      [.065,.061,.127,ankle+.047],[.091,.055,.083,ankle+.014],[.138,.049,.06,ankle]]);
+    rings(x,0,1,8,[[.103,.061,.069,ankle],[.139,.069,.076,ankle+.006],[.166,.06,.067,ankle],
+      [.32,.073,.085,ankle-.014],
+      ...(sit ? [[.429,.074,.084,.327],[.466,.094,.242,.155],[.588,.09,.216,.142]]
+              : [[.435,.066,.077,.033],[.475,.073,.086,.035],[.512,.07,.078,.023],
+                 [.677,.091,.11,.009],[.79,.099,.124,-.008,-.011*side],[.915,.087,.117,-.018,-.012*side]])]);
     const ax = side * (sit ? .185 : .198), arm = side < 0 ? 2 : 3;
-    rings(ax, arm, -1, 6, [[.637,.016,.028,.032],[.67,.022,.039,.014],[.728,.03,.049,.006],
-      [.79,.028,.037],[.815,.027,.034],[.982,.045,.05],[1.074,.041,.046],
-      [1.19,.057,.063],[1.349,.065,.073],[1.405,.035,.042]]);
-    rings(ax-.019*side,arm,-1,5,[[.685,.008,.013,.059],[.73,.018,.021,.048],[.77,.021,.023,.026]]);
-    // Ears turn with the head.
-    rings(side*.093, 1, 2, 5, [[1.533,.009,.014],[1.574,.018,.021],[1.60,.011,.014]]);
+    fanHands(ax,arm,side);
+    rings(ax,arm,-1,8,[[.773,.035,.041],[.815,.038,.046],[.834,.045,.05],
+      [.854,.041,.048],[.992,.055,.061],[1.046,.05,.055],[1.074,.053,.059],
+      [1.115,.055,.062],[1.18,.066,.073],[1.32,.078,.085,0,-.006*side],
+      [1.377,.071,.071,-.005,-.014*side],[1.41,.043,.046,-.009,-.03*side]]);
+    rings(side*.093,1,2,6,[[1.533,.009,.014],[1.574,.018,.021],[1.60,.011,.014]]);
   }
-  rings(0, 0, 0, 10, [[.816,.163,.107],[.89,.171,.119,-.007],[1.033,.151,.11,.009],[1.235,.176,.131,.018],
-    [1.344,.187,.115],[1.411,.161,.09,-.009],[1.443,.075,.069]]);
-  rings(0, 1, 2, 8, [[1.35,.097,.094],[1.433,.089,.086],[1.49,.069,.068],[1.545,.064,.058]]);
-  rings(0, 1, 2, 10, [[1.461,.044,.058,.037],[1.505,.079,.091,.013],[1.574,.098,.109],
-    [1.642,.10,.114,-.005],[1.713,.087,.097,-.012],[1.749,.045,.06,-.014],[1.757,.01,.01]]);
-  rings(0, 1, 2, 5, [[1.538,.017,.018,.104],[1.553,.019,.023,.111],[1.605,.01,.009,.101]]);
+  // Shape the seat, belt, folds at the waist and the shoulder line.
+  rings(0,0,0,12,[[.787,.135,.101,-.012],[.853,.185,.131,-.01],[.901,.177,.126],
+    [.94,.17,.122],[.966,.178,.134,.003],[.99,.169,.118,.006],[1.016,.175,.126,.009],
+    [1.06,.165,.117,.006],[1.23,.187,.14,.012],[1.328,.209,.127],[1.393,.196,.106,-.009],
+    [1.425,.115,.09,-.006],[1.44,.076,.074]]);
+  rings(0,1,2,9,[[1.374,.09,.087],[1.433,.077,.078],[1.49,.064,.063],[1.545,.064,.058]]);
+  function fanHead() {
+    // Chin, jaw, cheekbones, eye sockets and brow, aligned to the portraits.
+    rings(0,1,2,14,[[1.457,.032,.044,.051],[1.478,.062,.076,.029],[1.51,.077,.096,.009],
+      [1.54,.087,.105,.004],[1.569,.097,.111],[1.588,.096,.105,-.002],
+      [1.61,.098,.116,-.003],[1.655,.10,.116,-.006],[1.707,.086,.098,-.012],
+      [1.741,.054,.069,-.014],[1.756,.018,.023,-.014]]);
+    rings(0,1,2,7,[[1.535,.013,.011,.104],[1.546,.021,.021,.11],
+      [1.556,.016,.021,.115],[1.602,.01,.011,.103]]);
+  }
+  fanHead();
   // Longer hair follows the head. The two sides leave the face clear.
   rings(0,1,4,9,[[1.326,.113,.045,-.108],[1.46,.118,.058,-.09],[1.59,.105,.085,-.055],[1.685,.083,.08,-.04]]);
   for (const side of [-1,1]) rings(.087*side,1,4,6,[[1.34,.015,.029,.034],[1.46,.032,.054,.019],[1.58,.027,.062,.012],[1.66,.015,.05,-.01]]);
-  for (const side of [-1,1]) rings(.108*side,1,5,7,[[1.50,.012,.018],[1.52,.036,.048],[1.59,.04,.051],[1.628,.024,.033]]);
+  for (const side of [-1,1]) rings(.108*side,1,5,7,[[1.508,.019,.022],[1.525,.035,.047],[1.55,.039,.05],[1.601,.036,.045],[1.625,.02,.028]]);
   // A short boom turns with the right earcup. Roll the rings onto Z
   // so the end sits just outside the cheek and below the visor.
   if(!sit){
@@ -6712,8 +6738,10 @@ function fanGeo(sit) {
     }
   }
   // Crown and visor fold out of sight on bare heads.
-  rings(0, 1, 3, 10, [[1.637,.11,.127],[1.705,.104,.122],[1.753,.072,.081],[1.768,.012,.012]]);
-  rings(0, 1, 3, 8, [[1.62,.097,.081,.109],[1.636,.098,.082,.109]]);
+  rings(0,1,3,14,[[1.628,.107,.126],[1.647,.11,.128],[1.70,.104,.121],[1.745,.078,.086],[1.766,.023,.028]]);
+  const visor=part.length;
+  rings(0,1,3,12,[[1.617,.01,.01,.113],[1.625,.098,.083,.109],[1.636,.098,.082,.109]]);
+  for(let k=visor*3;k<pos.length;k+=3) pos[k+1]-=2.2*pos[k]*pos[k];
   // Body, telephoto barrel and flared hood. Rotate the rings to put the
   // optical axis along +Z. The pose below brings the finder to the eye.
   rings(0,1,6,8,[[1.50,.088,.057,.165],[1.61,.088,.057,.165]]);
@@ -6799,7 +6827,7 @@ const FAN_POSE = `
     }
     if (aPart == 1. && aMat < 6.) {
       p.xz *= vec2(.84+.095*fract(31.2*h),.91);
-      p.y += (.18*(1.75-vRest.y)-.024)*smoothstep(1.41,1.46,vRest.y);
+      p.y += (.18*(1.75-vRest.y)-.036)*smoothstep(1.41,1.46,vRest.y);
       if(aMat==4.) p.y+=max(0.,1.62-vRest.y)*.84*fract(11.*h);
     }
     if (aMat == 5. && h < .79 && crew < .5) { p=vec3(0.,1.58+dy,0.); return; }
@@ -6809,16 +6837,17 @@ const FAN_POSE = `
       float sd = aPart < 2.5 ? -1. : 1., shoulder = sd * mix(.198, .185, sit);
       float lift = raise * (sd < 0. && fract(h*9.) < .48 ? .08 : 1.);
       float restBend=(1.-sit)*step(.53,fract(7.2*h+.19*sd));
+      float lap=sit*fract(14.71*h+.077*sd);
       // Bend the forearm about the elbow, then rotate both around the shoulder.
       if (vRest.y < 1.074) {
-        float bend=mix(.22+.28*h+.81*sit+1.14*restBend,.71+.31*sin(beat+sd),lift)+2.4*lift*(1.-lift);
+        float bend=mix(.22+.28*h+(.69+.51*lap)*sit+.94*restBend,.71+.31*sin(beat+sd),lift)+2.4*lift*(1.-lift);
         p.yz = fanRot(p.yz - vec2(1.074+dy,0.), bend) + vec2(1.074+dy,0.);
         n.yz = fanRot(n.yz, bend);
-        float inward=-sd*(.24*sit+.19*restBend)*(1.-lift);
+        float inward=-sd*((.11+.51*lap)*sit+.19*restBend)*(1.-lift);
         p.xz=fanRot(p.xz-vec2(shoulder,0.),inward)+vec2(shoulder,0.);
         n.xz=fanRot(n.xz,inward);
       }
-      float reach=mix(.075+.12*sit-.26*restBend+.12*sin(h*29.+sd),2.42+.26*sin(beat+sd),lift);
+      float reach=mix(.075+.12*sit+.17*lap-.26*restBend+.12*sin(h*29.+sd),2.42+.26*sin(beat+sd),lift);
       p.yz = fanRot(p.yz - vec2(1.35+dy,0.), reach) + vec2(1.35+dy,0.);
       n.yz = fanRot(n.yz, reach);
       float a=sd*mix(-.012+.14*restBend+.084*sit,.22+.26*sin(beat+sd*1.7),lift)*(1.-.79*sit);
@@ -6836,7 +6865,7 @@ const FAN_POSE = `
       float yaw = listen || aPart == 1. || (aim>=0. && !scarf) ? turn : turn * mix(.47,.24,sit);
       p.x += .056 * sit * (p.y-.45)*sin(17.*h);
       p.xz = fanRot(p.xz,yaw); n.xz = fanRot(n.xz,yaw);
-      float lean=(-.054+.31*fract(h*18.44))*sit+.034*sin(beat*.31);
+      float lean=(-.095+.42*fract(h*18.44))*sit+.038*sin(beat*.31);
       p.z += (p.y - .82 - dy) * lean;
     }
   }
@@ -6871,7 +6900,10 @@ const FAN_SURFACE = `
     vec3 skin = j < .24 ? vec3(.58,.35,.244) : j < .55 ? vec3(.41,.225,.136) : j < .78 ? vec3(.245,.115,.067) : vec3(.114,.054,.033);
     vec3 hair=mix(vec3(.025,.016,.011),vec3(.38,.204,.084),k*k*k);
     if(fract(h*5.31)>.5 && fract(h*5.31)<.75) hair=mix(hair,vec3(.37,.344,.31),fract(h*29.));
-    if (vMat > 4.5) return vec4(p.y > 1.61 ? vec3(.015) : vec3(.08,.072,.053),.48);
+    if (vMat > 4.5) {
+      float lid=step(.135,abs(p.x))*step(.01,abs(p.y-1.565));
+      return vec4(vec3(.012+.033*lid),.41*lid);
+    }
     if (vMat > 3.5) return vec4(hair*(.9+.23*sin(p.x*165.+p.y*8.)+.09*sin(p.x*468.)),0.);
     if (vMat > 2.5) {
       float emblem = step(.113,p.z)*step(abs(p.x),.034)*step(1.665,p.y)*step(p.y,1.695);
@@ -6905,19 +6937,49 @@ const FAN_SURFACE = `
     }
     if(crew>.5) {
       // Black reinforcement at the waist, inner legs and shoulders.
-      // Piping and the team flashes follow the sleeve through the elbow.
-      float x=abs(p.x), y=p.y;
-      bool sleeve=vMat<0., leg=vMat>.5;
-      float seam=sleeve?y-.86:leg?y-.18:y-1.32+.56*x;
-      float weave=.83+.13*sin(y*76.+sin(p.z*26.)*3.);
-      if(y<.12 || (sleeve && y<.84) || (!sleeve && abs(y-.917)<.041))
-        return vec4(vec3(y<.024?.098:.013),0.);
-      if(abs(seam)<.014 || (sleeve && abs(y-1.24)<.028) ||
-         (!leg && !sleeve && x<.13 && abs(y-1.227)<.031 && abs(p.z)>.064))
-        return vec4(vec3(.79*weave),0.);
-      bool pad=leg?(x<.086 || (abs(y-.465)<.094 && p.z>.055)):
-        sleeve?(abs(y-1.063)<.096 && p.z<0.):(x>.129 || x<.006 || seam>.014);
-      return pad?vec4(vec3(.018),.064):vec4(vec3(.005),weave);
+      float x=abs(p.x);float y=p.y;
+      bool sleeve=vMat<0.;bool leg=vMat>.5;
+      float weave=.84+.11*sin(y*86.+sin(p.z*28.+p.x*16.)*3.)+.038*cos(y*174.+p.x*29.);
+      if(y<.119){
+        float trim=step(y,.023)+step(.059,y)*step(y,.076)*step(.139,x);
+        return vec4(vec3(.012+.118*trim),.16*trim);
+      }
+      if(sleeve && y<.854){
+        float rib=step(.782,y)*step(y,.837);
+        return vec4(vec3(.012+.035*rib+.017*step(.77,y)),.45*step(.83,y));
+      }
+      if(leg){
+        float knee=smoothstep(.071,.079,max(abs(y-.47),.97*abs(x-.096)));
+        bool pocket=abs(x-.149)<.037 && abs(y-.689)<.073 && p.z>.014;
+        if(pocket && abs(y-.737)<.01){return vec4(vec3(.067),.09);}
+        if(x<.055 || pocket || (knee<.5 && p.z>.023)){return vec4(vec3(.018*weave),.046);}
+        float welt=step(.164,x)*step(.49,y);
+        return vec4(vec3(.012+welt*.34),(.046+.45*step(.153,x))*weave);
+      }
+      if(!sleeve && abs(y-.92)<.022){
+        if(x<.035 && p.z>.08){return vec4(vec3(.142-.115*step(abs(y-.92),.01)*step(x,.023)),0.);}
+        return vec4(vec3(.013+.022*step(.018,abs(y-.92))),.014);
+      }
+      float seam=y-1.33+.19*x;
+      if(sleeve){
+        if(abs(y-1.237)<.012 || (abs(y-1.272)<.019 && x>.233 && abs(p.z)<.052)){
+          return vec4(vec3(.67*weave),0.);
+        }
+        if((abs(y-1.068)<.071 && p.z<0.) || y>1.35){return vec4(vec3(.017),.056);}
+      }else{
+        if(x<.008 && p.z>.06 && y>.93){return vec4(vec3(.019+.25*step(1.348,y)),0.);}
+        if(p.z>.082 && abs(y-1.257)<.015 && abs(x-.081)<.041){
+          float ink=step(.34,fract(x*71.+y*39.))*step(1.252,y);
+          return vec4(vec3((.61-.42*ink)*weave*step(0.,p.x)+.72*ink*step(p.x,0.)),.16*step(p.x,0.));
+        }
+        if(p.z<-.071 && x<.128 && abs(y-1.251)<.035){
+          float marking=step(.27,fract(x*39.))*step(.012,x);
+          return vec4(vec3(.011+.68*marking),.18);
+        }
+        if(y>.95 && (abs(seam)<.007 || abs(x-.136-.19*(y-1.11))<.004)){return vec4(vec3(.58*weave),0.);}
+        if(x>.138+.19*(y-1.11) || seam>.007 || y<.898){return vec4(vec3(.015*weave),.046);}
+      }
+      return vec4(vec3(.007),weave);
     }
     if (vMat > .5) {
       if (p.y < .102) return vec4(vec3(p.y < .038 ? .24 : .018),0.);
@@ -7027,9 +7089,9 @@ function fanMat(sit, crew = 0, walk = 0) {
 }
 
 // Project the real mesh once for each pose and camera direction. Two instanced
-// draws fill 800 cells. No readback, network asset or per-frame baking.
+// draws fill both casts at track level and one set of elevated views.
 function fanAtlas(standing, seated) {
-  const target = new THREE.WebGLRenderTarget(16*36,50*64,{ count: 2, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter });
+  const target = new THREE.WebGLRenderTarget(24*32,51*64,{ count: 2, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter });
   function bake() {
     if (nativeMode) return;
     const src = new THREE.Scene(), material = new THREE.ShaderMaterial({
@@ -7039,25 +7101,33 @@ function fanAtlas(standing, seated) {
         uniform float seatedBody; out vec3 surface;
         void main() {
           float sit = seatedBody;
-          float i = float(gl_InstanceID), col = mod(i,16.), row = floor(i/16.);
+          float i = float(gl_InstanceID), col = mod(i,24.), row = floor(i/24.);
           bool walking = row >= 20. && row < 28.;
           float crew = step(28.,row), wave=mod(row,4.);
           float idFan=row<6.?floor(row/3.):row<8.?row-4.:4.+floor((row-8.)/3.);
           const float samples[8]=float[8](.04,.153,.247,.32,.416,.58,.719,.88);
-          float h = crew > .5 ? (.375+.25*(row-28.)) : walking ? (row < 24. ? .375 : .625) : samples[min(7,int(idFan))];
+          const float alternate[8]=float[8](.016,.086,.277,.349,.497,.639,.818,.958);
+          const float staff[3]=float[3](.127,.375,.625), staffAlt[3]=float[3](.205,.477,.836);
+          bool other=col>=16.;
+          int person=min(7,int(idFan));
+          float h=other?alternate[person]:samples[person];
+          if(crew>.5){
+            int duty=int(row)-28;
+            h=other?staffAlt[duty]:staff[duty];
+          }else if(walking) h=(row<24.?.375:.625)+(other?.117:0.);
           vec3 p = position, n = normal;
           float aim=row<6. || (row>=17. && row<20.) ? .5*mod(row+step(17.,row),3.) : -1.;
           float lift=row>=8. && row<17. ? .5*mod(row+1.,3.) : 0.;
-          pose(p,n,sit,h,crew,0.,lift,wave*2.8,row==28.?.23:aim,row==28.?-.44:0.);
+          pose(p,n,sit,h,crew,0.,lift,wave*2.8+(other?1.2:0.),row==29.?.23:aim,row==29.?-.44:other?-.117:.026);
           if (walking) { stridePose(p,n,sin(wave*1.570796)); }
           if (row >= 20.) row += 20.;
           p.y -= 1.05 - sit*.18;
-          float a = mod(col,8.)*.78539816, e = floor(col/8.)*1.02;
+          float a = mod(col,8.)*.78539816, e = col>=8. && !other ? 1.02 : 0.;
           p.xz = fanRot(p.xz,-a); n.xz = fanRot(n.xz,-a);
           p.yz = fanRot(p.yz,-e); n.yz = fanRot(n.yz,-e);
           surface = n;
           vec2 cell = vec2(col,row+20.*sit)+.5+p.xy/vec2(1.62,2.4);
-          gl_Position = vec4(2.*cell/vec2(16.,50.)-1., -.6*p.z, 1.);
+          gl_Position = vec4(2.*cell/vec2(24.,51.)-1., -.6*p.z, 1.);
         }`,
       fragmentShader: FAN_SURFACE + `
         in vec3 surface;
@@ -7068,7 +7138,7 @@ function fanAtlas(standing, seated) {
         }`
     });
     for (const g of [standing,seated]) {
-      const mesh = new THREE.InstancedMesh(g,material,g === standing ? 480 : 320);
+      const mesh = new THREE.InstancedMesh(g,material,24*(g === standing ? 31 : 20));
       mesh.frustumCulled = false;
       mesh.onBeforeRender = () => { material.uniforms.seatedBody.value = +(g === seated); material.uniformsNeedUpdate = true; };
       src.add(mesh);
@@ -7109,13 +7179,14 @@ const CROWD_VERT = FAN_STATE + `
       travel = .5-abs(phase*2.-1.); lift = abs(sin(stride))*.03;
       reverse = step(.5,phase)*3.14159265; turn = 0.;
       row = 40.+step(.5,h)*4.+mod(floor(stride*.63661977+.5),4.);
-    } else if (uCrew > .5) row = 48.+step(.5,h);
+    } else if (uCrew > .5) row = 48.+step(.24,h)+step(.5,h);
     vec3 origin = vec3(0.,1.05-.18*uSit+lift,travel);
     vec3 toEye = isOrthographic ? vec3(viewMatrix[0].z,viewMatrix[1].z,viewMatrix[2].z) : normalize(cameraPosition-io-im*origin);
     vec3 local = transpose(im)*toEye;
     float angle = atan(local.x/scale,local.z/span)-turn*(h<.21 && aim>=0. ? 1. : mix(.47,.24,uSit))+reverse;
-    float col = mod(floor(angle*1.27323954+.5),8.) + 8.*step(.49,toEye.y);
-    vCell = (vec2(col,row)+uv)/vec2(16.,50.);
+    float bank=toEye.y>=.49 ? 8. : 16.*step(.5,fract(h*43.27));
+    float col=mod(floor(angle*1.27323954+.5),8.)+bank;
+    vCell = (vec2(col,row)+uv)/vec2(24.,51.);
     vRight = normalize(vec3(toEye.z,0.,-toEye.x)+vec3(1e-6,0.,0.));
     vUp = cross(toEye,vRight);
     float sway=.027*sin(.34*beat)+.03*sin(turn)+.026*cheer*sin(beat);
@@ -8092,8 +8163,8 @@ const FACADE_GLSL = `vec2 F = vFac.xy; float roof = vFac.z, sd = vSeed, top = vF
   vec2 cg = vec2(F.x / bw, F.y / fh), id = floor(cg), f = fract(cg), fwc = fwidth(cg);
   float aa = 1. - smoothstep(.15, .45, max(fwc.x, fwc.y));                         // fine pattern detail fades with distance
   float crown = step(top - .9, F.y), shop = ((STYLE == 2 && abs(mod(floor(top * 10. + .5), 10.) - 7.) > .5) || (STYLE == 1 && mod(floor(top * 10. + .5), 2.) > .5)) && F.y < fh * 1.15 ? 1. : 0.;   // a block whose height ends in .7 m is a tower's upper tier: no shops
-  vec2 wsz = shop > .5 ? vec2(.86, .74) : STYLE == 0 ? vec2(.94, .78) : STYLE == 1 ? vec2(.42, .56) : STYLE == 2 ? vec2(.44, .6) : vec2(.86, .6);
-  float wc = STYLE == 0 ? .5 : .52;
+  vec2 wsz = shop > .5 ? vec2(.86, .74) : STYLE == 0 ? vec2(.94, .78) : STYLE == 1 ? vec2(.42, .56) : STYLE == 2 ? vec2(.44, .6) : vec2(sd>.32?.92:.78,.82);
+  float wc = STYLE == 0 ? .5 : STYLE == 3 ? .43 : .52;
   vec3 Nw = normalize((vec4(vNormal, 0.) * viewMatrix).xyz), Vw = normalize(cameraPosition - vWorld), Tw = normalize(cross(vec3(0., 1., 0.), Nw) + vec3(1e-5));
   float NdV = max(dot(Vw, Nw), 0.), trans = 1. - (.04 + .96 * pow(1. - NdV, 5.));   // what the glass lets through rather than reflects
   vec3 dr = vec3(-dot(Vw, Tw), -Vw.y, max(NdV, .05));                             // the view ray, into the wall
@@ -8116,9 +8187,9 @@ const FACADE_GLSL = `vec2 F = vFac.xy; float roof = vFac.z, sd = vSeed, top = vF
     float win = (1. - step(0., max(d.x, d.y))) * (1. - crown) * (1. - roof);
     // Windows sit in the wall (25 cm in a house, 12 in a curtain wall): the glass is looked up off along the view, so
     // the jambs, sill and head show inside the opening and the glass slides behind them as you pass.
-    float rv = STYLE == 0 ? .12 : .25; vec2 g2 = vec2((F.x - vt.x * rv) / bw, (F.y - vt.y * rv) / fh), f2 = fract(g2);
+    float rv = STYLE == 0 ? .12 : STYLE == 3 ? .18 : .25; vec2 g2 = vec2((F.x - vt.x * rv) / bw, (F.y - vt.y * rv) / fh), f2 = fract(g2);
     vec2 d2 = abs(f2 - vec2(.5, wc)) - wsz * .5;
-    float frameW = STYLE == 0 ? .04 : .07, inner = (1. - step(-frameW, max(d2.x, d2.y))) * (1. - step(-frameW, max(d.x, d.y))) * win;
+    float frameW = STYLE == 0 ? .04 : STYLE == 3 ? .023 : .07, inner = (1. - step(-frameW, max(d2.x, d2.y))) * (1. - step(-frameW, max(d.x, d.y))) * win;
     float reveal = win * (1. - step(-frameW, max(d.x, d.y))) * (1. - inner);
     vec3 wall = wall0 * (1. + grit(vec2(vWorld.x + vWorld.z, vWorld.y), 3.2, .06));
     float streak = (1. - smoothstep(0., .5, abs(f.x - .5) - wsz.x * .5)) * step(f.y, wc - wsz.y * .5) * (1. - shop);   // grime washed down under each sill
@@ -8144,6 +8215,22 @@ const FACADE_GLSL = `vec2 F = vFac.xy; float roof = vFac.z, sd = vSeed, top = vF
     if (STYLE == 0) facN = normalize(Nw + (Tw * (hp - .5) + vec3(0., hq - .5, 0.)) * .06 * aa * win);   // no two panes quite flat: the sky breaks up pane by pane
   }
   if (roof > .5) col = STYLE == 1 ? vec3(.46, .2, .12) : vec3(.3, .3, .29) * (.8 + .4 * fbm(vWorld.xz / 4.));   // under the tiles, or a flat roof
+  if(STYLE==3 && crown<.5 && roof<.5) {
+    float tenant=hashp(floor(cg*vec2(.5,1.))+sd*83.);
+    float depth=.77*smoothstep(.47,.95,.58*tenant+.42*hashp(id+sd*157.));
+    vec2 screen=cg-vt*.029, behind=cg-vt*.06;
+    float covered=fpulse(screen.x-.06,.88,fwc.x)*fpulse(screen.y-.84+depth,depth,fwc.y)*glassAmt*aa;
+    float slat=fpulse(screen.y*44.,.27,fwc.y*44.);
+    vec3 linen=mix(vec3(.78,.73,.62),vec3(.32,.43,.43),step(.79,tenant));
+    float frame=max(fpulse(behind.x-.488,.024,fwc.x),fpulse(behind.y-.754,.018,fwc.y)*step(.46,sd))*glassAmt*aa;
+    float pier=fpulse(cg.x*.5+.02,.04,fwc.x*.5), belt=fpulse(cg.y+.073,.068,fwc.y);
+    col+=mix(vec3(.024,.047,.061),vec3(.067,.054,.039),step(.72,sd))*(.37+.54*tenant)*glassAmt;
+    col=mix(col,sd>.57?wall0*.84:vec3(.052,.056,.061),frame);
+    col=mix(col,linen*(.77-.23*slat),covered)*(1.-.19*pier-(sd>.66?.61:.32)*belt);
+    glassAmt*=(1.-covered)*(1.-frame);
+    facEm*=(1.-covered)*(1.-frame);
+    facAO*=1.-.22*pier-.3*belt;
+  }
   // Scanned bays (houses and blocks): front-on path-traced bakes of a photo-scanned apartment facade kit (CC0, Poly
   // Haven), 3 m bays and storeys. Each building has a window type and a rhythm: every second, third or fourth bay takes
   // a second type; the ground floor has doors and windows where there's no shop. Plaster takes the
@@ -12266,10 +12353,38 @@ function* buildScenery(T, details) {   // yields between its biggest parts: a fr
     const stride = rows + 1, vertices = stride * (coast ? A + 1 : A);
     const pos = new Float32Array(3 * vertices), col = new Float32Array(pos.length), idx = new Uint16Array(6 * A * rows);
     const ph = [0, 1, 2, 3, 4].map(() => r() * TAU), c = new THREE.Color(), other = new THREE.Color();
+    // Close the divide on the same saddle. A sharp summit can have
+    // a broad shoulder on one side and a much steeper drop on the other.
+    // Sample this outline once per radial strip, then let the gullies
+    // and snow line follow the underlying rock.
+    function mountainProfile() {
+      const roll=rng(Math.floor(seedOff*1e6));
+      const spans=[], n=10+Math.floor(roll()*6);
+      let total=0;
+      for(let i=0;i<n;i++){
+        const width=.67+.86*roll();
+        spans.push({start:total,width,pass:.46+.28*roll(),height:.93+.22*roll(),
+          crown:.31+.38*roll(),west:.81+1.15*roll(),east:.83+1.26*roll(),offset:roll()*.18-.09});
+        total+=width;
+      }
+      const phase=roll()*total;
+      return a=>{
+        const t=(phase+a/A*total)%total;
+        let i=0;
+        while(i+1<n && t>=spans[i+1].start) i++;
+        const v=spans[i], u=(t-v.start)/v.width, left=u<v.crown;
+        const saddle=left?v:spans[(i+1)%n];
+        const d=left?1-u/v.crown:(u-v.crown)/(1-v.crown);
+        const slope=Math.pow(d,left?v.west:v.east);
+        return {height:lerp(v.height,saddle.pass,slope),drift:v.offset*(1-d)};
+      };
+    }
+    const highDivide=alpine?mountainProfile():null;
     const near = desert ? 38 : alpine ? 19 : 0, mid = desert ? 61 : alpine ? 47 : 30;
     T.stage.push(() => { HILL.uSnow.value = H.snow || 1e9; HAZE_D.value = H.air || 4500; });
     for (let a = 0; a < (coast ? A + 1 : A); a++) {
       if (a && !(a % 24)) yield;
+      const divide=highDivide?.(a);
       const an = coast ? sea.a + Math.PI * (.5 + a / A) : TAU * a / A;
       const dx = Math.cos(an), dz = Math.sin(an);
       // The town runs up to 2,600 m inland plus 210 m of shoreline bends,
@@ -12314,7 +12429,8 @@ function* buildScenery(T, details) {   // yields between its biggest parts: a fr
             const cut = 1 - Math.abs(2 * vn2(4.8*q + branch, 4.8*rZ - spur) - 1);
             const ridge = ridged2(1780*q, 1780*rZ);
             const trough = smooth(.13, .95, Math.abs(Math.sin(reach + .16 * (spur - .5))));
-            const roll = .5 + .084 * Math.sin(4 * an + ph[band]) + .094 * (spur - .5);
+            const roll = .5 + .084 * Math.sin(4 * an + ph[band]) + .094 * (spur - .5)
+              + (divide && band===2 ? divide.drift : 0);
             const face = u - roll;
             const fall = 1 - Math.abs(face) / (face < 0 ? roll : 1 - roll);
             const rise = fall * (.7 + .3 * fall);
@@ -12341,7 +12457,7 @@ function* buildScenery(T, details) {   // yields between its biggest parts: a fr
             } else {
               // A lower broken tree line leaves the upland pastures visible.
               const lift = band === 0 ? 328 * (.1 + .9 * trough) :
-                band === 1 ? H.h[0] * (.29 + .71 * trough) : H.h[1] * (.56 + .44 * trough);
+                band === 1 ? H.h[0] * (.29 + .71 * trough) : H.h[1] * (.68 + .36 * trough);
               // The divide runs across the valley, with rock fins tapering
               // downhill. Keep the saddles below the snow line.
               const across=11.46+.43*branch+.21*face;
@@ -12357,7 +12473,9 @@ function* buildScenery(T, details) {   // yields between its biggest parts: a fr
                 const ribs=Math.abs(2*vn2(dx*71+face*5+fold,dz*71+face*3+branch)-1);
                 cutRock=(.083*(cleft-.36)+.034*(ribs-.34))*(.47+.56*fin);
               }
-              h = lift * rise * (band ? .203+.812*relief+.056*fin*rise+cutRock : relief);
+              const rock=.203+.812*relief+.056*fin*rise+cutRock;
+              const divideHeight=band===2 ? .7*divide.height+.3*rock+.04*(fin-.5)+.63*cutRock : rock;
+              h=lift*rise*(band ? divideHeight : relief);
               c.setHex(H.cols[1]).lerp(other.setHex(H.cols[0]), smooth(.29, .76, spur + .25 * (gully - .5)));
               c.lerp(other.setHex(0x77736c), smooth(H.snow * .54, H.snow * .8, h))
                .lerp(other.setHex(0xf2f5f8), smooth(H.snow * .95, H.snow * 1.1, h));
