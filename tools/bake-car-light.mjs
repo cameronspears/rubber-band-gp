@@ -7,7 +7,8 @@ const source=game(),path=name=>new URL('../lib/'+name,import.meta.url);
 const text=[
   source.pick(/^const (TAU|clamp|lerp|smooth|angDiff|RIM_R) /),
   readFileSync(path('helmet.js'),'utf8'),
-  source.grab('const CARDIM =','// Helmet paint, shared'),
+  readFileSync(path('cockpit.js'),'utf8'),
+  source.grab('const Pod = cockpitGeometry()', '// Helmet paint, shared'),
   source.grab('const wheelGeo =','// The car reflects the sky above'),
   readFileSync(path('native-contact.js'),'utf8')
 ].join('\n');

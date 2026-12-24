@@ -348,7 +348,18 @@ Press **C** to switch between **Chase** and **Visor**. On a phone, tap the camer
 
 **Chase** follows your car from behind. As you speed up, the view widens and the camera shakes and tilts slightly.
 
-[Visor](https://cameronspears.github.io/rubber-band-gp/?visor#m-204) puts the camera between the driver’s eyes. The driver can turn the wheel half a turn each way. Hit a kerb with one front tire and the wheel kicks before the sleeve catches up.
+[Visor](https://cameronspears.github.io/rubber-band-gp/?visor#m-204) puts the camera beside the driver’s right eye. The driver looks into the bend as you turn. When a front tire hits a kerb, the steering wheel jumps before the helmet follows.
+
+We tested the old and new Visor cameras on the same 113-second drive around M-204 at sunset. In fast corners, we compared the direction the camera faced with the direction to the car’s position one second later. The average angle between them fell from 6.98° to 1.08°.
+
+At 63 seconds, the car clipped a kerb. With the new camera, the steering wheel bounced 5.5 times as far on screen and the view tilted 70% less. [Compare the measurements frame by frame](visor-motion.csv).
+
+<details>
+<summary>How we measured it</summary>
+
+We sampled 60 times a second. We counted turns at 80 km/h or faster with sideways acceleration above 10 m/s². To isolate the jolt, we compared each reading with the average of the readings 50 milliseconds before and after it. We included the first 200 milliseconds after the tires left the kerb.
+
+</details>
 
 Stop the car and drag to look around in either view. Let go to face forward again.
 
@@ -385,7 +396,7 @@ Tried and dropped: a lens that bows lines outwards at speed. It squeezes the edg
 
 #### How the driver steers
 
-As one hand rises, the driver turns at the waist and lifts that shoulder and elbow. The other arm bends to pull the wheel down. When you flick the stick the other way, the front tires respond right away. The hands take a moment to follow.
+The driver can turn the wheel half a turn each way. As one hand rises, the driver turns at the waist and lifts that shoulder and elbow. The other arm bends to pull the wheel down. When you flick the stick the other way, the front tires respond right away. The hands take a moment to follow.
 
 ![A cutaway shows the driver reaching across the wheel with one arm and pulling down with the other.](driver-motion.jpg)
 

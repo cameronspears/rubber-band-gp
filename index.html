@@ -3156,8 +3156,11 @@ post.linQuad = new THREE.FullScreenQuad(new THREE.ShaderMaterial({
 // Both full-screen passes need last frame's position. Only pixels tagged
 // as cars need a model transform. Test from the last rival back to preserve
 // the original winner when two cars are inside the same four-metre radius.
-const MOTION_GLSL = `vec3 previousPoint(vec3 p, float car, bool mine, out bool known) {
+const MOTION_GLSL = `uniform vec4 hub;
+uniform mat4 rackDelta;
+vec3 previousPoint(vec3 p, float car, bool mine, out bool known) {
   known = true;
+  if (hub.w > 0. && distance(p,hub.xyz) < hub.w) return (rackDelta * vec4(p,1.)).xyz;
   if (car <= .5) return p;
   if (mine) return (carDelta * vec4(p,1.)).xyz;
   for (int i=${OTHER_CARS}-1; i>=0; --i) {
@@ -3226,6 +3229,16 @@ function relativeMotion(delta, centre, previous, now) {
   centre.setFromMatrixPosition(now).applyMatrix4(cam.matrixWorldInverse);
   delta.multiplyMatrices(cam.matrixWorldInverse, previous).multiply(post.inv.copy(now).invert()).multiply(cam.matrixWorld);
   previous.copy(now);
+}
+// The steering wheel, its display and the driver's fingers rotate together.
+// A sphere around the hub covers the grips but stops short of the coaming.
+// Both the history lookup and shutter must follow that same rotation.
+const rack = { prev: new THREE.Matrix4(), delta: new THREE.Matrix4(), centre: new THREE.Vector3(), hub: new THREE.Vector4(0,0,0,0) };
+function steeringMotion() {
+  rack.hub.w = 0;
+  if (!car || !race || !carMesh || carMesh.userData.head.visible) return;
+  relativeMotion(rack.delta, rack.centre, rack.prev, steering.matrixWorld);
+  rack.hub.set(rack.centre.x, rack.centre.y, rack.centre.z, .177);
 }
 post.taaMat = new THREE.ShaderMaterial({
   uniforms: { tColor: { value: post.rt.texture }, tHist: { value: null }, tDepth: { value: post.rt.depthTexture }, logF: { value: DEPTH_K }, pInv: { value: new THREE.Vector2(1, 1) }, dRes: { value: new THREE.Vector2(1, 1) },
@@ -3339,6 +3352,24 @@ const finishFilm = film && new THREE.FullScreenQuad(new THREE.ShaderMaterial({
       gl_FragColor = vec4(grain(texture2D(tFilm, uv).rgb), 1.);
     }`
 }));
+// The shield sits in front of the lens. A second image of bright sources
+// reflects between its surfaces. Read it from the existing glare pyramid,
+// so it follows the sky, paint and shift lights even in a tunnel.
+function visorGlass(gpu) {
+  const f = gpu ? 'let' : 'float', v = gpu ? 'let' : 'vec3', rgb = gpu ? 'vec3f' : 'vec3';
+  return `${gpu ? 'fn shield(light:vec3f,p:vec2f,echo:vec3f)->vec3f' : 'vec3 shield(vec3 light, vec2 p, vec3 echo)'} {
+    ${f} side = p.x*p.x;
+    ${f} edge = .62*side + .38*p.y*p.y;
+    ${v} coat = ${rgb}(.97, .985, 1.) - ${rgb}(.32, .28, .24)*edge*edge;
+    ${v} reflected = max(echo - .32, ${rgb}(0.));
+    ${v} glass = light*coat + reflected/(1. + reflected*.45)*(.022 + .035*edge);
+    // The near edge of the opening is well outside the focal plane.
+    ${f} brow = p.y + (.11 + .055*side)*side + .024*p.x;
+    ${f} chin = -p.y + .22*side*side;
+    ${f} seal = smoothstep(.86,1.015,brow) + smoothstep(.98,1.23,chin);
+    return mix(glass, ${rgb}(.0024,.0019,.0022), seal);
+  }`;
+}
 post.mat = new THREE.ShaderMaterial({
   uniforms: { iris: { value:null }, filmSize, trim, tColor: { value: null }, tGlare: { value: post.glare.texture }, tDepth: { value: post.rt.depthTexture }, tAO: { value: post.ao.texture }, res: { value: new THREE.Vector2(1, 1) }, dRes: { value: new THREE.Vector2(1, 1) }, sharp: { value: 1 }, background: { value: 0 }, focus: { value: 1000 }, aperture: { value: 0 }, seed: filmSeed, jitN: { value: new THREE.Vector2() }, logF: { value: DEPTH_K }, pInv: { value: new THREE.Vector2(1, 1) }, exposure: { value: LIGHT.exposure },
     coastRace: { value: 0 }, prevVP: { value: new THREE.Matrix4() }, shutter: { value: 0 }, disk: { value: lensTaps },
@@ -3353,6 +3384,7 @@ post.mat = new THREE.ShaderMaterial({
     ${GRAIN}
     uniform vec4 disk[48];
     ${MOTION_GLSL}
+    ${visorGlass(false)}
     vec4 tex0(vec2 u) { return textureLod(tColor, u, 0.); }
     vec4 streakTap(vec2 at, float car) {
       vec4 t = tex0(at);
@@ -3529,6 +3561,10 @@ post.mat = new THREE.ShaderMaterial({
       }
       float glow = visor ? mix(.024,.033,night) : .049;
       c = mix(c,glare,glow)*ev;
+      if (visor) {
+        vec2 echo = uv + vec2(.031,-.047)*(uv-.5) + vec2(.006,-.018);
+        c = shield(c, 2.*screen-1., textureLod(tGlare,echo,1.4).rgb*ev);
+      }
       float peak = max(c.r, max(c.g, c.b));
       // A shoulder on highlights retains their colour up to the hottest cores.
       // Suppress the orange cast of dim neutrals in backlit rubber and asphalt.
@@ -3544,6 +3580,10 @@ post.mat = new THREE.ShaderMaterial({
   depthTest: false, depthWrite: false,
 });
 post.quad = new THREE.FullScreenQuad(post.mat);
+for (const pass of [post.mat, post.taaMat]) {
+  pass.uniforms.hub = { value: rack.hub };
+  pass.uniforms.rackDelta = { value: rack.delta };
+}
 post.mat.uniforms.rivDelta = post.taaMat.uniforms.rivDelta; post.mat.uniforms.rivPos = post.taaMat.uniforms.rivPos;   // one copy of every rival's motion, read by both passes
 // The harbour's mirror (see REFL): the game camera reflected in the water's plane, a proper rotation (so faces keep
 // their winding), rendering layer 1 at half size. The sun's shadow map is reused, not redrawn for it.
@@ -3756,12 +3796,7 @@ function drawFrame() {
     // Keep the driver's own visor out of the lens, including during a
     // stationary look back. Replays and external shots still see the lid.
     if (c === car) ud.head.visible = !(camMode === 'Visor' && phaseIs('racing','countdown','paused') && cam.position.distanceToSquared(m.position)<1.6);
-    if(c===car && ud.halo){
-      const {index,solid,stereo,hidden}=ud.halo;
-      if(ud.halo.brow)ud.halo.brow.visible=!ud.head.visible;
-      stereo.visible=!ud.head.visible && !Pod.solid;
-      ud.shell.material[index]=stereo.visible?hidden:solid;
-    }
+    if (c === car && ud.brow) ud.brow.visible = !ud.head.visible;
     const far = +(cam.position.distanceToSquared(m.position) > 2025);
     if (ud.far === far) continue;
     ud.far = far;
@@ -3810,6 +3845,7 @@ function drawFrame() {
   renderer.setRenderTarget(post.ao); post.aoQuad.render(renderer);
   // Motion blur needs last frame's camera. A cut (new camera, respawn, rewind) is not motion: skip that frame.
   const U = post.mat.uniforms, moved = cam.position.distanceTo(post.lastPos);
+  steeringMotion();
   U.coastRace.value = (GROUND.uSea.value || WATER.on.value) && adaptiveRace() && gov.pr === gov.min ? 1 : 0;
   U.prevVP.value.multiplyMatrices(previousVP, cam.matrixWorld);
   const cut = post.cut || moved > 8; post.cut = false;   // 345 km/h at 20 fps is under 5 m a frame; a camera change is more
@@ -11959,7 +11995,7 @@ function makeCar(color) {
   }
   const lamp = new THREE.MeshBasicMaterial({ color: 0x3a0806 }), mats = { ...carMats, ...paintCache.get(color), lamp };
   const mesh = b => {
-    const m = new THREE.Mesh(b.geo, b.keys.map(k => mats[k==='pillar'?'pod':k]));
+    const m = new THREE.Mesh(b.geo, b.keys.map(k => mats[k]));
     // A wheel's tread, lettering, rim and cover all cast the same opaque two-sided shadow.
     // One material draws the entire index buffer. Keep separate groups for mixed sides (e.g. the lamp).
     if (m.material.length > 1 && m.material.every(a => a.shadowSide === THREE.DoubleSide && !a.alphaTest && !a.displacementMap)) {
@@ -16604,19 +16640,12 @@ function startRace() {
   if (!carMesh) { carMesh = prep.player || makeCar(track.color); prep.player = null; scene.add(carMesh); }
   carMesh.userData.body.add(steering,steering.userData.legs);
   const cockpit=carMesh.userData;
-  if(!cockpit.halo){
-    const index=carGeo.keys.indexOf('pillar'), solid=cockpit.shell.material[index];
-    const stereo=Pod.focus(track.color), hidden=new THREE.MeshBasicMaterial({visible:false});
-    cockpit.body.add(stereo);
-    const brow=Pod.close?Pod.brow():null;
-    if(brow)cockpit.body.add(brow);
-    cockpit.halo={index,solid,stereo,hidden,brow};
-  }
+  if (Pod.close && !cockpit.brow) cockpit.body.add(cockpit.brow = Pod.brow());
   CAR_AO.finish?.();   // a direct race start may have skipped the warm-up
   resetSkids(); hist = []; REC.f = [];
   waterTexture(track);
   race.guide = line; resetLine();
-  for (const c of race.cars) Object.assign(c, { frontSpin: 0, frontYaw: 0, rearYaw: 0, treadRun: 0, dive: 0, pitchR: c.pitch, heave: 0, roll: 0, lean: 0, nod: 0, gaze: 0 });
+  for (const c of race.cars) Object.assign(c, { frontSpin: 0, frontYaw: 0, rearYaw: 0, treadRun: 0, dive: 0, pitchR: c.pitch, heave: 0, roll: 0, lean: 0, nod: 0, gaze: 0, ride: 0 });
   race.animate = advanceMotion;
   race.resetView = resetMotion;
   const saved = store.get(lapKey()) || {};
@@ -16812,7 +16841,7 @@ function finishRace() {
 // every car back where it was.
 // Spray depends on the film at the tyre and whether it was still on the road.
 // Angles are unwrapped. A fast tyre turns more than once between samples.
-const MOTION_KEYS = ['spin', 'frontSpin', 'frontYaw', 'rearYaw', 'treadRun', 'dive', 'pitchR', 'heave', 'roll', 'lean', 'nod', 'gaze'];
+const MOTION_KEYS = ['spin', 'frontSpin', 'frontYaw', 'rearYaw', 'treadRun', 'dive', 'pitchR', 'heave', 'roll', 'lean', 'nod', 'gaze', 'ride'];
 const REC_KEYS = ['x', 'y', 'z', 'h', 'pitch', 'vx', 'vy', 'steer', 'ax', 'ay', 'axr', 'kv', 'rpm', 'crank', 'flare', 'thr', 'pull', 'idx', 'wet', 'lat', 'shiftT', 'blipT', 'slip', 'ws', 'r', 'aq', 'aqR', 'wetFront', 'tow', 'wakeLoss', 'paddleL', 'paddleR', 'biasStep', 'biasOffset', 'biasRoll', 'biasReach', 'roadRoll', 'roadTwist', 'soil', 'gravelYaw', 'floorDrag', ...SINK, ...PICKUP, ...CRUMBS, ...MOTION_KEYS];
 const REC_SOUND = ['abs', 'bp', 'wetSide'];
 const REC = { f: [], hz: 30, K: REC_KEYS.length, shift: REC_KEYS.indexOf('shiftT'), blip: REC_KEYS.indexOf('blipT') };
@@ -17061,24 +17090,32 @@ function carView(c) {
   for (const key of MOTION_KEYS) view[key] = lerp(p[key], c[key], k);
   return view;
 }
-function chasePose(dt, snap) {
-  if (camMode === 'Visor') {
-    const {body, head} = carMesh.userData;
-    body.updateWorldMatrix(true, false);
-    const pos = Pod.eye.clone();
-    const look = new THREE.Vector3(1, -Pod.down, 0), up = new THREE.Vector3(Pod.down, 1, 0);
-    if (!reducedMotion) {
-      pos.sub(head.position).applyQuaternion(head.quaternion).add(head.position);
-      // The eyes stabilize pitch and roll while tracking the apex.
-      const r = head.rotation, gaze = new THREE.Euler(.36*r.x, r.y, .32*r.z, 'YXZ');
-      look.applyEuler(gaze); up.applyEuler(gaze);
-    }
-    pos.applyMatrix4(body.matrixWorld);
-    look.transformDirection(body.matrixWorld);
-    up.transformDirection(body.matrixWorld);
-    const fov = Math.min(115, Math.max(Pod.fov, Math.atan(.72/cam.aspect)*360/Math.PI));
-    return { pos, look: look.multiplyScalar(35).add(pos), up, fov, rush: 0, shutter: .34 };
+function visorPose() {
+  const {frame, body, head} = carMesh.userData;
+  body.updateWorldMatrix(true, false);
+  const pos = Pod.eye.clone(), look = new THREE.Vector3(1, -Pod.down, 0), up = new THREE.Vector3(Pod.down, 1, 0);
+  if (!reducedMotion) {
+    const c = carView(car), r = head.rotation;
+    pos.sub(head.position).applyQuaternion(head.quaternion).add(head.position);
+    // The tub comes up under the driver. Keep the delayed part of the
+    // seat travel in the helmet and let the wheel take the first hit.
+    const travel = body.position.y + pos.x * body.rotation.z - pos.z * body.rotation.x;
+    pos.y += clamp(c.ride - travel, -.022, .022);
+    // Follow the slope through the suspension. The neck takes most of
+    // the sudden pitch and roll before they can throw the exit off screen.
+    const tilt = c.pitchR - c.pitch;
+    const gaze = new THREE.Euler(.27*r.x + .14*body.rotation.x, r.y,
+      .22*r.z + tilt + .12*(body.rotation.z - tilt), 'ZXY');
+    look.applyEuler(gaze); up.applyEuler(gaze);
   }
+  pos.applyMatrix4(body.matrixWorld);
+  look.transformDirection(frame.matrixWorld);
+  up.transformDirection(frame.matrixWorld);
+  const fov = Math.min(115, Math.max(Pod.fov, Math.atan(.72/cam.aspect)*360/Math.PI));
+  return { pos, look: look.multiplyScalar(35).add(pos), up, fov, barrel: .42/(1+cam.aspect*cam.aspect), shutter: .44 };
+}
+function chasePose(dt, snap) {
+  if (camMode === 'Visor') return visorPose();
   const c = carView(car), L = camLag, S = CAM_SPRING;
   const slip = c.vx > 0 ? Math.atan2(c.vy, c.vx) : 0;
   // Follow the slide at speed. Ease back behind the car as it slows.
@@ -18426,7 +18463,7 @@ function frame(now) {
 function resetMotion(c) {
   c.poseCut = true;
   c.dive = c.diveV = c.heave = c.heaveV = c.roll = c.rollV = c.pitchV = 0;
-  c.lean = c.nod = c.gaze = 0;
+  c.lean = c.nod = c.gaze = c.ride = 0;
   c.pitchR = c.pitch;
   if (c === car) {
     resetLine(); skidLast.length = 0;
@@ -18435,6 +18472,20 @@ function resetMotion(c) {
     kbSteer = input.shift = 0; shiftQ = null;
     stopFeel();
   }
+}
+function driverLook(c) {
+  const wheel = -(c.steer || 0) * HEAD.look;
+  if (c !== car || c.vx < 5) return wheel;
+  // Read the bend ahead, independently of the driving line and assists.
+  // Interpolate between track samples so the gaze moves continuously.
+  const i = c.idx, ahead = (c.along + clamp(.83*c.vx, 12, 65)) / track.ds;
+  const n = Math.floor(ahead), j = (i+n)%track.M, k = (j+1)%track.M;
+  const x = lerp(track.TX[j], track.TX[k], ahead-n), z = lerp(track.TZ[j], track.TZ[k], ahead-n);
+  const ch = Math.cos(c.h), sh = Math.sin(c.h);
+  const turn = ch*z - sh*x, facing = ch*x + sh*z;
+  const followRoad = smooth(.45,.85,facing) * (1-smooth(.06,.22,Math.abs(c.vy/c.vx)));
+  const yaw = lerp(.44*c.r, .24*c.r + .24*turn, followRoad);
+  return lerp(wheel, -clamp(yaw, -.225, .225), smooth(5,20,c.vx));
 }
 // Keep the suspension, driver and wheels on the same fixed clock as the
 // chassis. Rewind snapshots already save these values and spring velocities.
@@ -18455,7 +18506,8 @@ function advanceMotion(dt) {
     bodyFeel(c, c, dt);
     c.lean = lerp(c.lean, clamp(-(c.ay || 0) * HEAD.lean, -.2, .2), k);
     c.nod = lerp(c.nod, clamp((c.axr ?? c.ax ?? 0) * HEAD.nod, -.14, .08), k);
-    c.gaze = lerp(c.gaze, -(c.steer || 0) * HEAD.look, k);
+    c.gaze = lerp(c.gaze, driverLook(c), k);
+    if (c === car) c.ride = lerp(c.ride, c.heave + HEAD.x*c.dive, 1 - Math.exp(-dt*15));
   }
   signsTick(track, dt);
   if (phase === 'racing') recordReplay();

@@ -36,17 +36,19 @@ The game rendered the [4K title picture](textures/grid-storm.webp) on the starti
 
 ## What's new
 
-The game now tries desktop lighting on your phone. If your browser can’t start WebGPU, you’ll still get the original lighting. Try [S-25 in a storm](https://cameronspears.github.io/rubber-band-gp/#s-25-storm). Tap **Standard race**, then **Race setup**. Set **Time of day** to **Night** and tap **Start race**. [Compare the lighting](docs/how-its-made.md#phone-lighting).
+[Drive M-204 in Visor view](https://cameronspears.github.io/rubber-band-gp/?visor#m-204) and choose **Sunset** in **Race setup**. As you steer, the view turns toward the end of the bend. Clip a kerb and the steering wheel kicks up while the road stays in sight. [See what changed](docs/how-its-made.md#speed-you-can-see).
+
+![The driver follows the pack into a right turn on M-204 at sunset](docs/visor.jpg)
+
+Press **C** to switch between **Chase** and **Visor**. On a phone, tap the camera beside Pause. You can keep your thumb on the gas.
 
 [Drive S-94 in Visor view](https://cameronspears.github.io/rubber-band-gp/?visor#s-94). Watch the driver’s wrists roll as the wheel turns. Both hands keep their grip. [See how the shoulders and elbows move](docs/how-its-made.md#how-the-driver-steers).
 
 Press **[** or **]** to adjust brake balance and watch the driver’s left thumb turn the dial. On a tight corner, watch the sleeves bunch up as the driver crosses their arms.
 
-![The driver grips the wheel on the starting grid at Kessington Speedway](docs/visor.jpg)
+The game now tries desktop lighting on your phone. If your browser can’t start WebGPU, you’ll still get the original lighting. Try [S-25 in a storm](https://cameronspears.github.io/rubber-band-gp/#s-25-storm). Tap **Standard race**, then **Race setup**. Set **Time of day** to **Night** and tap **Start race**. [Compare the lighting](docs/how-its-made.md#phone-lighting).
 
-Press **C** to switch between **Chase** and **Visor**. On a phone, tap the camera beside Pause. You can keep your thumb on the gas.
-
-Try [M-204](https://cameronspears.github.io/rubber-band-gp/#m-204) at sunset. In Visor, watch the wheel move as you ride the kerb. On S-1990, run wide into the gravel and look back for the grooves each tire cut. [See how gravel affects grip](docs/how-its-made.md#braking-you-can-see-and-hear).
+On S-1990, run wide into the gravel and look back for the grooves each tire cut. [See how gravel affects grip](docs/how-its-made.md#braking-you-can-see-and-hear).
 
 ## Race modes
 
