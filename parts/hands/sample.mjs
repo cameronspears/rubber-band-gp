@@ -6,26 +6,35 @@ const files=['lib/arms.js','lib/poses.js','lib/driver.js','lib/hardware.js']
 const src=files.map(f=>fs.readFileSync(f,'utf8')).join('\n')
 const {hardware,hand,arm,reference}=new Function('T','phase',src+`
 const hardware=wheelHardware(T)
-return {reference:[fittedHand.left.cloth.v,fittedHand.cloth.v],hardware,arm:driverArms(T,new T.Group()),hand:fitDriver(T,'clay')}`)(T,'racing')
+return {reference:[fittedHand.left.cloth,fittedHand.cloth],hardware,arm:driverArms(T,new T.Group()),hand:fitDriver(T,'clay')}`)(T,'racing')
 const {wheel,fingers,strip,selector,thumbwheel,update}=hardware
 wheel.add(fingers,strip,selector,thumbwheel)
 const write=(name,values)=>fs.writeFileSync(dir+'/'+name,Buffer.from(values.buffer))
 const positions=hand.palms.geometry.attributes.position.array
 const handCount=positions.length/6
-// Steering, brake load and road input must never pull the scan toward a cuff.
-const scans=reference.map(v=>new Int16Array(Uint8Array.from(atob(v),c=>c.charCodeAt(0)).buffer))
+// At rest the whole scan must match. In a turn the heel can roll
+// and knuckles can flex. Every point within 2 mm of a control stays put.
+const scans=reference.map(({v,d})=>({
+  scan:new Int16Array(Uint8Array.from(atob(v),c=>c.charCodeAt(0)).buffer),
+  gap:Uint8Array.from(atob(d),c=>c.charCodeAt(0))
+}))
 function checkGrip(deg){
   for(let i=0;i<positions.length;i++){
-    const scan=scans[i<positions.length/2?0:1]
+    const {scan,gap}=scans[i<positions.length/2?0:1]
+    const vertex=Math.floor((i%scan.length)/3)
+    if(deg && gap[vertex]===200 && (scan[3*vertex]<-2900 || scan[3*vertex+2]>14200))continue
     const sign=i<scan.length && i%3===2?-1:1
     if(positions[i]!==Math.fround(sign*scan[i%scan.length]*.00001))
-      throw Error('Hand changed shape at '+deg+' degrees, component '+i)
+      throw Error('Grip slipped at '+deg+' degrees, component '+i)
   }
 }
 const indices=hand.palms.geometry.index.array
 write('faces',Int32Array.from(indices.slice(indices.length/2),i=>i-handCount))
 const frameFile=fs.openSync(dir+'/motion','w')
 const sequence=[]
+arm.pose(0)
+const rest=arm.arms.map(({shoulder,elbow})=>[shoulder.y,elbow.y])
+const axis=new T.Vector3(1,0,0)
 for(let i=-18;i<=18;i++)sequence.push([10*i,0,0,0,0,0])
 for(let i=0;i<=32;i++)sequence.push([0,0,0,i/32,i/32,0])
 for(let i=-18;i<=18;i++)sequence.push([10*i,.98,Math.cos(i*.7),Math.abs(Math.cos(i*.39)),Math.abs(Math.sin(i*.34)),Math.round(i/5)])
@@ -36,7 +45,15 @@ for(const [deg,brake,bump,shift,reach,trim] of sequence){
   update(11300,{biasStep:trim,paddleL:shift,paddleR:shift,bp:brake,vx:64,gear:6},1)
   hand.pose(arm.arms,wheel.userData.pulls,reach,brake)
   if(!shift&&!reach)checkGrip(deg)
-  for(const {wrist,elbow,shoulder} of arm.arms){
+  if(Math.abs(deg)>=30 && Math.abs(deg)<=80){
+    const i=deg>0?0:1, high=arm.arms[i], low=arm.arms[1-i]
+    // Undo wheel rotation before comparing the joints with the seated pose.
+    const height=p=>p.clone().applyAxisAngle(axis,deg*Math.PI/180).y
+    if(high.flex>=low.flex || height(high.shoulder)<=rest[i][0] || height(high.elbow)<=rest[i][1])
+      throw Error('Reaching arm failed to lift and extend at '+deg+' degrees')
+  }
+  for(const {wrist,elbow,shoulder,axis:{h,f}} of arm.arms){
+    if(!(h.angleTo(f)<Math.PI/3))throw Error('Glove folds too far at '+deg+' degrees')
     if(!(Math.abs(wrist.distanceTo(elbow)-.252)<1e-7 && Math.abs(elbow.distanceTo(shoulder)-.286)<1e-7))
       throw Error('Arm length changed at '+deg+' degrees')
   }

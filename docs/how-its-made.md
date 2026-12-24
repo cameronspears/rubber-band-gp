@@ -350,12 +350,6 @@ Press **C** to switch between **Chase** and **Visor**. On a phone, tap the camer
 
 [Visor](https://cameronspears.github.io/rubber-band-gp/?visor#m-204) puts the camera between the driver’s eyes. The driver can turn the wheel half a turn each way. Hit a kerb with one front tire and the wheel kicks before the sleeve catches up.
 
-We used [Artec’s hand scan](https://www.artec3d.com/3d-models/hand) to shape the gloves. We shaped each rubber grip to fit the driver’s fingers. As you steer, the elbows and shoulders follow the wrists.
-
-The fingers pull the paddle 5 mm. The switch closes 25 milliseconds into the pull. The gearbox can delay a downshift to protect the engine. Run `node tools/gearbox-bench.mjs` to check the timing.
-
-Press **[** to move brake pressure toward the rear or **]** to move it forward. Watch the left thumb turn the control marked BAL. Each click moves one percentage point of the braking force between axles, up to four either way. Tire grip limits the actual change. MAP and DIF are for show.
-
 Stop the car and drag to look around in either view. Let go to face forward again.
 
 On WebGPU, the mirrors show nearby cars as simplified shapes. On WebGL, they show only the scenery.
@@ -388,6 +382,20 @@ An earlier test used a computer driver to record the car's height on screen and 
 | Camera height | 2.9 m | 3.3 m |
 
 Tried and dropped: a lens that bows lines outwards at speed. It squeezes the edges of the frame, which slows exactly the flow you read speed from. With reduced motion on, the lens stays fixed and there are no extra streaks or buffeting.
+
+#### How the driver steers
+
+As one hand rises, the driver turns at the waist and lifts that shoulder and elbow. The other arm bends to pull the wheel down. When you flick the stick the other way, the front tires respond right away. The hands take a moment to follow.
+
+![A cutaway shows the driver reaching across the wheel with one arm and pulling down with the other.](driver-motion.jpg)
+
+We used [Artec’s hand scan](https://www.artec3d.com/3d-models/hand) to shape the gloves. The heel of each hand rolls while the fingers hold the wheel. When the index finger pulls a paddle, the other fingers tighten their grip.
+
+Run [the grip test](../tools/hand-bench.mjs) with `node tools/hand-bench.mjs`. It checks both hands in 107 poses, including shifts and turns under braking.
+
+The fingers pull the paddle 5 mm. The switch closes 25 milliseconds into the pull. The gearbox can delay a downshift to protect the engine. Run `node tools/gearbox-bench.mjs` to check the timing.
+
+Press **[** to move brake pressure toward the rear or **]** to move it forward. Watch the left thumb turn the control marked BAL. Each click moves one percentage point of the braking force between axles, up to four either way. Tire grip limits the actual change. MAP and DIF are for show.
 
 ### Driving aids
 

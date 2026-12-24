@@ -11740,25 +11740,48 @@ function steeringRig() {
   for(let i=0;i<leftDye.count;i++)leftDye.setZ(i,0);
   // The knees sit opposite the pedals. Below the wheel the driver's
   // sleeves pass just above the thighs at full lock in either direction.
-  const leg=loft([[920,39,326,428,2,0],[869,49,335,464,2,0],
+  const leg=loft([[1250,35,293,371,2,0],[1165,36,292,380,2,0],
+    [1060,49,286,400,2,0],[983,50,298,415,2,0],[920,43,326,428,2,0],[869,49,335,464,2,0],
     [838,54,341,480,2,0],[813,55,343,485,2,0],[791,56,342,482,2,0],
     [779,56,340,477,2,0],[770,57,337,478,2,0],[754,57,330,470,2,0],
     [731,58,323,456,2,0],[709,58,310,449,2,0],[642,59,301,445,2,0],
-    [585,60,293,411,2,0],[506,61,288,376,2,0],[398,54,281,350,2,0]],20,2);
+    [585,60,293,411,2,0],[506,61,288,376,2,0],[442,64,286,371,2,0],
+    [394,65,285,383,2,0],[351,60,289,395,2,0],[316,48,301,390,2,0],
+    [295,32,316,377,2,0],[282,0,348,348,2,0]],32,3);
+  // Keep a narrow stitched edge on the outer panel. Follow one seam
+  // down each leg even where the thigh narrows into the knee.
+  const section=leg.skin.attributes.position;
+  const pattern=new THREE.BufferAttribute(new Float32Array(section.count*2),2);
+  for(let i=0;i<section.count;i+=32){
+    const y=section.getY(i), h=section.getY(i+8)-y, w=section.getZ(i);
+    for(let j=0;j<32;j++){
+      pattern.setX(i+j,j);
+      if(j>=2 && j<=4){
+        const angle=.5+.048*(j-3);
+        section.setXYZ(i+j,section.getX(i),y+h*Math.sin(angle),w*Math.cos(angle));
+      }
+    }
+  }
+  leg.skin.setAttribute('uv',pattern);
+  leg.skin.computeVertexNormals();
   const {geo:legPair}=bake([[leg.skin.translate(0,0,65),0xc31d25,true]]);
   legPair.scale(.001,.001,.001);
-  const thread=new THREE.Color(0xc31d25);
   const shadeLeg=new THREE.Float32BufferAttribute(new Float32Array(legPair.attributes.position.count*3),3);
-  for(let i=0;i<shadeLeg.count;i++)shadeLeg.setXYZ(i,thread.r,thread.g,thread.b);
   legPair.setAttribute('color',shadeLeg);
   const legs=wheel.userData.legs=new THREE.Mesh(legPair,fabric);
   const trousers=legs.geometry.attributes;
+  const thread=new THREE.Color();
   for(let i=0;i<trousers.position.count;i++){
     const x=trousers.position.getX(i), z=Math.abs(trousers.position.getZ(i))-.065;
+    const row=trousers.uv.getX(i);
     trousers.uv.setXY(i,clamp(.86+(x-.632)*.45,.76,.99),.5+3.9*z);
     // Less skylight reaches the folds under the shroud and seat.
     const light=.22+.78*smooth(.39,.48,trousers.position.getY(i))*(1-.68*smooth(.79,.891,x));
-    trousers.color.setXYZ(i,light*trousers.color.getX(i),light*trousers.color.getY(i),light*trousers.color.getZ(i));
+    const panel=(row<=2||row>=28) && x<.79;
+    const welt=row===3 && x<.78 && x>.435;
+    const knee=Math.abs(x-.812)+Math.abs(z)*.47<.056;
+    thread.setHex(welt?0xe6dacf:panel?0x481623:knee?0x921421:0xc31d25);
+    trousers.color.setXYZ(i,light*thread.r,light*thread.g,light*thread.b);
   }
   // The cockpit moves with the chassis during the shutter interval.
   const materials=new Set([fabric]);
@@ -11881,6 +11904,7 @@ function steeringRig() {
     moveHands(arms,pulls,reach,squeeze,roll);
   }
   let previous=-Infinity, filtered=0, angle, lastRoll, lastReach, lastLag, lastSqueeze, cloth=0;
+  let handwheel=0, target=0;
   wheel.userData.setRevs=(rpm,c,time=0)=>{
     // Recover the front right-minus-left height from roll and twist.
     // The axles are different widths. A rear-only bump must cancel.
@@ -11888,10 +11912,19 @@ function steeringRig() {
     const split=-4*trackF*(trackR*(c.roadRoll||0)+(c.roadTwist||0))/(trackF+trackR);
     const kick=wheel.userData.kick=clamp(split*1.55+(c.gravelYaw||0)*.000012,-.068,.068)*smooth(1,12,Math.abs(c.vx));
     // 10.5:1 on centre, a half-turn at either rack stop.
-    const rack=clamp(c.steer/.38,-1,1);
-    wheel.rotation.x=clamp((3.99-(3.99-Math.PI)*rack*rack)*rack+kick,-Math.PI,Math.PI);
-    // Sleeve inertia takes up the wrist twist after a bump.
     const dt=time-previous, reach=c.biasReach||0,roll=c.biasRoll||0;
+    const rack=clamp(c.steer/.38,-1,1);
+    const demand=(3.99-(3.99-Math.PI)*rack*rack)*rack;
+    // A stick can reverse in one frame. Limit only the driver's hand
+    // speed (17 rad/s), leaving tyre response and kerb impacts immediate.
+    if(dt>0 && dt<=.2){
+      const step=(demand-handwheel)*-Math.expm1(-dt/.021);
+      handwheel+=clamp(step,-17*dt,17*dt);
+      if(Math.abs(demand-handwheel)<1e-6)handwheel=demand;
+    }else if(dt!==0 || demand!==target)handwheel=demand;
+    target=demand;
+    wheel.rotation.x=clamp(handwheel+kick,-Math.PI,Math.PI);
+    // Sleeve inertia takes up the wrist twist after a bump.
     filtered=dt<0||dt>.2 ? kick : lerp(kick,filtered,Math.exp(-dt/.05));
     const lag=.6*(kick-filtered);
     // Integrate sleeve drag over the frame. Freeze on pause and reset on seeks.
