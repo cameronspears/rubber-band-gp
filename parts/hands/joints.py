@@ -1,8 +1,18 @@
 """Fit fixed-length digit centrelines to a posed, open-cuff hand. Dimensions are mm."""
+import json
 import numpy as np
 from scipy.optimize import minimize
 from scipy.spatial import cKDTree
 from trimesh.triangles import closest_point
+
+
+def hand_surfaces(root):
+    def read(name):
+        packed=(root/'lib'/(name+'.js')).read_text()
+        return json.loads(packed.split('=',1)[1].strip().rstrip(';'))
+    data=read('poses')
+    data['bare']=read('bare')['right']
+    return data
 
 
 def _inside(tri, point):
@@ -81,7 +91,6 @@ def fit_chain(points,faces,centers,radii,offsets):
 
 if __name__ == '__main__':
     import base64
-    import json
     from pathlib import Path
     from scipy.spatial.transform import Rotation
 
@@ -95,8 +104,7 @@ if __name__ == '__main__':
         mats.append(mats[parent]@m if parent>=0 else m)
     centers = [(mats[i]@np.r_[rig['head'][i],1])[:3] for i in (1,2,3)]
     centers.append((mats[3]@np.r_[rig['tail'][3],1])[:3])
-    packed = (here.parents[1]/'lib'/'poses.js').read_text()
-    data = json.loads(packed.split('=',1)[1].strip().rstrip(';'))
+    data = hand_surfaces(here.parents[1])
     faces = np.frombuffer(base64.b64decode(data['index']),'<u2').reshape(-1,3)
     points = np.frombuffer(base64.b64decode(data['bare']['v']),'<i2').reshape(-1,3)*.01
     print(fit_thumb(points,faces,centers))

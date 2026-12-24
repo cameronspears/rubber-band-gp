@@ -166,6 +166,10 @@ def bake():
         return dict(mount=np.r_[center,axis].tolist(),cloth=layer(cloth),bare=layer(bare))
     data=dict(index=encode(faces.astype('<u2')),uv=encode(np.rint(uv*65535).astype('<u2')),
               region=encode(region[mapping].astype('u1')),left=pack(*left),**pack(*right))
-    asset='// Hand by Artec Group inc., CC BY 3.0. Mirrored, simplified and articulated. See LICENSE.\nconst fittedHand='+json.dumps(data,separators=(',',':'))+';\n'
-    (d/'poses.js').write_text(asset)
+    # Only the hand inspection view needs the mesh under the gloves.
+    skin=dict(left=data['left'].pop('bare'),right=data.pop('bare'))
+    credit='// Hand by Artec Group inc., CC BY 3.0. Mirrored, simplified and articulated. See LICENSE.\n'
+    for file,name,payload in [('poses','fittedHand',data),('bare','bareHand',skin)]:
+        asset=credit+'const '+name+'='+json.dumps(payload,separators=(',',':'))+';\n'
+        (d/(file+'.js')).write_text(asset)
 bake()

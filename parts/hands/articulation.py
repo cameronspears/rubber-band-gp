@@ -3,7 +3,7 @@ import sys, json, base64, subprocess
 from pathlib import Path
 import numpy as np
 from scipy.spatial.transform import Rotation
-from joints import fit_chain, fit_thumb
+from joints import fit_chain, fit_thumb, hand_surfaces
 
 here=Path(__file__).resolve().parent
 root=here.parents[1]
@@ -69,7 +69,7 @@ def evaluate(rig,poses,idx,wt,positions):
 
 if __name__=='__main__':
     cache=Path(sys.argv[1])
-    data=json.loads((root/'lib/poses.js').read_text().split('=',1)[1].strip().rstrip(';'))
+    data=hand_surfaces(root)
     p=unpack(data['bare']['v'],'<i2').reshape(-1,3)*.01
     f=unpack(data['index'],'<u2').reshape(-1,3)
     rig=skeleton(json.loads((here/'Channels.json').read_text()),p,f)
@@ -111,7 +111,7 @@ if __name__=='__main__':
     out=root/'evidence/rest'
     (out/'articulation.json').write_text(json.dumps(rig,separators=(',',':')))
     template=(here/'pose.html').read_text().replace('../../textures/knit.webp','data:image/webp;base64,'+encode(np.fromfile(root/'textures/knit.webp',dtype='u1')))
-    for name in ('three.min','poses'):
+    for name in ('three.min','poses','bare'):
         template=template.replace(f'<script src="../../lib/{name}.js"></script>',
                                   '<script>'+(root/'lib'/(name+'.js')).read_text()+'</script>')
     (out/'pose.html').write_text(template.replace('/* JOINTS */','const rig='+json.dumps(rig)).replace('/* SOLVER */',(here/'rig.mjs').read_text().replace('export function','function')))

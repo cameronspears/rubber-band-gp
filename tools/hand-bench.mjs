@@ -30,8 +30,8 @@ const {steering:wheel}=run(THREE,[
   'const phase="racing";',
   source.html.includes('lib/wheel.js')?readFileSync(new URL('../lib/wheel.js',import.meta.url),'utf8'):'',
   existsSync(hands)&&source.html.includes('lib/hands.js')?readFileSync(hands,'utf8'):'',
-  source.grab('function steeringRig()', 'function makeCar(')
-].join('\n'),'steering');
+  source.grab('function steeringRig(', 'function makeCar(')
+].join('\n'),'steering: steering || steeringRig()');
 // The studio uses the same physical surfaces as the game. Export
 // positions in wheel space, before the steering column's tilt.
 if(hardware){

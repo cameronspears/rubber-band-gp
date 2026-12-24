@@ -22,7 +22,7 @@ SOFTWARE.
 
 Separate asset credit
 
-The driver hand surfaces in lib/poses.js, lib/hands.js and the glove textures derive
+The driver hand surfaces in lib/poses.js, lib/bare.js, lib/hands.js and the glove textures derive
 from "Hand" by Artec Group inc. https://www.artec3d.com/3d-models/hand
 The license supplied with the scan is Creative Commons Attribution 3.0
 Unported https://creativecommons.org/licenses/by/3.0/

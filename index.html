@@ -289,8 +289,8 @@ body.touch #help { display: none; }
   #startup path { stroke-dasharray: 32 68; animation: lap 1.6s linear infinite; }
   @keyframes lap { to { stroke-dashoffset: -100; } }
 }
-#pickCard[aria-busy=true] .stack { display: none; }
-#pickCard[aria-busy=true] #bandBar { visibility: hidden; }
+#startup:not([hidden]) + .stack { display: none; }
+#bandBar[inert] { visibility: hidden; }
 .raceMode {
   display: grid; grid-template-columns: 1fr auto; align-content: center; padding: 10px 20px; text-align: left;
   border-radius: var(--r-sm); background: var(--panel); border: 1px solid var(--border-strong);
@@ -475,7 +475,7 @@ body.touch #help { display: none; }
 
 <canvas id="c" aria-label="3D view of the rubber band and racetrack"></canvas>
 
-<section class="card" id="pickCard" aria-busy="true" aria-labelledby="pickTitle">
+<section class="card" id="pickCard" aria-labelledby="pickTitle">
   <div id="lobby">
     <h1 id="pickTitle" aria-label="Rubber Band GP">
       <svg aria-hidden="true" viewBox="-2 -3 602.1 221" fill="none" stroke-linejoin="round" stroke-width="29">
@@ -516,7 +516,7 @@ body.touch #help { display: none; }
       </svg>
     </h1>
     <p>Drop a band. Race the track it makes.</p>
-    <div id="startup" role="status">
+    <div id="startup" role="status" hidden>
       <svg viewBox="0 0 66 42" aria-hidden="true"><path id="loopPath" pathLength="100" d="M4 28Q1 20 14 14L44 4Q63 -1 62 11T48 21Q38 19 32 30T14 38Q6 36 4 28Z"/><use href="#loopPath" opacity=".25"/></svg>
       <span>Loading the grid…</span>
     </div>
@@ -525,7 +525,7 @@ body.touch #help { display: none; }
       <button class="raceMode" id="dropBtn"><span class="who">Standard race</span><span class="sub">Beat seven rivals to the finish.</span></button>
     </div>
   </div>
-  <div id="bandBar">
+  <div id="bandBar" inert>
     <div class="opts"><div class="opt" data-opt="size" data-label="Band size"></div></div>
     <div class="seg" id="sizeSeg" hidden>
       <button id="sz-s" data-size="s" aria-pressed="false"><b>Small</b><span>~3.1 km</span></button>
@@ -540,6 +540,85 @@ body.touch #help { display: none; }
     </div>
   </div>
 </section>
+
+<script>
+// A tap can arrive before the game script, especially on a shared track link.
+// Keep the selection and unlock sound inside that same gesture on iOS.
+const launch = { stage: 'loading' };
+const startup = document.querySelector('#startup');
+function openAudio(asyncOutput) {
+  if (navigator.audioSession) navigator.audioSession.type = 'playback';
+  const Context = window.AudioContext || window.webkitAudioContext;
+  const ac = asyncOutput ? new Context({ sinkId: { type: 'none' }, sampleRate: 48000 }) : new Context();
+  if (ac.state !== 'running') ac.resume().catch(() => {});
+  return ac;
+}
+function chooseRace(format, resume = false) {
+  if (launch.stage === 'ready') return drop(format);
+  if (launch.stage !== 'loading') return;
+  launch.stage = 'queued';
+  launch.format = format;
+  startup.hidden = false;
+  if (!resume) try { launch.ac = openAudio(!!window.AudioContext?.prototype.setSinkId); } catch {}
+}
+document.querySelector('#knockoutBtn').onclick = () => chooseRace('knockout');
+document.querySelector('#dropBtn').onclick = () => chooseRace('free');
+function startupError() {
+  if (launch.stage === 'failed') return;
+  launch.stage = 'failed';
+  launch.ac?.close().catch(() => {});
+  document.querySelector('#bandBar').setAttribute('inert', '');
+  startup.hidden = false;
+  startup.innerHTML = 'The game couldn’t start. <button class="btn">Retry</button>';
+  startup.querySelector('button').onclick = () => location.reload();
+}
+window.addEventListener('error', startupError);
+
+// A graphics fallback replaces this page. Consume the choice once so a
+// shared link or a later refresh still opens the normal menu.
+if (location.search.includes('resumeRace=')) {
+  const url = new URL(location.href), format = url.searchParams.get('resumeRace');
+  url.searchParams.delete('resumeRace');
+  history.replaceState(history.state, '', url);
+  if (format === 'free' || format === 'knockout') chooseRace(format, true);
+}
+function rendererChoice() {
+  const search = new URLSearchParams(location.search);
+  if (search.has('native') || search.has('webgpu')) return 'native';
+  if (search.has('webgl') || location.protocol === 'file:' || !navigator.gpu) return 'webgl';
+  return 'auto';
+}
+const renderPath = rendererChoice();
+const nativeMode = renderPath !== 'webgl';
+function loadScripts(names) {
+  return Promise.all(names.map(name => new Promise((resolve, reject) => {
+    const script = document.createElement('script');
+    script.src = 'lib/' + name + '.js';
+    script.fetchPriority = 'high';
+    script.onload = resolve;
+    script.onerror = () => reject(Error(script.src));
+    document.head.append(script);
+  })));
+}
+// Get the renderer and its lighting before the first venue queues tree atlases.
+if (nativeMode) {
+  const light = document.createElement('link');
+  light.rel = 'preload'; light.as = 'fetch'; light.crossOrigin = 'anonymous';
+  light.href = 'lib/car-light.bin';
+  document.head.append(light);
+}
+function prepareSuit() {
+  if (location.protocol === 'file:') return;
+  return new Promise(resolve => {
+    try {
+      const worker = new Worker('lib/arms.js');
+      worker.onmessage = e => resolve(e.data);
+      worker.onerror = e => { e.preventDefault(); worker.terminate(); resolve(); };
+    } catch { resolve(); }
+  });
+}
+const suitReady = prepareSuit();
+</script>
 
 <section class="card panel" id="featCard" aria-labelledby="featTitle" hidden>
   <div class="eyebrow">Featured tracks</div>
@@ -724,24 +803,20 @@ body.touch #help { display: none; }
   <div class="grp"><div class="col"><button id="tRew" aria-label="Rewind (hold)"><svg width="26" height="26" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 6 4 12l7 6zM20 6l-7 6 7 6z" fill="currentColor"/></svg></button></div><div class="col"><button id="tDown" class="sh" aria-label="Shift down">−</button><button id="tBrake">Brake</button></div><div class="col"><button id="tUp" class="sh" aria-label="Shift up">+</button><button id="tGas">Gas</button></div></div>
 </div>
 
-<script>
-function startupError() {
-  const status = document.querySelector('#startup');
-  status.innerHTML = 'The game couldn’t start. <button class="btn">Retry</button>';
-  status.querySelector('button').onclick = () => location.reload();
-}
-window.addEventListener('error', startupError);
-</script>
 <script src="lib/three.min.js"></script>
 <script src="lib/helmet.js"></script>
 <script src="lib/cockpit.js"></script>
 <script src="lib/arms.js"></script>
-<script src="lib/hardware.js"></script>
-<script src="lib/poses.js"></script>
 <script src="lib/driver.js"></script>
-<script src="lib/grip-light.js"></script>
 <script>
 'use strict';
+// The road and mirrors read the course and cockpit constants at evaluation.
+// Queue their downloads first, but run them after this script initializes both.
+const graphics = nativeMode && loadScripts(['race-gpu','native-weather','native-geometry','native-textures',
+  'native-car','native-city','native-grass','native-crowd','native-road','native-post','native-skylight',
+  'native-air','native-reflections','native-contact','native-scene']);
+const handMode = new URLSearchParams(location.search).get('hands');
+const driverFiles = loadScripts(['poses','hardware',handMode === 'bare' ? 'bare' : 'grip-light']);
 const $ = s => document.querySelector(s);
 const TAU = Math.PI * 2;
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
@@ -841,14 +916,6 @@ THREE.ColorManagement.enabled = true;                            // hex colours 
 // from post.rt, so the native-size canvas needs no depth attachment of its own.
 // Touchscreens use the same lighting with fewer pixels and smaller shadows.
 // Fall back to WebGL if the browser can't start hardware WebGPU.
-function rendererChoice() {
-  const search = new URLSearchParams(location.search);
-  if (search.has('native') || search.has('webgpu')) return 'native';
-  if (search.has('webgl') || location.protocol === 'file:' || !navigator.gpu) return 'webgl';
-  return 'auto';
-}
-const renderPath = rendererChoice();
-const nativeMode = renderPath !== 'webgl';
 function nativeSurface(ratio=1) {
   return {domElement:canvas, shadowMap:{}, capabilities:{getMaxAnisotropy:()=>16},
     getPixelRatio:()=>ratio, setPixelRatio(r){ratio=r;this.setSize(innerWidth,innerHeight)},
@@ -1329,7 +1396,8 @@ function loadSky(P) {
   P.tex.minFilter=THREE.LinearFilter; P.tex.generateMipmaps=false; P.tex.wrapS=THREE.RepeatWrapping;
 }
 function setTimeOfDay(name,landing=false) {
-  const T=skyAt(name,track?.venue), u=sky.material.uniforms, D=THREE.MathUtils.degToRad;
+  // The first band already tells us which panorama to use.
+  const T=skyAt(name,track?.venue ?? trackRoll(prep?.seed ?? ahead.seed).venue), u=sky.material.uniforms, D=THREE.MathUtils.degToRad;
   const old=TOD.t.pano;
   if (old?.tex && old!==T.pano && TOD.name==='day') {
     u.uPano.value=null;
@@ -2129,25 +2197,28 @@ const texLoader = new THREE.TextureLoader();
 // Decode off the main thread and upload one image or one strip of a large atlas per frame
 // (UPLOADS, from the frame loop): an image texture is decoded at its first draw, ~200 ms for a 2304 px tree atlas, all
 // in the frame the circuit's trees first appear. Flipped while decoding, as three.js would on upload; raw, like its loader.
-// Keep downloaded files compressed until an upload slot opens. Two slots let the next image
-// decode while this frame uploads the previous one. A whole venue at once can swamp the GPU.
+// Request only the next two images so the trees don't fill every connection
+// ahead of the engines and cockpit. Decode one while the other uploads.
 const UPLOADS = [], images = [];
 let decoding = 0;
 function decodeImages() {
   while (images.length && decoding + UPLOADS.length < 2) {
-    const { blob, url, done, atlas } = images.shift();
+    const { url, done, atlas } = images.shift();
     decoding++;
-    createImageBitmap(blob, { imageOrientation: 'flipY', premultiplyAlpha: 'none', colorSpaceConversion: 'none' })
+    fetch(url, { priority: 'low' }).then(r => r.ok ? r.blob() : Promise.reject())
+      .then(blob => createImageBitmap(blob, { imageOrientation: 'flipY', premultiplyAlpha: 'none', colorSpaceConversion: 'none' }))
       .then(im => {
         const t = new THREE.Texture(im); t.flipY = false; t.needsUpdate = true;
         UPLOADS.push({ t, done, atlas });
       }, () => texLoader.load(url, done)).finally(() => { decoding--; decodeImages(); });
   }
 }
-function bigTex(url, done, atlas = false) {
-  if (!window.createImageBitmap) return texLoader.load(url, done);
-  fetch(url, { priority: 'low' }).then(r => r.ok ? r.blob() : Promise.reject())
-    .then(blob => { images.push({ blob, url, done, atlas }); decodeImages(); }, () => texLoader.load(url, done));
+function bigTex(url, done, { atlas, first } = {}) {
+  if (!window.createImageBitmap || location.protocol === 'file:') return texLoader.load(url, done);
+  const job = { url, done, atlas };
+  if (first) images.unshift(job);
+  else images.push(job);
+  if (images.length === 1) driverFiles.then(decodeImages, () => {});
 }
 // Give Three the WebGL defaults up front. Otherwise its first strip copy waits
 // for the GPU to report all five settings while the band is moving.
@@ -2212,11 +2283,11 @@ function scanPair(name, colour, normal, ready, atlasAniso = 0) {
       slot.value = t;
       if (ready && colour.value && normal.value) ready.value = 1;
     };
-    if (atlasAniso && nativeMode) return publish;
+    if (atlasAniso && nativeMode && t.image.close) return publish;
     if (atlasAniso && t.image.close) return () => { release(); publish(); };
     if (!nativeMode && t.image.close) t.onUpdate = release;
     publish();
-  }, !!atlasAniso);
+  }, { atlas: !!atlasAniso });
   load(name, colour); load(name + '_n', normal);
 }
 function scanned(mat, name, tile, o = {}) {
@@ -3878,7 +3949,7 @@ function drawFrame() {
     }
     return;
   }
-  steering.userData.drawGrip();
+  steering?.userData.drawGrip();
   bakeClouds(); updateGrass(); updateNear(); updateSpectators(); updateProbe(); reflPass(); TOD.u.uSunPen.value.w = post.frame % 64;
   const W = post.rt.width, H = post.rt.height, P = cam.projectionMatrix.elements, [jx, jy] = post.jit[post.frame % 8];
   P[8] += 2 * jx / W; P[9] += 2 * jy / H;   // sub-pixel nudge for the temporal pass (undone right after)
@@ -7094,7 +7165,9 @@ const NEAR = { key: 'imp_jac', R: 60, MAX: 64, u: { value: new THREE.Vector4() }
     sh.fragmentShader = 'varying float vNearF;\n' + sh.fragmentShader.replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>\nif (${IGN} <= vNearF) discard;`); };
   const mat = (o, key, leaf) => { const m = lit(new THREE.MeshStandardMaterial({ roughness: .85, ...o }), key), b = m.onBeforeCompile; m.onBeforeCompile = sh => { hook(sh, b); if (leaf) LEAF(sh); };
     const d = new THREE.MeshDepthMaterial({ depthPacking: THREE.BasicDepthPacking, map: o.map, alphaTest: o.alphaTest || 0, side: o.side || THREE.FrontSide }); d.onBeforeCompile = sh => hook(sh); d.customProgramCacheKey = () => 'neard-' + key; m.userData.depth = d; return m; };
-  NEAR.ready = Promise.all(['jac_wood', 'jac_cards'].map(f => fetch(`textures/${f}.bin`).then(r => r.ok ? r.arrayBuffer() : Promise.reject(f)))).then(([wb, cb]) => {
+  NEAR.ready = driverFiles.then(() => Promise.all(['jac_wood', 'jac_cards'].map(f =>
+    fetch(`textures/${f}.bin`, { priority: 'low' }).then(r => r.ok ? r.arrayBuffer() : Promise.reject(f))
+  ))).then(([wb, cb]) => {
     const nV = 42242, trunkI = 11997, wg = new THREE.BufferGeometry();
     wg.setAttribute('position', new THREE.BufferAttribute(f16(wb, 0, nV * 3), 3));
     wg.setAttribute('normal', new THREE.BufferAttribute(new Int8Array(wb, nV * 6, nV * 3), 3, true));
@@ -12623,7 +12696,9 @@ function treadTex(kind) {
   const W = 1024, H = 128, A = new Float32Array(W * H), Hg = new Float32Array(W * H), R = new Float32Array(W * H);
   let sd = 1234567 + kind; const rnd = () => (sd = (sd * 16807) % 2147483647) / 2147483647;
   for (let y = 0; y < H; y++) { const v = (y + 0.5) / H, e = smooth(0, 0.14, Math.min(v, 1 - v));   // 0 at the shoulders, 1 across the contact patch
-    for (let x = 0; x < W; x++) { const k = y * W + x, n = rnd() - 0.5; A[k] = 46 + 6 * e + 2 * n; R[k] = .44 + .24 * e + .08 * n; Hg[k] = 0.5; } }   // grain lives in the colour: per-pixel bumps glint like glitter at a glancing angle
+    for (let x = 0; x < W; x++) A[y * W + x] = 46 + 6 * e + 2 * (rnd() - 0.5);
+  }
+  Hg.fill(0.5);
   // Heat cycles polish narrow circumferential bands. Keep the variation
   // across the tread so it survives rotation and the camera shutter.
   for (let y = 0; y < H; y++) {
@@ -12650,11 +12725,26 @@ function treadTex(kind) {
   if (kind) { const N = kind === 1 ? 40 : 56, wd = kind === 1 ? 1.4 : 2.2;   // grooves: swept chevrons, and two straight channels on the full wet
     for (let i = 0; i < N; i++) for (const sgn of [1, -1]) for (let t = 0; t <= 1; t += 0.004) { const v = 0.5 + sgn * (0.04 + 0.44 * t); dot(i * W / N + t * t * W / N * 1.4, v * H, wd, 22, 0.05, 0.85); }
     if (kind === 2) for (const v of [0.3, 0.7]) for (let x = 0; x < W; x += 0.5) dot(x, v * H, 2.2, 22, 0.05, 0.85); }
-  const cv = (f) => { const c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d', { willReadFrequently: nativeMode }), id = g.createImageData(W, H);
-    for (let k = 0; k < W * H; k++) { const o = f(k); id.data.set([o[0], o[1], o[2], 255], k * 4); } g.putImageData(id, 0, 0);
-    const t = new THREE.CanvasTexture(c); t.wrapS = THREE.RepeatWrapping; t.anisotropy = renderer.capabilities.getMaxAnisotropy(); return t; };
-  const map = cv(k => { const a = clamp(A[k], 0, 255); return [a, a + 1, a + 3]; }); map.colorSpace = THREE.SRGBColorSpace;   // the faintest cool cast, as rubber dust has
-  return { map, data: cv(k => [clamp(Hg[k], 0, 1) * 255, clamp(R[k], 0, 1) * 255, 0]) };
+  // Write straight into the clamped pixel buffers. No temporary arrays per pixel.
+  function cv(albedo) {
+    const c = document.createElement('canvas'); c.width = W; c.height = H;
+    const g = c.getContext('2d', { willReadFrequently: nativeMode }), id = g.createImageData(W, H), p = id.data;
+    for (let k = 0, j = 0; k < W * H; k++, j += 4) {
+      if (albedo) {
+        const a = clamp(A[k], 0, 255);
+        p[j] = a; p[j+1] = a + 1; p[j+2] = a + 3;
+      } else {
+        p[j] = Hg[k] * 255; p[j+1] = R[k] * 255;
+      }
+      p[j+3] = 255;
+    }
+    g.putImageData(id, 0, 0);
+    const t = new THREE.CanvasTexture(c);
+    if (albedo) t.colorSpace = THREE.SRGBColorSpace;
+    t.wrapS = THREE.RepeatWrapping; t.anisotropy = renderer.capabilities.getMaxAnisotropy();
+    return t;
+  }
+  return { map: cv(true), data: cv(false) };
 }
 const wheelGeo = new Map();
 function makeWheelGeo(w, far = false) {   // far: a third of the segments round, for a car over 45 m away, where a wheel is a dozen pixels tall (drawFrame swaps them)
@@ -12966,7 +13056,7 @@ const LIVERY = (() => {
         t.image.close(); publish();
         canvas.addEventListener('webglcontextrestored', () => { u.value = null; load(); }, { once: true });
       };
-    }, true);
+    }, { atlas: true, first: true });
   }
   if (location.protocol === 'file:') document.fonts.load(F(100)).then(draw, draw);
   else load();
@@ -13269,10 +13359,9 @@ function paintOf(color) {   // race liveries are deep and saturated: the band's 
 }
 // The rigid grip, stitched palm and five bent digits share a draw.
 // Each sleeve pivots at its own wrist. Dimensions below are in mm.
-function steeringRig() {
+function steeringRig(suit,mode) {
   const {wheel,fingers,strip,selector,thumbwheel,update}=wheelHardware(THREE);
   const pulls=wheel.userData.pulls;
-  const mode=new URLSearchParams(globalThis.location?.search).get('hands');
   const {palms,contact,pose:moveHands}=fitDriver(THREE,mode);
   // The upper ear and the shift blade now pivot together.
   palms.receiveShadow=fingers.receiveShadow=true;
@@ -13288,7 +13377,7 @@ function steeringRig() {
       m.material.opacity=.18;
     });
   }
-  const {arms,pose:moveArms,fabric}=driverArms(THREE,wheel);
+  const {arms,pose:moveArms,fabric}=driverArms(THREE,wheel,suit);
   wheel.userData.arms=arms;
   // Sleeve vertex dye is grayscale. Use its spare blue channel to
   // identify the other arm without splitting the shared suit material.
@@ -13501,7 +13590,7 @@ function steeringRig() {
   pose(0,0,0);
   return wheel;
 }
-const steering = steeringRig();
+let steering;
 
 function makeCar(color) {
   const g = new THREE.Group(), body = new THREE.Group();
@@ -17406,16 +17495,14 @@ function workerAudio(ac, master, failed) {
 function initAudio(asyncOutput = !!window.AudioContext?.prototype.setSinkId) {
   if (audio) { if (audio.ac.state !== 'running') audio.ac.resume().catch(() => {}); return; }
   try {
-    if (navigator.audioSession) navigator.audioSession.type = 'playback';
     // Start the synth inside the gesture, but let Chrome open the default device
     // asynchronously. The silent clock needs an explicit rate to avoid querying it.
-    const Context = window.AudioContext || window.webkitAudioContext;
-    const ac = asyncOutput ? new Context({ sinkId: { type: 'none' }, sampleRate: 48000 }) : new Context();
+    const ac = launch.ac || openAudio(asyncOutput);
+    launch.ac = null;
     if (asyncOutput) ac.setSinkId('').catch(() => {
       if (audio?.ac !== ac) return;
       audio.engine?.disconnect(); ac.close().catch(() => {}); audio = null; initAudio(false);
     });
-    if (ac.state !== 'running') ac.resume().catch(() => {});
     const master = ac.createGain(); master.gain.value = soundGain(); master.connect(ac.destination);
     audio = { ac, master, engine: null, basic: null, cars: new Float32Array(88), effects: new Float32Array(80), px: new Float32Array(24), crowd: new Float32Array(10), last: null, cheer: 0.15 };
     // The backup oscillator covers the wait for the recording and missing files.
@@ -17425,7 +17512,9 @@ function initAudio(asyncOutput = !!window.AudioContext?.prototype.setSinkId) {
       // Load the engines before the crowd and weather on a slow link.
       // A local or cached game skips the shorter takes altogether.
       await new Promise(resolve => {
-        loadTrackAudio(node, 'engine', resolve);
+        driverFiles.then(() => {
+          if (audio?.engine === node) loadTrackAudio(node, 'engine', resolve);
+        }, resolve);
         setTimeout(() => {
           if (audio?.engine === node && !node.full) {
             loadTrackAudio(node, 'grid', resolve);
@@ -17433,7 +17522,9 @@ function initAudio(asyncOutput = !!window.AudioContext?.prototype.setSinkId) {
           }
         }, 200);
       });
-      if (audio?.engine === node) loadTrackAudio(node, 'field');
+      driverFiles.then(() => {
+        if (audio?.engine === node) loadTrackAudio(node, 'field');
+      }, () => {});
     };
     const localMix = () => {
       if (audio?.ac !== ac) return;
@@ -17868,7 +17959,7 @@ const FOCUS = { pick: '#knockoutBtn', settings: '#settingsCard .opt', featured: 
 function focusCard(p) {
   if (phase !== p || (isTouch && device !== 'pad')) return;
   const card = $(cards[p]);
-  if (card.getAttribute('aria-busy') === 'true' || card.contains(document.activeElement)) return;
+  if (card.contains(document.activeElement)) return;
   const el = $(FOCUS[p]) || card.querySelector('button');
   if (device === 'pad') focusOn(el);
   else el.focus({ preventScroll: true, focusVisible: true });
@@ -17901,7 +17992,7 @@ function setPhase(p) {
   if (p === 'pick') { gov.hz = 60; if (audio) updateAudio(false); }
   if (p === 'racing') { gov.mirrorUntil=0; gov.mode = 'free'; gov.hold = gov.calm = gov.cpu = gov.lag = gov.dts.length = 0; gov.wait = 15000; gov.step = 'hold'; }   // what the governor concluded on the grid (a still picture, the sky-light bake running) says nothing about the race
   for (const [k, sel] of Object.entries(cards)) $(sel).hidden = k !== p;
-  if (blind && p === 'reveal') $('#dropCard').hidden = false;
+  if (p === 'reveal' && (blind || !steering)) $('#dropCard').hidden = false;
   $('#map').hidden = blind;
   // Give the camera the final size of the instruments during the fly-in.
   const measure = isTouch && p === 'flyin';
@@ -17986,11 +18077,13 @@ function newBand(newSeed, format = 'free') {
   seed = prep.seed; disposeTrack(); showBand(); setPhase('pick');
 }
 function showBand() {   // this seed's band, hanging: a new band, or the variation a band moved on to
-  want(VENUE_TEX[trackRoll(seed).venue]);
+  const { venue, name } = trackRoll(seed);
+  if (TOD.t !== skyAt(TOD.name, venue)) setTimeOfDay(TOD.name);
+  want(VENUE_TEX[venue]);
   band = makeBand(seed, SIZES[sizeKey]); setLand(band.land);
   drawBand(band);
   const c = bandCenter(band); overview.x = c.x; overview.z = c.z; overview.ext = c.ext; overview.y = c.y; overview.span = c.span; overview.a = band.yaw + Math.PI / 4;   // three-quarter view of the hanging loop
-  $('#dropName').textContent = prep.format === 'blind' ? 'Guess the track' : trackRoll(seed).name;
+  $('#dropName').textContent = prep.format === 'blind' ? 'Guess the track' : name;
   const f = featuredNow(); $('#pickCode').textContent = codeOf() + (f ? ' · ' + f.title : ''); camSnap = true;
   for (const b of $('#featList').children) b.setAttribute('aria-current', String(b.dataset.code === codeOf()));
   updateBandLink();
@@ -18045,7 +18138,20 @@ function drop(format = 'free') {
 // frame to finish the circuit so a busy machine doesn't leave the band lying there.
 const LAND_WAIT = 'wait', LAND_MS = { idle: 4, landed: 14 };
 function stepLand(ms) {   // on the start screen (LAND_MS.idle), once this band's circuit is waiting for its drop, the time goes to the next band's drop
-  const job = prep.land ||= landSteps(prep);
+  if (!prep.land) {
+    prep.land = landSteps(prep);
+    // The first graphics compilation can hold the next frame for seconds.
+    // Use that time to prepare this circuit, leaving the reveal to frame().
+    if (nativeMode && window.requestIdleCallback) {
+      const current = prep;
+      requestIdleCallback(function prepareCircuit(idle) {
+        if (current !== prep || prep.buffers || band.settled || launch.stage === 'failed') return;
+        if (prep.T) stepLand(Math.min(idle.timeRemaining(), LAND_MS.idle));
+        requestIdleCallback(prepareCircuit);
+      });
+    }
+  }
+  const job = prep.land;
   for (const t0 = performance.now(); performance.now() - t0 < ms;) { const r = job.next(); if ((r.done || r.value === LAND_WAIT) && (phase === 'dropping' || stepAhead())) break; }
 }
 // Three uploads geometry before checking material visibility. Feed it the actual
@@ -18120,7 +18226,7 @@ function* landSteps(prep) {
   const limit = planLap(T); yield;
   const buffers = prep.buffers = stageGeometry(g, T); buffers.next();
   while (!band.settled) {
-    if (phase === 'dropping') buffers.next();
+    if (nativeMode || phase === 'dropping') buffers.next();
     yield LAND_WAIT;
   }
   prep.rec = null; for (const f of T.stage) f();
@@ -19892,7 +19998,7 @@ function frame(now) {
   pollPads(now); padActions();
   switch (phase) {
     case 'pick': case 'settings': case 'featured': {
-      if (phaseT > 0.5) stepLand(LAND_MS.idle);   // the circuit, built while you choose
+      stepLand(LAND_MS.idle);   // the circuit, built while you choose
       applyPose(overviewPose(dt), camSnap ? 1 : follow(dt)); camSnap = false;
       // The opaque home screen covers the canvas. Keep building the actual
       // circuit and polling controls, but spend no frames drawing behind it.
@@ -19904,8 +20010,11 @@ function frame(now) {
       if (falling) falling.cue[1] = 0;
       // Start with the same solver as the builder. The recording takes over at the
       // next 120 Hz step, so a quick release never waits for the whole drop.
-      simAcc += dt; let steps = 0;
-      while (simAcc >= 1 / 120 && steps < 6 && !band.settled) {
+      // Keep the fall at real speed. Once the band is settling, play its
+      // recording faster, still visiting every sample and the exact final pose.
+      const speed = prep.rec ? 1 + 2 * smooth(.65, 1.5, band.t) : 1;
+      simAcc += dt * speed; let steps = 0;
+      while (simAcc >= 1 / 120 && steps < 18 && !band.settled) {
         if (prep.rec) replayStep();
         else { bandStep(band); prep.k++; }
         if (falling) bandAudio(band, falling);
@@ -19915,8 +20024,8 @@ function frame(now) {
       if (band.settled && steps) $('#dropStatus').textContent = 'Building the circuit…';
       else if (band.t > 0.6 && prevTime <= 0.6) $('#dropStatus').textContent = 'Settling…';
       const c = bandCenter(band, true); overview.x += (c.x - overview.x) * dt; overview.z += (c.z - overview.z) * dt; overview.ext += (c.ext - overview.ext) * dt; overview.y += (c.y - overview.y) * Math.min(1, dt * 4); overview.span += (c.span - overview.span) * Math.min(1, dt * 4);
-      applyPose(overviewPose(dt), follow(dt, 5));
-      if (!firstDrop) stepLand(band.settled ? LAND_MS.landed : clamp(rawDt * .2, 3, 12));   // the last step moves on to the reveal
+      applyPose(overviewPose(dt), camSnap ? 1 : follow(dt, 5)); camSnap = false;
+      if (!firstDrop) stepLand(band.settled ? LAND_MS.landed : clamp(rawDt * .25, 4, 12));   // the last step moves on to the reveal
       break;
     }
     case 'reveal': {
@@ -19930,7 +20039,8 @@ function frame(now) {
       for (const m of revealMeshes) m.visible = t >= f0;
       ud.details.visible = ud.scenery.visible = t >= r0; ud.scenery.scale.y = Math.max(0.01, rise); ud.scenery.position.y = (1 - rise) * track.gMid; venueGround(track, rise);   // the venue pops up like a card model
       applyPose(overviewPose(dt), follow(dt));
-      if (t >= r1) { if (prep.format === 'free') setPhase('track'); else startRace(); }
+      // The circuit can unfold while the cockpit finishes loading.
+      if (t >= r1 && steering) { if (prep.format === 'free') setPhase('track'); else startRace(); }
       break;
     }
     case 'track': applyPose(overviewPose(dt), follow(dt)); break;
@@ -20022,7 +20132,10 @@ function frame(now) {
   if (car) FAN_LOOK.value.set(car.x, car.y || 0, car.z, 1); else FAN_LOOK.value.w = 0;   // the crowd watches your car
   const close = car && (phaseIs('flyin', 'countdown', 'racing', 'paused', 'results', 'replay') || (setup && setup.back === 'paused'));
   post.blur = phaseIs('racing', 'countdown', 'results', 'replay');
-  post.dof = lerp(post.dof, close ? 0 : 1, phase === 'flyin' ? Math.min(1, phaseT / 1.5) : follow(dt, 4));   // focus pulls out to full scale for the race
+  // The transparent band has sky behind it in the depth buffer. Keep it
+  // sharp through the fall, and refocus immediately on a cut to the grid.
+  post.dof = phaseIs('dropping', 'countdown') ? 0 :
+    lerp(post.dof, close ? 0 : 1, phase === 'flyin' ? Math.min(1, phaseT / 1.5) : follow(dt, 4));
   if (TUN.lamps) { const p = cam.position; close ? aimTunnelLamps((p.x + car.x) / 2, (p.z + car.z) / 2) : aimTunnelLamps(p.x, p.z); }   // the lamps between the camera and the car
   if (close) {
     const packed = packShadow && TOD.t.night && race && phaseIs('countdown','racing','paused') && fitPackShadow(race.cars);
@@ -20584,8 +20697,6 @@ $('#featList').addEventListener('focusin', e => e.target.scrollIntoView({ block:
 $('#featBtn').addEventListener('click', () => { drawFeatured(); setPhase('featured'); });
 $('#featBack').addEventListener('click', () => setPhase('pick'));
 $('#rerollBtn').addEventListener('click', () => newBand(randomSeed()));
-$('#knockoutBtn').addEventListener('click', () => drop('knockout'));
-$('#dropBtn').addEventListener('click', () => drop());
 $('#againBtn').addEventListener('click', () => { newBand(randomSeed()); drop(); });
 $('#showSetup').addEventListener('click', ({currentTarget}) => {
   currentTarget.setAttribute('aria-expanded', String(currentTarget.getAttribute('aria-expanded') !== 'true'));
@@ -20637,6 +20748,8 @@ function rendererStartError(error) {
   // keeping the hash and every other URL option. Forced native runs fail.
   const url = new URL(location.href);
   url.searchParams.set('webgl', '1');
+  if (launch.stage === 'queued') url.searchParams.set('resumeRace', launch.format);
+  else if (phase === 'dropping' && prep.format !== 'blind') url.searchParams.set('resumeRace', prep.format);
   location.replace(url);
 }
 async function recoverRenderer() {
@@ -20680,17 +20793,21 @@ async function recoverRenderer() {
 }
 function startFrames(){
   window.removeEventListener('error', startupError);
-  $('#startup').hidden = true;
-  $('#pickCard').removeAttribute('aria-busy');
-  focusCard('pick');
+  if (launch.stage === 'failed') return;
+  launch.stage = 'ready';
+  startup.hidden = true;
+  $('#bandBar').removeAttribute('inert');
+  if (launch.format) drop(launch.format);
+  else focusCard('pick');
   requestAnimationFrame(frame);
 }
+Promise.all([suitReady, driverFiles]).then(([suit]) => { steering = steeringRig(suit, handMode); }).catch(error => {
+  console.error(error);
+  setPhase('pick');
+  startupError();
+});
 if (nativeMode) {
-  renderer.ready=Promise.all(['race-gpu','native-weather','native-geometry','native-textures','native-car','native-city','native-grass','native-crowd','native-road','native-post','native-skylight','native-air','native-reflections','native-contact','native-scene'].map(name=>new Promise((resolve,reject)=>{
-    const script=document.createElement('script');
-    script.src='lib/'+name+'.js'; script.onload=resolve; script.onerror=()=>reject(Error(script.src));
-    document.head.append(script);
-  }))).then(()=>initNativeScene(renderer)).then(startFrames);
+  renderer.ready=graphics.then(()=>initNativeScene(renderer)).then(startFrames);
   renderer.ready.catch(rendererStartError);
 } else startFrames();
 // Compile one material per frame, in the same linear target as the game. Compiling for the

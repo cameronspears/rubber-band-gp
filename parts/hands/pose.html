@@ -30,6 +30,7 @@ footer{position:absolute;bottom:12px;left:20px;color:#ddd;pointer-events:none;fo
 </aside>
 <script src="../../lib/three.min.js"></script>
 <script src="../../lib/poses.js"></script>
+<script src="../../lib/bare.js"></script>
 <script>
 /* JOINTS */
 /* SOLVER */
@@ -90,7 +91,7 @@ function draw(){
 function pose(){
  const {points,skin}=articulate(T,rig,angles),mode=surface.selectedIndex
  bones.visible=mode===2;hand.material=[cloth,gray,ghost,gray][mode]
- const base=load((mode===3?fittedHand.bare:fittedHand.cloth).v,Int16Array)
+ const base=load((mode===3?bareHand.right:fittedHand.cloth).v,Int16Array)
  geo.setAttribute('position',new T.BufferAttribute(skin(Float32Array.from(base,v=>v*.01),idx,wt),3))
  // Smooth shading across UV cuts without bridging adjacent fingers.
  for(let i=0;i<weld.length;i++)shared.attributes.position.copyAt(weld[i],geo.attributes.position,i)
