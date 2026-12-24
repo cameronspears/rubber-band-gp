@@ -1077,6 +1077,12 @@ Where the car runs wide on exit, the kerb follows it. A strip of flat pavement f
 
 Run [the trackside check](../tools/trackside-bench.mjs) with `node tools/trackside-bench.mjs`. It covers the 11 featured circuits and the first 15 drops at each of three sizes. On those 56 laps, the car lost more than 24 m/s in 200 m at 273 points. Each point fell within 60 m of a planned braking zone. The check measures planned zones. It doesn't check whether you can see every board.
 
+### Where the pit crew stand
+
+On sloping tracks, mechanics used to stand on the ground under the asphalt. At Monteverde Ring, one mechanic sank 53 cm into the pit lane. The game now puts each mechanic's feet on the pavement, even on a slope.
+
+We checked [430 positions on 12 pit lanes](pit-positions.csv). All 430 were more than 2 cm below the pavement before the fix. All 430 now fall within 1 mm of it. The [edge check](../tools/edge-bench.mjs) flags gaps over 2 cm.
+
 ### Six settings, two of them street circuits
 
 ![The chase camera in each setting: parkland, pine forest, desert, a Mediterranean ocean town, a city street circuit, an alpine valley, the tunnel, and the ocean town from above](venues.jpg)

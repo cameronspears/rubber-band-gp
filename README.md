@@ -36,6 +36,10 @@ The game rendered the [4K title picture](textures/grid-storm.webp) on the starti
 
 ## What's new
 
+[Start at Marlow Heath Ring](https://cameronspears.github.io/rubber-band-gp/?visor#s-7). Look left for the fabric roofs over the grandstands. Across the track, you can see the timing room above the garages and air hoses hanging over the pit lane.
+
+![White fabric canopies shade the grandstands at Marlow Heath Ring](docs/marlow-heath.jpg)
+
 Try [M-204](https://cameronspears.github.io/rubber-band-gp/#m-204) in **Standard race**. In **Race setup**, switch to **Night** and **Storm**. The rain and wet road now appear together. [See how long each change took](docs/launch.md#night-and-storm).
 
 [Drive under the cable cars at Monteverde Ring](https://cameronspears.github.io/rubber-band-gp/?visor#l-14813). Follow the blue and white kerb downhill. Watch where the rubber marks fade as you straighten the wheel.
