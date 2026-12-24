@@ -360,6 +360,22 @@ Stop the car and drag to look around in either view. Let go to face forward agai
 
 On WebGPU, the mirrors show nearby cars as simplified shapes. On WebGL, they show only the scenery.
 
+If you saved T-cam, your next race starts in **Visor**. If you saved Far chase or Aerial, it starts in **Chase**.
+
+<details>
+<summary>Camera controls in the earlier five-view version</summary>
+
+These instructions come from the [old guide](https://github.com/cameronspears/rubber-band-gp/blob/a782b8df80024f7f0067bf98e3073714ebed8e15/docs/how-its-made.md#controls). They only apply if you’re running that version.
+
+| Action | Keyboard | Controller (Xbox buttons) | Phone |
+|---|---|---|---|
+| Camera (chase, T-cam, far chase, visor, aerial) | C | View, or right bumper in Automatic | Pause → Camera |
+| Aerial camera height | Scroll | | |
+
+**Aerial** follows the car from 72 meters up. Scroll to move between 22 and 185 meters. Stop the car and drag to look around in any view. Let go to face forward again.
+
+</details>
+
 From high above, the game sometimes drew grass over the asphalt even though the road sat six centimeters higher. The WebGPU renderer now uses [reversed depth](https://developer.nvidia.com/blog/visualizing-depth-precision/) to keep distant surfaces separate.
 
 An earlier test used a computer driver to record the car's height on screen and how fast the track edges in the outer fifth of each side move. Here’s what it found at 270 km/h and above on the parkland track `m-204`.
