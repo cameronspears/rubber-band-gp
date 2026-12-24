@@ -590,10 +590,13 @@ function rendererChoice() {
 }
 const renderPath = rendererChoice();
 const nativeMode = renderPath !== 'webgl';
+// Keep the cockpit, its worker and the renderer on the same revision.
+// A cached cockpit can refer to materials the new car no longer has.
+const carLightURL = 'lib/car-light.bin?v=2';
 function loadScripts(names) {
   return Promise.all(names.map(name => new Promise((resolve, reject) => {
     const script = document.createElement('script');
-    script.src = 'lib/' + name + '.js';
+    script.src = 'lib/' + name + '.js?v=2';
     script.fetchPriority = 'high';
     script.onload = resolve;
     script.onerror = () => reject(Error(script.src));
@@ -604,14 +607,14 @@ function loadScripts(names) {
 if (nativeMode) {
   const light = document.createElement('link');
   light.rel = 'preload'; light.as = 'fetch'; light.crossOrigin = 'anonymous';
-  light.href = 'lib/car-light.bin';
+  light.href = carLightURL;
   document.head.append(light);
 }
 function prepareSuit() {
   if (location.protocol === 'file:') return;
   return new Promise(resolve => {
     try {
-      const worker = new Worker('lib/arms.js');
+      const worker = new Worker('lib/arms.js?v=2');
       worker.onmessage = e => resolve(e.data);
       worker.onerror = e => { e.preventDefault(); worker.terminate(); resolve(); };
     } catch { resolve(); }
@@ -805,9 +808,9 @@ const suitReady = prepareSuit();
 
 <script src="lib/three.min.js"></script>
 <script src="lib/helmet.js"></script>
-<script src="lib/cockpit.js"></script>
-<script src="lib/arms.js"></script>
-<script src="lib/driver.js"></script>
+<script src="lib/cockpit.js?v=2"></script>
+<script src="lib/arms.js?v=2"></script>
+<script src="lib/driver.js?v=2"></script>
 <script>
 'use strict';
 // The road and mirrors read the course and cockpit constants at evaluation.
@@ -1414,7 +1417,10 @@ function setTimeOfDay(name,landing=false) {
   sun.color.set(T.sun); HAZE_FAIR.setRGB(...T.haze); if (FLOOD.group) FLOOD.group.visible = T.night > 0; HAZE_WET.copy(HAZE_RAIN).multiplyScalar(T.night ? 0.078 : Math.min(1, T.ev > 1 ? 0.75 : 1));
   TUN.u.uLamp.value.set(0.95, 1, 1.08).multiplyScalar(T.night ? 1.8 : 1);   // at night the tunnel matches the floodlit road outside
   CLOUD.at.set(1e9, 1e9); look.baked = -1; nightShadows();
-  if (track && !landing) bakeSkyLight(track, true);
+  if (track && !landing) {
+    post.taaReset = true;
+    bakeSkyLight(track, true);
+  }
   TERR.bake();   // hill shadows follow the sun
 }
 
@@ -15223,6 +15229,7 @@ let camMode = new URLSearchParams(location.search).has('visor') || Pod.close ||
 function cycleCam() {
   endPan();
   camMode = camMode === 'Chase' ? 'Visor' : 'Chase';
+  if (!race) renderer.prepareCockpit?.();
   store.set('rbgp-camera', camMode);
   camLag.last = null;
   post.cut = post.taaReset = true;
@@ -18207,6 +18214,10 @@ function drop(format = 'free') {
   initAudio();
   if (prep.seed !== seed || prep.n !== SIZES[sizeKey] || prep.step !== 'dropping' && !prep.rec) prep = buildNow(seed, SIZES[sizeKey]);
   prep.format = format; prep.section = 0;
+  if (nativeMode && format === 'knockout') {
+    const current = prep;
+    document.fonts.ready.then(() => { if (prep === current) renderer.prepareGate(); });
+  }
   $('#dropCard').classList.toggle('mystery', format === 'blind');
   $('#dropMode').textContent = format === 'knockout' ? 'Knockout · 8 drivers' : 'Standard race · 8 drivers';
   const keys = device === 'keys' && !isTouch;
@@ -18227,7 +18238,7 @@ function drop(format = 'free') {
 // appears at once. So the circuit appears the moment the band comes to rest: the wait is the fall and nothing else.
 // Leave most of each frame for the animated band. Once at rest, use more of the
 // frame to finish the circuit so a busy machine doesn't leave the band lying there.
-const LAND_WAIT = 'wait', LAND_MS = { idle: 4, landed: 14 };
+const LAND_WAIT = 'wait', LAND_MS = { idle: 4, landed: 14, road: 700 };
 function stepLand(ms) {   // on the start screen (LAND_MS.idle), once this band's circuit is waiting for its drop, the time goes to the next band's drop
   if (!prep.land) {
     prep.land = landSteps(prep);
@@ -18235,11 +18246,15 @@ function stepLand(ms) {   // on the start screen (LAND_MS.idle), once this band'
     // Use that time to prepare this circuit, leaving the reveal to frame().
     if (nativeMode && window.requestIdleCallback) {
       const current = prep;
-      requestIdleCallback(function prepareCircuit(idle) {
+      function prepareCircuit(idle) {
         if (current !== prep || prep.buffers || band.settled || launch.stage === 'failed') return;
-        if (prep.T) stepLand(Math.min(idle.timeRemaining(), LAND_MS.idle));
-        requestIdleCallback(prepareCircuit);
-      });
+        if (prep.T) stepLand(idle ? Math.min(idle.timeRemaining(), LAND_MS.idle) : 12);
+        // Until the first frame there may be no more idle deadlines. Yield
+        // between slices so taps, worker messages and downloads still run.
+        if (!renderer.draw && prep.T) setTimeout(prepareCircuit, 0);
+        else requestIdleCallback(prepareCircuit);
+      }
+      requestIdleCallback(prepareCircuit);
     }
   }
   const job = prep.land;
@@ -18248,7 +18263,7 @@ function stepLand(ms) {   // on the start screen (LAND_MS.idle), once this band'
 // Three uploads geometry before checking material visibility. Feed it the actual
 // venue buffers in batches without drawing or clearing the player's framebuffer.
 function* stageGeometry(group, T) {
-  if (nativeMode) return yield* renderer.precompile(group, false, !!T.wx?.W, VENUES[T.venue]);
+  if (nativeMode) return yield* renderer.precompile(group, false, VENUES[T.venue]);
 
   const geometries = new Set(), textures = new Set(), hidden = new THREE.MeshBasicMaterial({ visible: false });
   group.traverseVisible(o => {
@@ -18304,7 +18319,7 @@ function* landSteps(prep) {
       if (!wheelGeo.has(key)) { makeWheelGeo(w, key < 0); yield; }
     }
     prep.player = makeCar(T.color); yield;
-    yield* renderer.precompile(prep.player, true, false);
+    yield* renderer.precompile(prep.player, true);
   }
   const g = yield* buildTrackMeshes(T); yield;
   const land = prep.terrain ? unpackGeometry(prep.terrain.land) : yield* landGeo(prep.B.land, T);
@@ -18315,9 +18330,14 @@ function* landSteps(prep) {
   const forecast = weather;
   wxInit(T, forecast, seed); yield;
   const limit = planLap(T); yield;
-  const buffers = prep.buffers = stageGeometry(g, T); buffers.next();
-  while (!band.settled) {
-    if (nativeMode || phase === 'dropping') buffers.next();
+  // Queue every WebGPU layout within the normal frame budget. WebGL uploads
+  // stay one batch per frame and can continue during the reveal.
+  const buffers = stageGeometry(g, T);
+  if (nativeMode) yield* buffers;
+  else buffers.next();
+  prep.buffers = buffers;
+  while (!band.settled || (nativeMode && renderer.pendingPrograms(reducedMotion ? 0 : LAND_MS.road))) {
+    if (!nativeMode && phase === 'dropping') buffers.next();
     yield LAND_WAIT;
   }
   prep.rec = null; for (const f of T.stage) f();
@@ -19619,7 +19639,7 @@ function sprayStep(dt) {
 let waterAcc = 0;
 function waterTexture(T, road = null) {
   const wx = T && T.wx;
-  WATER.source = road;
+  WATER.source = road || wx;
   if (!wx || !wx.W) { WATER.on.value = 0; return; }
   if (!WATER.tex.value || WATER.tex.value.image.height !== T.M) {
     if (WATER.tex.value) WATER.tex.value.dispose();
@@ -19826,8 +19846,16 @@ function weatherLook(dt) {
   const road = replay ? REC.f[replay.i].road : null;
   const wx = track && track.wx, wet = !!(wx && wx.W), I = wet ? road?.rain ?? wx.I : 0;
   const want = !wet ? 0 : wx.kind === 'storm' ? 0.95 : 0.55 + 0.4 * Math.min(1, I / 12);
-  look.cover += (want - look.cover) * Math.min(1, dt * (Math.abs(want - look.cover) > 0.3 && phase !== 'racing' ? 6 : 0.15));   // the sky changes slowly in a race, at once on the menus
-  look.rain += ((wet ? Math.min(1, I / 40) : 0) - look.rain) * Math.min(1, dt * 2);
+  const rain = wet ? Math.min(1, I / 40) : 0;
+  if (phase === 'track') {
+    // Preview the whole preset in the first frame, including its exposure.
+    if (look.cover !== want || look.rain !== rain) post.taaReset = true;
+    look.cover = want;
+    look.rain = rain;
+  } else {
+    look.cover += (want - look.cover) * Math.min(1, dt * (Math.abs(want - look.cover) > 0.3 && phase !== 'racing' ? 6 : 0.15));
+    look.rain += (rain - look.rain) * Math.min(1, dt * 2);
+  }
   bodyWater.value = carFilm(car);
   const k = look.cover;
   const T = TOD.t;
@@ -19854,11 +19882,11 @@ function weatherLook(dt) {
     u.uAmt.value = smooth(0.3, 1, post.rush) * AIR.amt;
   }
   look.camPrev = (look.camPrev || new THREE.Vector3()).copy(cam.position);
-  if (road) {
-    if (WATER.source !== road) waterTexture(track, road);
-  } else if (WATER.source || input.rew || (waterAcc += dt) > .25) {
+  // A new forecast or replay sample replaces the water map immediately.
+  // Only the running simulation changes an existing map in place.
+  if (WATER.source !== (road || wx) || (!road && phase !== 'track' && (input.rew || (waterAcc += dt) > .25))) {
     waterAcc = 0;
-    waterTexture(track);
+    waterTexture(track, road);
   }
   sprayStep(dt);
 }
@@ -20082,7 +20110,10 @@ function frame(now) {
   // Poll the previous frame's programs before sending more work to the GPU.
   const firstDrop = phase === 'dropping' && band.t === 0;
   if (!firstDrop && warmShaders && !warmShaders()) warmShaders = null;
-  skyTick(phase === 'flyin' ? 0 : phase === 'reveal' ? 1 : phase === 'racing' ? +(post.frame % 6 === 0) : SKYV.q.perFrame);
+  // WebGPU samples the last rendered sky. Let a new preset draw once
+  // before calculating the light it casts on the track.
+  if (!(nativeMode && phase === 'track' && post.taaReset))
+    skyTick(phase === 'flyin' ? 0 : phase === 'reveal' ? 1 : phase === 'racing' ? +(post.frame % 6 === 0) : SKYV.q.perFrame);
   if (!firstDrop && UPLOADS.length) uploadImage();
   const t0 = performance.now(), rawDt = now - last, dt = clamp(rawDt / 1000, 0, 0.05); last = Math.max(last, now); phaseT += dt;   // time never runs backwards (a frame stamped before the last would undo the springs and blow them up)
   if (msgTimer > 0) { msgTimer -= dt; if (msgTimer <= 0) $('#msg').className = ''; }
@@ -20103,7 +20134,8 @@ function frame(now) {
       // next 120 Hz step, so a quick release never waits for the whole drop.
       // Keep the fall at real speed. Once the band is settling, play its
       // recording faster, still visiting every sample and the exact final pose.
-      const speed = prep.rec ? 1 + 2 * smooth(.65, 1.5, band.t) : 1;
+      const speed = prep.rec && !(nativeMode && renderer.pendingPrograms(LAND_MS.road))
+        ? 1 + 2 * smooth(.65, 1.5, band.t) : 1;
       simAcc += dt * speed; let steps = 0;
       while (simAcc >= 1 / 120 && steps < 18 && !band.settled) {
         if (prep.rec) replayStep();
@@ -20122,8 +20154,12 @@ function frame(now) {
     case 'reveal': {
       // One move, 1.4 s: the band pulls taut and lies down flat as the road (0.8 s) while its hill eases into the graded one; its latex fades into the tarmac now
       // under it while the venue rises around it and its sand or sea floods in. Reduced motion: a 0.3 s crossfade.
-      const t = phaseT, [lay, f0, f1, r0, r1] = reducedMotion ? [0, 0, 0.3, 0, 0.3] : [0.8, 0.7, 1.1, 0.8, 1.4], fade = smooth(f0, f1, t), rise = smooth(r0, r1, t), ud = trackGroup.userData;
-      if (t < r0) prep.buffers?.next();
+      const [lay, f0, f1, r0, r1] = reducedMotion ? [0, 0, 0.3, 0, 0.3] : [0.8, LAND_MS.road / 1000, 1.1, 0.8, 1.4];
+      // Even a fast start can have a late program. Keep drawing the band
+      // until the first frame with visible asphalt can finish.
+      if (nativeMode && phaseT >= f0 && phaseT - dt < f0 && renderer.pendingPrograms()) phaseT -= dt;
+      const t = phaseT, fade = smooth(f0, f1, t), rise = smooth(r0, r1, t), ud = trackGroup.userData;
+      if (!nativeMode && t < r0) prep.buffers?.next();
       else prep.buffers = null;
       if (lay && t - dt < lay) snapBand(track, Math.min(1, t / lay));   // stops once it has drawn u = 1
       bandMat.opacity = 1 - fade; LAND_U.uGrade.value = smooth(0, f1, t); bandMesh.visible = fade < 0.99; bandMesh.castShadow = fade < 0.5;
@@ -20131,7 +20167,9 @@ function frame(now) {
       ud.details.visible = ud.scenery.visible = t >= r0; ud.scenery.scale.y = Math.max(0.01, rise); ud.scenery.position.y = (1 - rise) * track.gMid; venueGround(track, rise);   // the venue pops up like a card model
       applyPose(overviewPose(dt), follow(dt));
       // The circuit can unfold while the cockpit finishes loading.
-      if (t >= r1 && steering) { if (prep.format === 'free') setPhase('track'); else startRace(); }
+      if (t >= r1 && steering && (!nativeMode || !renderer.pendingPrograms())) {
+        if (prep.format === 'free') setPhase('track'); else startRace();
+      }
       break;
     }
     case 'track': applyPose(overviewPose(dt), follow(dt)); break;
@@ -20892,13 +20930,16 @@ function startFrames(){
   else focusCard('pick');
   requestAnimationFrame(frame);
 }
-Promise.all([suitReady, driverFiles]).then(([suit]) => { steering = steeringRig(suit, handMode); }).catch(error => {
+Promise.all([suitReady, driverFiles]).then(([suit]) => {
+  steering = steeringRig(suit, handMode);
+  renderer.prepareCockpit?.();
+}).catch(error => {
   console.error(error);
   setPhase('pick');
   startupError();
 });
 if (nativeMode) {
-  renderer.ready=graphics.then(()=>initNativeScene(renderer)).then(startFrames);
+  renderer.ready=graphics.then(()=>initNativeScene(renderer,()=>stepLand(LAND_MS.idle))).then(startFrames);
   renderer.ready.catch(rendererStartError);
 } else startFrames();
 // Compile one material per frame, in the same linear target as the game. Compiling for the

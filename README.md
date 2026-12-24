@@ -36,6 +36,8 @@ The game rendered the [4K title picture](textures/grid-storm.webp) on the starti
 
 ## What's new
 
+Try [M-204](https://cameronspears.github.io/rubber-band-gp/#m-204) in **Standard race**. In **Race setup**, switch to **Night** and **Storm**. The rain and wet road now appear together. [See how long each change took](docs/launch.md#night-and-storm).
+
 [Drive under the cable cars at Monteverde Ring](https://cameronspears.github.io/rubber-band-gp/?visor#l-14813). Follow the blue and white kerb downhill. Watch where the rubber marks fade as you straighten the wheel.
 
 ![Cable cars cross the downhill left turn at Monteverde Ring](docs/monteverde.jpg)

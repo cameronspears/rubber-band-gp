@@ -2,6 +2,27 @@
 
 Pick **Knockout** or **Standard race** as soon as the menu appears. The game remembers your choice while it loads the driver and builds the track.
 
+## Night and Storm
+
+On [M-204](https://cameronspears.github.io/rubber-band-gp/#m-204), the longest pause was 79 ms the first time we switched to **Night** and 78 ms the second time. When we picked **Storm**, the first frame showed rain, clouds, and a wet road. Showers still build and ease during a race.
+
+| What we timed | Before | After |
+|---|---:|---:|
+| Longest pause on the first switch to Night | 17,691 ms | 79 ms |
+| Longest pause on the first switch to Storm | 2,247 ms | 83 ms |
+| Time for rain, clouds, and road water to match Storm | 12,180 ms | 87 ms |
+| Start race to the countdown at night in a storm | 9,084 ms | 2,640 ms |
+
+[See all three runs per version](conditions.csv). We tested two local builds in Chrome on a Mac with WebGPU. The table shows the middle result for each test. We timed frames as the graphics chip finished drawing them.
+
+For the pauses and countdown, we made Chrome compile the graphics from scratch on each run. We changed the settings 11 times before starting each race. The old build compiled up to 56 more graphics programs during those changes. The new build compiled none.
+
+For the weather test, we used Chrome’s normal cache. We stopped the clock when the road was wet and rain and cloud cover were within 5 percentage points of their targets.
+
+We also timed each step from the moment the page opened, with a fresh compile each time. Race setup took 15.521 seconds, down from 16.889. The first frame of the falling band took 4.832 seconds, up from 4.635.
+
+## Earlier menu test
+
 On a simulated 10 Mbps connection, the menu accepted the first click after 0.172 seconds, down from 22.616 seconds. The countdown started after 5.706 seconds, down from 28.436 seconds.
 
 [See the times for each run](launch.csv). We opened [M-204](https://cameronspears.github.io/rubber-band-gp/#m-204) in Chrome on a Mac and clicked **Knockout** as soon as the button appeared. We used WebGPU, added 40 ms of network delay, and cleared the browser’s file cache before each run. The numbers above are the middle times from three runs per version.

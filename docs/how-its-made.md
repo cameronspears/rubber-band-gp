@@ -1448,7 +1448,8 @@ The frame bench's back-to-back timings read about half of what a frame costs whe
 
 - **The car's reflections were a quarter to a third of the frame.** They are a photo of the surroundings in six directions, two a frame. Now one a frame, and the one that looks down (it sees the road within a metre of the car) leaves the scenery out. Frames shown, full size, best of 3 rounds, on a Mac that another job was loading at the time: parkland 33.8 to 29.6 ms, seaside 59.6 to 51.6 ms, city 46.8 to 35.3 ms (12 to 25% less).
 - **The resolution governor could not see late frames.** It took the median of 30 frame times, and on a 60 Hz screen a frame is shown on the next refresh or the one after: with one in five late the median still read 16.7 ms, so it held full size at 50 fps. It now takes the mean. In a model of a 60 Hz screen, a scene that costs 20 ms at full size went from 50 to 56 fps and one that costs 24 ms from 42 to 57 fps, at a lower render scale.
-- **Shaders compile four at a time on the start screen.** Chrome compiles them in its GPU process one after another, and the first thing the page asks it waits for all of them: started together, they froze the start screen for 4.5 to 6.2 s. The longest freeze after start-up is now about 0.5 s. Once the band is let go, the rest compile at once.
+- **WebGPU reuses the same graphics programs for day, night, and rain.** The game updates the light and water for each frame. It prepares the track and cars while the band falls. [See the Night and Storm tests](launch.md#night-and-storm).
+- **The earlier WebGL test compiled four shaders at a time.** Asking Chrome to prepare them all at once froze the start screen for 4.5 to 6.2 seconds. With batches of four, we measured pauses after startup. The longest lasted about half a second.
 
 Not measured on an idle Mac, and not on a phone.
 
