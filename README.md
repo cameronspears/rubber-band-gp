@@ -36,6 +36,12 @@ The game rendered the [4K title picture](textures/grid-storm.webp) on the starti
 
 ## What's new
 
+[Drive under the cable cars at Monteverde Ring](https://cameronspears.github.io/rubber-band-gp/?visor#l-14813). Follow the blue and white kerb downhill. Watch where the rubber marks fade as you straighten the wheel.
+
+![Cable cars cross the downhill left turn at Monteverde Ring](docs/monteverde.jpg)
+
+Choose **Featured tracks** and then **Guess the track**. Can you name the circuit by the third corner? Pause to check your guess or try the next track.
+
 [Drive M-204 in Visor view](https://cameronspears.github.io/rubber-band-gp/?visor#m-204) and choose **Sunset** in **Race setup**. As you steer, the view turns toward the end of the bend. Clip a kerb and the steering wheel kicks up while the road stays in sight. [See what changed](docs/how-its-made.md#speed-you-can-see).
 
 ![The driver follows the pack into a right turn on M-204 at sunset](docs/visor.jpg)
@@ -53,6 +59,8 @@ On S-1990, run wide into the gravel and look back for the grooves each tire cut.
 ## Race modes
 
 In **Standard race**, all seven rivals stay in until the finish. In **Knockout**, cross the first gate in the top five and the second in the top two. Then beat the last rival to the finish.
+
+After the band lands, choose **Knockout sprint** to jump to a stretch of linked corners. The game compares ten possible starting points on each circuit. Hard braking, quick changes of direction and dips all count.
 
 Choose **Retry** or **Next sprint** in Knockout to go straight back to the grid.
 
@@ -110,7 +118,7 @@ Choose Club or Pro rivals in **Race setup**. Race at dawn, day, sunset or night,
 4. **Read the shape.** The game chooses a straight for the starting grid, places kerbs and estimates where a car could leave each bend. Those paths help set the width of the run-off.
 5. **Hills and bridges.** The road follows the ground the band lay on, no steeper than 18%. Crossings become bridges with decks, pillars and walls.
 6. **Racing line.** The game tries different paths through each corner and keeps the quickest one. [Follow the arrows](docs/how-its-made.md#how-to-read-the-arrows). Accelerate on green, coast on yellow and brake on red.
-7. **Dress it.** One of six settings, maybe a tunnel, grandstands, footbridges, a start gantry with five red lights, and a name.
+7. **Build the surroundings.** The game picks one of six settings and uses a [dry lap](docs/how-its-made.md#where-to-brake) to place the kerbs, braking boards and tire marks.
 
 The grass now meets the tarmac and kerbs. [See how we checked the track edges](docs/how-its-made.md#where-the-grass-meets-the-road).
 
