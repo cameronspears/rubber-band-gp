@@ -813,12 +813,12 @@ THREE.ColorManagement.enabled = true;                            // hex colours 
 // logarithmic depth as before.
 // Only the finished image and weather overlays reach the canvas. Both read depth
 // from post.rt, so the native-size canvas needs no depth attachment of its own.
-// A normal desktop start uses the same renderer as a native replay.
-// Devices without a hardware adapter retain the original full WebGL path.
+// Touchscreens use the same lighting with fewer pixels and smaller shadows.
+// Fall back to WebGL if the browser can't start hardware WebGPU.
 function rendererChoice() {
   const search = new URLSearchParams(location.search);
   if (search.has('native') || search.has('webgpu')) return 'native';
-  if (search.has('webgl') || LOW || location.protocol === 'file:' || !navigator.gpu) return 'webgl';
+  if (search.has('webgl') || location.protocol === 'file:' || !navigator.gpu) return 'webgl';
   return 'auto';
 }
 const renderPath = rendererChoice();

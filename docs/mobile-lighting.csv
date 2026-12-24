@@ -1,0 +1,9 @@
+track,time_of_day,camera,mean_absolute_luma_difference_before,mean_absolute_luma_difference_after
+m-204,dawn,Chase,19.011675,6.544360
+m-204,dawn,Visor,20.957184,3.811372
+s-25,day,Chase,13.424854,6.982435
+s-25,day,Visor,14.906797,9.273677
+m-204,sunset,Chase,18.384855,6.652083
+m-204,sunset,Visor,13.489358,4.649368
+s-25-storm,night,Chase,26.101902,9.528810
+s-25-storm,night,Visor,21.167751,4.131491

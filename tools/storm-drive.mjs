@@ -10,7 +10,8 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 // age and grid size. The renderer runs just before each live sample.
 // node tools/storm-drive.mjs grid <file.png> renders the menu photograph.
 // NATIVE=1 (also WEBGPU=1) blocks WebGL and checks every native submission.
-// Without either flag the comparison renderer is explicitly WebGL.
+// node tools/storm-drive.mjs mobile checks automatic WebGPU lighting on a touch screen.
+// Other runs without either flag explicitly use WebGL.
 // With NATIVE=1, GPU_LOG=file.json records every pass from 80 to 280 metres.
 // Example, run again with night to compare the same corner in the storm.
 // NATIVE=1 GPU_LOG=dry.gpu PRESENT_LOG=dry.present LOG=dry.json node tools/storm-drive.mjs day
@@ -18,7 +19,8 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 // PRESENT_LOG=file.json records Chrome's handoffs to Core Animation on macOS.
 // Native runs also check surface scheduling. These timestamps don't identify
 // individual images or measure panel scanout. Compare against GPU_LOG.
-const native=process.env.NATIVE==='1'||process.env.WEBGPU==='1';
+const mobile=process.argv[2]==='mobile';
+const native=mobile||process.env.NATIVE==='1'||process.env.WEBGPU==='1';
 const gpuLog=process.env.GPU_LOG;
 const presentLog=process.env.PRESENT_LOG;
 const grid=process.argv[2]==='grid', match=process.env.MATCH;
@@ -191,7 +193,10 @@ try {
   await send('Runtime.enable');
   await send('Emulation.setFocusEmulationEnabled',{enabled:true});
   await send("Page.enable");
-  if(!grid){
+  if(mobile){
+    await send('Emulation.setDeviceMetricsOverride',{width:844,height:390,deviceScaleFactor:3,mobile:true});
+    await send('Emulation.setTouchEmulationEnabled',{enabled:true,maxTouchPoints:5});
+  } else if(!grid){
     await send('Emulation.setDeviceMetricsOverride',{width:1470,height:836,deviceScaleFactor:2,mobile:false});
   }
   if(grid){
@@ -205,7 +210,10 @@ try {
       for (const proto of [HTMLCanvasElement.prototype,OffscreenCanvas.prototype]){
         const get=proto.getContext;
         proto.getContext=function(kind,...args){
-          if(kind.includes('webgl')) { glAttempts++;throw Error('WebGL forbidden'); }
+          if(kind.includes('webgl')) {
+            glAttempts++;
+            if(!${mobile})throw Error('WebGL forbidden');
+          }
           return get.call(this,kind,...args);
         };
       }
@@ -215,8 +223,10 @@ try {
     localStorage.setItem('rbgp-aids','"some"');
     localStorage.setItem('rbgp-tod','"${hour}"');
   `});
-  await send('Page.navigate',{url:'http://127.0.0.1:'+server.address().port+(native?'/?native#':'/?webgl#')+course});
+  const query=mobile?'':native?'?native':'?webgl';
+  await send('Page.navigate',{url:'http://127.0.0.1:'+server.address().port+'/'+query+'#'+course});
   await until("typeof phase!=='undefined' && phase==='pick'",40000);
+  if(mobile && !await ev("LOW && renderPath==='auto'"))throw Error('Expected automatic WebGPU lighting on a touch screen');
   if(native) await ev('renderer.ready.then(()=>true)');
   await ev("document.getElementById('dropBtn').click()");
   await until("phase==='track'",120000);
@@ -542,7 +552,7 @@ try {
     const status=await ev('({glAttempts,frames:renderer.frames,adapter:renderer.adapter,stats:renderer.stats,sky:SKYV.grid,skyFade:SKYV.u.uSkyFade.value})');
     console.log(status);
     if(status.glAttempts || !status.frames)throw Error('Not a native run');
-    if((gpuLog || presentLog || process.env.CLIP) && (!status.sky || status.skyFade!==1))throw Error('Missing native sky lighting');
+    if((mobile || gpuLog || presentLog || process.env.CLIP) && (!status.sky || status.skyFade!==1))throw Error('Missing native sky lighting');
   }
   if(errors.length) throw Error(errors.join('\n'));
 } finally { await browser?.close(); server.close(); }

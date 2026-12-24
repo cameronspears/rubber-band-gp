@@ -1451,6 +1451,14 @@ The median gap between browser updates fell from 9.7 to 9.0 ms. The slow frames 
 
 [Read the city measurements](city-frames.csv), [compare the earlier lighting test](turn-one.csv) or [inspect the test](../tools/storm-drive.mjs).
 
+#### Phone lighting
+
+The game used to pick WebGL for every touchscreen. It now tries WebGPU first and falls back to WebGL if the browser can’t start it. Phones still draw fewer pixels and use smaller shadow maps.
+
+In Chrome on a Mac, we compared desktop and simulated phone views at 844 × 390. We split each picture into 32 columns and 16 rows and compared the average brightness of matching blocks on a scale of 0 to 255. Across [eight pairs of shots](mobile-lighting.csv), the average absolute difference fell from 18.43 to 6.45.
+
+Run [`node tools/storm-drive.mjs mobile`](../tools/storm-drive.mjs) to check that the game picks WebGPU and lights the track through the first corner on S-25.
+
 #### Earlier lighting test
 
 The game now stops resending lighting and position data that the graphics chip already has. We kept all eight cars, rain, spray, reflections and shadows.

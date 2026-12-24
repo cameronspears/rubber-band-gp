@@ -36,6 +36,8 @@ The game rendered the [4K title picture](textures/grid-storm.webp) on the starti
 
 ## What's new
 
+The game now tries desktop lighting on your phone. If your browser can’t start WebGPU, you’ll still get the original lighting. Try [S-25 in a storm](https://cameronspears.github.io/rubber-band-gp/#s-25-storm). Tap **Standard race**, then **Race setup**. Set **Time of day** to **Night** and tap **Start race**. [Compare the lighting](docs/how-its-made.md#phone-lighting).
+
 [Drive in Visor view](https://cameronspears.github.io/rubber-band-gp/?visor#m-204). Press **[** or **]** to adjust brake balance and watch the driver’s left thumb turn the dial. On a tight corner, watch the sleeves bunch up as the driver crosses their arms.
 
 ![The driver grips the wheel on the starting grid at Kessington Speedway](docs/visor.jpg)
