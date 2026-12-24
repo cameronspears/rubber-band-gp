@@ -14,7 +14,7 @@ const { MU, CP, STEER, clamp } = E;
 const feel = hasFeel ? E.bodyFeel : (s, c, dt) => { s.dive = (s.dive || 0) + (clamp((c.ax || 0) * 0.00045, -0.03, 0.03) - (s.dive || 0)) * (1 - Math.exp(-dt * 12)); return s; };
 
 const FPS = 60, F = 1080 / 2 / Math.tan(30 * Math.PI / 180), NOSE = 2.9, DEPTH = 10;   // focal length (px), nose ahead of the body pivot (m), camera to car (m)
-const S = { w: 4.5, z: 0.7, max: 1.8 };   // the chase camera's spring, as in index.html
+const S = run(null, G.pick(/^const CAM_SPRING =/), 'CAM_SPRING').CAM_SPRING;
 function steerTo(T, c) {
   const M = T.M, v = Math.max(c.vx, 2), Ld = 9 + 0.4 * v; let j = c.idx, acc = -(c.along || 0); while (acc < Ld) { acc += T.ds; j = (j + 1) % M; }
   const dx = T.X[j] - c.x, dz = T.Z[j] - c.z, ch = Math.cos(c.h), sh = Math.sin(c.h), fx = dx * ch + dz * sh, fy = -dx * sh + dz * ch;

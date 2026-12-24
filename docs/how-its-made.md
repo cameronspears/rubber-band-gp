@@ -49,8 +49,8 @@ A white arrow to your left or right means a car is close on that side. Two red a
 | Rewind (hold) | Backspace | Y | Rewind button |
 | Reset car | R | X | Pause → Reset car |
 | Braking line on or off | L | Left bumper in Automatic, D-pad up in manual modes | Pause menu |
-| Camera (chase, T-cam, far chase, visor, aerial) | C | View, or right bumper in Automatic | Pause → Camera |
-| Aerial camera height | Scroll | | |
+| Switch between Chase and Visor | C | View (all gearboxes) or right bumper (Automatic) | Camera button |
+| Look around when stopped | Drag with the mouse | | Drag the view |
 | Sound on or off (volume in the pause menu) | M | | Pause menu |
 | Pause | Esc or P | Menu | Pause button |
 
@@ -344,7 +344,9 @@ Tried and dropped: brake discs that glow when hot. The heat model worked (discs 
 
 ### Speed you can see
 
-Press **C** for the T-cam. It sits on the airbox and tilts with the chassis. The lens stays fixed as you accelerate. We checked the framing against [Charles Leclerc's lap in Baku](https://www.youtube.com/watch?v=M56qZEbUL8Q). On WebGPU, the mirrors show nearby traffic as simplified shapes. The WebGL version uses reflections of the surroundings.
+Press **C** to switch between **Chase** and **Visor**. On a phone, tap the camera beside Pause. To change views while paused, select **Camera**. The game saves your choice in this browser for your next race.
+
+**Chase** follows your car from behind. As you speed up, the view widens and the camera shakes and tilts slightly.
 
 [Visor](https://cameronspears.github.io/rubber-band-gp/?visor#m-204) puts the camera between the driver’s eyes. The driver can turn the wheel half a turn each way. Hit a kerb with one front tire and the wheel kicks before the sleeve catches up.
 
@@ -354,13 +356,11 @@ The fingers pull the paddle 5 mm. The switch closes 25 milliseconds into the pul
 
 Press **[** to move brake pressure toward the rear or **]** to move it forward. Watch the left thumb turn the control marked BAL. Each click moves one percentage point of the braking force between axles, up to four either way. Tire grip limits the actual change. MAP and DIF are for show.
 
-**Aerial** follows the car from 72 meters up. Scroll to move between 22 and 185 meters. Stop the car and drag to look around in any view. Let go to face forward again.
+Stop the car and drag to look around in either view. Let go to face forward again.
+
+On WebGPU, the mirrors show nearby cars as simplified shapes. On WebGL, they show only the scenery.
 
 From high above, the game sometimes drew grass over the asphalt even though the road sat six centimeters higher. The WebGPU renderer now uses [reversed depth](https://developer.nvidia.com/blog/visualizing-depth-precision/) to keep distant surfaces separate.
-
-The chase cameras widen the view as you gain speed. The far camera’s field of view widens from 58° to 90° before it adjusts for braking or acceleration. It moves closer to keep the car in frame.
-
-At full speed the chase camera shakes a few centimeters and rolls a quarter of a degree.
 
 An earlier test used a computer driver to record the car's height on screen and how fast the track edges in the outer fifth of each side move. Here’s what it found at 270 km/h and above on the parkland track `m-204`.
 
@@ -872,8 +872,6 @@ Measured by firing the car off the road at 216 km/h, 25° out, from every other 
 | m-55 (city) | 0.3% | 0.2% |
 
 The escapes left are mostly where two parts of the lap sit close on a steep hillside.
-
-**Three cameras people can drive with** (C, or the View button). The chase camera stays. The cockpit view sat 1.25 m up, too low to judge a corner, and is now the T-cam: the F1 onboard on top of the airbox, the favourite view in the F1 games, high enough to see the apex over the nose. The TV camera trailed 26 m back on a slow lag and is now a far chase, after Gran Turismo's: higher and further back on the chase camera's tight spring.
 
 **Every car shows its colours from the grid.** The gold pinstripe on each sidepod widened with distance to stay smooth, until from the back of the grid it covered every car in gold. Thin stripes now fade to the share of a pixel they really cover.
 

@@ -40,9 +40,7 @@ The game rendered the [4K title picture](textures/grid-storm.webp) on the starti
 
 ![The driver grips the wheel on the starting grid at Kessington Speedway](docs/visor.jpg)
 
-Press **C** to change cameras. In **Aerial**, scroll to change altitude. Stop the car and drag to look around.
-
-![Onboard view from the blue car as the pack passes under a bridge at sunset on M-204](docs/onboard-m204.jpg)
+Press **C** to switch between **Chase** and **Visor**. On a phone, tap the camera beside Pause. You can keep your thumb on the gas.
 
 Try [M-204](https://cameronspears.github.io/rubber-band-gp/#m-204) at sunset. In Visor, watch the wheel move as you ride the kerb. On S-1990, run wide into the gravel and look back for the grooves each tire cut. [See how gravel affects grip](docs/how-its-made.md#braking-you-can-see-and-hear).
 
@@ -86,8 +84,7 @@ Choose Club or Pro rivals in **Race setup**. Race at dawn, day, sunset or night,
 | Rewind (hold) | Backspace | Y | Rewind button |
 | Reset car | R | X | Pause → Reset car |
 | Braking line on or off | L | Left bumper in Automatic, D-pad up in manual modes | Pause menu |
-| Camera (chase, T-cam, far chase, visor, aerial) | C | View, or right bumper in Automatic | Pause → Camera |
-| Aerial camera height | Scroll | | |
+| Switch between Chase and Visor | C | View (all gearboxes) or right bumper (Automatic) | Camera button |
 | Look around when stopped | Drag with the mouse | | Drag the view |
 | Sound on or off (volume in the pause menu) | M | | Pause menu |
 | Pause | Esc or P | Menu | Pause button |

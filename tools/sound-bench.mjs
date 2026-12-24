@@ -145,11 +145,11 @@ const hitAt = mps => { const k = kw(render(Array.from({ length: 240 * 3 }, (_, i
   return [pk, back, level(k, 1.3, 1.8) - base]; };
 const [crashPk, crashT, crashDip] = hitAt(25), [tapPk] = hitAt(5);
 console.log(`  Hits                     crash at 25 m/s stands out ${f(crashPk)} dB and lasts ${f(crashT * 1000, 0)} ms, then the car sits ${f(-crashDip)} dB under; a 5 m/s tap ${f(tapPk)} dB`);
-// Where you hear your own car from: onboard (T-cam, 1.6 m), the chase view (10.5 m behind) and the far chase (16 m)
+// Approximate the two listening positions at a steady 200 km/h on level ground.
 const view = V => { const m = mono(render(Array(240 * 3).fill([9000, 0.8, 200 / 3.6, 0.02, 0, 0, 0]), { world: () => ({ V }) })), h = highpass(highpass(m, 1500), 1500);
   return [lufs([m.subarray(sr)]), 100 * energy(h, 1, 3) / energy(m, 1, 3)]; };
-const vs = [[1.6, 0.1], [10.5, 1], [16, 1]].map(view);
-console.log(`  Camera                   onboard ${f(vs[0][0])} LUFS, ${f(vs[0][1])}% above 1.5 kHz; chase ${f(vs[1][0])}, ${f(vs[1][1])}%; far chase ${f(vs[2][0])}, ${f(vs[2][1])}%`);
+const vs = [[.83, -.42], [7.1, .94]].map(view);
+console.log(`  Camera                   visor ${f(vs[0][0])} LUFS, ${f(vs[0][1])}% above 1.5 kHz; chase ${f(vs[1][0])}, ${f(vs[1][1])}%`);
 // A release on green used to leave an automatic revving forever. Exercise
 // both pedals at the transition, including a driver who never touches the gas again.
 { const T = E.simulate(204, E.SIZES.m);

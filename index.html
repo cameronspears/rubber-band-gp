@@ -167,7 +167,13 @@ body.touch #map { left: auto; bottom: auto; right: max(var(--gut),env(safe-area-
 #msg { position: fixed; z-index: 6; pointer-events: none; left: 50%; top: calc(max(16px, env(safe-area-inset-top, 0px)) + 8px); transform: translateX(-50%); padding: 8px 16px; border-radius: var(--r-md); background: var(--panel); font-weight: 600; text-align: center; opacity: 0; transition: opacity 200ms; white-space: nowrap; }
 #msg.show { opacity: 1; }
 #msg.warn { color: var(--danger); }
-#pauseBtn { pointer-events: auto; position: absolute; right: max(var(--gut), env(safe-area-inset-right)); top: max(var(--gut), env(safe-area-inset-top)); width: 44px; height: 44px; border-radius: 50%; background: var(--instrument); border: 1px solid #ffffff50; display: grid; place-items: center; }
+#hud > button {
+  pointer-events: auto; touch-action: none; position: absolute; right: max(var(--gut), env(safe-area-inset-right)); top: max(var(--gut), env(safe-area-inset-top));
+  width: 44px; height: 44px; border-radius: 50%; background: var(--instrument); border: 1px solid #ffffff50; display: grid; place-items: center;
+}
+#hud > button:active { background: var(--accent); color: var(--on-accent); }
+#cameraBtn { margin-right: 52px; }
+body:not(.touch) #cameraBtn { display: none; }
 #help { display: grid; grid-template-columns: repeat(auto-fit,minmax(136px,1fr)); gap: 6px 12px; font-size:13px; line-height:22px; color:var(--ink-muted); }
 #help span:first-child, #help span:has(kbd:nth-of-type(3)) { grid-column: 1/-1; }
 #help kbd { font-family: var(--font); background: #262b31; border: 1px solid var(--border-strong); border-radius: 3px; padding: 0 4px; }
@@ -245,6 +251,9 @@ body.touch #help { display: none; }
   .card { left: 16px; right: 16px; bottom: max(16px, env(safe-area-inset-bottom, 0px)); width: auto; padding: 20px; max-height: calc(100dvh - 32px); }
   .card h1 { font-size: 30px; line-height: 36px; }
   #lights span { width: 24px; height: 24px; }
+  /* Leave an 8px gap between the race controls and the clock or lights. */
+  body.touch #lights { left: min(50%, calc(100% - 209px)); }
+  body.touch #strip { box-sizing: border-box; max-width: calc(125vw - 160px); }
 }
 @media (max-width: 359px) {
   .results .bl { display: none; }
@@ -673,6 +682,13 @@ body.touch #help { display: none; }
     <span id="hudWx" hidden></span>
   </div>
   <canvas id="map" aria-hidden="true"></canvas>
+  <!-- Tabler camera icon, Copyright (c) 2020-2026 Paweł Kuna, MIT (see LICENSE). https://tabler.io/icons/icon/camera -->
+  <button id="cameraBtn" aria-label="Switch camera">
+    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <path d="M5 7h1a2 2 0 0 0 2-2a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1a2 2 0 0 0 2 2h1a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-14a2 2 0 0 1-2-2v-9a2 2 0 0 1 2-2"/>
+      <circle cx="12" cy="13" r="3"/>
+    </svg>
+  </button>
   <button id="pauseBtn" aria-label="Pause"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><rect x="3" y="2" width="3.5" height="12" rx="1" fill="currentColor"/><rect x="9.5" y="2" width="3.5" height="12" rx="1" fill="currentColor"/></svg></button>
   <div id="cluster"><div id="tach" aria-hidden="true"></div><div class="gear num" id="hudGear">N</div><div class="spd"><b id="hudSpd" class="num">0</b><span>km/h</span></div></div>
 </div>
@@ -3108,7 +3124,7 @@ const visorMeter = (() => {
   }));
   let at = null;
   return (u,cut) => {
-    if(camMode!==3 || !phaseIs('racing','countdown','paused') || post.lens){
+    if(camMode !== 'Visor' || !phaseIs('racing','countdown','paused') || post.lens){
       at = null;
       u.iris.value = null;
       return;
@@ -3739,7 +3755,7 @@ function drawFrame() {
     if (!ud || !ud.wheels) continue;
     // Keep the driver's own visor out of the lens, including during a
     // stationary look back. Replays and external shots still see the lid.
-    if (c === car) ud.head.visible = !(camMode === 3 && phaseIs('racing','countdown','paused') && cam.position.distanceToSquared(m.position)<1.6);
+    if (c === car) ud.head.visible = !(camMode === 'Visor' && phaseIs('racing','countdown','paused') && cam.position.distanceToSquared(m.position)<1.6);
     if(c===car && ud.halo){
       const {index,solid,stereo,hidden}=ud.halo;
       if(ud.halo.brow)ud.halo.brow.visible=!ud.head.visible;
@@ -13410,15 +13426,6 @@ if (isTouch) addEventListener('pointerdown', e => {
   else setDevice('touch');
 });
 addEventListener('pagehide', stopFeel);
-const CAM_NAMES = ['Chase camera', 'T-cam', 'Far chase', 'Visor', 'Aerial'];
-const onboardView = () => camMode === 1 || camMode === 3;
-const aerial = { height: 72, target: 72 };
-canvas.addEventListener('wheel', e => {
-  if (camMode !== 4 || !phaseIs('racing','countdown') || e.ctrlKey) return;
-  e.preventDefault();
-  const dy = e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? innerHeight : 1);
-  aerial.target = clamp(aerial.target*Math.exp(.002*dy),22,185);
-}, { passive: false });
 // A stationary camera can pan without moving through barriers or the car.
 // Releasing the pointer, driving away or leaving the race ends the look.
 let pan = null;
@@ -13439,15 +13446,31 @@ canvas.addEventListener('pointermove', e => {
   pan.tilt = (e.clientY-pan.y)*Math.PI/innerHeight;
 });
 canvas.addEventListener('lostpointercapture', e => { if (pan?.id === e.pointerId) endPan(); });
-let camMode = new URLSearchParams(location.search).has('visor') || Pod.close ? 3 : Math.max(0, CAM_NAMES.indexOf(store.get('rbgp-camera')));
-function cycleCam(next = (camMode + 1) % CAM_NAMES.length) {
-  endPan(); camMode = next;
-  store.set('rbgp-camera', CAM_NAMES[camMode]);
+// Keep old saves on the same side of the cockpit. A launch link applies to this visit only.
+let camMode = new URLSearchParams(location.search).has('visor') || Pod.close ||
+  ['Visor', 'T-cam'].includes(store.get('rbgp-camera')) ? 'Visor' : 'Chase';
+function cycleCam() {
+  endPan();
+  camMode = camMode === 'Chase' ? 'Visor' : 'Chase';
+  store.set('rbgp-camera', camMode);
   camLag.last = null;
   post.cut = post.taaReset = true;
-  if (phase === 'paused') applyPose(chasePose(0), 1);
-  else flash(CAM_NAMES[camMode], false, 900);
+  if (phase === 'paused') {
+    applyPose(chasePose(0), 1);
+    placeCars();
+    wake();
+  } else if (msgTimer <= 0) {
+    // Announce the view without covering the road or replacing a race message.
+    $('#msg').textContent = camMode;
+  }
 }
+// A second finger doesn't generate a click while the first holds the gas.
+$('#cameraBtn').addEventListener('pointerdown', e => {
+  if (e.button !== 0) return;
+  e.preventDefault();
+  cycleCam();
+});
+$('#cameraBtn').addEventListener('click', e => { if (!e.detail) cycleCam(); }); // keyboard or assistive technology
 function togglePause() { if (phase === 'racing') setPhase('paused'); else if (phase === 'paused') setPhase('racing'); }
 function readInput(dt) {
   // When fingers overlap, follow the last direction still held.
@@ -13814,7 +13837,7 @@ const ICON = { dpad: '<svg width="14" height="14" viewBox="0 0 14 14" aria-hidde
   l: '<svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><path d="M7 1 2 5l5 4z" fill="currentColor"/></svg>', r: '<svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><path d="m3 1 5 4-5 4z" fill="currentColor"/></svg>' };
 let radioOn = store.get('rbgp-radio') === true;
 const OPTS = {
-  camera: { n: () => CAM_NAMES.length, get: () => camMode, set: cycleCam, text: i => [i ? CAM_NAMES[i] : 'Chase', ''], wrap: true },
+  camera: { n: () => 2, get: () => +(camMode === 'Visor'), set: cycleCam, text: () => [camMode, ''], wrap: true },
   radio: { n: () => 2, get: () => +radioOn, set: i => { radioOn = !!i; store.set('rbgp-radio', radioOn); }, text: i => [i ? 'On' : 'Off', 'Text only'] },
   size: segOpt('#sizeSeg'), field: segOpt('#fieldSeg'), wx: segOpt('#wxSeg'), tod: { ...segOpt('#todSeg'), wrap: true }, box: segOpt('#boxSeg'), aids: segOpt('#aidsSeg'),
   vol: { n: () => 11, get: () => muted ? 0 : Math.round(volume / 10), set: i => i ? setSound(i * 10, false) : setSound(volume, true), text: i => [i ? i * 10 + '%' : 'Off', ''] },
@@ -16971,11 +16994,10 @@ const camLook = new THREE.Vector3(); let camSnap = true, flyFrom = null, flyEar 
 // F1 suspension at speed), reprojected through its own motion, and the camera holds steady at speed so temporal AA
 // keeps far detail. The chatter is kept to what a real F1 chassis does: a few millimetres at top speed. An 8 cm
 // chatter blurred the car more (37% of frames above 200 km/h) but made it bounce like a road car on a cobbled street.
-const CAM_SPRING = { w: 4.5, z: 0.7, max: 1.8 };
-const CLOSE_SPRING = { w: 7.2, z: .85, max: .8 };
-const CAM_FOV = [[51, 64], null, [58, 90]];   // chase lenses only
-const CAM_PUNCH = { acc: 6, brk: -5 };   // extra fov (deg) under full power (10 m/s^2 and up) and hard braking (40 m/s^2)
-let camFov = 0;   // natural frequency (rad/s), damping ratio, furthest lag (m)
+const CAM_SPRING = { w: 7.2, z: .85, max: .8 };   // frequency (rad/s), damping ratio, maximum lag (m)
+const CAM_FOV = [51, 64];
+const CAM_PUNCH = { acc: 2.4, brk: -2 };   // degrees under full power and hard braking
+let camFov = 0;
 const CAM_SHAKE = { on: true, chatter: 0.005 };   // master switch for kerb jolts and chassis chatter (off for still captures); chatter heave at full speed (m): peaks about 4 mm, F1 ride height is about 30 mm
 // Vibration is band-limited (9-18 Hz, under the 30 fps limit), not fresh noise every frame: three sines per axis at
 // unrelated phases. It looks the same at any refresh rate, and temporal AA can follow it.
@@ -17007,76 +17029,48 @@ function carView(c) {
   return view;
 }
 function chasePose(dt, snap) {
-  const c = carView(car);
-  const close = camMode === 0, slip = c.vx > 0 ? Math.atan2(c.vy, c.vx) : 0;
-  // Follow the slide at speed. Ease back behind the car as it slows
-  // so crossing 5 m/s sideways can't snap the camera around.
-  const travel = c.h + smooth(0, 10, c.vx) * (close ? clamp(slip, -.42, .42) : slip);
-  const f2x = Math.cos(c.h), f2z = Math.sin(c.h);
-  const far = camMode === 2, L = camLag, S = close ? CLOSE_SPRING : CAM_SPRING;
-  // A cut has no previous view. Reusing its velocity kicks the camera
-  // on a short switch out of T-cam, and smears the track after a reset.
-  snap = snap || !L.last || Math.hypot(c.x-L.last.x,c.z-L.last.z)>10;
-  if (camMode === 4) {
-    // Track the car along a broad arc. A spin must not swing the camera
-    // around the entire field in a fraction of a second.
-    const arc = angDiff(travel,camH)*follow(dt,1.55);
-    camH = snap ? travel : camH + clamp(arc,-dt,dt);
-    const h = aerial.height = lerp(aerial.height,aerial.target,snap || reducedMotion ? 1 : follow(dt,6));
-    const fx = Math.cos(camH), fz = Math.sin(camH);
-    const back = h*(STREET_VENUES.includes(track.venue) ? .46 : 1.42);
-    const pos = new THREE.Vector3(c.x-back*fx,c.y+h,c.z-back*fz);
-    const look = new THREE.Vector3(c.x+.27*h*fx,c.y,c.z+.27*h*fz);
-    L.last = {x:c.x,z:c.z};
-    camFov = 38;
-    return {pos,look,fov:camFov,rush:0,shutter:.3};
+  if (camMode === 'Visor') {
+    const {body, head} = carMesh.userData;
+    body.updateWorldMatrix(true, false);
+    const pos = Pod.eye.clone();
+    const look = new THREE.Vector3(1, -Pod.down, 0), up = new THREE.Vector3(Pod.down, 1, 0);
+    if (!reducedMotion) {
+      pos.sub(head.position).applyQuaternion(head.quaternion).add(head.position);
+      // The eyes stabilize pitch and roll while tracking the apex.
+      const r = head.rotation, gaze = new THREE.Euler(.36*r.x, r.y, .32*r.z, 'YXZ');
+      look.applyEuler(gaze); up.applyEuler(gaze);
+    }
+    pos.applyMatrix4(body.matrixWorld);
+    look.transformDirection(body.matrixWorld);
+    up.transformDirection(body.matrixWorld);
+    const fov = Math.min(115, Math.max(Pod.fov, Math.atan(.72/cam.aspect)*360/Math.PI));
+    return { pos, look: look.multiplyScalar(35).add(pos), up, fov, rush: 0, shutter: .34 };
   }
-  camH = snap ? travel : camH + angDiff(travel, camH) * follow(dt, close ? 9 : 5);
+  const c = carView(car), L = camLag, S = CAM_SPRING;
+  const slip = c.vx > 0 ? Math.atan2(c.vy, c.vx) : 0;
+  // Follow the slide at speed. Ease back behind the car as it slows.
+  const travel = c.h + smooth(0, 10, c.vx) * clamp(slip, -.42, .42);
+  const f2x = Math.cos(c.h), f2z = Math.sin(c.h);
+  // A switch or reset starts a fresh spring, with no velocity from the last shot.
+  snap = snap || !L.last || Math.hypot(c.x-L.last.x,c.z-L.last.z)>10;
+  camH = snap ? travel : camH + angDiff(travel, camH) * follow(dt, 9);
   // Look into a bend only while travelling with the circuit. Ease out when
   // the driver spins or reverses, and never steer the camera with the assist.
   const i = c.idx, j = (i+Math.round(clamp(c.vx*.48,12,34)/track.ds))%track.M;
   const alignment = f2x*track.TX[i] + f2z*track.TZ[i];
   const curve = track.TX[i]*track.TZ[j]-track.TZ[i]*track.TX[j];
-  const bend = reducedMotion || camMode!==0 ? 0 :
+  const bend = reducedMotion ? 0 :
     clamp(curve*.35,-.15,.15)*smooth(6,20,c.vx)*smooth(.55,.93,alignment)*(1-smooth(.035,.16,Math.abs(slip)));
   const ease = snap || dt<=0 ? 1 : follow(dt,7);
   L.bend = lerp(L.bend,bend,ease);
   L.slope = lerp(L.slope,clamp(Math.tan(c.pitch || 0),-.15,.15),ease);
-  const heading = camH + (far ? 0 : L.bend), fx=Math.cos(heading), fz=Math.sin(heading);
-  // Both mounts ride on the sprung mass. Only the visor turns with the
-  // driver. The head already follows lateral load, braking and steering.
-  if (onboardView()) {
-    const {body,head} = carMesh.userData, visor = camMode === 3;
-    body.updateWorldMatrix(true, false);
-    const pos = new THREE.Vector3(.014, 1.04, -.081);
-    const down = visor ? Pod.down : .19;
-    const look = new THREE.Vector3(1, -down, 0), up = new THREE.Vector3(down, 1, 0);
-    if (visor) {
-      pos.copy(Pod.eye).sub(head.position);
-      if (!reducedMotion) {
-        pos.applyQuaternion(head.quaternion);
-        // The eyes stabilise pitch and roll while tracking the apex.
-        const r = head.rotation, gaze = new THREE.Euler(.36*r.x,r.y,.32*r.z,'YXZ');
-        look.applyEuler(gaze); up.applyEuler(gaze);
-      }
-      pos.add(head.position);
-    }
-    pos.applyMatrix4(body.matrixWorld);
-    look.transformDirection(body.matrixWorld);
-    up.transformDirection(body.matrixWorld);
-    L.last = null;
-    const minWidth = visor ? .72 : .79;
-    camFov = Math.min(115,Math.max(visor ? Pod.fov : 58,Math.atan(minWidth/cam.aspect)*360/Math.PI));
-    return { pos, look: look.multiplyScalar(35).add(pos), up, fov: camFov, rush: 0, shutter: .34 };
-  }
-  // Speed (0 to 1) widens the lens: people judge their own speed from the edges streaming past at the sides of their
-  // view, so a narrow view reads slow (Pretto 2009; SWOV), and a wider one raises perceived speed, the strongest effect
-  // in Holm, Skovhus & Kraus 2017. People notice change far more than a steady state, so the lens also punches out
-  // under power and in under braking: every throttle and brake shows, not just the slow build to top speed.
-  const rush = reducedMotion ? 0 : smooth(25, 88, Math.abs(c.vx)), F = CAM_FOV[camMode], acc = car.ax || 0;
-  const punch = reducedMotion ? 0 : CAM_PUNCH.acc * smooth(0, 10, acc) + CAM_PUNCH.brk * smooth(0, 40, -acc), speedFov = F[0] + (F[1] - F[0]) * rush;
-  const fovT = close ? clamp(speedFov + .4*punch, F[0], F[1]) : speedFov + punch;
-  camFov = snap || !camFov ? fovT : lerp(camFov, fovT, follow(dt, 5));
+  const heading = camH + L.bend, fx=Math.cos(heading), fz=Math.sin(heading);
+  // Widen the lens with speed. Braking and acceleration give an earlier cue.
+  const rush = reducedMotion ? 0 : smooth(25, 88, Math.abs(c.vx)), acc = car.ax || 0;
+  const punch = reducedMotion ? 0 : CAM_PUNCH.acc * smooth(0, 10, acc) + CAM_PUNCH.brk * smooth(0, 40, -acc);
+  const [low, high] = CAM_FOV;
+  const fovT = clamp(lerp(low, high, rush) + punch, low, high);
+  camFov = snap ? fovT : lerp(camFov, fovT, follow(dt, 5));
   // The car's acceleration in the world drives the spring: the camera lags behind it by about a / w^2.
   if (snap || dt <= 0) { L.off.set(0, 0, 0); L.vel.set(0, 0, 0); L.acc.set(0, 0, 0); L.carV = null; }
   else if (!L.carV) L.carV = new THREE.Vector3(c.x - L.last.x, 0, c.z - L.last.z).divideScalar(dt);   // first moving frame: just learn the speed
@@ -17088,44 +17082,37 @@ function chasePose(dt, snap) {
     L.off.addScaledVector(L.vel, dt); if (L.off.length() > S.max) L.off.setLength(S.max);
   }
   L.last = { x: c.x, z: c.z };
-  const o = L.off, ahead = far ? 9 : 5;
-  const look = new THREE.Vector3(c.x + (far ? f2x : fx)*ahead, c.y + 1.6, c.z + (far ? f2z : fz)*ahead);
+  const o = L.off, ahead = 5;
+  const look = new THREE.Vector3(c.x + fx*ahead, c.y + 1.6, c.z + fz*ahead);
   const pos = new THREE.Vector3();
   _s.set(o.x, 0, o.z);
-  if (far) {
-    pos.set(c.x - fx*16, c.y + 6.2, c.z - fz*16);
-    const ax = _v.copy(look).sub(pos), Dl = ax.length(), a = (f2x * (ahead + 2.5) * ax.x + f2z * (ahead + 2.5) * ax.z) / Dl;
-    const m = ((Dl - a) * Math.tan(F[0] * Math.PI / 360) / Math.tan(camFov * Math.PI / 360) + a) / Dl;
-    pos.sub(look).multiplyScalar(m).add(look);
-  } else {
-    // Hold the rear contact patches near 83% of the screen height as the
-    // lens opens. A lower eye gives road speed, rising a little under load
-    // to see the inside kerb without banking the horizon.
-    const tan = Math.tan(camFov*Math.PI/360);
-    const depthToAxle = 2.72/tan * Math.max(1,1.1/(cam.aspect || 1.76));
-    const back = depthToAxle - CARDIM.rear;
-    const load = reducedMotion ? 0 : Math.min(1, Math.abs(c.roll)*75 + Math.max(0,-c.dive)*30);
-    const height = 2.30 + .17*load + .08*rush;
-    const slope = .74*L.slope;
-    const tilt = Math.atan(height/depthToAxle) - Math.atan((.66-Math.max(0,touchFraming-.1))*tan);
-    pos.set(c.x-fx*back,c.y+height-slope*back,c.z-fz*back);
-    look.y = c.y+height+slope*ahead - Math.tan(tilt)*(back+ahead);
-    // Keep the lateral cue from the spring, with less zoom on the brakes.
-    const fore = (o.x*fx + o.z*fz)*.56;
-    _s.x -= fore*fx; _s.z -= fore*fz;
-    // Under hard braking the spring can overtake the rear wing. Reserve the
-    // bottom 6% of the frame by limiting only its forward travel.
-    const down = Math.atan2(pos.y-look.y, Math.hypot(pos.x-look.x,pos.z-look.z));
-    const limit = down + Math.atan((.88-touchFraming)*tan);
-    const depth = (pos.y-c.y + 2.52*Math.max(0,c.pitch || 0))/Math.tan(limit);
-    const rear = 2.52*Math.abs(fx*f2x+fz*f2z) + .95*Math.abs(fx*f2z-fz*f2x);
-    const spare = (c.x-pos.x-_s.x)*fx + (c.z-pos.z-_s.z)*fz - rear - depth;
-    const pull = spare>=.2 ? 0 : spare<=-.2 ? -spare : (.2-spare)**2/.8;
-    _s.x -= pull*fx; _s.z -= pull*fz;
-  }
+  // Hold the rear contact patches near 83% of the screen height as the
+  // lens opens. A lower eye gives road speed, rising a little under load
+  // to see the inside kerb without banking the horizon.
+  const tan = Math.tan(camFov*Math.PI/360);
+  const depthToAxle = 2.72/tan * Math.max(1,1.1/(cam.aspect || 1.76));
+  const back = depthToAxle - CARDIM.rear;
+  const load = reducedMotion ? 0 : Math.min(1, Math.abs(c.roll)*75 + Math.max(0,-c.dive)*30);
+  const height = 2.30 + .17*load + .08*rush;
+  const slope = .74*L.slope;
+  const tilt = Math.atan(height/depthToAxle) - Math.atan((.66-Math.max(0,touchFraming-.1))*tan);
+  pos.set(c.x-fx*back,c.y+height-slope*back,c.z-fz*back);
+  look.y = c.y+height+slope*ahead - Math.tan(tilt)*(back+ahead);
+  // Keep the lateral cue from the spring, with less zoom on the brakes.
+  const fore = (o.x*fx + o.z*fz)*.56;
+  _s.x -= fore*fx; _s.z -= fore*fz;
+  // Under hard braking the spring can overtake the rear wing. Reserve the
+  // bottom 6% of the frame by limiting only its forward travel.
+  const down = Math.atan2(pos.y-look.y, Math.hypot(pos.x-look.x,pos.z-look.z));
+  const limit = down + Math.atan((.88-touchFraming)*tan);
+  const depth = (pos.y-c.y + 2.52*Math.max(0,c.pitch || 0))/Math.tan(limit);
+  const rear = 2.52*Math.abs(fx*f2x+fz*f2z) + .95*Math.abs(fx*f2z-fz*f2x);
+  const spare = (c.x-pos.x-_s.x)*fx + (c.z-pos.z-_s.z)*fz - rear - depth;
+  const pull = spare>=.2 ? 0 : spare<=-.2 ? -spare : (.2-spare)**2/.8;
+  _s.x -= pull*fx; _s.z -= pull*fz;
   pos.add(_s); look.add(_s);
   let lens = camFov;
-  if (close && track.hits) {
+  if (track.hits) {
     // A slide can put the camera on the spectator side of the fence.
     // Clip the boom against wall segments on the driver's own level.
     const x = pos.x-c.x, z = pos.z-c.z, length = Math.hypot(x,z);
@@ -18343,7 +18330,7 @@ function frame(now) {
       if (fwd < -0.4 && car.vx > 5 && msgTimer <= 0) flash('Wrong way', true, 900);
       const time = placeCars();
       const pose = chasePose(dt);
-      const shake = (camMode === 0 || camMode === 2) && !reducedMotion && CAM_SHAKE.on;
+      const shake = camMode === 'Chase' && !reducedMotion && CAM_SHAKE.on;
       if (shake && car.bump) {   // kerbs, grass and gravel jolt the camera; at speed it stays steady and the chassis chatters instead
         const a = car.bump * Math.min(1, Math.abs(car.vx) / 40) * 0.06, v = camShake(time);
         pose.pos.x += v[0] * a; pose.pos.y += v[1] * a; pose.look.y += v[3] * a * 0.5;
@@ -18389,8 +18376,8 @@ function frame(now) {
   post.dof = lerp(post.dof, close ? 0 : 1, phase === 'flyin' ? Math.min(1, phaseT / 1.5) : follow(dt, 4));   // focus pulls out to full scale for the race
   if (TUN.lamps) { const p = cam.position; close ? aimTunnelLamps((p.x + car.x) / 2, (p.z + car.z) / 2) : aimTunnelLamps(p.x, p.z); }   // the lamps between the camera and the car
   if (close) {
-    const packed = packShadow && TOD.t.night && camMode !== 2 && race && phaseIs('countdown','racing','paused') && fitPackShadow(race.cars);
-    if (!packed) aimSun(car.x + Math.cos(car.h) * 45, car.z + Math.sin(car.h) * 45, camMode === 2 ? 95 : 80, 60, car.y);
+    const packed = packShadow && TOD.t.night && race && phaseIs('countdown','racing','paused') && fitPackShadow(race.cars);
+    if (!packed) aimSun(car.x + Math.cos(car.h) * 45, car.z + Math.sin(car.h) * 45, 80, 60, car.y);
   } else { const lift = overview.y / Math.max(SUN_DIR.y, 0.47); aimSun(overview.x - SUN_DIR.x * lift, overview.z - SUN_DIR.z * lift, overview.ext * 1.25 + overview.span * 2 + 80, overview.y + overview.span, track ? track.gMid : 0); }   // centred on the band's shadow: watch them meet as it lands (a low sun throws it far off: the box stays on the circuit)
   weatherLook(phase === 'paused' ? 0 : dt);
   // Eye adaptation, like a TV camera's auto exposure: opening up about 1.6 stops over a second in a tunnel, then
@@ -18567,7 +18554,7 @@ function placeCar(m, c0, time, slot) {
     ud.body.position.y += h * v[0]; ud.body.rotation.z += h * 0.25 * v[1]; ud.body.rotation.x += h * 0.15 * v[2];
   }
   if (c0 === car) {
-    steering.userData.legs.visible = steering.visible = onboardView() || cam.position.distanceToSquared(m.position) < 36;
+    steering.userData.legs.visible = steering.visible = camMode === 'Visor' || cam.position.distanceToSquared(m.position) < 36;
     if (steering.visible) {
       steering.userData.setRevs(motorRpm(c),c,time);
     }
