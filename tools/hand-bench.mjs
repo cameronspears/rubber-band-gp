@@ -5,19 +5,58 @@
 // Crossing pairs exclude shared vertices, coplanar and grazing contacts.
 import {game,run,selfThree} from './engine.mjs';
 import {existsSync,readFileSync} from 'node:fs';
-const source=game(process.argv[2]), THREE=selfThree();
+const hardware=process.argv[2]==='--wheel';
+const source=game(hardware?undefined:process.argv[2]), THREE=selfThree();
+// The fitted driver has a different topology and hinged paddles. Use the
+// triangle check on the actual arm and wheel poses. Older saved builds
+// retain the surface and joint checks below.
+if(source.html.includes('lib/driver.js') && !hardware){
+  const {spawnSync}=await import('node:child_process');
+  const dir=spawnSync('headroom-scratch',[],{encoding:'utf8'});
+  if(dir.status!==0)throw Error(dir.stderr||'Missing scratch directory');
+  const result=spawnSync('python3',['parts/hands/measure.py',dir.stdout.trim()],{stdio:'inherit'});
+  if(result.error)throw result.error;
+  process.exit(result.status??1);
+}
 const hands=new URL('../lib/hands.js',import.meta.url);
 const {steering:wheel}=run(THREE,[
   source.pick(/^const (TAU|clamp|lerp|smooth|angDiff|RIM_R) /),
   readFileSync(new URL('../lib/helmet.js',import.meta.url),'utf8'),
+  ...(source.html.includes('lib/driver.js')?[
+    ...['cockpit','arms','poses','driver','hardware'].map(name=>readFileSync(new URL('../lib/'+name+'.js',import.meta.url),'utf8')),
+    'const nativeMode=true,Pod=cockpitGeometry();'
+  ]:[]),
   source.grab('const CARDIM =','// Helmet paint, shared'),
   'const phase="racing";',
+  source.html.includes('lib/wheel.js')?readFileSync(new URL('../lib/wheel.js',import.meta.url),'utf8'):'',
   existsSync(hands)&&source.html.includes('lib/hands.js')?readFileSync(hands,'utf8'):'',
   source.grab('function steeringRig()', 'function makeCar(')
 ].join('\n'),'steering');
+// The studio uses the same physical surfaces as the game. Export
+// positions in wheel space, before the steering column's tilt.
+if(hardware){
+  function exportMesh(m){
+    m.updateMatrix();
+    const {position:p,color:c}=m.geometry.attributes;
+    const v=[],rgb=[],f=[],index=m.geometry.index, vertex=new THREE.Vector3();
+    for(let i=0;i<p.count;i++){
+      vertex.fromBufferAttribute(p,i);
+      if(m!==wheel)vertex.applyMatrix4(m.matrix);
+      v.push(vertex.multiplyScalar(1000).toArray().map(x=>+x.toFixed(5)));
+      const tint=vertex.fromBufferAttribute(c,i);
+      rgb.push(tint.x+tint.y+tint.z>2.99?[.034,.039,.044]:tint.toArray().map(x=>+x.toFixed(4)));
+    }
+    for(let i=0;i<index.count;i+=3)f.push([index.getX(i),index.getX(i+1),index.getX(i+2)]);
+    return {v,rgb,f};
+  }
+  const [,blade,,switcher,drum]=wheel.children;
+  await new Promise(done=>process.stdout.write(JSON.stringify({housing:exportMesh(wheel),paddles:exportMesh(blade),
+    selector:exportMesh(switcher),drum:exportMesh(drum)}),done));
+  process.exit(0);
+}
 const {Vector3:V,Triangle,Box3,Ray}=THREE;
 const [palms,fingers]=wheel.children;
-const roller=wheel.children.find(m=>m.position.z===-.084);
+const roller=wheel.children[4];
 function triangles(m){
   const {attributes:{position},index}=m.geometry;
   const v=Array.from({length:position.count},(_,i)=>{
@@ -180,7 +219,49 @@ function area(poly){
   for(let i=2;i<poly.length;i++)s+=u.subVectors(poly[i],poly[0]).cross(v.subVectors(poly[i-1],poly[0])).length()/2;
   return s;
 }
+// An inset of a concave bridge would create false collisions in the
+// thumb opening. Measure actual triangle distances and count strict
+// piercings separately. Tree bounds only discard pairs too far to win.
+function bounds(list){
+  const box=new Box3();
+  for(const t of list)box.union(t.box);
+  if(list.length<=12)return {box,list};
+  const size=box.getSize(new V());
+  const axis=size.x>size.y?(size.x>size.z?'x':'z'):(size.y>size.z?'y':'z');
+  list.sort((p,q)=>p.box.min[axis]+p.box.max[axis]-q.box.min[axis]-q.box.max[axis]);
+  const mid=list.length>>1;
+  return {box,left:bounds(list.slice(0,mid)),right:bounds(list.slice(mid))};
+}
+function surfaceContact(part,tree,patch=false){
+  let d=Infinity,crossingPairs=0,near=0;
+  // A triangle is counted only if a single rubber triangle comes
+  // within one mm of all three corners. Convexity covers its interior.
+  const probe=new V();
+  let counted=false;
+  const limit=()=>patch&&!counted?Math.max(1,d):d;
+  function visit(p,node){
+    if(boxGap2(p.box,node.box)>limit())return;
+    if(node.left){
+      visit(p,node.left);
+      visit(p,node.right);
+      return;
+    }
+    for(const q of node.list){
+      const lower=boxGap2(p.box,q.box);
+      if(lower>limit())continue;
+      if(patch&&!counted&&lower<=1&&p.points.every(v=>q.closestPointToPoint(v,probe).distanceToSquared(v)<=1)){
+        near+=p.getArea();counted=true;
+      }
+      if(lower===0&&(pierces(p,q,true)||pierces(q,p,true)))crossingPairs++;
+      if(lower<d)d=Math.min(d,gap2(p,q));
+    }
+  }
+  for(const p of part){counted=false;visit(p,tree)}
+  if(!Number.isFinite(d))throw Error('Missing surface');
+  return {gapMm:Math.sqrt(d),crossingPairs,...(patch?{areaWithin1mmSqMm:near}:{})};
+}
 function contact(part,target,faces,grip=false){
+  if(faces.box)return surfaceContact(part,faces,grip);
   const distance=gap(part,target);
   let depth=0,patch=0;
   if(distance<=1)for(const t of part){
@@ -235,6 +316,26 @@ function crossings(parts){
 }
 const wheelFaces=triangles(wheel);
 const sides=[-1,1].map(sign=>{
+  const tags=wheel.userData.ranges;
+  if(tags){
+    // Read baked index intervals. Named material groups may contain
+    // both halves of a mirrored component. The housing spans the center.
+    function piece(key){
+      const spans=tags[key];
+      if(!spans?.length||spans.some(([a,b])=>!Number.isInteger(a)||!Number.isInteger(b)||
+          a<0||b<=a||b>wheel.geometry.index.count||a%3||b%3))throw Error('Bad wheel intervals for '+key);
+      const faces=wheelFaces.filter(t=>spans.some(([a,b])=>a<=t.i&&t.i<b)&&
+        (key==='hub'||(t.a.z+t.b.z+t.c.z)*sign>0));
+      if(!faces.length)throw Error('No '+key+' faces on side '+sign);
+      return faces;
+    }
+    const grip=piece('grip'),walls=bounds(grip.slice()),buttons=piece('buttons');
+    const frame=['top','bottom','hub'].map(key=>{
+      const mesh=piece(key);
+      return [mesh,bounds(mesh)];
+    });
+    return {sign,grip,walls,buttons,buttonTree:bounds(buttons),frame};
+  }
   const grip=wheelFaces.filter(t=>t.points.every(p=>p.z*sign>99&&Math.min(Math.abs(p.y+52),Math.abs(p.y-55))<.001));
   const buttons=wheelFaces.filter(t=>t.points.every(p=>p.x< -17&&p.z*sign>53&&p.z*sign<81&&p.y> -15&&p.y<55));
   const frame=[[56,99],[-51,98]].map(([y,z])=>wheelFaces.filter(t=>t.points.every(p=>
@@ -256,7 +357,7 @@ function sample(steer,paddleL,paddleR,biasReach,biasStep,squeeze){
   wheel.userData.setRevs(10200,c,poses.length/60); wheel.updateMatrixWorld(true);
   const parts=patches();
   poses.push({turnDeg:wheel.rotation.x*180/Math.PI,paddleL,paddleR,biasReach,biasStep,squeeze});
-  for(const {sign,grip,walls,buttons,frame} of sides){
+  for(const {sign,grip,walls,buttons,buttonTree,frame} of sides){
     const side=sign<0?'L':'R',here=t=>t.a.z*sign>0;
     const {paddle,...skin}=Object.fromEntries(Object.entries(parts).map(([name,arr])=>[name,arr.filter(here)]));
     const plate=planes(paddle),whole=Object.values(skin).flat();
@@ -266,14 +367,24 @@ function sample(steer,paddleL,paddleR,biasReach,biasStep,squeeze){
       for(const [metric,value] of Object.entries(contact(part,grip,walls,true)))record(side+'.'+name+'.grip.'+metric,value);
       if(name==='index'||name==='middle')record(side+'.'+name+'.paddle.gapMm',contact(part,paddle,plate).gapMm);
     }
-    record(side+'.thumb.buttons.gapMm',gap(skin.thumb,buttons));
+    if(buttonTree){
+      // The base can touch the rim even if the distal pad is floating.
+      if(sign>0||biasReach===0){
+        const pad=skin.thumb.filter(t=>t.points.every(p=>Math.abs(p.z)<103));
+        record(side+'.thumb.shelf.gapMm',surfaceContact(pad,frame[1][1]).gapMm);
+      }
+      const result=surfaceContact(skin.thumb,buttonTree);
+      record(side+'.thumb.buttons.gapMm',result.gapMm);
+      record(side+'.thumb.buttons.crossingPairs',result.crossingPairs);
+    }else record(side+'.thumb.buttons.gapMm',gap(skin.thumb,buttons));
     if(sign<0)record('L.thumb.roller.'+(biasReach===1?'reach':biasReach===0?'rest':'moving')+'.gapMm',rollerGap(skin.thumb));
     frame.forEach(([mesh,faces],i)=>{
-      const value=contact(whole,mesh,faces).gapMm;
-      record(side+'.'+['top','bottom','hub'][i]+'.gapMm',value);
-      if(value<0&&process.env.CONTACT_DEBUG)for(const [name,part] of Object.entries(skin)){
-        const d=contact(part,mesh,faces).gapMm;
-        if(d<0)console.error(i,name,d);
+      const result=contact(whole,mesh,faces);
+      for(const [metric,value] of Object.entries(result))
+        record(side+'.'+['top','bottom','hub'][i]+'.'+metric,value);
+      if((result.gapMm<0||result.crossingPairs)&&process.env.CONTACT_DEBUG)for(const [name,part] of Object.entries(skin)){
+        const d=contact(part,mesh,faces);
+        if(d.gapMm<0||d.crossingPairs)console.error(i,name,d);
       }
     });
     const hits=crossings(skin);
@@ -305,8 +416,8 @@ if (!process.argv[2] && !process.env.CONTACT_DEBUG) {
   }
   for(const [key,r] of Object.entries(ranges)){
     if(key.endsWith('gapMm')&&r.min<0) throw Error(key+' penetration in pose '+r.minPose);
-    if(key.endsWith('crossingPairs.total')&&r.max>0) throw Error(key+' in pose '+r.maxPose);
-    if(/(grip|paddle|roller\.reach)\.gapMm$/.test(key)&&r.max>.25)
+    if((key.endsWith('crossingPairs.total')||key.endsWith('.crossingPairs'))&&r.max>0) throw Error(key+' in pose '+r.maxPose);
+    if(/(grip|paddle|shelf|roller\.reach)\.gapMm$/.test(key)&&r.max>.25)
       throw Error(key+' lost contact in pose '+r.maxPose);
   }
 }

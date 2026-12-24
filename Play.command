@@ -1,10 +1,10 @@
 #!/bin/zsh
 cd -- "${0:A:h}" || exit 1
-exec python3 - <<'PY'
+exec python3 - "$@" <<'PY'
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlsplit
-import webbrowser
+import sys, webbrowser
 
 # Only expose game assets. Keep the same origin between races for saved laps.
 class Game(SimpleHTTPRequestHandler):
@@ -26,7 +26,7 @@ class Game(SimpleHTTPRequestHandler):
 with ThreadingHTTPServer(('127.0.0.1', 8781), Game) as server:
     url = 'http://127.0.0.1:8781/'
     print('Rubber Band GP   ' + url + '\nPress Control-C here when you finish playing.', flush=True)
-    webbrowser.open(url)
+    webbrowser.open(url + {'visor': '?visor', 'close': '?close'}.get(sys.argv[1] if len(sys.argv) > 1 else '', ''))
     try:
         server.serve_forever()
     except KeyboardInterrupt:

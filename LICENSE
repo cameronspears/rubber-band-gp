@@ -19,3 +19,19 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+Separate asset credit
+
+The driver hand surfaces in lib/poses.js, lib/hands.js and the glove textures derive
+from "Hand" by Artec Group inc. https://www.artec3d.com/3d-models/hand
+The license supplied with the scan is Creative Commons Attribution 3.0
+Unported https://creativecommons.org/licenses/by/3.0/
+The game mirrors, scales, simplifies, rigs and poses the scan and adds a
+glove. Artec has not endorsed these changes.
+
+The earlier hand poses in the comparison footage adapt BodyParts3D version 4.3 by The
+Database Center for Life Science. The team separated and posed the
+bones, adjusted joint surfaces, fitted skin and gloves and simplified
+the mesh. The adaptation retains the CC BY-SA 2.1 Japan licence.
+https://commons.wikimedia.org/wiki/File:BodyParts3D_Hand_bones.stl
+https://creativecommons.org/licenses/by-sa/2.1/jp/deed.en

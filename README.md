@@ -18,7 +18,7 @@ Every drop is different. Every drop is a real physics simulation. Nothing about 
 
 Play at **<https://cameronspears.github.io/rubber-band-gp/>**. It runs in any modern browser, on a computer or a phone. On an iPhone, sound plays even with the silent switch on.
 
-On a Mac with Python 3.9 or later, double-click [Play.command](Play.command) in the project folder. Press Control-C in Terminal when you finish playing.
+On a Mac with Python 3.9 or later, double-click [Play.command](Play.command) in the project folder. To start in the cockpit, double-click [Drive cockpit.command](Drive%20cockpit.command). Press Control-C in Terminal when you finish playing.
 
 To run the game from a terminal, use these commands.
 
@@ -36,7 +36,11 @@ The game rendered the [4K title picture](textures/grid-storm.webp) on the starti
 
 ## What's new
 
-Press **C** to change cameras. In **Visor**, watch the driver turn the wheel and check the speed and gear on its display. In **Aerial**, scroll to change altitude. Stop the car and drag to look around.
+[Drive in Visor view](https://cameronspears.github.io/rubber-band-gp/?visor#m-204). Press **[** or **]** to adjust brake balance and watch the driver’s left thumb turn the dial. On a tight corner, watch the sleeves bunch up as the driver crosses their arms.
+
+![The driver grips the wheel on the starting grid at Kessington Speedway](docs/visor.jpg)
+
+Press **C** to change cameras. In **Aerial**, scroll to change altitude. Stop the car and drag to look around.
 
 ![Onboard view from the blue car as the pack passes under a bridge at sunset on M-204](docs/onboard-m204.jpg)
 

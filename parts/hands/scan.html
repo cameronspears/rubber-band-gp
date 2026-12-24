@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>RBGP · Palm study</title>
+<style>
+body{margin:0;color:#f8f3ec;background:#191c20;font:15px system-ui;display:grid;height:100dvh;grid-template-rows:auto minmax(0,1fr) auto}
+nav,footer{display:flex;gap:9px;padding:14px 20px;align-items:center;flex-wrap:wrap}
+strong{margin-right:12px}button{background:#30353d;border:1px solid #65707a;color:inherit;padding:6px 12px;font:inherit;border-radius:6px;cursor:pointer}
+button[aria-pressed=true]{background:#ffc192;color:#1e2023;border-color:#ffc192}
+main{position:relative;background:radial-gradient(ellipse,#535b61,#202329)}
+canvas{display:block;touch-action:none;cursor:grab}
+footer,a{color:#d3d7db;font-size:12px}footer span{margin-right:auto}
+</style>
+<nav><strong>Right hand</strong><span id="poses"></span><span id="views"></span><label>Close <input type="range" id="closure" value="0" min="0" max="100"></label><label><input type="checkbox" id="bones"> Skeleton</label></nav>
+<main></main>
+<footer><span>Drag to rotate · Scroll to zoom</span><a href="https://www.artec3d.com/3d-models/hand">Hand by Artec Group inc.</a><a href="https://creativecommons.org/licenses/by/3.0/">CC BY 3.0</a>Mirrored, scaled, simplified and posed</footer>
+<script>/* THREE */</script>
+<script>
+/* SCAN */
+/* RIG */
+const T=THREE,V=T.Vector3,main=document.querySelector('main'),bones=document.querySelector('#bones')
+const renderer=new T.WebGLRenderer({alpha:true,antialias:true})
+renderer.setPixelRatio(Math.min(devicePixelRatio,2))
+main.append(renderer.domElement)
+const cam=new T.OrthographicCamera(-120,120,120,-120,.1,2000)
+const scene=new T.Scene(),geo=new T.BufferGeometry()
+const read=(str,type)=>new type(Uint8Array.from(atob(str),x=>x.charCodeAt(0)).buffer)
+const p=read(rig.pos,Float32Array),idx=read(rig.idx,Uint8Array),wt=read(rig.wt,Float32Array)
+geo.setIndex(new T.BufferAttribute(read(rig.faces,Uint16Array),1))
+const clay=new T.MeshStandardMaterial({color:0xdfd7cb,roughness:.85})
+const shell=new T.MeshBasicMaterial({color:0xe6dcce,transparent:true,opacity:.16,depthWrite:false})
+const mesh=new T.Mesh(geo,clay),skeleton=new T.Group()
+scene.add(mesh,skeleton,new T.HemisphereLight(0xfffaff,0xa29d9c,1.15))
+const light=new T.DirectionalLight(0xfff2df,2.2),rim=new T.DirectionalLight(0xc8daff,1.8)
+scene.add(light,rim)
+const cylinder=new T.CylinderGeometry(1.5,2,1,16),joint=new T.SphereGeometry(2.5,16,12)
+for(let i=0;i<20;i++){
+ const mat=new T.MeshBasicMaterial({color:i>0&&i<4?0xff9f62:0xfff9ee})
+ skeleton.add(new T.Mesh(cylinder,mat),new T.Mesh(joint,mat))
+}
+let yaw=0,pitch=0,zoom=1,poseName='Open'
+function draw(){
+ const center=new V(-10,16,125)
+ const eye=new V(Math.sin(pitch),Math.sin(yaw)*Math.cos(pitch),-Math.cos(yaw)*Math.cos(pitch))
+ cam.position.copy(center).addScaledVector(eye,480);cam.up.set(1,0,0);cam.lookAt(center)
+ const side=new V().crossVectors(eye,cam.up).normalize()
+ light.position.copy(eye).addScaledVector(side,1.4).addScaledVector(cam.up,.82)
+ rim.position.copy(eye).negate().addScaledVector(side,-1.35)
+ skeleton.visible=bones.checked;mesh.material=bones.checked?shell:clay
+ cam.zoom=zoom;cam.updateProjectionMatrix();renderer.render(scene,cam)
+}
+function setPose(name,amount=1){
+ poseName=name
+ const angles=Object.fromEntries(Object.entries(rig.presets[name]).map(([k,v])=>[k,v*amount]))
+ const {skin,points}=articulate(T,rig,angles)
+ geo.setAttribute('position',new T.BufferAttribute(skin(p,idx,wt),3));geo.computeVertexNormals();geo.computeBoundingSphere()
+ points.forEach(([a,b],i)=>{
+  const c=skeleton.children[i*2];c.position.lerpVectors(a,b,.5);c.scale.y=a.distanceTo(b)
+  c.quaternion.setFromUnitVectors(new V(0,1,0),b.clone().sub(a).normalize());skeleton.children[i*2+1].position.copy(a)
+ })
+ draw()
+}
+function controls(id,items,change){
+ const row=document.getElementById(id)
+ for(const name of items){
+  const b=document.createElement('button');b.textContent=name
+  b.onclick=()=>{for(const v of row.children)v.setAttribute('aria-pressed',v===b);change(name)}
+  row.append(b)
+ }
+ row.firstChild.click()
+}
+const closure=document.querySelector('#closure')
+controls('poses',Object.keys(rig.presets),name=>{
+ closure.value=name==='Open'?0:100
+ setPose(name)
+})
+closure.oninput=()=>{
+ const target=poseName==='Open'?'Grasp':poseName
+ for(const b of document.querySelectorAll('#poses button'))b.setAttribute('aria-pressed',b.textContent===target)
+ setPose(target,closure.value/100)
+}
+controls('views',['Palm','Edge','Back'],name=>{yaw={Palm:0,Edge:1.57,Back:Math.PI}[name];pitch=0;zoom=1;draw()})
+bones.onchange=draw
+main.onpointerdown=e=>main.setPointerCapture(e.pointerId)
+main.onpointermove=e=>{if(e.buttons){yaw-=e.movementX*.009;pitch=Math.max(-1.5,Math.min(1.5,pitch+e.movementY*.008));for(const b of document.querySelectorAll('#views button'))b.setAttribute('aria-pressed',false);draw()}}
+main.onwheel=e=>{e.preventDefault();zoom=Math.max(.6,Math.min(4,zoom*Math.exp(-e.deltaY*.001)));draw()}
+new ResizeObserver(()=>{const w=main.clientWidth,h=main.clientHeight,s=Math.max(117,98*h/w);renderer.setSize(w,h);cam.left=-s*w/h;cam.right=s*w/h;cam.top=s;cam.bottom=-s;draw()}).observe(main)
+</script></html>

@@ -346,7 +346,9 @@ Tried and dropped: brake discs that glow when hot. The heat model worked (discs 
 
 Press **C** for the T-cam. It sits on the airbox and tilts with the chassis. The lens stays fixed as you accelerate. We checked the framing against [Charles Leclerc's lap in Baku](https://www.youtube.com/watch?v=M56qZEbUL8Q). On WebGPU, the mirrors show nearby traffic as simplified shapes. The WebGL version uses reflections of the surroundings.
 
-**Visor** puts the lens just left of the driver's nose. The driver can turn the wheel half a turn each way. Hit a kerb with one front tire and the wheel kicks before the sleeve catches up.
+[Visor](https://cameronspears.github.io/rubber-band-gp/?visor#m-204) puts the camera between the driver’s eyes. The driver can turn the wheel half a turn each way. Hit a kerb with one front tire and the wheel kicks before the sleeve catches up.
+
+We used [Artec’s hand scan](https://www.artec3d.com/3d-models/hand) to shape the gloves. We shaped each rubber grip to fit the driver’s fingers. As you steer, the elbows and shoulders follow the wrists.
 
 The fingers pull the paddle 5 mm. The switch closes 25 milliseconds into the pull. The gearbox can delay a downshift to protect the engine. Run `node tools/gearbox-bench.mjs` to check the timing.
 

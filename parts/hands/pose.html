@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Rubber Band GP · Hand rig</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#121518;color:#f6f4ef;display:grid;grid-template-columns:minmax(0,1fr) 320px;height:100dvh;font:15px/1.4 system-ui}
+main{position:relative;min-height:0;background:radial-gradient(ellipse at 46% 42%,#484c52,#15181b 82%)}
+canvas{display:block;touch-action:none;cursor:grab}
+aside{overflow:auto;padding:18px;background:#1b1f23}
+h1{font-size:24px;margin:0 0 16px}h2{font-size:15px;margin:16px 0 8px}
+button,select{font:inherit;color:inherit;background:#30363b;border:1px solid #626970;border-radius:5px;padding:7px 10px;cursor:pointer}
+button:hover,select:hover{background:#464c51}
+nav{display:flex;flex-wrap:wrap;gap:6px}
+label{display:grid;grid-template-columns:94px 1fr 42px;align-items:center;margin:6px 0}
+input{width:100%;min-width:0;accent-color:#ff885b}output{text-align:right;font-variant-numeric:tabular-nums}
+p{color:#c6cbd0;font-size:13px}
+footer{position:absolute;bottom:12px;left:20px;color:#ddd;pointer-events:none;font-size:13px}
+@media(max-width:720px){body{grid-template-columns:1fr;grid-template-rows:50dvh 50dvh}aside{padding:16px}}
+</style>
+<main><footer>Drag to rotate · Scroll to zoom</footer></main>
+<aside>
+<h1>Right hand</h1>
+<nav><select aria-label="Hand surface" id="surface"><option>Glove</option><option>Clay</option><option>Skeleton</option><option>Under glove</option></select><button id="reset">Reset view</button></nav>
+<h2>Pose</h2><nav id="poses"></nav>
+<p>Angles are relative to the resting grip. The free hand has no wheel or collision stops.</p>
+<h2>Thumb</h2><section id="thumb"></section>
+<h2>Fingers</h2><section id="fingers"></section>
+</aside>
+<script src="../../lib/three.min.js"></script>
+<script src="../../lib/poses.js"></script>
+<script>
+/* JOINTS */
+/* SOLVER */
+const T=THREE, V=T.Vector3, main=document.querySelector('main'),surface=document.querySelector('#surface')
+const render=new T.WebGLRenderer({alpha:true,antialias:true})
+render.setPixelRatio(Math.min(devicePixelRatio,2))
+render.outputColorSpace=T.SRGBColorSpace
+main.append(render.domElement)
+const scene=new T.Scene(),cam=new T.PerspectiveCamera(32,1,1,2000)
+const load=(s,type=Uint8Array)=>new type(Uint8Array.from(atob(s),c=>c.charCodeAt(0)).buffer)
+const idx=load(rig.idx),wt=load(rig.wt,Float32Array)
+const weld=load(rig.weld,Uint16Array),shared=new T.BufferGeometry()
+const geo=new T.BufferGeometry()
+geo.setIndex(new T.BufferAttribute(load(fittedHand.index,Uint16Array),1))
+geo.setAttribute('uv',new T.BufferAttribute(load(fittedHand.uv,Uint16Array),2,true))
+shared.setIndex(new T.BufferAttribute(Uint16Array.from(geo.index.array,i=>weld[i]),1))
+shared.setAttribute('position',new T.BufferAttribute(new Float32Array(3*(Math.max(...weld)+1)),3))
+geo.setAttribute('normal',new T.BufferAttribute(new Float32Array(3*weld.length),3))
+const texture=new T.TextureLoader().load('../../textures/knit.webp',()=>draw())
+texture.flipY=false;texture.colorSpace=T.SRGBColorSpace
+const cloth=new T.MeshStandardMaterial({map:texture,roughness:.86,side:T.DoubleSide})
+const gray=new T.MeshStandardMaterial({color:0xbebabe,roughness:.8,side:T.DoubleSide})
+const ghost=new T.MeshBasicMaterial({color:0x9ebfcf,transparent:true,opacity:.14,depthWrite:false})
+const hand=new T.Mesh(geo,cloth)
+hand.frustumCulled=false
+scene.add(hand,new T.HemisphereLight(0xfffaff,0x948478,1.45))
+for(const [x,y,z,k] of [[-3,5,1,2.1],[2,1,-3,1.5]]){
+ const light=new T.DirectionalLight(0xffffff,k);light.position.set(x,y,z);scene.add(light)
+}
+const bones=new T.Group()
+scene.add(bones)
+const pivot=new T.SphereGeometry(2.4,16,12),shaft=new T.CylinderGeometry(1.2,1.6,1,16)
+for(let i=1;i<20;i++){
+ const mat=new T.MeshBasicMaterial({color:i<4?0xff915b:0xf9efd6})
+ bones.add(new T.Mesh(pivot,mat),new T.Mesh(shaft,mat))
+}
+const angles={},controls={}
+for(const [i,name] of ['Opposition','Abduction','Roll','MCP','IP','Index','Middle','Ring','Little','Spread','Cup'].entries()){
+ const key=name.toLowerCase(),label=document.createElement('label')
+ const [min,max]=[[-26,26],[-24,24],[-30,30],[-23,22],[-40,30],[-16,45],[-44,34],[-72,12],[-72,12],[-6,9],[-9,9]][i]
+ label.innerHTML=({MCP:'Knuckle',IP:'Tip'}[name]||name)+'<input type="range" min="'+min+'" max="'+max+'" value="0"><output></output>'
+ document.getElementById(i<5?'thumb':'fingers').append(label)
+ const input=label.querySelector('input')
+ controls[key]=v=>{angles[key]=+v;input.value=v;label.lastChild.textContent=v+'°'}
+ input.oninput=()=>{controls[key](input.value);pose()}
+}
+const presets=rig.presets
+function setPose(a){for(const key in controls)controls[key](a[key]||0);pose()}
+for(const [name,a] of Object.entries(presets)){
+ const b=document.createElement('button');b.textContent=name;b.onclick=()=>setPose(a);document.querySelector('#poses').append(b)
+}
+let yaw=0,pitch=.22,distance=420
+function draw(){
+ const target=new V(0,-9,122)
+ cam.position.set(-Math.cos(yaw)*Math.cos(pitch),Math.sin(pitch),Math.sin(yaw)*Math.cos(pitch)).multiplyScalar(distance).add(target)
+ cam.lookAt(target);render.render(scene,cam)
+}
+function pose(){
+ const {points,skin}=articulate(T,rig,angles),mode=surface.selectedIndex
+ bones.visible=mode===2;hand.material=[cloth,gray,ghost,gray][mode]
+ const base=load((mode===3?fittedHand.bare:fittedHand.cloth).v,Int16Array)
+ geo.setAttribute('position',new T.BufferAttribute(skin(Float32Array.from(base,v=>v*.01),idx,wt),3))
+ // Smooth shading across UV cuts without bridging adjacent fingers.
+ for(let i=0;i<weld.length;i++)shared.attributes.position.copyAt(weld[i],geo.attributes.position,i)
+ shared.computeVertexNormals()
+ for(let i=0;i<weld.length;i++)geo.attributes.normal.copyAt(i,shared.attributes.normal,weld[i])
+ geo.attributes.normal.needsUpdate=true
+ for(let i=1;i<20;i++){
+  const [a,b]=points[i],j=bones.children[2*i-2],s=bones.children[2*i-1]
+  j.position.copy(a);s.position.lerpVectors(a,b,.5);s.scale.y=a.distanceTo(b)
+  s.quaternion.setFromUnitVectors(new V(0,1,0),b.clone().sub(a).normalize())
+ }
+ draw()
+}
+surface.onchange=pose
+document.querySelector('#reset').onclick=()=>{yaw=0;pitch=.22;distance=420;draw()}
+main.onpointerdown=e=>main.setPointerCapture(e.pointerId)
+main.onpointermove=e=>{if(e.buttons){yaw+=e.movementX*.009;pitch=Math.max(-1.54,Math.min(1.54,pitch+e.movementY*.009));draw()}}
+main.onwheel=e=>{e.preventDefault();distance=Math.max(110,Math.min(850,distance*Math.exp(e.deltaY*.001)));draw()}
+new ResizeObserver(()=>{const w=main.clientWidth,h=main.clientHeight;render.setSize(w,h);cam.aspect=w/h;cam.updateProjectionMatrix();draw()}).observe(main)
+setPose({})
+</script></html>

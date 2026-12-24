@@ -1,0 +1,5 @@
+BodyParts3D - The Database Center for Life Science - CC-BY-SA 2.1 Japan
+https://commons.wikimedia.org/wiki/File:BodyParts3D_Hand_bones.stl
+https://creativecommons.org/licenses/by-sa/2.1/jp/deed.en
+The right hand study uses separated and posed bones with relieved joint surfaces from BodyParts3D version 4.3.
+The hand adaptation carries the same licence. The wheel is a separate fixture.

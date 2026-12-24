@@ -1,0 +1,153 @@
+{
+  "title": "Hand",
+  "creator": "Artec Group inc.",
+  "page": "https://www.artec3d.com/3d-models/hand",
+  "archive": "https://prod-cdn.artec3d.com/content-hub-3dmodels/hand-ply.7z?VersionId=dpiGMk34fv5g.2GjC3Ug__Rwflh3B12W",
+  "license": "https://creativecommons.org/licenses/by/3.0/",
+  "sha256": "66d3291d5285a05fbaa9137972cc80c38cb42f640cb96fd59377beea23465109",
+  "landmarks": "Fitted joint centers in scan millimetres. Basis (Y, -X, -Z). The PLY supplies the entire surface. Joint centers are estimates from scan slices, not internal imaging.",
+  "axes": {
+    "wrist": [
+      [
+        -75,
+        0,
+        -16
+      ],
+      [
+        -52,
+        0,
+        -18
+      ]
+    ],
+    "thumb": [
+      [
+        -49,
+        16,
+        -27
+      ],
+      [
+        -21,
+        49,
+        -30
+      ],
+      [
+        -2,
+        70,
+        -33
+      ],
+      [
+        8,
+        95,
+        -30
+      ]
+    ],
+    "index": [
+      [
+        -50,
+        13,
+        -18
+      ],
+      [
+        18,
+        23,
+        -22
+      ],
+      [
+        55,
+        26,
+        -21
+      ],
+      [
+        79,
+        27,
+        -19
+      ],
+      [
+        99,
+        25,
+        -15
+      ]
+    ],
+    "middle": [
+      [
+        -51,
+        3,
+        -17
+      ],
+      [
+        19,
+        1,
+        -19
+      ],
+      [
+        58,
+        1,
+        -16
+      ],
+      [
+        84,
+        0,
+        -14
+      ],
+      [
+        105,
+        -1,
+        -10
+      ]
+    ],
+    "ring": [
+      [
+        -50,
+        -9,
+        -17
+      ],
+      [
+        15,
+        -20,
+        -19
+      ],
+      [
+        50,
+        -26,
+        -14
+      ],
+      [
+        74,
+        -29,
+        -12
+      ],
+      [
+        93,
+        -30,
+        -9
+      ]
+    ],
+    "little": [
+      [
+        -49,
+        -19,
+        -19
+      ],
+      [
+        3,
+        -36,
+        -22
+      ],
+      [
+        32,
+        -48,
+        -18
+      ],
+      [
+        49,
+        -54,
+        -14
+      ],
+      [
+        65,
+        -56,
+        -9
+      ]
+    ]
+  }
+}
