@@ -120,6 +120,24 @@ const CHECK = `(() => { const T = track, hw = W / 2, DK = typeof DECK === 'numbe
   trackGroup.traverse(o => { if (o.isMesh && !o.isInstancedMesh) meshes.push(...(${tiles})(o)); });
   const builtAt = (${nearby})(meshes), landAt = (${nearby})(hillMesh.children.length ? hillMesh.children : [hillMesh]);
   const down = (x, z, list, below = Infinity) => { rc.set(new V(x, 3000, z), new V(0, -1, 0)); rc.far = 6000; const h = rc.intersectObjects(list, false).filter(q => q.point.y <= below); return h.length ? h[0].point.y : null; };
+  // Probe the work strip just inside the outer edge of the apron.
+  // A crew member's feet used to follow the ground under the tarmac.
+  if (T.pitPaved) {
+    const strip = [];
+    for (let i = 0; i < T.M; i++) {
+      const lane = T.pitPaved(i);
+      if (!lane || Math.abs(lane[0]) > hw) continue;
+      const o = lane[1] - 1.5 * Math.sign(lane[1]);
+      strip.push([T.X[i] + T.NX[i] * o, T.Z[i] + T.NZ[i] * o]);
+    }
+    const paving = trackGroup.userData.details.children.filter(m => m.material === mats.tarmac);
+    for (const b of T.solid) {
+      if (b.k !== 0 || b.r !== .3 || b.y1 - b.y0 < 1.5) continue;
+      if (!strip.some(([x,z]) => Math.hypot(b.x - x, b.z - z) < 3)) continue;
+      const y = down(b.x, b.z, paving, b.y0 + 2);
+      if (y == null || Math.abs(y - b.y0) > .02) throw Error('Crew off the apron at ' + [b.x, b.z]);
+    }
+  }
   const r = { ...(${seams})(T, [revealMeshes[0], ...trackGroup.userData.details.children]), edges: 0, open: {}, poke: 0, sunk: 0 };
   for (let i = 0; i < T.M; i++) { const j = (i + 1) % T.M; if (T.L[i] > DK || T.L[j] > DK || (T.span && (T.span[i] || T.span[j]))) continue;
     for (const sg of [-1, 1]) {

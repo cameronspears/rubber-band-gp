@@ -6540,17 +6540,16 @@ const UP = new THREE.Vector3(0, 1, 0);
 // one card turned to face the camera, showing the four baked views nearest the view direction, each reprojected
 // onto the card and blended, and lit live by the sun and sky with the baked normals. Its shadow is the same card
 // turned to the sun. N: grid, R: frame half-size and ctr: crown centre above the root (bake metres), h: scan height.
-// tint: brings each scan's average leaf colour to one green, a little darker than the lawn (linear .079 .113 .034,
-// conifers .059 .091 .032; the lawn is about 11%). As scanned, neighbouring kinds differed up to 2.4x in brightness and
-// the hedge scans were beige, more red than green.
+// The raw scans differ in brightness by up to 2.4x. Balance exposure but
+// retain the cooler spruce, deep fir, light broadleaves and dry hedge tips.
 const IMPOSTOR = {
   imp_jac: { N: 6, R: 13.808, ctr: [0.000, 9.737, 0.000], h: 19.473, file: 'imp_jac', tint: [.78, .93, 1.2], ao: [.2, .7] },   // a dense crown: its baked sky light runs lower
-  imp_shrub2: { N: 8, R: 1.099, ctr: [0.000, 0.534, 0.000], h: 1.068, file: 'imp_shrub2', tint: [.2, .3, .17] },
-  imp_shrub1: { N: 8, R: 0.824, ctr: [0.000, 0.686, 0.000], h: 1.372, file: 'imp_shrub1', tint: [.23, .35, .2] },
-  imp_fir2: { N: 6, R: 7.234, ctr: [0.000, 7.028, 0.000], h: 14.055, file: 'imp_fir2', tint: [.45, .53, .65] },
-  imp_fir1: { N: 6, R: 9.696, ctr: [0.000, 9.463, 0.000], h: 18.925, file: 'imp_fir1', tint: [.47, .54, .68] },
-  imp_broad2: { N: 6, R: 2.676, ctr: [0.000, 2.278, 0.000], h: 4.557, file: 'imp_broad2', tint: [.3, .36, .36] },
-  imp_broad1: { N: 6, R: 2.955, ctr: [0.000, 1.703, 0.000], h: 3.407, file: 'imp_broad1', tint: [.71, .85, .85] },
+  imp_shrub2: { N: 8, R: 1.099, ctr: [0.000, 0.534, 0.000], h: 1.068, file: 'imp_shrub2', tint: [.284, .319, .144] },
+  imp_shrub1: { N: 8, R: 0.824, ctr: [0.000, 0.686, 0.000], h: 1.372, file: 'imp_shrub1', tint: [.187, .304, .211] },
+  imp_fir2: { N: 6, R: 7.234, ctr: [0.000, 7.028, 0.000], h: 14.055, file: 'imp_fir2', tint: [.322, .497, .807] },
+  imp_fir1: { N: 6, R: 9.696, ctr: [0.000, 9.463, 0.000], h: 18.925, file: 'imp_fir1', tint: [.397, .453, .58] },
+  imp_broad2: { N: 6, R: 2.676, ctr: [0.000, 2.278, 0.000], h: 4.557, file: 'imp_broad2', tint: [.341, .396, .356] },
+  imp_broad1: { N: 6, R: 2.955, ctr: [0.000, 1.703, 0.000], h: 3.407, file: 'imp_broad1', tint: [.625, .762, .726] },
 };
 // Fetched on demand: the trees, and the city fronts, of the setting you're in, not all 22 MB of every setting. want()
 // at the pick screen (VENUE_TEX, from the circuit's setting) and again from the scenery itself (what it really plants).
@@ -6699,6 +6698,18 @@ function fanGeo(sit) {
   rings(0,1,4,9,[[1.326,.113,.045,-.108],[1.46,.118,.058,-.09],[1.59,.105,.085,-.055],[1.685,.083,.08,-.04]]);
   for (const side of [-1,1]) rings(.087*side,1,4,6,[[1.34,.015,.029,.034],[1.46,.032,.054,.019],[1.58,.027,.062,.012],[1.66,.015,.05,-.01]]);
   for (const side of [-1,1]) rings(.108*side,1,5,7,[[1.50,.012,.018],[1.52,.036,.048],[1.59,.04,.051],[1.628,.024,.033]]);
+  // A short boom turns with the right earcup. Roll the rings onto Z
+  // so the end sits just outside the cheek and below the visor.
+  if(!sit){
+    const start=part.length;
+    rings(0,1,5.5,5,[[0,.009,.009],[.12,.008,.008],[.13,.018,.018],[.155,.016,.016]]);
+    for(let k=start*3;k<pos.length;k+=3){
+      const t=pos[k+1];
+      pos[k]+=.139-.52*t;
+      pos[k+1]=1.55-.29*t-pos[k+2];
+      pos[k+2]=t;
+    }
+  }
   // Crown and visor fold out of sight on bare heads.
   rings(0, 1, 3, 10, [[1.637,.11,.127],[1.705,.104,.122],[1.753,.072,.081],[1.768,.012,.012]]);
   rings(0, 1, 3, 8, [[1.62,.097,.081,.109],[1.636,.098,.082,.109]]);
@@ -6754,7 +6765,9 @@ const FAN_POSE = `
     float build = fract(h*17.3);
     bool panel=h>=.055, scarf=h>=.84;
     if (aMat >= 6. && (aim < 0. || (aMat>7.5)!=panel)) { p=vec3(0.,1.58+dy,0.); return; }
-    if (aim >= 0. && (aMat >= 6. || aPart > 1.5)) {
+    if (aMat==5.5 && crew<.5) { p=vec3(0.,1.58+dy,0.); return; }
+    bool listen=crew>.5 && h<.24, radio=listen && aPart>2.5;
+    if (radio || (aim >= 0. && (aMat >= 6. || aPart > 1.5))) {
       float tilt = mix(-.48,pitch,aim);
       if (aMat >= 6.) {
         p=panel ? holdPanel(vRest,aim,pitch,scarf) : grip(vRest,aim,tilt);
@@ -6765,6 +6778,7 @@ const FAN_POSE = `
         vec3 shoulder=vec3(ax,1.35,0.);
         vec3 hand=grip(sd<0. ? vec3(-.077,1.546,.168) : vec3(.024,1.495,.322),aim,tilt);
         if(panel) hand=holdPanel(vec3(sd*(scarf?.213:.231),1.554,.31),aim,pitch,scarf);
+        if(radio)hand=vec3(.156,1.575,.035);
         vec3 delta=hand-shoulder, dir=normalize(delta), down=vec3(mix(.58,.18,sit)*sd,-1.,0.);
         float a=(.276*.276-.347*.347+dot(delta,delta))/(2.*length(delta));
         vec3 elbow=shoulder+a*dir+sqrt(max(0.,.276*.276-a*a))*normalize(down-dot(dir,down)*dir);
@@ -6790,7 +6804,7 @@ const FAN_POSE = `
     if (aMat == 5. && h < .79 && crew < .5) { p=vec3(0.,1.58+dy,0.); return; }
     if (aMat == 4. && (fract(h*5.4) > .335 || crew > .5)) { p = vec3(0.,1.58+dy,0.); return; }
     if (aMat == 3. && h < .5 && crew < .5) { p = vec3(0.,1.62 + dy,0.); return; }
-    if (aPart > 1.5 && aim < 0.) {
+    if (aPart > 1.5 && aim < 0. && !radio) {
       float sd = aPart < 2.5 ? -1. : 1., shoulder = sd * mix(.198, .185, sit);
       float lift = raise * (sd < 0. && fract(h*9.) < .48 ? .08 : 1.);
       float restBend=(1.-sit)*step(.53,fract(7.2*h+.19*sd));
@@ -6818,7 +6832,7 @@ const FAN_POSE = `
         p.yz=fanRot(p.yz-vec2(1.44+dy,0.),pitch)+vec2(1.44+dy,0.);
         n.yz=fanRot(n.yz,pitch);
       }
-      float yaw = aPart == 1. || (aim>=0. && !scarf) ? turn : turn * mix(.47,.24,sit);
+      float yaw = listen || aPart == 1. || (aim>=0. && !scarf) ? turn : turn * mix(.47,.24,sit);
       p.x += .056 * sit * (p.y-.45)*sin(17.*h);
       p.xz = fanRot(p.xz,yaw); n.xz = fanRot(n.xz,yaw);
       float lean=(-.054+.31*fract(h*18.44))*sit+.034*sin(beat*.31);
@@ -6836,6 +6850,7 @@ const FAN_SURFACE = `
   vec4 fabric(float crew) {
     vec3 p = vRest; float h = vH, k = fract(h*7.13), j = fract(h*13.7);
     vec2 dx = dFdx(p.xy)*1.36, dy = dFdy(p.xy)*1.36;
+    if(vMat==5.5) return vec4(.013,.014,.015,0.);
     if(vMat>7.5) {
       float x=abs(p.x);
       if(h<.84) {
@@ -6887,15 +6902,31 @@ const FAN_SURFACE = `
       if (p.z > .068 && (h >= .5 || crew > .5)) skin *= 1.-.42*smoothstep(1.55,1.64,y);
       return vec4(skin,0.);
     }
+    if(crew>.5) {
+      // Black reinforcement at the waist, inner legs and shoulders.
+      // Piping and the team flashes follow the sleeve through the elbow.
+      float x=abs(p.x), y=p.y;
+      bool sleeve=vMat<0., leg=vMat>.5;
+      float seam=sleeve?y-.86:leg?y-.18:y-1.32+.56*x;
+      float weave=.83+.13*sin(y*76.+sin(p.z*26.)*3.);
+      if(y<.12 || (sleeve && y<.84) || (!sleeve && abs(y-.917)<.041))
+        return vec4(vec3(y<.024?.098:.013),0.);
+      if(abs(seam)<.014 || (sleeve && abs(y-1.24)<.028) ||
+         (!leg && !sleeve && x<.13 && abs(y-1.227)<.031 && abs(p.z)>.064))
+        return vec4(vec3(.79*weave),0.);
+      bool pad=leg?(x<.086 || (abs(y-.465)<.094 && p.z>.055)):
+        sleeve?(abs(y-1.063)<.096 && p.z<0.):(x>.129 || x<.006 || seam>.014);
+      return pad?vec4(vec3(.018),.064):vec4(vec3(.005),weave);
+    }
     if (vMat > .5) {
       if (p.y < .102) return vec4(vec3(p.y < .038 ? .24 : .018),0.);
       vec3 jeans = k < .48 ? vec3(.026,.045,.08) : k < .74 ? vec3(.025,.023,.023) : vec3(.22,.165,.112);
-      return vec4(jeans*(1.-crew)*(.67+.33*smoothstep(.1,.55,p.y)),crew*.72);
+      return vec4(jeans*(.67+.33*smoothstep(.1,.55,p.y)),0.);
     }
     float kit = fract(h*17.17);
-    if(vMat<-.5 && p.y<(crew>.5 || kit>.71 ? .83 : 1.18)) {
+    if(vMat<-.5 && p.y<(kit>.71 ? .83 : 1.18)) {
       if(p.x<0. && abs(p.y-.823)<.016) return vec4(.028,.029,.033,0.);
-      return vec4(mix(skin,vec3(.028),crew),0.);
+      return vec4(skin,0.);
     }
     if(vMat>-.5 && p.y>1.39) {
       float collar=length(vec2(p.x*.85,p.z));
@@ -6943,6 +6974,14 @@ const FAN_STATE = `uniform vec4 uFanLook; uniform float uTime, uSit, uCrew, uWal
     turn += mix(.18,.008,max(0.,aim)) * sin(beat*.32 + h*7.);
     cheer = (1.-uCrew)*uFanLook.w*step(.36,h)*(1.-smoothstep(29.+17.*h,55.+25.*h,d)) * smoothstep(-.8,.48,sin(beat*.18+h*39.));
     if(h>=.84 && uCrew+uWalk<.5) aim=cheer;
+    if (uCrew>.5) {
+      if(h<.24)turn=clamp(turn,-.55,.55);
+      if(h>=.24 && h<.50){
+        aim=.23+.11*sin(beat*.24);
+        pitch=-.44+.065*sin(beat*.29);
+        turn*=.25;
+      }
+    }
     #ifdef USE_INSTANCING_COLOR
       float dye = fract(h*23.31);
       vTint = mix(instanceColor, vec3(dot(instanceColor,vec3(.21,.72,.07))),.025+.18*dye) * (.68+.53*dye);
@@ -7008,7 +7047,7 @@ function fanAtlas(standing, seated) {
           vec3 p = position, n = normal;
           float aim=row<6. || (row>=17. && row<20.) ? .5*mod(row+step(17.,row),3.) : -1.;
           float lift=row>=8. && row<17. ? .5*mod(row+1.,3.) : 0.;
-          pose(p,n,sit,h,crew,0.,lift,wave*2.8,aim,0.);
+          pose(p,n,sit,h,crew,0.,lift,wave*2.8,row==28.?.23:aim,row==28.?-.44:0.);
           if (walking) { stridePose(p,n,sin(wave*1.570796)); }
           if (row >= 20.) row += 20.;
           p.y -= 1.05 - sit*.18;
@@ -7538,6 +7577,191 @@ function rockLedge() {
   }
   return mesh();
 }
+// Local X runs along the seats. The first row sits at Z=0, the back
+// columns at 8.8 m. Keep the gutter, the flags and the rafters on the
+// same surface, including the underside seen from the car.
+function roofLine(venue,x,t) {
+  const u=x/19, bay=Math.abs(u*2-Math.round(u*2)), arch=1-(2*Math.abs(u)-1)**2;
+  switch (venue) {
+    case 'alpine': return .54+(3.86-1.74*t)*bay*2+.39*(1-t);
+    case 'desert': return .54+3.88*((1-t)*(1-2*bay)**2+t*(2*bay)**2)+1.38*(t-.49)**2;
+    case 'coast': return .64+(2.53-1.25*t)*arch+.54*(1-t);
+    case 'forest': return .58+.68*(1-t)+1.37*bay*2;
+    case 'city': return .68+1.67*(1-t)**2+.91*arch;
+    default: return .61+(1.38+.71*u)*(1-t)+1.29*(1-u*u);
+  }
+}
+
+function venueRoof(venue) {
+  const {face,mesh}=sceneryKit();
+  const timber=venue==='alpine'||venue==='forest', sail=venue==='desert', pier=venue==='coast';
+  const deck=timber?0x485456:venue==='city'?0x53697a:0xe6e6dd;
+  const soffit=timber?0xb08458:sail?0xf5e7c9:0xc6c9c7;
+  const steel=timber?0x383638:pier||sail?0xece9de:0x47525e;
+  const rim=timber?0x785138:pier?0x267392:sail?0xc4a174:0xadb8bc;
+  const point=(x,t,dy=0)=>[x,roofLine(venue,x,t)+dy,-2.04+11.98*t];
+  // Rectangular hollow sections, with their wide axis normal to the span.
+  function beam(a,b,w,h,col) {
+    const axis=new THREE.Vector3().fromArray(b).sub(new THREE.Vector3().fromArray(a)).normalize();
+    const side=new THREE.Vector3().crossVectors(axis,Math.abs(axis.y)>.99?new THREE.Vector3(1,0,0):UP).normalize();
+    const rise=new THREE.Vector3().crossVectors(axis,side).multiplyScalar(h*.5);
+    side.multiplyScalar(w*.5);
+    const ring=p=>[[-1,-1],[1,-1],[1,1],[-1,1]].map(([u,v])=>
+      new THREE.Vector3().fromArray(p).addScaledVector(side,u).addScaledVector(rise,v).toArray());
+    const A=ring(a),B=ring(b);
+    for(let i=0;i<4;i++) face(col,A[i],A[(i+1)%4],B[(i+1)%4],B[i]);
+    face(col,A[3],A[2],A[1],A[0]);
+    face(col,...B);
+  }
+  const steps=sail?8:4, skin=sail?.044:.16;
+  for(let i=-16;i<16;i++) {
+    const x=i*19/16, X=(i+1)*19/16;
+    for(let k=0;k<steps;k++){
+      const a=k/steps,b=(k+1)/steps;
+      face(deck,point(x,a),point(x,b),point(X,b),point(X,a));
+      face(soffit,point(x,a,-skin),point(X,a,-skin),point(X,b,-skin),point(x,b,-skin));
+      if(i===-16||i===15) {
+        const edge=i===-16?x:X;
+        beam(point(edge,a,-.08),point(edge,b,-.08),.15,.26,rim);
+      }
+    }
+    for(const t of [0,1]) {
+      beam(point(x,t,-.11),point(X,t,-.11),.16,sail?.12:.32,rim);
+      beam(point(x,t,.037),point(X,t,.037),.21,.055,deck);
+    }
+    // Warren truss between the straight header and the pitched front.
+    if(!sail && !(i%2)){
+      const u=x+19/16;
+      beam([x,-.04,-1.81],point(u,.02,-.16),.096,.11,steel);
+      beam(point(u,.02,-.16),[X+19/16,-.04,-1.81],.096,.11,steel);
+    }
+  }
+  for(let i=-4;i<=4;i++){
+    const x=i*4.75;
+    for(let k=0;k<steps;k++){
+      const t=k/steps,next=(k+1)/steps;
+      beam(point(x,t,-skin-.10),point(x,next,-skin-.10),timber?.21:.14,timber?.33:.20,timber?0x81502d:steel);
+    }
+    // The lower chord carries lighting, with alternating braces to the skin.
+    const base=t=>[x,-.26,-1.86+t*10.66];
+    beam(base(0),base(1),.19,.27,steel);
+    for(let j=0;j<=4;j++){
+      const foot=base(j/4);
+      beam(foot,point(x,(foot[2]+2.04)/11.98,-skin),.1,.11,steel);
+      if(j<4 && i%2===0)beam(foot,point(x,(base((j+1)/4)[2]+2.04)/11.98,-skin),.086,.095,steel);
+    }
+    if((pier||sail)&&!(i%2)){
+      const peak=[x,sail?6.65:5.47,8.82];
+      beam([x,-.42,8.8],peak,.24,.24,steel);
+      for(const t of [.02,.44])beam(peak,point(x,t),.055,.055,0x7e8586);
+      beam([x,peak[1]-.25,8.82],[x,peak[1]-.25,8.82-.42],.185,.27,rim);
+    }
+  }
+  const g=mesh(); g.name='grandstand-'+venue;
+  return g;
+}
+
+// Two air lines run down the service boom. The braid hangs in arcs
+// between clips. Even the lowest loop clears the working lane by 2.7 m.
+function pitTools() {
+  const {face,mesh}=sceneryKit();
+  function line(x,knots,r,col) {
+    let prev;
+    for(let j=0;j<knots.length;j++){
+      const [y,z]=knots[j], a=knots[Math.max(0,j-1)], b=knots[Math.min(j+1,knots.length-1)];
+      const tilt=Math.atan2(b[0]-a[0],b[1]-a[1]);
+      const ring=[];
+      for(let k=0;k<6;k++){
+        const u=Math.cos(k*TAU/6)*r, v=Math.sin(k*TAU/6)*r;
+        ring.push([x+u,y+v*Math.cos(tilt),z-v*Math.sin(tilt)]);
+      }
+      if(prev)for(let k=0;k<6;k++)face(col,prev[k],prev[(k+1)%6],ring[(k+1)%6],ring[k]);
+      prev=ring;
+    }
+  }
+  for(const side of [-1,1]){
+    const hose=[];
+    for(let k=0;k<=32;k++){
+      const t=k/32;
+      hose.push([3.72-(side<0?.43:.27)*Math.sin(t*3*Math.PI)**2,-t*5.34]);
+    }
+    hose.push([3.32,-5.46],[2.98,-5.35],[2.84,-5.14],[2.92,-4.89],[3.18,-4.78],[3.84,-4.78]);
+    line(side*.14,hose,.033,side<0?0x252a30:0xd1a049);
+    line(side*.15,[[4.42,.04],[3.94,-3.64]],.052,0x868d91);
+  }
+  const g=mesh(); g.name='pit-hoses';
+  return g;
+}
+
+// Tie ducts, cable trays and fasteners directly to the roof stations.
+// Each strip turns with the road and shares its end vertices with the next.
+function tunnelServices(T, first, last, width, roof, open) {
+  const {face,mesh}=sceneryKit();
+  const point=(i,d,y,a=0)=>[T.X[i]+T.NX[i]*d+T.TX[i]*a,T.E[i]+y,T.Z[i]+T.NZ[i]*d+T.TZ[i]*a];
+  const rail=(d,y,w,h,colour)=>{
+    const section=i=>[[d-w,y-h],[d+w,y-h],[d+w,y+h],[d-w,y+h]].map(([x,v])=>point(i,x,v));
+    let prev=section(first);
+    for(let i=first+1;i<=last;i++){
+      const next=section(i);
+      for(let k=0;k<4;k++)face(colour,prev[k],prev[(k+1)%4],next[(k+1)%4],next[k]);
+      prev=next;
+    }
+  };
+  for(const side of [-1,1]){
+    const run=side*(width-2.36);
+    rail(run,roof-.27,.29,.061,0x444a4d);
+    for(const x of [-.27,.27]) rail(run+x,roof-.21,.027,.107,0x787d82);
+    if(side!==open){
+      rail(side*(width-.16),roof-1.15,.071,.076,0x843e29);
+      rail(side*(width-.13),roof-.85,.065,.051,0x41484e);
+    }
+    // Bell mouths, annular flanges, motor and vanes at both ends.
+    for(let i=first+8;i<last-6;i+=25)for(const end of [-1,1]){
+      const p=(a,r,theta)=>point(i,side*3+r*Math.cos(theta),roof-1.05+r*Math.sin(theta),a*end);
+      const ring=(x,r,u,h,c)=>{
+        for(let j=0;j<24;j++){
+          const a=j*TAU/24,b=(j+1)*TAU/24;
+          face(c,p(x,r,a),p(x,r,b),p(u,h,b),p(u,h,a));
+        }
+      };
+      ring(1.97,.566,2.27,.59,0xaab1b3);
+      ring(2.27,.59,2.27,.51,0xccd2d4);
+      ring(2.27,.51,2.105,.48,0x42474a);
+      ring(2.105,.48,2.105,.11,0x12191c);
+      ring(2.118,.113,2.215,.076,0x6a7277);
+      ring(2.215,.076,2.215,0,0x383d40);
+      for(let j=0;j<10;j++){
+        const a=j*TAU/10;
+        face(0x596267,p(2.12,.11,a),p(2.153,.466,a+.21),p(2.14,.466,a+.43),p(2.12,.11,a+.46));
+      }
+    }
+  }
+  const g=mesh(); g.name='tunnel-services';
+  return g;
+}
+
+// Retractable canvas runs from the wall cassette to two folding arms.
+// The striped hem curves down between the seams. The instance depth
+// controls how far each occupant has pulled the shade out.
+function balconyShade(stripe) {
+  const {face,mesh}=sceneryKit(), ivory=0xeee2c8;
+  for(let i=0;i<12;i++){
+    const left=i/12-.5, right=(i+1)/12-.5, dye=i%2?ivory:stripe;
+    const a=[left,-.49,1], b=[right,-.49,1];
+    face(dye,[left,0,0],a,b,[right,0,0]);
+    const mid=(left+right)*.5;
+    face(dye,a,[left,-.64,1],[mid,-.69,1],[mid,-.49,1]);
+    face(dye,[mid,-.49,1],[mid,-.69,1],[right,-.64,1],b);
+  }
+  for(const u of [-.46,.46]){
+    face(0x7a7064,[u,-1.04,0],[u,-1.10,0],[u,-.5,.97],[u,-.44,.97]);
+    face(0x554e43,[u,-1.1,0],[u+.014,-1.1,0],[u+.014,-.5,.97],[u,-.5,.97]);
+  }
+  face(0xd4c5ae,[-.51,.07,.02],[-.51,-.11,.02],[.51,-.11,.02],[.51,.07,.02]);
+  const g=mesh(); g.name='awning-'+stripe;
+  return g;
+}
+
 function shadeTent() {
   const {face,mesh}=sceneryKit();
   // A tensioned sail runs from four corner posts to a mast. Panels
@@ -7636,15 +7860,6 @@ const PROP = {
       pos.push(0,.08,0, ...b,...a, 0,0,0, ...c,...d, ...a,...b,...c, ...c,...b,...d);
     }
     return geoFrom(pos);
-  })(),
-  // Steel cantilever over each main seating bay. Its lower chord sits on
-  // the roof seam. The deep end bears on a column behind the last row.
-  canopy: (() => {
-    const chord = (z, y, end, up, w) => new THREE.BoxGeometry(w, w, Math.hypot(end-z, up-y))
-      .rotateX(-Math.atan2(up-y, end-z)).translate(0, (y+up)/2, (z+end)/2);
-    return merge([chord(-.62,.08,8.8,3.9,.21),chord(8.8,0,8.8,3.96,.28),
-      chord(-.7,.07,8.8,.07,.18),chord(2.4,1.30,4.6,.07,.115),
-      chord(4.6,.07,6.7,3.05,.14),chord(6.7,3.05,8.8,.07,.14)]);
   })(),
   // Folded metal over the outer gallery. The leading edge turns down
   // over a recessed soffit. The heel ends before the rooflights.
@@ -9583,7 +9798,7 @@ function* buildScenery(T, details) {   // yields between its biggest parts: a fr
   // FIFA Stadium Guidelines §5.2. Each seating block opens onto two aisles.
   const blocks = [20, 21, 20], pitch = .53, tread = 1.1, rise = .51, rows = 8;
   const aisle = (38 - blocks.reduce((a, n) => a + n * pitch, 0)) / (blocks.length + 1);
-  const canopies = [], eaves = [], aisleRails = [];
+  const canopies = [], eaves = [], hoses = [], aisleRails = [];
   const grandstand = (i, sg, o, seat) => {
     const start = mark([L.paint, L.steel, tierSeats, L.fan, canopies, aisleRails, T.solid]);
     const section = rng(T.M*43+i*17+sg), clubs = blocks.map(() => Math.floor(section()*RIVALS.length));
@@ -9680,19 +9895,16 @@ function* buildScenery(T, details) {   // yields between its biggest parts: a fr
         trim(a,.72,top+y+.02,.51,.19,.02,0x35383b);
       }
     }
-    box(i, 0, sg * (o + 4), top + 4.6, 39.6, .45, 12, 0xe8e8e8);
-    // Raised roof joints follow the rafter bays. Individual sheet seams
-    // were too fine to resolve from the helicopter.
-    for (let a = -19; a <= 19; a += 4.75)
-      box(i, a, sg * (o + 4), top + 5.05, .16, .105, 11.94, 0x858b90, 'steel');
-    box(i, 0, sg * (o + 9.87), top + 5.05, 39.6, .14, .22, 0x828a91, 'steel');
-    box(i, 0, sg * (o - 1.9), top + 3.9, 39.6, 1.2, .25, T.color);
-    for (const a of [-19, -9.5, 0, 9.5, 19]) {
-      box(i, a, sg * (o + 8.8), 0, 0.5, top + 4.6, 0.5, 0x60656b, 'steel');
-      const [x,z] = at(i,a,sg*o);
-      canopies.push(x,top+5.13,z,stand.yaw+(sg<0?Math.PI:0),1,1,1,0xbac1c5);
-    }
-    for (let a = -19; a <= 19; a += 4.75) box(i, a, sg * (o + 3.6), top + 4.15, 0.22, 0.45, 11.4, 0x7a7f85, 'steel');   // roof rafters, seen from the track
+    // One shared span per stand. The projecting truss sits on the rear
+    // columns and a pair of longitudinal ties above the lights.
+    const [cx,cz]=at(i,0,sg*o);
+    canopies.push(cx,top+5.05,cz,stand.yaw+(sg<0?Math.PI:0),1,1,1,0xffffff);
+    trim(0,8.8,top+4.6,38.43,.46,.54,0x55595c);
+    trim(0,-1.85,top+4.59,38.45,.46,.33,0x494f55);
+    trim(0,-1.93,top+5.03,38.42,.065,.42,0xd0d4cf);
+    box(i, 0, sg * (o - 1.9), top + 3.9, 38.45, 1.06, .25, T.color);
+    for (const a of [-19, -9.5, 0, 9.5, 19])
+      box(i, a, sg * (o + 8.8), 0, .5, top + 4.6, .5, 0x60656b, 'steel');
     if (nativeMode) dressGrandstand(prints, L.steel, stand, at, T, top, clubs);
     // One foundation for people, concrete, seats, roof and collision shapes.
     for (const a of [-17,-11,-5,1,7,13,17]) for (const depth of [.75,6.5]) {
@@ -9730,10 +9942,11 @@ function* buildScenery(T, details) {   // yields between its biggest parts: a fr
     // wall, including the thin radio aerials behind the timing screens.
     for(let k=-45,n=0;k<19;k+=7,n++) {
       const i=wi(k), yaw=yawAt(i), team=TEAM_COLS[n%TEAM_COLS.length];
+      const consoleBase=mark([L.paint,L.steel]);
       const mount=(a,o,y,w,h,d,col,list=L.paint)=>{
         const [x,z]=at(i,a,ps*(hw+5+o));
         const slope=(T.E[wi(i+1)]-T.E[wi(i-1)])/(2*T.ds);
-        list.push(x,T.E[i]+a*slope+y-T.groundAt(x,z),z,yaw,w,h,d,col);
+        list.push(x,a*slope+y,z,yaw,w,h,d,col);
       };
       const black=0x20242a;
       mount(0,.18,1.08,6.65,.17,.48,0x9a9fa1,L.steel);
@@ -9750,15 +9963,75 @@ function* buildScenery(T, details) {   // yields between its biggest parts: a fr
         mount(u,.04,2.77,.12,.14,.12,black);
         mount(u,.04,2.84,.029,h,.029,black);
       }
+      ride({g:T.E[i]},consoleBase);
     }
     // The terrace, fins and parapet belong to the building. Teams change
     // every pair of doors. Keep their trim separate from the venue finish.
     const facade = VN.sand ? 0xc39d68 : VN.cone ? 0x77533d : VN.sea ? 0x537080 : 0x434950;
+    // A timing room looks back along the grid. A stepped public gallery
+    // joins it at the mountains and the coast. Smaller circuits split the
+    // gallery into boxes, leaving daylight between them.
+    const pitGallery = (n,i,bay) => {
+      const tower = n===16, back=VN.forest||VN.hedges;
+      const floors = tower ? (back?2:3) : VN.sand ? +(n%6<4) :
+        back ? +(n>=3 && n<7 || n>=13 && n<=17) :
+        +(n>=5 && n<=18) + +(n>=12 && n<=15);
+      if (!floors) return false;
+      const trim = VN.sand?0xe3ca9c:VN.hills.ridge?0x985f3f:VN.forest?0x765d43:VN.sea?0xecf1ec:0xb9c6cb;
+      const wall = VN.cone?0x494748:VN.sea?0x738995:0x50565e;
+      const salt = rng(197*T.M+n*31);
+      for(let f=0;f<floors;f++){
+        const y=8.7+3.49*f, front=tower?18.53:20.16+f*1.27;
+        const w=tower?11.62:12.12, depth=27.9-front;
+        // Recess the windows under a deep folded sunshade. The cap
+        // projects further where the sun is high over the pit straight.
+        const lip=tower?1.42:VN.sand?2.68:VN.cone?.98:1.74;
+        bay(0,front+depth/2,y,w,3.16,depth,wall);
+        bay(0,front-.046,y+.59,w-.26,2.21,.14,0xffffff,'glaze');
+        bay(0,front-.23,y+.44,w,.14,.54,trim);
+        bay(0,front+depth/2-lip/2,y+3.14,w+.13,.35,depth+lip+.39,trim);
+        bay(0,front-lip-.19,y+3.17,w+.16,.11,.12,wall,'steel');
+        bay(0,front-.09,y+2.88,w,.19,.35,facade);
+        for(const sign of [-1,1]){
+          const x=sign*(w*.5-.055);
+          bay(x,front+depth*.47,y+.59,.18,2.21,depth*.91,0xffffff,'glaze');
+          bay(x,front,y,.28,3.18,.53,trim);
+          for(let j=1;j<5;j++)bay(x,front+j*depth/5,y+.59,.21,2.25,.077,0x79828a,'steel');
+        }
+        for(let j=-3;j<=3;j++){
+          const x=j*w/8;
+          bay(x,front-.2,y+.58,.072,2.25,.25,0x585f65,'steel');
+          if(VN.sand||VN.hills.ridge)bay(x+.06,front-.52,y+.51,.099,2.62,.89,trim);
+        }
+        if(tower || VN.sand) for(let j=0;j<3;j++)
+          bay(0,front-.45-j*.19,y+2.32+j*.23,w,.082,.33,trim);
+        if(f || tower)continue;
+        bay(0,17.42,y,11.98,1.04,.06,0x444549,'iron');
+        bay(0,17.42,y+1.04,12,.067,.106,0xb9c0c3,'steel');
+        for(let j=-4;j<=4;j++){
+          bay(j*1.45,17.44,y,.063,1.12,.082,wall);
+          if(salt()<.28)continue;
+          const [x,z]=at(i,j*1.38+.36*salt(),ps*(hw+17.91+.62*salt()));
+          L.fan.push(x,y,z,face(i,ps)+salt()-.5,1,.94+.11*salt(),1,SHIRTS[Math.floor(salt()*SHIRTS.length)]);
+        }
+      }
+      const top=8.7+3.49*floors;
+      if(tower){
+        bay(0,23.67,top,7.1,1.46,4.87,wall);
+        bay(0,23.67,top+1.46,7.28,.16,5.14,trim);
+        for(const [x,h] of [[-2.8,3.54],[-1.73,2.29],[1,4.63],[2.86,3.26]]){
+          bay(x,22.6,top+1.6,.108,h,.108,0x888d91,'steel');
+          bay(x,22.6,top+1.6+h,.042,1.45,.042,0xbabfc0,'steel');
+          bay(x,22.6,top+1.21+h,.63,.08,.09,0xbabfc0,'steel');
+        }
+      }
+      return true;
+    };
     for (let k = -48, n = 0; k <= 20; k += 3, n++) {
       const i = wi(k), team = TEAM_COLS[(n >> 1) % TEAM_COLS.length];
       // Glazing, shutters, walls and roof all use the same datum as the
       // roof lights. Never re-level individual facade panels on a slope.
-      const plant = mark([L.paint, L.steel, L.fan, L.crew, L.jet, L.iron, L.glaze, L.door, L.lamp, eaves]);
+      const plant = mark([L.paint, L.steel, L.fan, L.crew, L.jet, L.iron, L.glaze, L.door, L.lamp, eaves, hoses]);
       // Keep the garage and shutter collision bounds. The workbench across an
       // open bay sits at the same threshold and all the equipment stays inside.
       const bay = (a, depth, y, w, h, d, color, list = 'paint') => {
@@ -9818,6 +10091,45 @@ function* buildScenery(T, details) {   // yields between its biggest parts: a fr
             bay(u,20.989,y+.39,w*.73,.074,.024,row ? 0xe0b52e : 0xe0dfde);
           }
         }
+        // One service arm per pair of bays, anchored to a structural
+        // jamb. Leave the entrance, number and pit signal in clear view.
+        if(!(n%2)) {
+          const u=4.22, [x,z]=at(i,u,ps*(hw+19.75));
+          hoses.push(x,0,z,yawAt(i)+(ps<0?Math.PI:0),1,1,1,0xffffff);
+          bay(u,19.72,3.51,.62,1.1,.45,0x484c51,'steel');
+          bay(u,17.03,3.82,.35,.19,5.72,0x303337);
+          bay(u,17.03,3.77,.36,.065,5.72,team);
+          for(const d of [14.44,16.19,17.97,19.72])
+            bay(u,d,3.64,.41,.32,.075,0x8f999f,'steel');
+          bay(u,14.18,3.15,.085,.69,.087,0x939597,'steel');
+          bay(u,14.18,3.01,.15,.45,1.07,0x171b21);
+          for(let k=0;k<3;k++)
+            bay(u-.08,13.84+k*.34,3.10,.056,.26,.26,k===2?0xa93626:0x2e3537,'jet');
+        }
+        // Drawer banks share a continuous stainless worktop. Vary
+        // drawer depth and leave a recess for boots below the handles.
+        for(let j=-2;j<=2;j++){
+          const a=j*1.9;
+          bay(a,19.782,.118,1.852,.568,.083,0x393e44);
+          for(const y of [.30,.49,.64]){
+            bay(a,19.73,y,1.78,.028,.056,0x9b9ea0,'steel');
+            bay(a,19.73,y-.039,1.78,.042,.054,0x13171c);
+          }
+          bay(a+.61,19.696,.769,.31,.088,.016,0xecebe5);
+        }
+        // The timing displays sit inside the cabinets, behind the lip.
+        for(const sign of [-1,1]){
+          for(let j=0;j<6;j++){
+            const a=sign*3.85;
+            bay(a-.49,21.119,1.33+j*.12,.25,.045,.032,j===0?0x5ba38b:0x778795);
+            bay(a+.17,21.119,1.33+j*.12,.46+.18*((n+j)%3),.037,.032,j===2?0xc79c56:0x64909c);
+          }
+        }
+        for(const a of [-2.03,0,2.03]){
+          bay(a,24.55,.42,1.89,2.65,.66,0x555d62);
+          bay(a,24.18,2.16,1.92,.18,.111,team);
+          bay(a,24.13,2.97,1.88,.05,.17,0xc3cdd0,'lamp');
+        }
         const shift = rng(T.M*839+n);
         for (const a of [-side*1.13,-side*2.45,.38*side]) if (shift()<.8) {
           const [x,z] = at(i,a,ps*(hw+21+shift()*.94));
@@ -9847,12 +10159,13 @@ function* buildScenery(T, details) {   // yields between its biggest parts: a fr
           }
         }
       }
-      // The canopy lifts over the central suites and falls away at
-      // either end of the building. The trackside parapet supports its lip.
-      const [ex, ez] = at(i,0,ps*(hw+17.2));
-      const lift = 1 + 1.4 * Math.sin(n*Math.PI/22) ** 6;
-      eaves.push(ex,8.7,ez,yawAt(i)+(ps<0?Math.PI:0),1,lift,1,0xd1d4d6);
-      bay(0,17.36,8.7,12.04,.56*lift,.13,0x343d47,'steel');
+      const gallery=pitGallery(n,i,bay);
+      if (!gallery) {
+        const [ex, ez] = at(i,0,ps*(hw+17.2));
+        const lift = 1 + 1.4 * Math.sin(n*Math.PI/22) ** 6;
+        eaves.push(ex,8.7,ez,yawAt(i)+(ps<0?Math.PI:0),1,lift,1,0xd1d4d6);
+        bay(0,17.36,8.7,12.04,.56*lift,.13,0x343d47,'steel');
+      }
       bay(0,33.9,8.7,12.38,.32,.16,0xa0a5a7,'steel');
       bay(0,28.5,8.7,12.35,.16,.75,0x777c81);
       if (n % 3 !== 1) {
@@ -9862,7 +10175,7 @@ function* buildScenery(T, details) {   // yields between its biggest parts: a fr
         bay(a,29.55,9.05,3.76,.84,.09,0x39434c);
         for (const offset of [-1,1]) bay(a+offset,30.8,10.16,1.62,.08,1.64,0x444c50,'steel');
       }
-      for (const a of [-3.9,0,3.9]) {
+      if(!gallery) for (const a of [-3.9,0,3.9]) {
         bay(a,23,8.7,2.8,.22,4.3,0x7d8589);
         bay(a,23,8.92,2.61,.07,4.1,0x485966);
         bay(a,23,8.99,.065,.035,4.1,0xb9bfc2,'steel');
@@ -9903,7 +10216,24 @@ function* buildScenery(T, details) {   // yields between its biggest parts: a fr
         fixture(garage,x,8.05,z,garage.yaw,4.5,.42,8);
       }
       if (n % 2) box(i, 0, ps * (hw + 40), 0, 15, 4, 2.6, team);
-      for (let m = 0; m < 3; m++) if (r() < 0.5) { const [x, z] = at(i, (r() - .5) * 9, ps * (hw + 17 + r() * 2)); person(x, 0, z, r() * TAU, 1, false, team); }   // mechanics in team colours
+      // Use the actual two triangles of vergeMesh. Interpolate the
+      // outer edge first. Crossing the diagonal switches the normal we
+      // follow inward, with the triangle winding reversed on the left.
+      for (let m=0;m<3;m++) if (r()<.5) {
+        const u=(r()-.5)*9/T.ds, t=u-Math.floor(u);
+        const j=wi(i+Math.floor(u)), k=wi(j+1);
+        const a=ps>0?k:j, b=ps>0?j:k;
+        const d=2.5-r()*2, outer=hw+19.5;
+        const cut=Math.min(d,(ps>0?t:1-t)*(19.5-(kerbSide(T,a,ps)?1.5:0)));
+        const [x0,z0]=at(j,0,ps*outer), [x1,z1]=at(k,0,ps*outer);
+        const x=lerp(x0,x1,t)-ps*(cut*T.NX[a]+(d-cut)*T.NX[b]);
+        const z=lerp(z0,z1,t)-ps*(cut*T.NZ[a]+(d-cut)*T.NZ[b]);
+        const apron=lerp(T.E[j],T.E[k],t)+ROAD_Y;
+        const feet=mark([L.crew,T.solid]);
+        const angle=(r()-.5)*2.18;
+        person(x,0,z,face(i,ps)+angle,1,false,team);
+        ride({g:apron},feet);
+      }
       keep.push([...at(i, 0, ps * (hw + 30)), 16]);
     }
   }
@@ -10405,6 +10735,7 @@ function* buildScenery(T, details) {   // yields between its biggest parts: a fr
   if (inTun.some(v => v)) {
     const T0 = inTun.indexOf(1), T1 = inTun.lastIndexOf(1), tin = i => inTun[i] === 1, wo = hw + 3, roofY = 7.2, top = 8.6, tg = new THREE.Group(), lamps = [];
     const tm = (T0 + T1) >> 1, open = VN.sea ? (Math.sign(T.NX[tm] * sdx + T.NZ[tm] * sdz) || 1) : 0;   // the side that faces the sea: daylight between piers there, as at Monaco; a city's has buildings both sides and no openings
+    tg.add(new THREE.Mesh(tunnelServices(T,T0,T1,wo,roofY,open),M.detail));
     for (const sg of [-1, 1]) {
       if (sg !== open) tg.add(new THREE.Mesh(trackFace(T, () => sg * wo, 0, roofY, tin, 2.4, sg > 0), M.tiles));
       tg.add(new THREE.Mesh(trackFace(T, () => sg * (wo - 0.15), 0.3, 0.95, tin, 2.5, sg > 0), M.armco));
@@ -10412,13 +10743,22 @@ function* buildScenery(T, details) {   // yields between its biggest parts: a fr
       if (sg !== open) tg.add(new THREE.Mesh(trackFace(T, () => sg * (wo + 1.2), 0, top, tin, 8, sg < 0), mats.concrete));   // the outside of the box
       wallAlong(T, () => sg * wo, 0.15, () => 0, () => roofY, tin, undefined, null, sg === open ? 'gallery' : 'tile');
       for (let i = T0; i <= T1; i++) {
-        // Props are placed relative to the terrain. Hang the diffuser and
-        // its tray from the deck, exactly where the light calculation puts them.
+        const fittings=mark([L.lamp,L.steel,L.paint,L.jet]);
         const [x, z] = at(i, 0, sg * (hw + 1.6));
-        const ceiling = T.E[i] + roofY, y = ceiling - T.groundAt(x, z);
-        L.lamp.push(x, y - 0.5, z, yawAt(i), 1.1, 0.35, 0.45, 0xffffff);
-        lamps.push(x, ceiling - 0.5, z);
-        L.steel.push(x, y - 0.15, z, yawAt(i), 4.05, 0.15, 0.3, 0x55595e);
+        L.lamp.push(x, roofY - .5, z, yawAt(i), 1.1, .35, .45, 0xffffff);
+        lamps.push(x, T.E[i] + roofY - .5, z);
+        L.steel.push(x, roofY - .15, z, yawAt(i), 4.05, .15, .3, 0x55595e);
+        const fixture=(off,y,w,h,d,c)=>{
+          const [x,z]=at(i,0,sg*off);
+          L.steel.push(x,y,z,yawAt(i),w,h,d,c);
+        };
+        fixture(wo-2.36,roofY-.36,.067,.38,.054,0x7e8488);
+        fixture(wo-2.36,roofY-.39,.086,.064,.69,0x919799);
+        if(sg!==open)fixture(wo-.11,roofY-1.28,.095,.54,.31,0x586066);
+        if((i-T0)%4===0 && i>T0 && i<T1){
+          fixture(wo*.5,roofY-.12,.14,.12,wo,0x585e61);
+          fixture(wo*.5,roofY-.16,.25,.044,wo,0x94989a);
+        }
         if (sg === open && i % 2 === 0) { const [px, pz] = at(i, 0, sg * (wo + 0.6)); L.paint.push(px, 0, pz, yawAt(i), 1.4, roofY, 1.6, 0xd8d2c4); }   // piers
         if (VN.city && sg !== open && (i - T0) % 4 === 0) {
           const [jx, jz] = at(i,0,sg*(wo-.035));
@@ -10428,14 +10768,36 @@ function* buildScenery(T, details) {   // yields between its biggest parts: a fr
         }
         // Safety fittings at the spacing the EU's tunnel directive (2004/54/EC) sets: an emergency exit sign every 25 m
         // on the walls, about 1.5 m up, and an emergency station (phone, extinguisher, a lit blue SOS sign) every 150 m.
-        if (sg !== open && (i - T0) % 6 === 3) { const [ex, ez] = at(i, 0, sg * (wo - 0.06)); L.lamp.push(ex, 1.6, ez, yawAt(i), 0.6, 0.3, 0.06, 0x1fbf4f); }
-        if (sg !== open && (i - T0) % 37 === 18 && i < T1 - 6) { const [sx, sz] = at(i, 0, sg * (wo - 0.1)), [bx, bz] = at(i, 0, sg * (wo - 0.05));
-          L.paint.push(sx, 1.1, sz, yawAt(i), 1.1, 1.6, 0.2, 0xd8661e); L.lamp.push(bx, 3, bz, yawAt(i), 1.1, 0.5, 0.1, 0x2a6cff); }
+        if (sg!==open && (i-T0)%6===3) {
+          fixture(wo-.068,1.535,.78,.43,.125,0x192725);
+          const [x,z]=at(i,0,sg*(wo-.145));
+          L.lamp.push(x,1.6,z,yawAt(i),.66,.30,.05,0x169e42);
+        }
+        if (sg!==open && (i-T0)%37===18 && i<T1-6) {
+          const [x,z]=at(i,0,sg*(wo-.14));
+          fixture(wo-.103,1.04,1.32,1.96,.21,0x434448);
+          L.paint.push(x,1.1,z,yawAt(i),1.2,1.8,.24,0xc94918);
+          fixture(wo-.26,1.1,.04,1.8,.036,0x22252a);
+          for(const u of [-.3,.3]){
+            const [px,pz]=at(i,u,sg*(wo-.272));
+            L.paint.push(px,1.83,pz,yawAt(i),.43,.74,.036,0x1d292c);
+            L.steel.push(px,1.55,pz,yawAt(i),.19,.05,.084,0xb6c0bf);
+          }
+          L.lamp.push(x,3,z,yawAt(i),1.1,.41,.12,0x2a6cff);
+        }
+        if((i-T0)%25===8 && i<T1-6){
+          const [x,z]=at(i,0,sg*3);
+          L.jet.push(x,roofY-1.6,z,yawAt(i),4.2,1.1,1.1,0x9aa0a6);
+          for(const a of [-1.4,1.4]){
+            const [hx,hz]=at(i,a,sg*3);
+            L.jet.push(hx,roofY-1.63,hz,yawAt(i),.116,1.16,1.16,0x50565d);
+            L.steel.push(hx,roofY-.53,hz,yawAt(i),.13,.55,.12,0x55595e);
+            L.steel.push(hx,roofY-.14,hz,yawAt(i),.28,.14,.68,0x464d50);
+          }
+        }
+        ride({g:T.E[i]},fittings);
       }
     }
-    // Jet fans in pairs under the roof every 100 m or so, as longitudinal ventilation hangs them, on steel hangers.
-    for (let i = T0 + 8; i < T1 - 6; i += 25) for (const o of [-3, 3]) { const [x, z] = at(i, 0, o); L.jet.push(x, roofY - 1.6, z, yawAt(i), 4.2, 1.1, 1.1, 0x9aa0a6);
-      for (const a of [-1.4, 1.4]) { const [hx, hz] = at(i, a, o); L.steel.push(hx, roofY - 0.5, hz, yawAt(i), 0.08, 0.5, 0.08, 0x55595e); } }
     tg.add(new THREE.Mesh(strip(T, i => tin(i) ? [-wo - 1.2, wo + 1.2] : null, roofY, 6), mats.concrete), new THREE.Mesh(strip(T, i => tin(i) ? [-wo - 1.2, wo + 1.2] : null, top, 6), mats.concrete));
     // The box casts the sun's shadow like any building: without it, sun came in through the roof wherever the
     // buildings on top left a gap, in shafts across the road near each portal.
@@ -10677,6 +11039,8 @@ function* buildScenery(T, details) {   // yields between its biggest parts: a fr
   // each corner and no window is ever cut in half by one. A town house whose height is an odd number of decimetres has a
   // shop on its ground floor (the facade shader reads the same).
   const rd = rng(T.M * 131 + 53), fronts = [], tone = (col, k, to = 0xe4ded2) => new THREE.Color(col).lerp(_hc.set(to), k).getHex();
+  const stripes=VN.sea ? [0x27565a,0xa23e2d,0x345786,0xc39756] : [0x23313f,0x5d6259,0x586e73,0x987b63];
+  const awnings=stripes.map(()=>[]);
   const building = (list, x, z, yaw, sx, h, sz, col, y = 0, lvl = 0, nf = null) => {
     const kit = list !== 'tower';
     if (kit) { sx = Math.max(6, Math.round(sx / 3) * 3); sz = Math.max(6, Math.round(sz / 3) * 3); h = Math.round(h * 10) / 10; if (list === 'block' && Math.round(h * 10) % 10 === 7) h += 0.1; }   // .7 m marks a tower's upper tier (no shops)
@@ -10708,7 +11072,9 @@ function* buildScenery(T, details) {   // yields between its biggest parts: a fr
       // The slab extends 70 cm past the facade. Fit the rail to that
       // slab, then break the long rows into individual apartments.
       if(lot && V.dist(x,z)<185 && !LOW) {
-        const deck=mark([L.iron,L.planter]);
+        const deck=mark([L.iron,L.planter,L.fan,...awnings]);
+        const tenant=rng((x*1571+z*6977)|0);
+        const style=Math.floor(tenant()*stripes.length);
         const kit=rng((x*91-z*13159)|0);
         const canvas=[0xf1e4cc,0x265956,0x7d3b31,0x284e72][Math.floor(kit()*4)];
         for(const side of [-1,1]){
@@ -10724,10 +11090,22 @@ function* buildScenery(T, details) {   // yields between its biggest parts: a fr
               L.paint.push(dx,base,dz,yaw,.095,1.8,.67,0xb9b7ae);
               const [bx,bz]=on((u+2.25)/sx,side*(.5+.65/sz));
               const shade=kit();
-              if(shade>.76) {
+              const facing=side>0?yaw:yaw+Math.PI;
+              if(shade>.76 && lvl===1 && base<h-2.6 && base<23 && !LOW){
+                const [wx,wz]=on((u+2.25)/sx,side*.5);
+                if(rectClear(bx,bz,yaw,4.18,1.65))
+                  awnings[style].push(wx,base+2.64,wz,facing,4.18,.86+tenant()*.21,1.13+tenant()*.34,0xffffff);
+              } else if(shade>.76) {
                 L.paint.push(bx,base+1.99,bz,yaw,3.92,.105,1.33,canvas);
                 const [vx,vz]=on((u+2.25)/sx,side*(.5+1.29/sz));
                 L.paint.push(vx,base+1.73,vz,yaw,3.94,.27,.071,canvas);
+              } else if(lvl===1 && base<17 && shade>.59) {
+                const count=1+Math.floor(tenant()*3);
+                for(let m=0;m<count;m++){
+                  const [fx,fz]=on((u+1.43+.82*m+.11*tenant())/sx,side*(.5+.31/sz));
+                  const scale=.91+tenant()*.17;
+                  L.fan.push(fx,base,fz,facing+tenant()*.72-.36,scale,scale,scale,SHIRTS[Math.floor(tenant()*SHIRTS.length)]);
+                }
               } else if(shade<.23) {
                 L.paint.push(bx,base+.65,bz,yaw,1.36,.29,.39,0xa15d41);
                 for(let n=-1;n<=1;n++) L.planter.push(bx+n*c*.4,base+.86,bz-n*s*.4,kit()*TAU,1,.38+kit()*.62,1,0xffffff);
@@ -11131,9 +11509,17 @@ function* buildScenery(T, details) {   // yields between its biggest parts: a fr
     const P = (u, d) => [fx + tx * u + nx * d, fz + tz * u + nz * d];   // u along the front, d out from it
     const stone = tone(col, 0.6, 0xd8d2c4), shop = !town || Math.round(h * 10) % 2 === 1;
     const local = rng((x*8317+z*14191)|0);
+    const sun=rng((x*829+z*15701)|0), dye=Math.floor(sun()*stripes.length);
     const balcony = (j0, j1, y, dep) => { const wb = (j1 - j0) * 3 - 0.8, u = -w / 2 + 1.5 * (j0 + j1), [cx, cz] = P(u, dep / 2);
       if (!put('paint', cx, y - 0.16, cz, by, wb + 0.1, 0.16, dep, stone)) return;
       const [ax, az] = P(u, dep - 0.03); L.iron.push(ax, y, az, by, wb, 0.95, 0.03, 0x1c1e21); L.steel.push(ax, y + 0.95, az, by, wb + 0.06, 0.05, 0.07, 0x26282b);
+      if (lvl===1 && !LOW && y<=18 && y+2.76<h && sun()<(town?.45:.21)) {
+        const width=Math.min(4.28,wb-.14);
+        const shift=(wb-width)*(.5-sun());
+        const [wx,wz]=P(u+shift,.015), [gx,gz]=P(u+shift,.72);
+        if(rectClear(gx,gz,by,width,1.54))
+          awnings[dye].push(wx,y+2.67,wz,by+Math.PI,width,.74+sun()*.3,.84+sun()*.65,0xffffff);
+      }
       if (lvl === 1 && y <= 18 && dep > .8 && local() < .64) {
         const start = u + (local()-.5)*(wb-2.4);
         const group = 1 + Math.floor(local()*3);
@@ -11152,7 +11538,7 @@ function* buildScenery(T, details) {   // yields between its biggest parts: a fr
         }
       }
       for (const e of [-1, 1]) { const [sx2, sz2] = P(u + e * (wb / 2 - 0.015), dep / 2); L.iron.push(sx2, y, sz2, by, 0.03, 0.95, dep, 0x1c1e21); } };
-    const m = mark([L.paint, L.iron, L.steel, L.fan, L.planter, L.block, T.solid, L.disc, L.dome, L.hip, L.stair]), pattern = rd(), every = rd() < 0.5 ? 1 : 2, ph = Math.floor(rd() * 2), k0 = town ? 1 : 2;
+    const m = mark([L.paint, L.iron, L.steel, L.fan, L.planter, L.block, T.solid, L.disc, L.dome, L.hip, L.stair, ...awnings]), pattern = rd(), every = rd() < 0.5 ? 1 : 2, ph = Math.floor(rd() * 2), k0 = town ? 1 : 2;
     for (let k = k0; 3 * k < h - 2.2; k++) {
       if (rd() > (k === k0 ? 0.85 : 0.5) * DENS) continue;
       if (pattern < (town ? 0.2 : 0.55) && nb >= 2) balcony(0, nb, 3 * k, 1.05);   // one long balcony across the front
@@ -12029,6 +12415,9 @@ function* buildScenery(T, details) {   // yields between its biggest parts: a fr
   let placed = 0;
   for (const b of new Set(rides.map(q => q[0]))) {
     if (++placed % 512 === 0) yield;
+    // A fixture on the paving or tunnel shell already has its height.
+    // Grading the soil below it must not move the fixture a second time.
+    if (b.g != null) continue;
     const c = Math.cos(b.yaw), s = Math.sin(b.yaw); b.g = T.groundAt(b.x, b.z);
     if (b.bay != null) {
       // Stepped garage slabs close the downhill side below the workbench.
@@ -12063,18 +12452,30 @@ function* buildScenery(T, details) {   // yields between its biggest parts: a fr
   }
   yield;
   if (!VN.street && !VN.sand && !LOW) {
-    const rand = rng(T.M*613+9), shrubs = L.understory = [];
+    // At eye level the gaps between mature trunks reveal the next row
+    // of trees. Grow shorter saplings in groups, with scrub on their edge.
+    const rand = rng(T.M*613+9), shrubs = L.understory ??= [];
+    const phase=rand()*TAU, park=VN.hedges, alpine=VN.hills.ridge;
     for (const trunks of [L.pine,L.cone,L.broad]) for (let j=0; j<trunks.length; j+=8) {
       if (!(j % 4096)) yield;
-      if (rand() > .42 || trunks[j+1] > .1) continue;
-      const x=trunks[j], z=trunks[j+2];
-      if (V.dist(x,z) > 125) continue;
-      const a=rand()*TAU;
-      for (let k=0;k<3;k++) {
-        const d=2+rand()*4, angle=a+k*.58;
-        const u=x+d*Math.cos(angle), v=z+d*Math.sin(angle);
-        if (!clearOf(u,v,edge+3) || wet(u,v,2) || (builtReach && !offBuilt(u,v,1.7)) || !offLane(u,v,2)) continue;
-        shrubs.push([u,v,rand()*TAU,.65+1.45*rand(),rand()<.5?'imp_shrub1':'imp_shrub2']);
+      if (trunks[j+1]>.1 || rand()>(park?.38:.65)) continue;
+      const x=trunks[j], z=trunks[j+2], dist=V.dist(x,z);
+      if (dist>120) continue;
+      const bank=.5+.27*Math.sin(x*.083+z*.044+phase)+.23*Math.sin(z*.12-x*.034);
+      if (bank<.23) continue;
+      const a=rand()*TAU, c=Math.cos(a), s=Math.sin(a);
+      const young=bank>.5 && !park;
+      const count=young?6:3;
+      for (let k=0;k<count;k++) {
+        const u=1.85+rand()*3, v=(k-(count-1)*.5)*1.74+rand();
+        const px=x+c*u-s*v, pz=z+s*u+c*v;
+        const tree=young && (k===2 || (k===4 && rand()<.5));
+        const kind=tree ? alpine && rand()<.7 ? 'imp_fir2' : rand()<.5?'imp_broad1':'imp_broad2'
+                        : rand()<bank?'imp_shrub1':'imp_shrub2';
+        const h=tree ? (2.2+3.7*rand())*bank : (.69+rand()*1.52)*(.43+bank);
+        const scan=IMPOSTOR[kind], radius=Math.max(1.5,h*scan.R/scan.h);
+        if (!clearOf(px,pz,edge+radius+2) || wet(px,pz,radius) || !offBuilt(px,pz,radius) || !offLane(px,pz,radius)) continue;
+        shrubs.push([px,pz,rand()*TAU,h,kind]);
       }
     }
   }
@@ -12285,7 +12686,9 @@ function* buildScenery(T, details) {   // yields between its biggest parts: a fr
       [x,base.g+y+.065,z,Math.cos(yaw),-Math.sin(yaw),width,power]);
     g.add(fl); const flood = yield* floodMap(T, lamps, fixtures); T.stage.push(() => { fl.visible = TOD.t.night > 0; FLOOD.group = fl; flood(); }); }
   yield;
-  props(PROP.canopy, M.steel, onGround(canopies), g);
+  if (canopies.length) props(venueRoof(T.venue), M.detail, onGround(canopies), g);
+  for (let j=0;j<awnings.length;j++) if(awnings[j].length)
+    props(balconyShade(stripes[j]),M.detail,onGround(awnings[j]),g);
   if (aisleRails.length) {
     const run = 4*tread/3, climb = 4*rise/3;
     const tube = (len,r=.023) => new THREE.CylinderGeometry(r,r,len,6,1,true);
@@ -12298,6 +12701,7 @@ function* buildScenery(T, details) {   // yields between its biggest parts: a fr
     props(rail,M.steel,onGround(aisleRails),g,false);
   }
   props(PROP.eave, M.steel, onGround(eaves), g);
+  if(hoses.length) props(pitTools(), M.detail, onGround(hoses), g);
   props(PROP.box, M.lamp, onGround(L.lamp), g, false); props(PROP.box, M.iron, onGround(L.iron), g, false); props(BIRD_GEO, M.bird, onGround(L.bird), g, false); props(PROP.box, M.pool, onGround(L.pool), g, false); props(PROP.disc, M.pool, onGround(L.basin), g, false);
   if (L.arc.length) props(districtOfficeEnvelope(), M.tower, onGround(L.arc), g);
   if (L.stair.length) props(districtOfficeEnvelope(0), M.tower, onGround(L.stair), g);
