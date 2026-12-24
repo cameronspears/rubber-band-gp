@@ -6540,16 +6540,17 @@ const UP = new THREE.Vector3(0, 1, 0);
 // one card turned to face the camera, showing the four baked views nearest the view direction, each reprojected
 // onto the card and blended, and lit live by the sun and sky with the baked normals. Its shadow is the same card
 // turned to the sun. N: grid, R: frame half-size and ctr: crown centre above the root (bake metres), h: scan height.
-// The raw scans differ in brightness by up to 2.4x. Balance exposure but
-// retain the cooler spruce, deep fir, light broadleaves and dry hedge tips.
+// tint: brings each scan's average leaf colour to one green, a little darker than the lawn (linear .079 .113 .034,
+// conifers .059 .091 .032; the lawn is about 11%). As scanned, neighbouring kinds differed up to 2.4x in brightness and
+// the hedge scans were beige, more red than green.
 const IMPOSTOR = {
   imp_jac: { N: 6, R: 13.808, ctr: [0.000, 9.737, 0.000], h: 19.473, file: 'imp_jac', tint: [.78, .93, 1.2], ao: [.2, .7] },   // a dense crown: its baked sky light runs lower
-  imp_shrub2: { N: 8, R: 1.099, ctr: [0.000, 0.534, 0.000], h: 1.068, file: 'imp_shrub2', tint: [.284, .319, .144] },
-  imp_shrub1: { N: 8, R: 0.824, ctr: [0.000, 0.686, 0.000], h: 1.372, file: 'imp_shrub1', tint: [.187, .304, .211] },
-  imp_fir2: { N: 6, R: 7.234, ctr: [0.000, 7.028, 0.000], h: 14.055, file: 'imp_fir2', tint: [.322, .497, .807] },
-  imp_fir1: { N: 6, R: 9.696, ctr: [0.000, 9.463, 0.000], h: 18.925, file: 'imp_fir1', tint: [.397, .453, .58] },
-  imp_broad2: { N: 6, R: 2.676, ctr: [0.000, 2.278, 0.000], h: 4.557, file: 'imp_broad2', tint: [.341, .396, .356] },
-  imp_broad1: { N: 6, R: 2.955, ctr: [0.000, 1.703, 0.000], h: 3.407, file: 'imp_broad1', tint: [.625, .762, .726] },
+  imp_shrub2: { N: 8, R: 1.099, ctr: [0.000, 0.534, 0.000], h: 1.068, file: 'imp_shrub2', tint: [.2, .3, .17] },
+  imp_shrub1: { N: 8, R: 0.824, ctr: [0.000, 0.686, 0.000], h: 1.372, file: 'imp_shrub1', tint: [.23, .35, .2] },
+  imp_fir2: { N: 6, R: 7.234, ctr: [0.000, 7.028, 0.000], h: 14.055, file: 'imp_fir2', tint: [.45, .53, .65] },
+  imp_fir1: { N: 6, R: 9.696, ctr: [0.000, 9.463, 0.000], h: 18.925, file: 'imp_fir1', tint: [.47, .54, .68] },
+  imp_broad2: { N: 6, R: 2.676, ctr: [0.000, 2.278, 0.000], h: 4.557, file: 'imp_broad2', tint: [.3, .36, .36] },
+  imp_broad1: { N: 6, R: 2.955, ctr: [0.000, 1.703, 0.000], h: 3.407, file: 'imp_broad1', tint: [.71, .85, .85] },
 };
 // Fetched on demand: the trees, and the city fronts, of the setting you're in, not all 22 MB of every setting. want()
 // at the pick screen (VENUE_TEX, from the circuit's setting) and again from the scenery itself (what it really plants).
