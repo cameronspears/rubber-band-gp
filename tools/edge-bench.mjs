@@ -7,10 +7,10 @@
 //   sunk   the car (as the physics places it) under the surface it is on, past the kerb
 // Exits 1 if any track has any. The game must be served (python3 -m http.server 8765).
 //
-//   node tools/edge-bench.mjs [url] [seed ...]      default http://localhost:8765, a dozen seeds across every venue
+//   node tools/edge-bench.mjs [url] [seed ...]      default http://localhost:8765, 13 seeds across every venue
 import { launch, sleep } from './chrome.mjs';
 const args = process.argv.slice(2), URL0 = args[0] && args[0].startsWith('http') ? args.shift() : 'http://localhost:8765';
-const seeds = args.length ? args : ['s-572', 'm-204', 'l-77', 's-1990', 'm-100', 'm-101', 'm-102', 'm-108', 'l-500', 's-300', 'm-111', 'm-119'];
+const seeds = args.length ? args : ['s-572', 'm-204', 'l-77', 's-1990', 'm-100', 'm-101', 'm-102', 'm-108', 'l-500', 's-300', 'm-111', 'm-119', 'l-21200'];
 const { send, ev, until, close } = await launch({ port: 9400 + Math.floor(Math.random() * 500), tag: 'eb-', soft: true,
   flags: ['--headless=new', '--window-size=1200,800', '--no-first-run', '--disable-background-timer-throttling', '--disable-renderer-backgrounding'] });
 process.on('exit', close);
@@ -27,6 +27,18 @@ function seams(T, objects) {
   for(const {i,s} of T.recoveryGates){
     if(!T.svc[s].on[i] || !T.bars[s].ok[i] || T.bars[s].tyre(i))
       throw Error('Recovery gate misses its lane at sample '+i);
+  }
+  // Check a two-meter car down the center of the 6.8 m fast lane, including both links.
+  if (T.street && T.pitLane) {
+    const buildings = T.solid.filter(b => b.k === 2 && b.y1 - b.y0 > 3 && b.hx > 2 && b.hz > 2);
+    for (let i = 0; i < T.M; i++) {
+      const lane = T.pitLane(i);
+      if (!lane) continue;
+      const offset = lane[0] + Math.sign(lane[0]) * 3.4;
+      const x = T.X[i] + T.NX[i] * offset, z = T.Z[i] + T.NZ[i] * offset;
+      if (buildings.some(b => b.y0 <= T.E[i] + 1.5 && b.y1 >= T.E[i] && contact(b, x, z, 1)))
+        throw Error('Building in pit lane at sample ' + i);
+    }
   }
   const joined = new Map(), hw = W / 2;
   const key = (a, b) => a < b ? a + '/' + b : b + '/' + a;

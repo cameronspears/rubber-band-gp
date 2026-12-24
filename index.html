@@ -3005,9 +3005,10 @@ const HILL_GLSL = `diffuseColor.rgb *= vColor.rgb; vec3 hN = normalize(cross(dFd
        float fo = (1. - smoothstep(tl - 90., tl + 30., hY)) * (1. - smoothstep(.42, .62, hSl)) * smoothstep(.3, .5, fbm(Q / 170. + 9.) + .22);
        vec3 forest = vec3(.04, .062, .036) * (.72 + .56 * fbm(Q / 11. + 2.)) * (.8 + .4 * g2);
        diffuseColor.rgb = mix(diffuseColor.rgb, forest, fo); hBump *= 1. - .5 * fo;
-       diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.33, .37, .2) * (.85 + .3 * fbm(Q / 53.)), (1. - fo) * (1. - rk) * (1. - smoothstep(tl, tl + 300., hY)) * .7);   // alpine meadow
+       diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.20, .238, .11) * (.85 + .3 * fbm(Q / 53.)), (1. - fo) * (1. - rk) * (1. - smoothstep(tl, tl + 300., hY)) * .7);
+       diffuseColor.rgb = mix(diffuseColor.rgb, rock*(.38+.48*g1),smoothstep(tl-140.,tl+170.,hY));
      }
-     float sn = smoothstep(uSnow * .85, uSnow * 1.02, hY + (fbm(vWorld.xz / 260.) - .5) * 420. + alp * 140. * (1. - g2)) * (1. - smoothstep(.5, .78, hSl - alp * .12 * (1. - g2)));
+     float sn = smoothstep(uSnow * .9, uSnow * 1.04, hY + (fbm(vWorld.xz / 260.) - .5) * 420. + alp * 140. * (1. - g2)) * (1. - smoothstep(.17, .44, hSl + alp * .24 * (g2-.5)));
      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.86, .88, .92), sn);
    }
    vec2 hDH = vec2(dFdx(hBump), dFdy(hBump));`;
@@ -3878,7 +3879,10 @@ function updateSpectators() {
   for (const im of tiles) {
     const { geo, mat, far } = im.crowd;
     const near = im.geometry === geo;
-    const radius = focal / (near ? 92 : 115), eye = cam.position;
+    // Crew are sparse and stand beside the car in the pit lane. Keep
+    // their hands and headset in 3D until they clear the near windows.
+    const pixels = mat === scnMats.crew ? (near ? 41 : 55) : (near ? 92 : 115);
+    const radius = focal / pixels, eye = cam.position;
     let close = false;
     // Sparse rows can surround the camera while everyone is far away.
     // Test only nearby tiles, including the path each pedestrian walks.
@@ -7706,21 +7710,32 @@ const PROP = {
   // Date palms (UF/IFAS ENH21). Older outer fronds bow down, young
   // central spears point up. The crown shares the trunk's 8 m local height.
   palm: (() => {
-    const pos = [], uv = [], idx = [], r = rng(7);
-    for (let f = 0; f < 22; f++) {
-      const a = f * 2.399963 + r() * .18, ca = Math.cos(a), sa = Math.sin(a);
-      const age = (f + .5) / 22, reach = (.7 + 3.7 * Math.sin(age * 2.12)) * (.91 + .09 * r());
-      const lift = 3.2 - 1.4 * age, bend = .45 + 3.5 * age, base = pos.length / 3;
-      // A frond tapers to a point at both ends. Fold at the widest part
-      // so two triangles carry the full arch and the leaflets.
-      const point = (t, w) => pos.push(ca * t * reach - sa * w, 7.9 + t * (lift - bend * t), sa * t * reach + ca * w);
-      point(0, 0); point(.5, -.65); point(.5, .65); point(1, 0);
-      uv.push(.5, 0, 0, .5, 1, .5, .5, 1);
-      idx.push(base, base + 2, base + 1, base + 1, base + 2, base + 3);
+    const pos = [], uv = [], idx = [], tint = [], r = rng(7);
+    // The weight of leaflets bends the tip more than the base. Two
+    // cross-sections let the stem arch and twist against the sky.
+    for (let f = 0; f < 32; f++) {
+      const age=(f+r())/32, a=f*2.399963+r()*.29, ca=Math.cos(a), sa=Math.sin(a);
+      const reach=(.48+4.2*Math.sin(age*2.54))*(.81+.19*r());
+      const lift=2.84-1.42*age+.42*r(), sag=.21+3.39*age*age+.45*r();
+      const roll=r()-.5, width=.56+.23*r(), old=smooth(.67,.99,age);
+      const base=pos.length/3;
+      const point=(t,w)=>{
+        const lateral=w*width+.34*roll*t*t;
+        const h=7.94+t*(lift-sag*t)-.21*age+roll*w*(t-.17);
+        pos.push(ca*t*reach-sa*lateral,h,sa*t*reach+ca*lateral);
+        uv.push(.5+.5*w,t);
+        const light=(.62+.91*t)*(1.16-.29*age);
+        tint.push(light*(1+.75*old),light*(1-.28*old),light*(1-.58*old));
+      };
+      point(0,0); point(.36,-.86); point(.36,.86);
+      point(.72,-.75); point(.72,.75); point(1,0);
+      idx.push(base,base+2,base+1, base+1,base+2,base+3,
+        base+3,base+2,base+4, base+3,base+4,base+5);
     }
     const g = new THREE.BufferGeometry().setIndex(idx);
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
     g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+    g.setAttribute('color',new THREE.Float32BufferAttribute(tint,3));
     g.computeVertexNormals(); return g;
   })(),
 };
@@ -8335,16 +8350,17 @@ function sceneryMats() {
         const random = rng(72);
         g.strokeStyle = '#c1bd86'; g.lineWidth = 3;
         g.beginPath(); g.moveTo(w / 2, h); g.lineTo(w / 2, 0); g.stroke();
-        for (let y = 13; y < h - 25; y += 4) for (const side of [-1, 1]) {
-          const light = 125 + random() * 42;
-          g.strokeStyle = `rgb(${light},${light + 42},${light + 36})`;
-          g.lineWidth = 2 + random() * 1.6;
-          g.beginPath(); g.moveTo(w / 2, y);
-          g.lineTo(w / 2 + side * (24 + random() * 8), y - 9 - random() * 9); g.stroke();
+        for (let y = 12; y < h - 21; y += 3.3) for (const side of [-1, 1]) {
+          if(random()<.05) continue;
+          const light=154+random()*57, x=w/2, tip=y-9-random()*17;
+          g.fillStyle=`rgb(${light},${light+28},${light+10})`;
+          g.beginPath(); g.moveTo(x,y+2.6);
+          g.quadraticCurveTo(x+side*16,y-1,x+side*(21+random()*11),tip);
+          g.quadraticCurveTo(x+side*15,y-7,x,y-2.5); g.fill();
         }
       });
       map.wrapS = map.wrapT = THREE.ClampToEdgeWrapping; map.anisotropy = Math.min(map.anisotropy, 4);
-      const m = std({ map, alphaTest: .4, side: THREE.DoubleSide, roughness: .8 }, 'frond');
+      const m = std({ map, vertexColors:true, alphaTest: .38, side: THREE.DoubleSide, roughness: .8 }, 'frond');
       m.userData.depth = new THREE.MeshDepthMaterial({ depthPacking: THREE.BasicDepthPacking, map, alphaTest: m.alphaTest });
       return m;
     })(),
@@ -9508,7 +9524,7 @@ function* buildScenery(T, details) {   // yields between its biggest parts: a fr
   };
   const keep = [];   // circles that fields and trees stay out of: buildings, lots, the lake
   for (const run of (yield* retainSteps(T)).runs) for (let i = 0; i < T.M; i++) if (run[i]) { const [lo, hi] = run[i], out = Math.sign(lo - hi); for (let q = lo + out * 11; (hi - q) * out < 2; q -= out * 4) keep.push([T.X[i] + T.NX[i] * q, T.Z[i] + T.NZ[i] * q, 3]); }   // and retaining walls, their tiers and terraces (groundEdges builds them last): a tree there stood half buried in a terrace
-  const prints = [], fixtures = [], teamPaint = TEAM_COLS.filter(c => c !== T.color);
+  const prints = [], fixtures = [], info = [], teamPaint = TEAM_COLS.filter(c => c !== T.color);
   L.planter = [];
   const fixture = (base,x,y,z,yaw,width,power,radius,colour=0xffffff) =>
     fixtures.push({base,x,y,z,yaw,width,power,radius,colour});
@@ -9729,6 +9745,9 @@ function* buildScenery(T, details) {   // yields between its biggest parts: a fr
         mount(u,.04,2.84,.029,h,.029,black);
       }
     }
+    // The terrace, fins and parapet belong to the building. Teams change
+    // every pair of doors. Keep their trim separate from the venue finish.
+    const facade = VN.sand ? 0xc39d68 : VN.cone ? 0x77533d : VN.sea ? 0x537080 : 0x434950;
     for (let k = -48, n = 0; k <= 20; k += 3, n++) {
       const i = wi(k), team = TEAM_COLS[(n >> 1) % TEAM_COLS.length];
       // Glazing, shutters, walls and roof all use the same datum as the
@@ -9743,6 +9762,24 @@ function* buildScenery(T, details) {   // yields between its biggest parts: a fr
       if (n % 5 === 1 || n % 7 === 3) {
         box(i, 0, ps * (hw + 27), 0, 12.2, 8.2, 14, 0xeceae6);
         box(i, 0, ps * (hw + 20), 0, 9.6, 4.6, 0.4, team, 'door');
+        // Insulated sectional door. Glazing sits inside the fourth panel.
+        // Keep the weather seal and both guide rails proud of the face.
+        bay(0,19.758,.018,9.6,.084,.106,0x171a1f);
+        for (const side of [-1,1]) {
+          bay(side*4.8,19.78,.02,.155,4.58,.21,0x757a80,'steel');
+          bay(side*4.702,19.72,.04,.052,4.54,.052,0x292e33);
+          bay(side*3.91,19.727,.43,.49,.089,.111,0x333639,'steel');
+        }
+        for (let row=1;row<9;row++) {
+          bay(0,19.781,row*.506,9.38,.022,.046,0x373a3c);
+          bay(0,19.776,row*.506+.022,9.38,.018,.048,team);
+        }
+        for(let j=0;j<6;j++) {
+          const a=(j-2.5)*1.49;
+          bay(a,19.751,1.58,1.29,.39,.064,0x212328);
+          bay(a,19.708,1.619,1.204,.31,.03,0x536577,'steel');
+          bay(a,19.687,1.639,1.202,.145,.018,0x1d2630);
+        }
       } else {
         for (const [depth, w, d, h] of [[27, 12.2, 14, 8.2], [20, 9.6, .4, 4.6]]) {
           const [x, z] = at(i, 0, ps * (hw + depth));
@@ -9826,6 +9863,34 @@ function* buildScenery(T, details) {   // yields between its biggest parts: a fr
       }
       const [rx, rz] = at(i,0,ps * (hw + 25.6));
       const garage = {x:rx,z:rz,yaw:yawAt(i), bay:i};
+      // Number the blade facing cars entering the pit lane. A narrow
+      // daylight slot separates it from the supporting beam.
+      bay(-5.37,18.06,3.92,.142,1.08,1.46,0x171a1f);
+      bay(-5.37,18.24,4.99,.086,.15,.12,0x565b61,'steel');
+      bay(-5.37,19.04,4.53,.09,.102,.65,0x565b61,'steel');
+      bay(-5.37,18.06,3.82,.155,.1,1.46,team);
+      info.push({base:garage,i,along:-5.45,off:ps*(hw+18.06),y:3.96,w:1.37,h:1,
+        text:String(n+1).padStart(2,'0'),kind:3});
+      bay(0,17.49,5.12,12.02,.17,.105,team);
+      bay(0,17.46,5.29,12.02,.045,.12,0xc4c7c4,'steel');
+      for(let j=-4;j<=4;j++) {
+        bay(j*1.48,19.69,5.31,.065,2.31,.16,0x717778,'steel');
+        if(!(j%2)) bay(j*1.48,17.55,5.31,.07,1.02,.075,0x82888b,'steel');
+      }
+      // Deep sun screens on the hotter circuits. On the other buildings
+      // the ends of alternate suites close around a recessed window.
+      const blades=VN.sand || VN.sea ? 6 : n%2 ? 3 : 0;
+      for (let j=0;j<blades;j++) {
+        const u=(5.69-j*.44)*(n%2?-1:1);
+        bay(u,19.24,5.31,.115,2.59,.91,facade);
+      }
+      bay(0,17.12,8.21,12.31,.24,.18,facade);
+      bay(0,17.01,8.43,12.31,.045,.14,0xd6d6d2,'steel');
+      if ((n+T.seed)%5===2 || (n+T.seed)%7===4) {
+        const [x,z]=at(i,n%2?-1.48:1.48,ps*(hw+17.47));
+        prints.push({base:garage,x,y:5.38,z,nx:-ps*T.NX[i],nz:-ps*T.NZ[i],
+          w:n%3 ? 3.12 : 3.75,h:.96,id:n%8});
+      }
       ride(garage,plant);
       for (const a of [-3.1,3.1]) {
         const [x,z]=at(i,a,ps*(hw+18.5));
@@ -10160,7 +10225,7 @@ function* buildScenery(T, details) {   // yields between its biggest parts: a fr
   // post's number on its post (posts are numbered round the lap; the FIA's event notes map them M1, M2, ...), "PIT" 100 m
   // before the pit entry and the pit lane's speed limit at its line (80 km/h: F1 Sporting Regulations). They face the
   // cars coming, stand behind the barrier, and are drawn as one mesh from one sheet of labels.
-  const info = [], infoBoard = (i, along, off, y, w, h, text, cap, kind) => { info.push({ i, along, off, y, w, h, text, cap, kind }); box(i, along + 0.06, off, 0, 0.07, y + h * 0.5, 0.07, 0x9aa0a6, 'steel'); };
+  const infoBoard = (i, along, off, y, w, h, text, cap, kind) => { info.push({ i, along, off, y, w, h, text, cap, kind }); box(i, along + 0.06, off, 0, 0.07, y + h * 0.5, 0.07, 0x9aa0a6, 'steel'); };
   bars.forEach((b, s) => { const sg = s ? 1 : -1, off = i => sg * b.o[i], back = i => sg * (b.o[i] + 0.15), ads = i => b.ok[i] && !(b.tyre(i) && b.tyre(wi(i - 1)) && b.tyre(wi(i + 1)));   // a tyre wall's end samples too, so the boards join it: a trap's end left one stretch with neither, and the barrier steps out round a trap (11 m on l-12359), so it was a gap a car fitted through
     // Choose by whole chords. Both meshes meet at the same posts even
     // where the outside rail steps back to make room for a gravel trap.
@@ -10519,6 +10584,15 @@ function* buildScenery(T, details) {   // yields between its biggest parts: a fr
     return (h*(1-.25*smooth(f+w+300,f+w+1300,inl))+rock)*cut*smooth(110,300,V.distS(x,z)); };
   const occ = new Set(), cellsOf = (x, z, yaw, sx, sz, fn) => { const c = Math.cos(yaw), s = Math.sin(yaw), na = Math.ceil(sx / 2), nb = Math.ceil(sz / 2);
     for (let a = 0; a <= na; a++) for (let b = 0; b <= nb; b++) { const u = (a / na - 0.5) * sx, v = (b / nb - 0.5) * sz; if (fn(Math.floor((x + c * u + s * v) / 2) * 131071 + Math.floor((z - s * u + c * v) / 2)) === false) return false; } return true; };
+  // Streets can run across the grid at an angle. Reserve the full
+  // apron and garages before filling either side of a city block.
+  if (T.street && pit) for (let i=0;i<T.M;i++) {
+    const lane=T.pitLane(i);
+    if (!lane) continue;
+    const width=pitWin(i) ? 43 : Math.abs(lane[1])-hw;
+    const [x,z]=at(i,0,ps*(hw+width/2));
+    cellsOf(x,z,yawAt(i),T.ds+4,width+4,k=>occ.add(k));
+  }
   // The pit exit pushes the fence well past a normal city pavement.
   // Project its full width into each shop's local axes. Leave 6 m between
   // the fence and the shop for fans, tables and walkers.
@@ -11792,12 +11866,14 @@ function* buildScenery(T, details) {   // yields between its biggest parts: a fr
   // its bounds. In the bay only the inland half of the horizon is land.
   { const H = VN.hills, desert = VN.sand, coast = VN.hillside, alpine = H.ridge;
     const rural = VN.hedges || VN.forest;
-    const A = alpine ? 648 : desert ? 456 : coast ? 336 : rural && !LOW ? 384 : 180;
-    const rows = alpine ? 100 : desert ? 84 : coast ? 58 : rural ? (LOW ? 20 : 40) : 10;
+    // Spend more of the same 16-bit mesh on the skyline. The low
+    // foothills need fewer samples along the viewing direction.
+    const A = alpine ? 800 : desert ? 456 : coast ? 336 : rural && !LOW ? 384 : 180;
+    const rows = alpine ? 80 : desert ? 84 : coast ? 58 : rural ? (LOW ? 20 : 40) : 10;
     const stride = rows + 1, vertices = stride * (coast ? A + 1 : A);
     const pos = new Float32Array(3 * vertices), col = new Float32Array(pos.length), idx = new Uint16Array(6 * A * rows);
     const ph = [0, 1, 2, 3, 4].map(() => r() * TAU), c = new THREE.Color(), other = new THREE.Color();
-    const near = desert ? 38 : alpine ? 29 : 0, mid = desert ? 61 : alpine ? 63 : 30;
+    const near = desert ? 38 : alpine ? 19 : 0, mid = desert ? 61 : alpine ? 47 : 30;
     T.stage.push(() => { HILL.uSnow.value = H.snow || 1e9; HAZE_D.value = H.air || 4500; });
     for (let a = 0; a < (coast ? A + 1 : A); a++) {
       if (a && !(a % 24)) yield;
@@ -11879,7 +11955,16 @@ function* buildScenery(T, details) {   // yields between its biggest parts: a fr
               const fin=1-Math.abs(2*vn2(dx*across,dz*across+band*31+face*1.5)-1);
               const relief = band === 0 ? .39 + .57 * ridge + .26 * gully - .11 * cut :
                 .42 + .37*ridge + .25*gully - .105*cut + .23*fin + .19*spur;
-              h = lift * rise * (band ? .22+.81*relief+.056*fin*rise : relief);
+              // Tributaries split close to the crest and join as they
+              // descend. Work on the unit circle to close the last sector.
+              let cutRock=0;
+              if (band) {
+                const fold=vn2(dx*33+1.7*face+.54*spur,dz*33+3.1*face+.37*branch);
+                const cleft=Math.abs(2*fold-1);
+                const ribs=Math.abs(2*vn2(dx*71+face*5+fold,dz*71+face*3+branch)-1);
+                cutRock=(.083*(cleft-.36)+.034*(ribs-.34))*(.47+.56*fin);
+              }
+              h = lift * rise * (band ? .203+.812*relief+.056*fin*rise+cutRock : relief);
               c.setHex(H.cols[1]).lerp(other.setHex(H.cols[0]), smooth(.29, .76, spur + .25 * (gully - .5)));
               c.lerp(other.setHex(0x77736c), smooth(H.snow * .54, H.snow * .8, h))
                .lerp(other.setHex(0xf2f5f8), smooth(H.snow * .95, H.snow * 1.1, h));
@@ -12233,10 +12318,16 @@ function* buildScenery(T, details) {   // yields between its biggest parts: a fr
     if (info.length) { const COLS = 8, rows = Math.ceil(info.length / COLS), CW = 128, CH = 96, pos = [], uv = [], font = px => `800 ${px}px "Atkinson Hyperlegible Next", system-ui, sans-serif`;
       const tex = canvasTex(COLS * CW, rows * CH, c => { info.forEach((q, n) => { const x = (n % COLS) * CW, y = Math.floor(n / COLS) * CH; c.fillStyle = q.kind === 2 ? '#1c4f9c' : '#f4f4f4'; c.fillRect(x, y, CW, CH);
         c.textAlign = 'center'; c.textBaseline = 'middle';
+        if (q.kind === 3) {
+          c.fillStyle='#171a1f'; c.fillRect(x,y,CW,CH);
+          c.fillStyle='#fffaf1'; c.font=font(77);
+          c.fillText(q.text,x+CW/2,y+CH/2+3,CW-13);
+          return;
+        }
         if (q.kind === 1) { c.strokeStyle = '#c4161c'; c.lineWidth = 11; c.beginPath(); c.arc(x + CW / 2, y + CH / 2, 38, 0, TAU); c.stroke(); c.fillStyle = '#151a1f'; c.font = font(40); c.fillText(q.text, x + CW / 2, y + CH / 2 + 2); return; }
         c.strokeStyle = q.kind === 2 ? '#f4f4f4' : '#151a1f'; c.lineWidth = 6; c.strokeRect(x + 4, y + 4, CW - 8, CH - 8); c.fillStyle = q.kind === 2 ? '#f4f4f4' : '#151a1f';
         if (q.cap) { c.font = font(17); c.fillText(q.cap, x + CW / 2, y + 20); } c.font = font(q.kind === 2 ? 34 : q.text.length > 1 ? 54 : 60); c.fillText(q.text, x + CW / 2, y + CH / 2 + (q.cap ? 12 : 3)); }); });
-      info.forEach((q, n) => { const [cx, cz] = at(q.i, q.along, q.off), gy = T.groundAt(cx, cz), nx = T.NX[q.i] * q.w / 2, nz = T.NZ[q.i] * q.w / 2, u0 = (n % COLS) / COLS, u1 = u0 + 1 / COLS, v1 = 1 - Math.floor(n / COLS) / rows, v0 = v1 - 1 / rows;
+      info.forEach((q, n) => { const [cx, cz] = at(q.i, q.along, q.off), gy = q.base?.g ?? T.groundAt(cx, cz), nx = T.NX[q.i] * q.w / 2, nz = T.NZ[q.i] * q.w / 2, u0 = (n % COLS) / COLS, u1 = u0 + 1 / COLS, v1 = 1 - Math.floor(n / COLS) / rows, v0 = v1 - 1 / rows;
         const A = [cx - nx, gy + q.y, cz - nz], B = [cx + nx, gy + q.y, cz + nz], C = [cx + nx, gy + q.y + q.h, cz + nz], D = [cx - nx, gy + q.y + q.h, cz - nz];   // +N is the driver's right
         pos.push(...A, ...B, ...C, ...A, ...C, ...D); uv.push(u0, v0, u1, v0, u1, v1, u0, v0, u1, v1, u0, v1); });
       tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping; const bm = new THREE.Mesh(geoFrom(pos, uv), std({ map: tex, side: THREE.DoubleSide, roughness: 0.6 }, 'board')); bm.castShadow = bm.receiveShadow = true; g.add(bm); } }
