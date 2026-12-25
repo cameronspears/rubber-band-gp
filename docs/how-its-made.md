@@ -1030,6 +1030,17 @@ Measured against those rule-book sizes (length, width, height, wheelbase, wheel 
 
 ### The liveries
 
+All eight cars on the grid have different paint designs, race numbers and title sponsors. There are 14 liveries in all. Your band’s color determines your car’s livery. Your rivals’ colors vary by circuit and stay the same when you restart.
+
+![The 14 liveries seen from the front left, from the red and cream Octanis to the orange and plum Helix](grid-liveries.jpg)
+
+In Chase, look for three yellow slashes on car 38, black checks on car 8 and turquoise rings on car 64. In Visor, the mirrors carry your team’s colors and the sponsor’s name sits above you on the halo.
+
+[WebGPU](../lib/native-car.js) and [WebGL](../index.html) share the paint designs and the [decal sheet](../textures/livery.webp). The rear wing curves away from the camera. To keep the lettering upright, the game fits it separately to the top and back of the wing.
+
+<details>
+<summary>Earlier designs and test results</summary>
+
 ![Rival teams on the grid, each with its own design, patterns, partner logos and race number](liveries.jpg)
 
 Every team on the grid has its own livery, so rivals read as rival teams, not one car in ten colours. The designs come from what livery designers praised and criticised across every 2025 and 2026 F1 car ([The Race's designer verdicts, 2025](https://www.the-race.com/formula-1/best-worst-f1-2025-liveries-designer-verdict) and [2026](https://www.the-race.com/formula-1/ranking-2026-f1-liveries-worst-to-best/)): one base colour and one accent, lines that follow the bodywork, and a big race number on a clean field. There are four designs:
@@ -1068,6 +1079,8 @@ The third colour runs in the pinstripe, beside a pencil line, and edges the fron
 **Badass, not dorky.** Each team's car was photographed alone from 3 identical angles and scored three ways: the LAION aesthetic model (trained on human ratings of how good images look), and CLIP on matched prompt pairs for "badass vs dorky" and "pro design vs cluttered", 3 pairs each. What made cars dorky: big neon blocks on the front wings, bright solid wheel discs, a holographic finish, camo with the loud colour in a third of its blocks, and clashing third colours (cyan on maroon, yellow on green). Each fix was kept only if it scored better; two that scored worse were reverted. Patterns were then matched to the cars they suit: Racing Bulls' blocks on the white car, fishscale on the navy one, chequers on the maroon one. "Badass" averages 42.0% → 51.0%, and the worst car goes 17.5% → 41.9% (2.4x). "Pro design" averages 40.7% → 46.2%, and the aesthetic score 4.67 → 4.71 out of 10. Busyness falls 24.3% → 14.5%: cleaner was cooler. A blind judge, shown old and new side by side in random order, picked the new livery for all 10 cars.
 
 Measured on 7 identical showroom shots with the same CLIP model: "an intricate, busy livery with many sponsor logos and patterns" over "a clean, simple livery" averages 22.8% → 73.2% (3.2x). The share of the frame with sharp detail goes 6.5% → 9.9% (1.5x). A close-up takes the same time to draw, give or take noise (1371 ms against 1332 ms).
+
+</details>
 
 ### Where to brake
 

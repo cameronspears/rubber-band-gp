@@ -36,6 +36,8 @@ The game rendered the [4K title picture](textures/grid-storm.webp) on the starti
 
 ## What's new
 
+[Drive the green No. 31 car on S-25](https://cameronspears.github.io/rubber-band-gp/#s-25). Press **C** to see the Nimbus name above the steering wheel. The eight cars on the grid now have different paint designs, race numbers and title sponsors. The lineup varies by circuit. [See all 14 liveries](docs/how-its-made.md#the-liveries).
+
 [Start at Marlow Heath Ring](https://cameronspears.github.io/rubber-band-gp/?visor#s-7). Look left for the fabric roofs over the grandstands. Across the track, you can see the timing room above the garages and air hoses hanging over the pit lane.
 
 ![White fabric canopies shade the grandstands at Marlow Heath Ring](docs/marlow-heath.jpg)
