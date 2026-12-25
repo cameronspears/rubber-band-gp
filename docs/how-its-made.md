@@ -1230,7 +1230,7 @@ The fix is a sky light volume baked for each circuit as it appears (`bakeSkyLigh
 
 The whole scene is merged into one mesh for the bake, with each surface's colour on its vertices, so each photo is 2 draw calls instead of about 280. The bake takes about 0.4 to 0.6 s on an Apple M4, so it runs 2 photos a frame while the circuit is revealed (1 on phones) and its light fades in over 0.4 s when done.
 
-The whole landing is spread the same way. The circuit is built in slices of a few milliseconds a frame, starting while you are still on the start screen, and is put on screen the moment the band lands (see [The circuit is ready when the band lands](#the-circuit-is-ready-when-the-band-lands)). The fall itself is simulated before you press Drop and played back, so the build has the frames to itself. Every shader it needs, its kerbs, gravel, close trees and big screen included, is compiled on the start screen. The tree atlases are decoded off the main thread and sent to the GPU one a frame. Only the setting you're in downloads its trees and building fronts: a desert circuit fetches 11.7 MB of textures instead of all 27.9 MB, a forest one 18.5 MB. Measured on l-993 in Chrome on an M4, the longest frame from pressing Drop to the finished circuit went from 3.1 s to 0.33 s on the first circuit of a visit, and from 1.9 s to 0.4 s on the next. The per-frame cost is the same as before: the volume keeps its size and the shader reads it the same way.
+The game [builds the road as the band falls](#building-the-circuit-during-the-drop). WebGPU can keep preparing the scenery after the road appears. The browser decodes sheets of tree images in the background. The game sends one sheet to the GPU per frame. Only the setting you're in downloads its trees and building fronts: a desert circuit fetches 11.7 MB of textures instead of all 27.9 MB, a forest one 18.5 MB. Measured on l-993 in Chrome on an M4, the longest frame from pressing Drop to the finished circuit went from 3.1 s to 0.33 s on the first circuit of a visit, and from 1.9 s to 0.4 s on the next. The lighting calculation takes the same time per frame as before.
 
 Still off: the city circuit reads about 0.3 stops too dark on its open road and walls, and single points can be off by up to half a stop, because 96 directions sometimes miss a small, bright, sunlit patch.
 
@@ -1435,11 +1435,15 @@ What changed:
 
 Triangles per frame fell from 4.4 to 5.2 million to 0.4 to 2.2 million. Still not tested: phones, and long sessions on a warm Air.
 
-### The circuit is ready when the band lands
+### Building the circuit during the drop
 
-After you let go, the only thing worth waiting for is the band's fall. It used to take longer: the circuit was built in 4 ms slices a frame while the band fell, and a big circuit's build ran on for seconds after the band lay still. Now the wait is the fall and, on the biggest circuits if you drop within a few seconds, a fraction of a second more.
+The band sometimes stopped in midair when the game asked WebGPU to prepare the whole scene at once. It could also sit on the grass waiting for the last graphics program to finish.
 
-| What you wait for | Before | Now |
+The game now starts with the road and its painted lines. It prepares up to eight scene programs at a time and keeps the band moving between batches. The walls and roofs rise together once their programs are ready. [See the Castlebrook timings](launch.md#when-the-band-lands).
+
+The earlier tests below measured how long it took to build the shape of the circuit.
+
+| What we timed | Before | After |
 |---|---|---|
 | Band lying still to circuit on screen, M4 (`m-204`, `l-1`, `l-2829`; dropped 3 s after the start screen appears) | 0.3 s, 4.0 s, 10.7 s | 0 s, 0 s, 0.3 s |
 | The same on a computer a quarter as fast (Chrome's 4x CPU slowdown; `m-204`, `l-2829`, `l-993`) | 4.3 s, 22.4 s, 5.1 s | 0 s, 3.2 s, 0 s |
@@ -1448,10 +1452,9 @@ After you let go, the only thing worth waiting for is the band's fall. It used t
 | Building a circuit, start to finish, in Chrome (12 circuits) | 18.9 s | 10.2 s |
 | The same code without the scenery, in Node (12 circuits: drop, road, racing line, ground) | 16.3 s | 6.8 s |
 
-What changed:
-- **Built while you choose.** The drop is simulated before you press anything, so where the band will land is known from the moment it hangs on the start screen. The whole circuit is now built there, in the background, and waits for the band. Before, only the racing line was.
+- **Built while you choose.** The game starts simulating the fall as soon as the menu opens. If you pick a race straight away, you see the band fall while the simulation finishes.
 - **The next band is dropped ahead.** New band used to simulate the drop on the click. Now the start screen drops the next random band in its idle moments, so the click only has to show it.
-- **The slices fit what is on screen.** 4 ms a frame while the band falls, which is the show. 16 ms on the start screen, where only a slow orbit moves. 40 ms once the band lies still and the build is all that is left. At a flat 4 ms a slow computer spent most of each frame doing nothing.
+- **Time for each frame.** The game spends 4 to 12 ms at a time building the circuit during the fall. Once the band settles, it allows 14 ms per frame to finish the work.
 - **The ground grader does less.** Shaping the ground was half the build. Each stretch of road now reads its own numbers once instead of once per square of ground, the bank's square root is taken only where it could change the answer, and it is worked out with a multiply and a square root instead of `Math.hypot`, which browsers run as a slow general routine (same digits). When the ground is graded again because a gravel trap or the service road had to give way, the first pass is kept and only the squares near what changed are redone.
 - **The run-off room check looks once per trap.** It used to search 300 m around every metre of every gravel trap. Now it lists the other parts of the lap near a trap once and tests each metre against that list.
 - **The seaside hills build four rows a step** instead of in one go.

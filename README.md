@@ -18,6 +18,8 @@ Every drop is different. Every drop is a real physics simulation. Nothing about 
 
 Play at **<https://cameronspears.github.io/rubber-band-gp/>**. It runs in any modern browser, on a computer or a phone. On an iPhone, sound plays even with the silent switch on.
 
+Try [Castlebrook Grand Prix Circuit](https://cameronspears.github.io/rubber-band-gp/#m-56) in **Standard race**. The road can now unfold while the game finishes drawing the grandstands. [See how long the drop took](docs/launch.md#when-the-band-lands).
+
 On a Mac with Python 3.9 or later, double-click [Play.command](Play.command) in the project folder. To start in the cockpit, double-click [Drive cockpit.command](Drive%20cockpit.command). Press Control-C in Terminal when you finish playing.
 
 To run the game from a terminal, use these commands.

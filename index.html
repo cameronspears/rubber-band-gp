@@ -596,7 +596,7 @@ const carLightURL = 'lib/car-light.bin?v=2';
 function loadScripts(names) {
   return Promise.all(names.map(name => new Promise((resolve, reject) => {
     const script = document.createElement('script');
-    const revision = name === 'native-car' || name === 'native-scene' ? 3 : 2;
+    const revision = name === 'native-scene' ? 4 : name === 'native-car' ? 3 : 2;
     script.src = 'lib/' + name + '.js?v=' + revision;
     script.fetchPriority = 'high';
     script.onload = resolve;
@@ -6426,6 +6426,8 @@ function* buildTrackMeshes(T) {   // a step (yield) before the scenery, the bigg
   lineL.geometry.userData.roadSide = -1;
   lineR.geometry.userData.roadSide = 1;
   revealMeshes = [tarmac, lineL, lineR];
+  // Start the asphalt and paint while the rest of the venue is being built.
+  if (nativeMode) renderer.prepareRoad(revealMeshes);
   const details = new THREE.Group();
   const settings = CIRCUITS[T.venue];
   // A separate draw keeps the band's shape, starting grid and driver field stable.
@@ -19044,30 +19046,26 @@ function drop(format = 'free') {
   if (audio) audio.drop = { z: band.z.slice(), v: new Float32Array(band.n), cue: [0, 0, 0] };
   $('#dropStatus').textContent = 'Dropping the band…'; setPhase('dropping');
 }
-// The circuit is built before the band lands: the drop was run ahead (prep), so where it lands is known from the moment
-// the band hangs on the start screen. Its maths comes from the builder's thread; its meshes are made here in small steps
-// (prep.land, stepped a few milliseconds a frame while you choose and while the band falls), and whatever it changes on screen
-// (T.stage: the ground's verges, the tunnel's lighting, the haze) waits until the band has settled, when it all
-// appears at once. So the circuit appears the moment the band comes to rest: the wait is the fall and nothing else.
-// Leave most of each frame for the animated band. Once at rest, use more of the
-// frame to finish the circuit so a busy machine doesn't leave the band lying there.
-const LAND_WAIT = 'wait', LAND_MS = { idle: 4, landed: 14, road: 700 };
+// The builder runs the drop ahead. Make the meshes in slices as the band
+// falls, then let the road unfold while the venue finishes compiling.
+const LAND_WAIT = 'wait', LAND_MS = { idle: 4, landed: 14 };
 function stepLand(ms) {   // on the start screen (LAND_MS.idle), once this band's circuit is waiting for its drop, the time goes to the next band's drop
   if (!prep.land) {
     prep.land = landSteps(prep);
     // The first graphics compilation can hold the next frame for seconds.
     // Use that time to prepare this circuit, leaving the reveal to frame().
-    if (nativeMode && window.requestIdleCallback) {
+    if (nativeMode) {
       const current = prep;
       function prepareCircuit(idle) {
         if (current !== prep || prep.buffers || band.settled || launch.stage === 'failed') return;
-        if (prep.T) stepLand(idle ? Math.min(idle.timeRemaining(), LAND_MS.idle) : 12);
-        // Until the first frame there may be no more idle deadlines. Yield
-        // between slices so taps, worker messages and downloads still run.
-        if (!renderer.draw && prep.T) setTimeout(prepareCircuit, 0);
+        const budget = renderer.draw ? LAND_MS.idle : 12;
+        if (prep.T) stepLand(idle ? Math.min(idle.timeRemaining(), budget) : budget);
+        // WebKit can lack idle callbacks. Yield between slices for taps
+        // and worker messages even before the first frame arrives.
+        if (!renderer.draw || !window.requestIdleCallback) setTimeout(prepareCircuit, prep.T ? 0 : 16);
         else requestIdleCallback(prepareCircuit);
       }
-      requestIdleCallback(prepareCircuit);
+      setTimeout(prepareCircuit, 0);
     }
   }
   const job = prep.land;
@@ -19132,9 +19130,10 @@ function* landSteps(prep) {
       if (!wheelGeo.has(key)) { makeWheelGeo(w, key < 0); yield; }
     }
     prep.player = makeCar(T.color); yield;
-    yield* renderer.precompile(prep.player, true);
   }
   const g = yield* buildTrackMeshes(T); yield;
+  g.userData.sceneryTime = 0;
+  if (nativeMode) yield* renderer.precompile(prep.player, true);
   const land = prep.terrain ? unpackGeometry(prep.terrain.land) : yield* landGeo(prep.B.land, T);
   prep.terrain = null; land.computeBoundingBox(); yield;
   // The builder has the settled pose even while the player sees the band fall.
@@ -19149,7 +19148,7 @@ function* landSteps(prep) {
   if (nativeMode) yield* buffers;
   else buffers.next();
   prep.buffers = buffers;
-  while (!band.settled || (nativeMode && renderer.pendingPrograms(reducedMotion ? 0 : LAND_MS.road))) {
+  while (!band.settled) {
     if (!nativeMode && phase === 'dropping') buffers.next();
     yield LAND_WAIT;
   }
@@ -20947,8 +20946,7 @@ function frame(now) {
       // next 120 Hz step, so a quick release never waits for the whole drop.
       // Keep the fall at real speed. Once the band is settling, play its
       // recording faster, still visiting every sample and the exact final pose.
-      const speed = prep.rec && !(nativeMode && renderer.pendingPrograms(LAND_MS.road))
-        ? 1 + 2 * smooth(.65, 1.5, band.t) : 1;
+      const speed = prep.rec ? 1 + 2 * smooth(.65, 1.5, band.t) : 1;
       simAcc += dt * speed; let steps = 0;
       while (simAcc >= 1 / 120 && steps < 18 && !band.settled) {
         if (prep.rec) replayStep();
@@ -20967,20 +20965,18 @@ function frame(now) {
     case 'reveal': {
       // One move, 1.4 s: the band pulls taut and lies down flat as the road (0.8 s) while its hill eases into the graded one; its latex fades into the tarmac now
       // under it while the venue rises around it and its sand or sea floods in. Reduced motion: a 0.3 s crossfade.
-      const [lay, f0, f1, r0, r1] = reducedMotion ? [0, 0, 0.3, 0, 0.3] : [0.8, LAND_MS.road / 1000, 1.1, 0.8, 1.4];
-      // Even a fast start can have a late program. Keep drawing the band
-      // until the first frame with visible asphalt can finish.
-      if (nativeMode && phaseT >= f0 && phaseT - dt < f0 && renderer.pendingPrograms()) phaseT -= dt;
+      const [lay, f0, f1, r0, r1] = reducedMotion ? [0, 0, 0.3, 0, 0.3] : [0.8, 0.7, 1.1, 0.8, 1.4];
       const t = phaseT, fade = smooth(f0, f1, t), rise = smooth(r0, r1, t), ud = trackGroup.userData;
       if (!nativeMode && t < r0) prep.buffers?.next();
       else prep.buffers = null;
       if (lay && t - dt < lay) snapBand(track, Math.min(1, t / lay));   // stops once it has drawn u = 1
       bandMat.opacity = 1 - fade; LAND_U.uGrade.value = smooth(0, f1, t); bandMesh.visible = fade < 0.99; bandMesh.castShadow = fade < 0.5;
       for (const m of revealMeshes) m.visible = t >= f0;
-      ud.details.visible = ud.scenery.visible = t >= r0; ud.scenery.scale.y = Math.max(0.01, rise); ud.scenery.position.y = (1 - rise) * track.gMid; venueGround(track, rise);   // the venue pops up like a card model
+      ud.details.visible = t >= r0;
+      venueGround(track, rise);
       applyPose(overviewPose(dt), follow(dt));
       // The circuit can unfold while the cockpit finishes loading.
-      if (t >= r1 && steering && (!nativeMode || !renderer.pendingPrograms())) {
+      if (t >= r1 && steering) {
         if (prep.format === 'free') setPhase('track'); else startRace();
       }
       break;
@@ -21065,6 +21061,20 @@ function frame(now) {
   if (document.hasFocus() && !document.hidden) padFeel(dt, now);
   if (!phaseIs('flyin', 'racing', 'countdown', 'results', 'replay', 'paused') && setup?.back !== 'paused' && cam.fov !== 55) { cam.fov = 55; cam.updateProjectionMatrix(); }
   if (car && track) updateLine(dt);
+  // A cold GPU can finish the stands after the player has started a race.
+  // Keep their rise together so roofs never appear ahead of their walls.
+  const venue = trackGroup?.userData;
+  if (venue?.details.visible && venue.sceneryTime !== undefined) {
+    if (venue.sceneryTime === null && phase === 'racing') venue.sceneryTime = 0;
+    if (venue.sceneryTime !== null) {
+      venue.sceneryTime += dt;
+      const rise = smooth(0, reducedMotion ? .3 : .6, venue.sceneryTime);
+      venue.scenery.visible = true;
+      venue.scenery.scale.y = Math.max(.01, rise);
+      venue.scenery.position.y = (1 - rise) * track.gMid;
+      if (rise >= 1) delete venue.sceneryTime;
+    }
+  }
   updateAudio(phaseIs('countdown', 'racing', 'flyin', 'results', 'replay'));
   if (car) car.wallRub = null;
   if (race) for (const c of race.cars) c.hit = 0;

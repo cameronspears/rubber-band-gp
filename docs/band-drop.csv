@@ -1,0 +1,7 @@
+version,run,tap_to_first_band_frame_ms,landed_to_reveal_ms,tap_to_race_setup_ms,tap_to_countdown_ms
+before,1,774,1530,7834,10707
+after,1,678,0,5127,8429
+before,2,627,83,5051,7820
+after,2,705,0,5120,8440
+before,3,650,721,6956,10245
+after,3,657,0,5135,8404

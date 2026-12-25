@@ -2,6 +2,22 @@
 
 Pick **Knockout** or **Standard race** as soon as the menu appears. The game remembers your choice while it loads the driver and builds the track.
 
+## When the band lands
+
+On [Castlebrook (M-56)](https://cameronspears.github.io/rubber-band-gp/#m-56), the road started to unfold on the same frame the band came to rest in all three runs of the new version. The game prepares the asphalt and paint first. Buildings can appear later, even during the countdown.
+
+| What we timed | Before | After |
+|---|---:|---:|
+| Tap **Standard race** to first view of the band | 650 ms | 678 ms |
+| Band at rest to start of the road animation | 721 ms | 0 ms |
+| Tap **Standard race** to race setup | 6,956 ms | 5,127 ms |
+
+[See all six runs](band-drop.csv). Each row above shows the middle time for each version. The first view took 28 ms longer. The time to race setup fell by 1,829 ms.
+
+We ran the game locally in WebKit on a Mac with touch controls and a 393 × 690 window. We alternated between the [previous version](https://github.com/cameronspears/rubber-band-gp/commit/056a06870f3857ba9ec9d86ad7f8b85c0087fa81) and the fix. We varied the shader’s brightness limit by less than 0.001 to make WebGPU compile a fresh copy. These timings exclude downloads over the internet. We haven’t measured a physical phone.
+
+To check the pause in Chrome, [start the local server](../README.md#play-it), then run `node tools/frame-bench.mjs http://localhost:8000 m-56 --drop --native` in another terminal. This check uses Chrome’s usual graphics cache.
+
 ## Night and Storm
 
 On [M-204](https://cameronspears.github.io/rubber-band-gp/#m-204), the longest pause was 79 ms the first time we switched to **Night** and 78 ms the second time. When we picked **Storm**, the first frame showed rain, clouds, and a wet road. Showers still build and ease during a race.

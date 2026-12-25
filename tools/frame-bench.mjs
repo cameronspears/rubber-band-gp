@@ -3,6 +3,7 @@
 //   node tools/frame-bench.mjs [url] [seed ...]      default http://localhost:8765, seeds m-204
 //
 // Add --drop to time a quick release and the circuit reveal instead of the race.
+// Use --drop --native for WebGPU, including the pause after the band lands.
 // Use --drop --full to hold the opening at the same resolution as the full race test.
 // With --drop --profile, freeze one pose 1.3 s into the fall and time the same frame
 // with individual effects removed. Use --drop alone to measure live frame pacing.
@@ -17,20 +18,20 @@
 //   FB_EVAL=file.js runs that expression in the race and prints its value, in place of the measurements.
 //   FB_MINUTES=30 keeps all eight cars racing with the game's AI. Leave Chrome at normal refresh.
 // Window: 1470 x 920 CSS pixels at 2x, a MacBook Air 13" screen with the menu bar and browser tabs taken off.
-import { rmSync } from 'node:fs';
 import { launch, sleep } from './chrome.mjs';
 const args = process.argv.slice(2), URL0 = args[0] && args[0].startsWith('http') ? args.shift() : 'http://localhost:8765';
 const EXTRA = process.env.FB_EVAL ? (await import('node:fs')).readFileSync(process.env.FB_EVAL, 'utf8') : '', PROFILE = args.includes('--profile');
-const DROP = args.includes('--drop'), FULL = args.includes('--full');
+const DROP = args.includes('--drop'), FULL = args.includes('--full'), NATIVE = args.includes('--native');
 const minutes = Number(process.env.FB_MINUTES ?? 0);
 if (!Number.isInteger(minutes) || minutes < 0 || (minutes && (DROP || PROFILE || EXTRA))) throw Error('Use FB_MINUTES with a whole number of minutes and a normal race.');
 if (FULL && !DROP) throw Error('--full requires --drop. Race runs already measure both resolutions.');
-const seeds = args.filter(a => !['--profile', '--drop', '--full'].includes(a));
+if (NATIVE && (!DROP || PROFILE)) throw Error('Use --native with --drop. Pass profiling requires WebGL.');
+const seeds = args.filter(a => !['--profile', '--drop', '--full', '--native'].includes(a));
 if (!seeds.length) seeds.push('m-204');
-const { send, ev, until, dir, close } = await launch({ port: 9333, tag: 'fb-', flags: ['--window-size=1470,1010', '--no-first-run', '--no-default-browser-check', '--disable-background-timer-throttling',
+const { send, ev, until, close } = await launch({ port: 9333, tag: 'fb-', flags: ['--window-size=1470,1010', '--no-first-run', '--no-default-browser-check', '--disable-background-timer-throttling',
   '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows', '--autoplay-policy=no-user-gesture-required', ...(process.env.FB_FLAGS || '').split(' ').filter(Boolean)],
   onEvent: m => { if (m.method === 'Runtime.consoleAPICalled' && /error|warn/.test(m.params.type)) console.log('  console ' + m.params.type + ':', m.params.args.map(a => a.value ?? a.description).join(' ').slice(0, 600)); } });
-process.on('exit', close); process.on('uncaughtException', e => { console.error(e); close(); process.exit(1); });
+process.on('uncaughtException', async e => { console.error(e); await close(); process.exit(1); });
 const key = (type, k, code) => send('Input.dispatchKeyEvent', { type, key: k, code, windowsVirtualKeyCode: 38 });
 const sampleRaf = secs => ev(`new Promise(res => { const d = []; let l = 0; const end = performance.now() + ${secs * 1000};
   const f = t => { if (l) d.push(t - l); l = t; if (t < end) requestAnimationFrame(f); else res(d); }; requestAnimationFrame(f); })`);
@@ -154,7 +155,7 @@ if (DROP) await send('Page.addScriptToEvaluateOnNewDocument', { source: `
       const start = performance.now();
       button.click();
       const handler = performance.now() - start;
-      let prev = start, stage = phase, motion;
+      let prev = start, stage = phase, motion, landed, reveal, frames = 0;
       function tick() {
         const now = performance.now();
         if (now - start > 120000) return reject(Error('Drop stalled in ' + phase));
@@ -162,11 +163,16 @@ if (DROP) await send('Page.addScriptToEvaluateOnNewDocument', { source: `
           try { resolve((${measurePasses})(true, false)); } catch (e) { reject(e); }
           return;
         }` : ''}
+        // The browser can keep ticking while the GPU has two frames queued.
+        if (nativeMode && (!renderer.frames || renderer.frames === frames)) return requestAnimationFrame(tick);
+        frames = renderer.frames;
         if (motion == null && band.t > 0) motion = now - start;
+        if (band.settled) landed ??= now;
+        if (phase === 'reveal') reveal ??= now;
         minWidth = Math.min(minWidth, post.rt.width);
         maxWidth = Math.max(maxWidth, post.rt.width);
-        times[stage].push(now - prev);
-        if (phase === 'track') return resolve({ times, handler, motion, ready, minWidth, maxWidth });
+        times[stage]?.push(now - prev);
+        if (phase === 'track') return resolve({ times, handler, motion, ready, minWidth, maxWidth, wait: reveal - landed });
         stage = phase; prev = now; requestAnimationFrame(tick);
       }
       requestAnimationFrame(tick);
@@ -177,7 +183,7 @@ for (const seed of seeds) {
   await send('Page.navigate', { url: 'about:blank' }); await sleep(300);
   // These pass timings use gl.readPixels. Native timings live in storm-drive.
   const url = new URL(URL0);
-  url.searchParams.set('webgl', '1');
+  url.searchParams.set(NATIVE ? 'native' : 'webgl', '1');
   url.hash = seed;
   await send('Page.navigate', { url: url.href });
   if (DROP) {
@@ -188,10 +194,11 @@ for (const seed of seeds) {
       if (noisy.length) console.warn(seed, 'timings varied by over 15% in the middle three rounds', noisy.join(', '));
       continue;
     }
-    const { times, handler, motion, ready, minWidth, maxWidth } = await ev('window.dropSample');
+    const { times, handler, motion, ready, minWidth, maxWidth, wait } = await ev('window.dropSample');
     console.log(`${seed} ${FULL ? 'full' : 'live'} scene width ${minWidth}–${maxWidth} px`);
     if (FULL && minWidth !== maxWidth) throw Error('Scene width changed during a fixed-resolution drop');
     console.log(`${seed} click ${f1(handler)} ms  first moving frame submitted ${f1(motion)} ms  simulation ready at click ${ready}`);
+    console.log(`${seed} band at rest before reveal ${f1(wait)} ms`);
     for (const [phase, d] of Object.entries(times)) {
       const t = stats(d);
       console.log(`${seed} ${phase}  ${f1(t.fps)} fps  p95 ${f1(t.p95)} ms  worst ${f1(Math.max(...d))} ms  ${d.filter(x => x >= 40).length} frames >= 40 ms  ${f1(d.length / t.fps)} s`);
@@ -267,4 +274,4 @@ for (const seed of seeds) {
   console.log(`  full  ${pacing(full)}  scene ${scene.join('x')}`);
   console.log(`  cost  drawFrame ${f1(cost.med)} ms median, ${f1(cost.p95)} ms p95`);
 }
-close(); await sleep(500); rmSync(dir, { recursive: true, force: true });
+await close();
