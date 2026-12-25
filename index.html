@@ -596,7 +596,7 @@ const carLightURL = 'lib/car-light.bin?v=3';
 function loadScripts(names) {
   return Promise.all(names.map(name => new Promise((resolve, reject) => {
     const script = document.createElement('script');
-    const revision = { 'native-scene': 6, 'native-car': 3, 'grip-light': 4, seated: 5 }[name] || 2;
+    const revision = { 'native-scene': 7, 'native-car': 3, 'grip-light': 4, seated: 5 }[name] || 2;
     script.src = 'lib/' + name + '.js?v=' + revision;
     script.fetchPriority = 'high';
     script.onload = resolve;
@@ -798,7 +798,7 @@ if (nativeMode) {
 
 <script src="lib/three.min.js"></script>
 <script src="lib/helmet.js"></script>
-<script src="lib/cockpit.js?v=3"></script>
+<script src="lib/cockpit.js?v=4"></script>
 <script src="lib/racer.js?v=6"></script>
 <script src="lib/driver.js?v=7"></script>
 <script>
@@ -3928,14 +3928,16 @@ function drawFrame() {
   if (race) for (const c of race.cars) {
     const m = c === car ? carMesh : c.mesh, ud = m && m.userData;
     if (!ud || !ud.wheels) continue;
-    // Keep the driver’s face out of the onboard lens, even when looking
-    // back. Replay and exterior cameras still see the balaclava.
-    if (c === car) ud.head.visible = !(camMode === 'Visor' && phaseIs('racing','countdown','paused') && cam.position.distanceToSquared(m.position)<1.6);
-    if (c === car && ud.brow) ud.brow.visible = !ud.head.visible;
-    const far = +(cam.position.distanceToSquared(m.position) > 2025);
+    const distance = cam.position.distanceToSquared(m.position);
+    const inside = c === car && camMode === 'Visor' && phaseIs('racing','countdown','paused') && distance < 1.6;
+    if (c === car) {
+      ud.head.visible = !inside;
+      if (ud.brow) ud.brow.visible = inside;
+    }
+    const far = +(distance > 2025);
+    ud.shell.geometry = far ? distantBody.geo : inside ? carGeo.geo : exteriorShell;
     if (ud.far === far) continue;
     ud.far = far;
-    ud.shell.geometry = far ? distantBody.geo : carGeo.geo;
     for (const { wm } of ud.wheels) {
       wm.geometry = wm.userData.lod[far];
     }
@@ -13176,6 +13178,9 @@ function buildBody(far, loftSection = loft) {
   return bake(P);
 }
 const carGeo = buildBody(false), distantBody = buildBody(true, (sections, around = 28) => loft(sections, Math.min(12, around), 1));
+const exteriorShell = Pod.exteriorShell(carGeo);
+// Distant cars draw the titanium trim later. Match the paint by name at both distances.
+for (const group of distantBody.geo.groups) group.materialIndex = carGeo.keys.indexOf(distantBody.keys[group.materialIndex]);
 // The driver's helmet: a real modelled F1 helmet's shape (lib/helmet.js, credited there and in the README), painted by
 // helmPaint. Hand-built shells, however carefully traced from photos, read as a ball or a pod; this one has the real
 // lid's lines: the visor and its ears on chrome pivots, the clear chin guard and crown vents, the rear spoiler.
@@ -14415,7 +14420,7 @@ function steeringRig(mode) {
 }
 let steering;
 
-function makeCar(color) {
+function makeCar(color, player = true) {
   const g = new THREE.Group(), body = new THREE.Group();
   if (!paintCache.has(color)) {
     const U = LIVERY.team(LIVERY.index(color)), base = U.uBase.value;
@@ -14424,8 +14429,10 @@ function makeCar(color) {
       cover: carStd({ color: 0x16181b, roughness: 0.4, metalness: 0.3 }, true),   // wheel covers in satin black: bright discs read as a toy
       helmet: helmShell(base, U), visor: helmShell(base, U, true, (base.getHSL({}).h * 5.3) % 1 > 0.5) });
   }
-  const lamp = new THREE.MeshBasicMaterial({ color: 0x3a0806 }), mats = { ...carMats, ...paintCache.get(color), lamp };
-  mats.pod = mats.paint;  // The cockpit has a separate geometry group in the baked light map.
+  const finish = paintCache.get(color);
+  const lamp = new THREE.MeshBasicMaterial({ color: 0x3a0806 }), mats = { ...carMats, ...finish, lamp };
+  mats.arch = mats.pod = mats.paint;
+  mats.pillar = player ? (finish.visorPost ??= carMat(Pod.visorPaint(mats.paint))) : mats.paint;
   const mesh = b => {
     const m = new THREE.Mesh(b.geo, b.keys.map(k => mats[k]));
     // A wheel's tread, lettering, rim and cover all cast the same opaque two-sided shadow.
@@ -19155,7 +19162,7 @@ function startRace() {
   $('#strip').classList.remove('urgent','risk');
   $('#strip').classList.toggle('knockout', knockout);
   $('#replayBtn').textContent = 'Watch replay';
-  for (const c of race.cars) if (c.drv) { c.mesh = makeCar(c.drv.color); scene.add(c.mesh); }
+  for (const c of race.cars) if (c.drv) { c.mesh = makeCar(c.drv.color, false); scene.add(c.mesh); }
   if (!carMesh) { carMesh = prep.player || makeCar(track.color); prep.player = null; scene.add(carMesh); }
   const cockpit=carMesh.userData;
   cockpit.body.remove(cockpit.head);

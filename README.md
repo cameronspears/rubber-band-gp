@@ -38,6 +38,14 @@ The game rendered the [4K title picture](textures/grid-storm.webp) on the starti
 
 ## What's new
 
+[Race M-204 in the rain](https://cameronspears.github.io/rubber-band-gp/?visor#m-204-storm). The halo is the protective frame around the cockpit. In **Visor**, its center post now fades so you can see the rear light of the car ahead. Press **C** to switch to **Chase**, where the post stays solid.
+
+We lined up a rival’s rear light behind the post for [this comparison](docs/how-its-made.md#seeing-past-the-halo).
+
+| Solid post | Faded post |
+|---|---|
+| ![The blue post hides the rear light](docs/halo-solid.webp) | ![The red light shows through the post](docs/halo-faded.webp) |
+
 [Drive S-25 in Visor view](https://cameronspears.github.io/rubber-band-gp/?visor#s-25). Turn left, then right. The new driver keeps both hands on the wheel and each wrist in line with the forearm. Press **[** or **]** to watch the left thumb adjust the brake balance. [See how the arms move](docs/how-its-made.md#how-the-driver-steers).
 
 [Drive the green No. 31 car on S-25](https://cameronspears.github.io/rubber-band-gp/#s-25). Press **C** to see the Nimbus name above the steering wheel. The eight cars on the grid now have different paint designs, race numbers and title sponsors. The lineup varies by circuit. [See all 14 liveries](docs/how-its-made.md#the-liveries).
@@ -55,8 +63,6 @@ Try [M-204](https://cameronspears.github.io/rubber-band-gp/#m-204) in **Standard
 Choose **Featured tracks** and then **Guess the track**. Can you name the circuit by the third corner? Pause to check your guess or try the next track.
 
 [Drive M-204 in Visor view](https://cameronspears.github.io/rubber-band-gp/?visor#m-204) and choose **Sunset** in **Race setup**. As you steer, the view turns toward the end of the bend. Clip a kerb and the steering wheel kicks up while the road stays in sight. [See what changed](docs/how-its-made.md#speed-you-can-see).
-
-![The driver follows the pack into a right turn on M-204 at sunset](docs/visor.jpg)
 
 Press **C** to switch between **Chase** and **Visor**. On a phone, tap the camera beside Pause. You can keep your thumb on the gas.
 

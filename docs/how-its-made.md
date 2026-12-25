@@ -394,6 +394,23 @@ An earlier test used a computer driver to record the car's height on screen and 
 
 Tried and dropped: a lens that bows lines outwards at speed. It squeezes the edges of the frame, which slows exactly the flow you read speed from. With reduced motion on, the lens stays fixed and there are no extra streaks or buffeting.
 
+#### Seeing past the halo
+
+Hold a finger in front of a distant object. Keep looking at the object. Close one eye, then switch which eye is open. Each eye sees past a different side of your finger.
+
+A single cockpit camera can’t see around the post the way two eyes can. We borrowed the idea of a transparent post from [iRacing’s Mercedes W12](https://s100.iracing.com/wp-content/uploads/2023/10/UM-Mercedes-AMG-F1-W12-E-Performance-V2.pdf#page=10). In Visor, the [center post](../lib/cockpit.js) fades most at eye level. You can still see the team colors where it meets the arch and the nose. The post casts a shadow on the wheel and stays solid in Chase and replays.
+
+We lined up a rival’s rear light behind the post on the M-204 grid in a storm. We kept the camera still and took three pictures in each graphics mode. We used the picture with the post hidden to locate the red pixels in the light. Then we checked the same pixels with the [solid post](halo-solid.webp) and the [faded post](halo-faded.webp).
+
+**Red pixels visible in the rear light**
+
+| Graphics mode | Post hidden | Solid post | Faded post |
+|---|---:|---:|---:|
+| WebGL | 48 | 0 | 41 |
+| WebGPU | 56 | 0 | 55 |
+
+[Check the pixel counts](halo.csv). We sampled an area 18 pixels wide and 15 tall in each uncompressed 1440 × 810 picture. A pixel counted as red if its red value exceeded both green and blue by more than 50 on a scale of 0 to 255. The linked pictures show the WebGPU test.
+
 #### How the driver steers
 
 You can turn the wheel half a turn either way. The steering wheel and front tires now turn together. Near the center, turning the wheel 10.5° turns the tires about 1°. At full lock, the wheel turns 180° and the tires turn about 22°.
