@@ -7,10 +7,64 @@ import {game,run,selfThree} from './engine.mjs';
 import {existsSync,readFileSync} from 'node:fs';
 const hardware=process.argv[2]==='--wheel';
 const source=game(hardware?undefined:process.argv[2]), THREE=selfThree();
+const hands=new URL('../lib/hands.js',import.meta.url);
+const {steering:wheel,turnWheel}=run(THREE,[
+  source.pick(/^const (TAU|clamp|lerp|smooth|angDiff|RIM_R) /),
+  readFileSync(new URL('../lib/helmet.js',import.meta.url),'utf8'),
+  ...(source.html.includes('lib/driver.js')?[
+    ...['cockpit',...(source.html.includes('lib/racer.js')?['seated','racer']:['arms']),'poses','driver','hardware'].map(name=>readFileSync(new URL('../lib/'+name+'.js',import.meta.url),'utf8')),
+    'const nativeMode=true,Pod=cockpitGeometry();'
+  ]:[]),
+  source.grab('const CARDIM =','// Helmet paint, shared'),
+  ...(source.html.includes('function turnWheel(')?[source.grab('const handwheelAngle =','// Taps stay near center.')]:[]),
+  'const phase="racing";',
+  source.html.includes('lib/wheel.js')?readFileSync(new URL('../lib/wheel.js',import.meta.url),'utf8'):'',
+  existsSync(hands)&&source.html.includes('lib/hands.js')?readFileSync(hands,'utf8'):'',
+  source.grab('function steeringRig(', 'function makeCar(')
+].join('\n'),'steering: steering || steeringRig(), turnWheel:typeof turnWheel==="function"?turnWheel:null');
 // The fitted driver has a different topology and hinged paddles. Use the
 // triangle check on the actual arm and wheel poses. Older saved builds
 // retain the surface and joint checks below.
 if(source.html.includes('lib/driver.js') && !hardware){
+  if(source.html.includes('lib/racer.js')){
+    // A full reversal at 240 Hz, displayed at 60 Hz, then a replay seek.
+    const [gloves]=wheel.userData.gripCasters;
+    const {position,color}=gloves.geometry.attributes;
+    const grip=Array.from({length:position.count},(_,i)=>i).filter(i=>color.getY(i)<2);
+    const hold=grip.map(i=>new THREE.Vector3().fromBufferAttribute(position,i));
+    const a=new THREE.Vector3(),b=new THREE.Vector3();
+    if(!(grip[0]<position.count/2 && grip.at(-1)>=position.count/2))throw Error('Missing left or right grip');
+    const cuff=wheel.userData.legs.geometry.attributes.position;
+    const socket=new THREE.Vector3();
+    const c={steer:-.38,steerRate:0,vx:60,gear:5,bp:.8};
+    for(let k=0;k<=60;k++){
+      c.roadRoll=.01*Math.sin(k);
+      if(k===60)c.steer=0;
+      else if(turnWheel)for(let j=0;j<4;j++){
+        const rate=c.steerRate;
+        turnWheel(c,.38,1/240);
+        if(!(Math.abs(c.steerRate)<=10 && Math.abs(c.steerRate-rate)<=380/240+1e-6))
+          throw Error('Unbounded steering motion at frame '+k);
+      }
+      else c.steer=k<24?-.38:.38;
+      wheel.userData.setRevs(11000,c,k===60?-1:k/60);
+      if(turnWheel && (Math.abs(.38*Math.tan(wheel.rotation.x/4)-c.steer)>1e-8 || (k===59 && c.steer<.37)))
+        throw Error('Rim and steering rack disagree at frame '+k);
+      wheel.updateMatrixWorld(true);
+      // The cuff must still overlap the heel as the forearm rolls.
+      for(const {wrist} of wheel.userData.arms){
+        socket.copy(wrist).applyMatrix4(wheel.matrix);
+        let nearest=Infinity;
+        for(let j=0;j<cuff.count;j++)nearest=Math.min(nearest,a.fromBufferAttribute(cuff,j).distanceToSquared(socket));
+        if(!(nearest<.01**2))throw Error('Sleeve separated from glove at frame '+k);
+      }
+      for(const [j,i] of grip.entries()){
+        a.fromBufferAttribute(position,i).applyMatrix4(gloves.matrixWorld);
+        b.copy(hold[j]).applyMatrix4(wheel.matrixWorld);
+        if(!(a.distanceTo(b)<1e-7))throw Error('Glove moved off the grip at frame '+k);
+      }
+    }
+  }
   const {spawnSync}=await import('node:child_process');
   const dir=spawnSync('headroom-scratch',[],{encoding:'utf8'});
   if(dir.status!==0)throw Error(dir.stderr||'Missing scratch directory');
@@ -18,20 +72,6 @@ if(source.html.includes('lib/driver.js') && !hardware){
   if(result.error)throw result.error;
   process.exit(result.status??1);
 }
-const hands=new URL('../lib/hands.js',import.meta.url);
-const {steering:wheel}=run(THREE,[
-  source.pick(/^const (TAU|clamp|lerp|smooth|angDiff|RIM_R) /),
-  readFileSync(new URL('../lib/helmet.js',import.meta.url),'utf8'),
-  ...(source.html.includes('lib/driver.js')?[
-    ...['cockpit','arms','poses','driver','hardware'].map(name=>readFileSync(new URL('../lib/'+name+'.js',import.meta.url),'utf8')),
-    'const nativeMode=true,Pod=cockpitGeometry();'
-  ]:[]),
-  source.grab('const CARDIM =','// Helmet paint, shared'),
-  'const phase="racing";',
-  source.html.includes('lib/wheel.js')?readFileSync(new URL('../lib/wheel.js',import.meta.url),'utf8'):'',
-  existsSync(hands)&&source.html.includes('lib/hands.js')?readFileSync(hands,'utf8'):'',
-  source.grab('function steeringRig(', 'function makeCar(')
-].join('\n'),'steering: steering || steeringRig()');
 // The studio uses the same physical surfaces as the game. Export
 // positions in wheel space, before the steering column's tilt.
 if(hardware){

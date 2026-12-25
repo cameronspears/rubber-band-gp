@@ -21,7 +21,7 @@ const open=Buffer.alloc(ids.length)
 const dye=execFileSync('python3',['-c',`
 from PIL import Image
 import numpy as np,sys
-x=np.asarray(Image.open("textures/knit.webp").convert("RGB"))/255.
+x=np.asarray(Image.open("textures/race-knit.webp").convert("RGB"))/255.
 linear=np.where(x<.04045,x/12.92,((x+.055)/1.055)**2.4)
 for channel in linear.transpose(2,0,1):
     sys.stdout.buffer.write(np.asarray(Image.fromarray(channel.astype('f4')).resize((512,512),Image.Resampling.BOX)).tobytes())
@@ -81,19 +81,21 @@ const rest=sample(0,0)
 const shift=sample(1,0),reach=sample(0,1)
 const half=sample(.5,.5)
 const bake={rest:rest.toString('base64'),rubber:open.toString('base64')}
-// Rubber uses two channels for the red knit and neutral thread return.
+// Rubber uses two channels for the blue knit and neutral thread return.
 const tint=Buffer.alloc(ids.length*2)
 for(let i=0;i<ids.length;i++){
   const a=transfer[0]
-  tint[2*i]=Math.round(255*Math.sqrt(a[3*i]))
-  tint[2*i+1]=Math.round(255*Math.sqrt((a[3*i+1]+a[3*i+2])*.5))
+  tint[2*i]=Math.round(255*Math.sqrt(a[3*i+2]))
+  tint[2*i+1]=Math.round(255*Math.sqrt((a[3*i]+a[3*i+1])*.5))
 }
 bake.returnLight=tint.toString('base64')
 const keys=[[],[]]
 for(let i=0;i<count;i++){
   const pull=Math.abs(shift[i]-rest[i]),thumb=Math.abs(reach[i]-rest[i])
   if(Math.max(pull,thumb,Math.abs(half[i]-rest[i]))<5)continue
-  if(Math.min(pull,thumb)>=5)throw Error('Overlapping control patches')
+  // Both controls can cast the same shadow at the thumb seam.
+  if(Math.min(pull,thumb)>=5 && (shift[i]!==reach[i] || shift[i]!==half[i]))
+    throw Error('Overlapping control patches')
   // A point can cross a shadow in the middle of the movement.
   const useThumb=thumb>pull || (thumb===pull && i<count/2 && pos.getX(i)<0)
   keys[+useThumb].push(i&255,i>>8,half[i],useThumb?reach[i]:shift[i])

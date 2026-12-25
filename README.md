@@ -38,6 +38,8 @@ The game rendered the [4K title picture](textures/grid-storm.webp) on the starti
 
 ## What's new
 
+[Drive S-25 in Visor view](https://cameronspears.github.io/rubber-band-gp/?visor#s-25). Turn left, then right. The new driver keeps both hands on the wheel and each wrist in line with the forearm. Press **[** or **]** to watch the left thumb adjust the brake balance. [See how the arms move](docs/how-its-made.md#how-the-driver-steers).
+
 [Drive the green No. 31 car on S-25](https://cameronspears.github.io/rubber-band-gp/#s-25). Press **C** to see the Nimbus name above the steering wheel. The eight cars on the grid now have different paint designs, race numbers and title sponsors. The lineup varies by circuit. [See all 14 liveries](docs/how-its-made.md#the-liveries).
 
 [Start at Marlow Heath Ring](https://cameronspears.github.io/rubber-band-gp/?visor#s-7). Look left for the fabric roofs over the grandstands. Across the track, you can see the timing room above the garages and air hoses hanging over the pit lane.
@@ -57,10 +59,6 @@ Choose **Featured tracks** and then **Guess the track**. Can you name the circui
 ![The driver follows the pack into a right turn on M-204 at sunset](docs/visor.jpg)
 
 Press **C** to switch between **Chase** and **Visor**. On a phone, tap the camera beside Pause. You can keep your thumb on the gas.
-
-[Drive S-94 in Visor view](https://cameronspears.github.io/rubber-band-gp/?visor#s-94). Watch the driver’s wrists roll as the wheel turns. Both hands keep their grip. [See how the shoulders and elbows move](docs/how-its-made.md#how-the-driver-steers).
-
-Press **[** or **]** to adjust brake balance and watch the driver’s left thumb turn the dial. On a tight corner, watch the sleeves bunch up as the driver crosses their arms.
 
 The game now tries desktop lighting on your phone. If your browser can’t start WebGPU, you’ll still get the original lighting. Try [S-25 in a storm](https://cameronspears.github.io/rubber-band-gp/#s-25-storm). Tap **Standard race**, then **Race setup**. Set **Time of day** to **Night** and tap **Start race**. [Compare the lighting](docs/how-its-made.md#phone-lighting).
 
@@ -155,7 +153,9 @@ docs/               README images and how-its-made.md, the full write-up
 tools/              Benches that measure the game (braking, handling, races, frame rate, sound, light) and the featured-track hunt
 textures/           Photo-scanned ground, road, gravel, bark and facades (CC0), and tree images
 lib/three.min.js    three.js r187, served with the game, no CDN
-lib/helmet.js       The driver's helmet shape (CC BY 4.0, see Credits)
+lib/helmet.js       The other drivers' helmets (CC BY 4.0, see Credits)
+lib/racer.js        The seated driver's shoulders, elbows and wrists
+lib/driver.js       Gloves, paddles and thumb movements
 ```
 
 Built with [three.js](https://threejs.org) and the Web Audio API. No other dependencies. The benches need only Node: for example, `node tools/seed-hunt.mjs check` checks the featured tracks after a change to the drop.
@@ -168,7 +168,7 @@ Built with [three.js](https://threejs.org) and the Web Audio API. No other depen
 - Roads have no camber or banking. The distant ranges on the horizon cast no shadows on the circuit (the land round it does). A building on a slope stands at the height of its center.
 - As a circuit appears, its scenery grows out of the ground at the circuit's average height, so on a big hill some of it rises from inside the slope for a third of a second.
 - The game tracks up to eight sound reflections for your car and four for each nearby rival. How much sound each surface absorbs is an estimate.
-- With some or no aids, even the careful test robot runs wide on a few corners (about 11 s off the road per lap with some aids), because it floors the throttle wherever the plan says and a grippier rear then pushes the front wide. A person lifts. The robots don't yet, so these off-road figures are a ceiling, not what you'll see.
+- In the [handling test](tools/handling-bench.mjs), a driver who kept the gas down when the car slid spent 2 seconds off the road in 36 laps. The test used a simulated wheel and pedals in Experienced mode. The driver who eased off stayed on the road.
 - Rivals still get hit by a driver who brakes 10 m later than them into a corner: they move aside when there's room, but on a narrow entry there often isn't.
 
 ## Credits

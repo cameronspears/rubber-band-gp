@@ -348,7 +348,7 @@ Press **C** to switch between **Chase** and **Visor**. On a phone, tap the camer
 
 **Chase** follows your car from behind. As you speed up, the view widens and the camera shakes and tilts slightly.
 
-[Visor](https://cameronspears.github.io/rubber-band-gp/?visor#m-204) puts the camera beside the driver’s right eye. The driver looks into the bend as you turn. When a front tire hits a kerb, the steering wheel jumps before the helmet follows.
+[Visor](https://cameronspears.github.io/rubber-band-gp/?visor#m-204) puts the camera beside the driver’s right eye. The driver looks into the bend as you turn. When a front tire hits a kerb, the steering wheel kicks before the view tilts.
 
 We tested the old and new Visor cameras on the same 113-second drive around M-204 at sunset. In fast corners, we compared the direction the camera faced with the direction to the car’s position one second later. The average angle between them fell from 6.98° to 1.08°.
 
@@ -396,13 +396,15 @@ Tried and dropped: a lens that bows lines outwards at speed. It squeezes the edg
 
 #### How the driver steers
 
-The driver can turn the wheel half a turn each way. As one hand rises, the driver turns at the waist and lifts that shoulder and elbow. The other arm bends to pull the wheel down. When you flick the stick the other way, the front tires respond right away. The hands take a moment to follow.
+You can turn the wheel half a turn either way. The steering wheel and front tires now turn together. Near the center, turning the wheel 10.5° turns the tires about 1°. At full lock, the wheel turns 180° and the tires turn about 22°.
 
-![A cutaway shows the driver reaching across the wheel with one arm and pulling down with the other.](driver-motion.jpg)
+![Overhead view of the driver in a blue suit turning the wheel to the right.](driver-motion.jpg)
 
-We used [Artec’s hand scan](https://www.artec3d.com/3d-models/hand) to shape the gloves. The heel of each hand rolls while the fingers hold the wheel. When the index finger pulls a paddle, the other fingers tighten their grip.
+The game starts with the [seated driver](../parts/seated-driver/Driver.glb). Each palm stays on its grip. The game [works out where the elbow goes](../lib/racer.js) from the position of the palm and shoulder. In a tight turn, one elbow rises so that arm can cross over the other.
 
-Run [the grip test](../tools/hand-bench.mjs) with `node tools/hand-bench.mjs`. It checks both hands in 107 poses, including shifts and turns under braking.
+We measured the angle between each forearm and hand in [194 steering poses](steering.csv). With the wheel straight, the first version bent the left wrist 30.4° and the right 28.1°. Both now stay within 0.01° of straight, even under braking. The measurements track the joints inside the gloves.
+
+We used [Artec’s hand scan](https://www.artec3d.com/3d-models/hand) to shape the gloves. When the index finger pulls a paddle, the other fingers tighten their grip. Run [the grip test](../tools/hand-bench.mjs) with `node tools/hand-bench.mjs` to check both hands in 107 poses, including shifts and turns under braking.
 
 The fingers pull the paddle 5 mm. The switch closes 25 milliseconds into the pull. The gearbox can delay a downshift to protect the engine. Run `node tools/gearbox-bench.mjs` to check the timing.
 

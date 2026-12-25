@@ -590,13 +590,13 @@ function rendererChoice() {
 }
 const renderPath = rendererChoice();
 const nativeMode = renderPath !== 'webgl';
-// Keep the cockpit, its worker and the renderer on the same revision.
+// Keep the cockpit and the renderer on the same revision.
 // A cached cockpit can refer to materials the new car no longer has.
-const carLightURL = 'lib/car-light.bin?v=2';
+const carLightURL = 'lib/car-light.bin?v=3';
 function loadScripts(names) {
   return Promise.all(names.map(name => new Promise((resolve, reject) => {
     const script = document.createElement('script');
-    const revision = name === 'native-scene' ? 4 : name === 'native-car' ? 3 : 2;
+    const revision = { 'native-scene': 6, 'native-car': 3, 'grip-light': 4, seated: 5 }[name] || 2;
     script.src = 'lib/' + name + '.js?v=' + revision;
     script.fetchPriority = 'high';
     script.onload = resolve;
@@ -611,17 +611,6 @@ if (nativeMode) {
   light.href = carLightURL;
   document.head.append(light);
 }
-function prepareSuit() {
-  if (location.protocol === 'file:') return;
-  return new Promise(resolve => {
-    try {
-      const worker = new Worker('lib/arms.js?v=2');
-      worker.onmessage = e => resolve(e.data);
-      worker.onerror = e => { e.preventDefault(); worker.terminate(); resolve(); };
-    } catch { resolve(); }
-  });
-}
-const suitReady = prepareSuit();
 </script>
 
 <section class="card panel" id="featCard" aria-labelledby="featTitle" hidden>
@@ -809,9 +798,9 @@ const suitReady = prepareSuit();
 
 <script src="lib/three.min.js"></script>
 <script src="lib/helmet.js"></script>
-<script src="lib/cockpit.js?v=2"></script>
-<script src="lib/arms.js?v=2"></script>
-<script src="lib/driver.js?v=2"></script>
+<script src="lib/cockpit.js?v=3"></script>
+<script src="lib/racer.js?v=6"></script>
+<script src="lib/driver.js?v=7"></script>
 <script>
 'use strict';
 // The road and mirrors read the course and cockpit constants at evaluation.
@@ -820,7 +809,7 @@ const graphics = nativeMode && loadScripts(['race-gpu','native-weather','native-
   'native-car','native-city','native-grass','native-crowd','native-road','native-post','native-skylight',
   'native-air','native-reflections','native-contact','native-scene']);
 const handMode = new URLSearchParams(location.search).get('hands');
-const driverFiles = loadScripts(['poses','hardware',handMode === 'bare' ? 'bare' : 'grip-light']);
+const driverFiles = loadScripts(['seated','poses','hardware',handMode === 'bare' ? 'bare' : 'grip-light']);
 const $ = s => document.querySelector(s);
 const TAU = Math.PI * 2;
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
@@ -3939,8 +3928,8 @@ function drawFrame() {
   if (race) for (const c of race.cars) {
     const m = c === car ? carMesh : c.mesh, ud = m && m.userData;
     if (!ud || !ud.wheels) continue;
-    // Keep the driver's own visor out of the lens, including during a
-    // stationary look back. Replays and external shots still see the lid.
+    // Keep the driver’s face out of the onboard lens, even when looking
+    // back. Replay and exterior cameras still see the balaclava.
     if (c === car) ud.head.visible = !(camMode === 'Visor' && phaseIs('racing','countdown','paused') && cam.position.distanceToSquared(m.position)<1.6);
     if (c === car && ud.brow) ud.brow.visible = !ud.head.visible;
     const far = +(cam.position.distanceToSquared(m.position) > 2025);
@@ -13069,7 +13058,7 @@ function buildBody(far, loftSection = loft) {
     [2.972,.098,.11,.215,2.6,0], [2.883,.126,.106,.251,3.1,.05],
     [2.68,.148,.135,.331,3.3,.08], [2.1, 0.19, 0.16, 0.48, 3.2, 0.1], [1.4, 0.26, 0.11, 0.6, 3.6, 0.15], [0.9, 0.33, 0.07, 0.64, 4, 0.2], [0.2, 0.37, 0.06, 0.6, 4, 0.2], [-0.3, 0.36, 0.06, 0.58, 4, 0.2]]);
   P.push([tub.skin, 'paint'], [tub.front, 'carbon'], [tub.back, 'paint']);
-  const cover = loftSection([[0.12, 0.12, 0.5, 0.86, 2.6, 0], [0.0, 0.15, 0.44, 0.95, 2.8, 0], [-0.4, 0.21, 0.24, 0.93, 3.2, 0], [-1.0, 0.24, 0.08, 0.76, 3.4, 0.1], [-1.6, 0.16, 0.1, 0.55, 3, 0.1], [-2.1, 0.09, 0.2, 0.42, 2.4, 0], [-2.3, 0.05, 0.27, 0.36, 2.2, 0]]);
+  const cover = loftSection([[0.06, 0.12, 0.5, 0.86, 2.6, 0], [0.0, 0.15, 0.44, 0.95, 2.8, 0], [-0.4, 0.21, 0.24, 0.93, 3.2, 0], [-1.0, 0.24, 0.08, 0.76, 3.4, 0.1], [-1.6, 0.16, 0.1, 0.55, 3, 0.1], [-2.1, 0.09, 0.2, 0.42, 2.4, 0], [-2.3, 0.05, 0.27, 0.36, 2.2, 0]]);
   P.push([cover.skin, 'paint'], [cover.front, 'dark'], [cover.back, 'carbon']);
   // Sidepods: letterbox inlets, a downwash ramp and the coke-bottle waist in to the gearbox.
   const pods = loftSection([[0.95, 0.66, 0.16, 0.5, 7, 0.45], [0.8, 0.74, 0.08, 0.58, 6, 0.5], [0.2, 0.76, 0.07, 0.56, 5, 0.55], [-0.4, 0.64, 0.07, 0.47, 4.5, 0.5], [-1.0, 0.44, 0.08, 0.37, 3.6, 0.35], [-1.55, 0.26, 0.1, 0.3, 3, 0.2]]);
@@ -13160,14 +13149,14 @@ function buildBody(far, loftSection = loft) {
   P.push([new THREE.BoxGeometry(0.012, 0.28, 0.026).rotateZ(0.17).translate(-2.522, 0.68, 0.51), 'lamp', true]);   // endplate LED strips along the trailing edge, facing back, lit with the rain light
   // Shark fin, halo, mirrors and cockpit opening. (The suspension and rear brake ducts are their own mesh: suspGeo.)
   P.push([plate([[-0.35, 0.9], [-1.95, 0.42], [-2.05, 0.42], [-2.05, 0.88], [-0.4, 0.95]], 0.012), 'paint']);   // shark fin, deep enough at the back to carry the race number, as the 2025-26 cars do
-  Pod.fit(P,far,tub.skin,pods.skin);
+  Pod.fit(P,far,tub.skin,pods.skin,pods.front);
   // Shape the roll-hoop intake above the driver's head. The leading lip
   // surrounds a dark aperture with a central splitter.
-  const duct = loftSection([[.105,.113,.816,.962,2.5,.22],[.072,.123,.799,.97,2.5,.22],[-.132,.136,.785,.938,2.7,0]],16,1);
+  const duct = loftSection([[.055,.113,.816,.962,2.5,.22],[.022,.123,.799,.97,2.5,.22],[-.132,.136,.785,.938,2.7,0]],16,1);
   P.push([duct.skin,'paint'],[duct.front,'carbon']);
   if (!far) {
-    const inlet = loft([[.107,.1,.828,.952,2.5,.23],[.101,.1,.828,.952,2.5,.23]],16,1);
-    P.push([inlet.front,'dark'],[new THREE.BoxGeometry(.015,.125,.011).translate(.112,.889,0),'carbon']);
+    const inlet = loft([[.057,.1,.828,.952,2.5,.23],[.051,.1,.828,.952,2.5,.23]],16,1);
+    P.push([inlet.front,'dark'],[new THREE.BoxGeometry(.015,.125,.011).translate(.062,.889,0),'carbon']);
   }
   // T-camera on top of the airbox, the FIA's own onboard, and the antenna behind it.
   P.push([loftSection([[0.09, 0.01, 0.93, 0.95, 2, 0], [0.05, 0.05, 0.93, 1.0, 3, 0], [-0.1, 0.05, 0.93, 1.0, 3, 0], [-0.13, 0.03, 0.93, 0.97, 2, 0]], 16, 2).skin, 'dark'], [rod([-0.3, 0.9, 0], [-0.33, 1.02, 0], 0.005), 'dark']);
@@ -13191,7 +13180,7 @@ const carGeo = buildBody(false), distantBody = buildBody(true, (sections, around
 // helmPaint. Hand-built shells, however carefully traced from photos, read as a ball or a pod; this one has the real
 // lid's lines: the visor and its ears on chrome pivots, the clear chin guard and crown vents, the rear spoiler.
 // The head leans out in corners, nods under braking and looks where the wheel points (placeCar).
-const HEAD = { x: .265, y: .631, lean: 0.004, nod: 0.003, look: 0.5 };   // neck pivot (m); lean, nod: rad per m/s²; look: share of steering angle
+const HEAD = { x: .267, y: .67, lean: 0.004, nod: 0.003, look: 0.5 };   // neck pivot (m); lean, nod: rad per m/s²; look: share of steering angle
 const HELM = { c: 0.1 };   // shell centre above the neck pivot (m): the paint is laid out by direction from it
 const helmetGeo = (() => {
   const M = HELMET_MESH, raw = Uint8Array.from(atob(M.data), ch => ch.charCodeAt(0)).buffer, n = M.verts;
@@ -14262,9 +14251,8 @@ function bakeCarAO(g) {
 const helmShell = (team, U, visor, irid) => carMat(helmPaint(lit(new THREE.MeshPhysicalMaterial({ color: team, roughness: 0.3, clearcoat: 1, clearcoatRoughness: 0.03, envMap: CAR_ENV.tex, envMapIntensity: 0.9,
   ...irid && { iridescence: 1, iridescenceIOR: 1.8, iridescenceThicknessRange: [250, 650] } }), 'helm', null, 1), U, visor));
 function paintOf(color) { return LIVERY.team(LIVERY.index(color)).uBase.value; }
-// The rigid grip, stitched palm and five bent digits share a draw.
-// Each sleeve pivots at its own wrist. Dimensions below are in mm.
-function steeringRig(suit,mode) {
+// The driver stays in the seat. The gloves and controls turn with the wheel.
+function steeringRig(mode) {
   const {wheel,fingers,strip,selector,thumbwheel,update}=wheelHardware(THREE);
   const pulls=wheel.userData.pulls;
   const {palms,contact,pose:moveHands}=fitDriver(THREE,mode);
@@ -14282,73 +14270,19 @@ function steeringRig(suit,mode) {
       m.material.opacity=.18;
     });
   }
-  const {arms,pose:moveArms,fabric}=driverArms(THREE,wheel,suit);
+  const {arms,pose:moveArms,fabric,body,hood}=scanDriver(THREE,wheel,HEAD);
   wheel.userData.arms=arms;
-  // Sleeve vertex dye is grayscale. Use its spare blue channel to
-  // identify the other arm without splitting the shared suit material.
-  const leftDye=arms.find(a=>a.side<0).lower.geometry.attributes.color;
-  for(let i=0;i<leftDye.count;i++)leftDye.setZ(i,0);
-  // The knees sit opposite the pedals. Below the wheel the driver's
-  // sleeves pass just above the thighs at full lock in either direction.
-  const leg=loft([[1250,35,293,371,2,0],[1165,36,292,380,2,0],
-    [1060,49,286,400,2,0],[983,50,298,415,2,0],[920,43,326,428,2,0],[869,49,335,464,2,0],
-    [838,54,341,480,2,0],[813,55,343,485,2,0],[791,56,342,482,2,0],
-    [779,56,340,477,2,0],[770,57,337,478,2,0],[754,57,330,470,2,0],
-    [731,58,323,456,2,0],[709,58,310,449,2,0],[642,59,301,445,2,0],
-    [585,60,293,411,2,0],[506,61,288,376,2,0],[442,64,286,371,2,0],
-    [394,65,285,383,2,0],[351,60,289,395,2,0],[316,48,301,390,2,0],
-    [295,32,316,377,2,0],[282,0,348,348,2,0]],32,3);
-  // Keep a narrow stitched edge on the outer panel. Follow one seam
-  // down each leg even where the thigh narrows into the knee.
-  const section=leg.skin.attributes.position;
-  const pattern=new THREE.BufferAttribute(new Float32Array(section.count*2),2);
-  for(let i=0;i<section.count;i+=32){
-    const y=section.getY(i), h=section.getY(i+8)-y, w=section.getZ(i);
-    for(let j=0;j<32;j++){
-      pattern.setX(i+j,j);
-      if(j>=2 && j<=4){
-        const angle=.5+.048*(j-3);
-        section.setXYZ(i+j,section.getX(i),y+h*Math.sin(angle),w*Math.cos(angle));
-      }
-    }
-  }
-  leg.skin.setAttribute('uv',pattern);
-  leg.skin.computeVertexNormals();
-  const {geo:legPair}=bake([[leg.skin.translate(0,0,65),0xc31d25,true]]);
-  legPair.scale(.001,.001,.001);
-  const shadeLeg=new THREE.Float32BufferAttribute(new Float32Array(legPair.attributes.position.count*3),3);
-  legPair.setAttribute('color',shadeLeg);
-  const legs=wheel.userData.legs=new THREE.Mesh(legPair,fabric);
-  const trousers=legs.geometry.attributes;
-  const thread=new THREE.Color();
-  for(let i=0;i<trousers.position.count;i++){
-    const x=trousers.position.getX(i), z=Math.abs(trousers.position.getZ(i))-.065;
-    const row=trousers.uv.getX(i);
-    trousers.uv.setXY(i,clamp(.86+(x-.632)*.45,.76,.99),.5+3.9*z);
-    // Less skylight reaches the folds under the shroud and seat.
-    const light=.22+.78*smooth(.39,.48,trousers.position.getY(i))*(1-.68*smooth(.79,.891,x));
-    const panel=(row<=2||row>=28) && x<.79;
-    const welt=row===3 && x<.78 && x>.435;
-    const knee=Math.abs(x-.812)+Math.abs(z)*.47<.056;
-    thread.setHex(welt?0xe6dacf:panel?0x481623:knee?0x921421:0xc31d25);
-    trousers.color.setXYZ(i,light*thread.r,light*thread.g,light*thread.b);
-  }
+  wheel.userData.legs=body;
+  wheel.userData.hood=hood;
   // The cockpit moves with the chassis during the shutter interval.
-  const materials=new Set([fabric]);
+  const materials=new Set([fabric,hood.material]);
   wheel.traverse(m=>{if(m.isMesh)materials.add(m.material)});
   for(const m of materials)if(m.isMeshStandardMaterial)m.userData.cockpit=true;
   if (!nativeMode) {
-    const yarnHeight=fabric.onBeforeCompile;
     for(const m of materials) {
       if(m.isMeshStandardMaterial)carMat(lit(m,'driver',null,1));
       else if(!m.transparent)Pod.ridesWithCar(m);
     }
-    const shade=fabric.onBeforeCompile;
-    fabric.customProgramCacheKey=()=> 'lit-driver-yarn';
-    fabric.onBeforeCompile=(shader,renderer)=>{
-      shade.call(fabric,shader,renderer);
-      yarnHeight(shader);
-    };
   }
   lightGrip(THREE,palms,wheel);
   wheel.userData.gripCasters=[palms,fingers];
@@ -14375,7 +14309,7 @@ function steeringRig(suit,mode) {
       }`).replace('#include <aomap_fragment>',`
       #include <aomap_fragment>
       if(rubberGrip){
-        reflectedLight.indirectDiffuse+=(irradiance+iblIrradiance)*RECIPROCAL_PI*vColor.gbb*(.04+diffuseColor.r);
+        reflectedLight.indirectDiffuse+=(irradiance+iblIrradiance)*RECIPROCAL_PI*vColor.bbg*(.04+diffuseColor.r);
       }`);
   };
   if(!nativeMode){
@@ -14435,45 +14369,27 @@ function steeringRig(suit,mode) {
         if(material===fabric)shader.fragmentShader=shader.fragmentShader
           .replace('#include <color_fragment>',`
             vec2 sleeve=vec2(1.);
-            if(vMapUv.x<=.75){
-              diffuseColor.rgb*=vColor.rrr;
-              sleeve=sleeveLight(vWorld,inverseTransformDirection(vNormal,viewMatrix),vColor.b==0.);
-            }else diffuseColor.rgb*=vColor.rgb;`)
+            if(vColor.r>.5)
+              sleeve=sleeveLight(vWorld,inverseTransformDirection(vNormal,viewMatrix),vColor.g>.5);`)
           .replace('getDirectionalLightInfo( directionalLight, directLight );',
             '$& directLight.color *= mix(sleeve.x,1.,uFlood);')
           .replace('#include <aomap_fragment>',`
             #include <aomap_fragment>
-            reflectedLight.indirectDiffuse*=mix(vec3(.282,.021,.026),vec3(1.),sleeve.y);
+            reflectedLight.indirectDiffuse*=mix(vec3(.043,.085,.31),vec3(1.),sleeve.y);
             reflectedLight.indirectSpecular*=sleeve.y;`);
       };
     }
   }
-  legs.receiveShadow=true;
-  function pose(reach,lag,squeeze,roll=0,cloth=0){
-    moveArms(wheel.rotation.x,squeeze,clamp(lag/.04,-1,1),cloth);
+  function pose(reach,lag,squeeze,roll=0,cloth=0,c={}){
+    moveArms(wheel.rotation.x,squeeze,clamp(lag/.04,-1,1),cloth,c.lean,c.gaze,c.nod);
     moveHands(arms,pulls,reach,squeeze,roll);
   }
-  let previous=-Infinity, filtered=0, angle, lastRoll, lastReach, lastLag, lastSqueeze, cloth=0;
-  let handwheel=0, target=0;
+  let previous=-Infinity, filtered=0, angle, lastRoll, lastReach, lastLag, lastSqueeze, cloth=0, lean, gaze, nod;
   wheel.userData.setRevs=(rpm,c,time=0)=>{
-    // Recover the front right-minus-left height from roll and twist.
-    // The axles are different widths. A rear-only bump must cancel.
-    const {trackF,trackR}=CARDIM;
-    const split=-4*trackF*(trackR*(c.roadRoll||0)+(c.roadTwist||0))/(trackF+trackR);
-    const kick=wheel.userData.kick=clamp(split*1.55+(c.gravelYaw||0)*.000012,-.068,.068)*smooth(1,12,Math.abs(c.vx));
-    // 10.5:1 on centre, a half-turn at either rack stop.
     const dt=time-previous, reach=c.biasReach||0,roll=c.biasRoll||0;
+    const kick=wheel.userData.kick=steeringKick(c);
     const rack=clamp(c.steer/.38,-1,1);
-    const demand=(3.99-(3.99-Math.PI)*rack*rack)*rack;
-    // A stick can reverse in one frame. Limit only the driver's hand
-    // speed (17 rad/s), leaving tyre response and kerb impacts immediate.
-    if(dt>0 && dt<=.2){
-      const step=(demand-handwheel)*-Math.expm1(-dt/.021);
-      handwheel+=clamp(step,-17*dt,17*dt);
-      if(Math.abs(demand-handwheel)<1e-6)handwheel=demand;
-    }else if(dt!==0 || demand!==target)handwheel=demand;
-    target=demand;
-    wheel.rotation.x=clamp(handwheel+kick,-Math.PI,Math.PI);
+    wheel.rotation.x=handwheelAngle(c.steer);
     // Sleeve inertia takes up the wrist twist after a bump.
     filtered=dt<0||dt>.2 ? kick : lerp(kick,filtered,Math.exp(-dt/.05));
     const lag=.6*(kick-filtered);
@@ -14486,10 +14402,12 @@ function steeringRig(suit,mode) {
     }else if(dt!==0 || angle!==wheel.rotation.x)drag=0;
     previous=time;
     const squeeze=clamp((c.bp||0)*.78+Math.abs(kick)*4+Math.abs(rack)*.22,0,1);
-    if(update(rpm,c,time)||angle!==wheel.rotation.x||roll!==lastRoll||reach!==lastReach||lag!==lastLag||lastSqueeze!==squeeze||drag!==cloth){
+    const pedals=body.userData.pedals(c.bp||0,c.thr||0);
+    if(update(rpm,c,time)||pedals||lean!==c.lean||gaze!==c.gaze||nod!==c.nod||angle!==wheel.rotation.x||roll!==lastRoll||reach!==lastReach||lag!==lastLag||lastSqueeze!==squeeze||drag!==cloth){
       angle=wheel.rotation.x; lastReach=reach; lastRoll=roll; lastLag=lag; lastSqueeze=squeeze;
       cloth=drag;
-      pose(reach,lag,squeeze,roll,cloth);
+      lean=c.lean; gaze=c.gaze; nod=c.nod;
+      pose(reach,lag,squeeze,roll,cloth,c);
     }
   };
   pose(0,0,0);
@@ -14593,13 +14511,13 @@ const padBrake = p => p < BRAKE.knee ? p * BRAKE.at / BRAKE.knee : BRAKE.at + (B
 // How hard the car can brake at speed v on tarmac using `grip` of its tyres, `share` of it left over from turning: tyres plus drag.
 // The CPU drivers and the braking line plan with this, so they brake where the car really can.
 const brakeAccel = (v, grip, share = 1, gN = 9.81) => (share * Math.sqrt(BRAKE.abs) * MU * BRAKE.margin * grip * (CP.m * gN + 0.5 * 1.225 * CP.ClA * v * v) + 0.5 * 1.225 * CP.CdA * v * v) / CP.m;
-// Steering asks for a turn rate (full lock = `lim` of the grip) and the rack finds the angle, at `act` per second.
+// Steering asks for a turn rate (full lock = `lim` of the grip) and the driver's hands turn the rack.
 // Full lock asks for 10% more than the grip (a real F1's wheel has more angle than any corner needs). The braking line
 // plans corners at 97% of the grip, so they sit near 88% of the stick, not at its stop: with full lock at exactly the grip,
 // a stick driver on the steering bench sat pinned at the stop for 17% of corner time (5% now), and asking past the grip
 // is honest understeer you can feel and back out of. Keys reach only the grip (steerKey): all or nothing, a held key
 // would always ask too much.
-// Keys take about 0.10 s to reach full lock. With full aids the wheel also holds the car to the turn you
+// Keys take about 0.10 s to request full lock. With full aids the wheel also holds the car to the turn you
 // asked for (`kp`, more on the brakes). Without, the front wheels trail `align` of the way towards where the car is
 // really going once it slides past a normal `calm` rad, as a castored wheel does when the rear steps out: the
 // countersteer starts itself, and you finish it. Under independent front and rear braking the rear tyres can
@@ -14608,7 +14526,34 @@ const brakeAccel = (v, grip, share = 1, gN = 9.81) => (share * Math.sqrt(BRAKE.a
 // Understeer control (full aids), as a road car's stability control does it: asking past `us` of the grip while the car still heads
 // for the outside of the turn (fully at `usOut` rad), it lifts the throttle and touches `usB` of the brake, so the car
 // slows into the turn it can make. Ease the power back in as the front tyres regain grip.
-const STEER = { lim: 1.1, key: 7, kp: 2, kpB: 4, act: 30, align: 0.5, brakeHold: 4, calm: 0.06, us: 0.9, usOut: 0.05, usB: 0.1 };
+const STEER = { lim: 1.1, key: 7, kp: 2, kpB: 4, align: 0.5, brakeHold: 4, calm: 0.06, us: 0.9, usOut: 0.05, usB: 0.1 };
+// 10.53 degrees at the hands per degree of road steering near centre.
+// The rack speeds up towards either stop, reaching 180 degrees at .38 rad.
+const handwheelAngle = steer => 4 * Math.atan(clamp(steer / .38, -1, 1));
+function steeringKick(c) {
+  // Recover the front axle height difference. A rear-only bump cancels.
+  const {trackF, trackR} = CARDIM;
+  const split = -4 * trackF * (trackR * (c.roadRoll || 0) + (c.roadTwist || 0)) / (trackF + trackR);
+  return clamp(split * 1.55 + (c.gravelYaw || 0) * .000012, -.068, .068) * smooth(1, 12, Math.abs(c.vx));
+}
+function turnWheel(c, target, dt) {
+  // Start, brake and reverse at 240 Hz. The cockpit reads the same rack.
+  // A short correction peaks below a big one. Crossed arms slow down.
+  const angle = handwheelAngle(c.steer);
+  // The driver resists the kick from the road. The full load still
+  // reaches the gloves, but only part of it turns the rack.
+  const goal = clamp(handwheelAngle(target) + 0.5 * steeringKick(c), -Math.PI, Math.PI);
+  const speed = 10 - 4 * smooth(1.3, Math.PI, Math.abs(angle));  // rad/s
+  const rate = c.steerRate, omega = 68;
+  const want = omega * (goal - angle) / 2;
+  const demand = 2 * omega * (want / Math.sqrt(1 + (want / speed) ** 2) - rate);
+  const limit = demand * rate < 0 ? 380 : 250;  // rad/s², faster to brake than to start
+  const accel = clamp(demand, -limit, limit);
+  c.steerRate = rate + dt * accel;
+  const next = angle + c.steerRate * dt;
+  if (Math.abs(next) >= Math.PI) c.steerRate = 0;
+  c.steer = .38 * Math.tan(clamp(next, -Math.PI, Math.PI) / 4);
+}
 // Taps stay near center. Hold for a tighter turn, release to unwind,
 // or press the other direction to take the lock off quickly.
 function keySteer(s, key, dt) {
@@ -14658,7 +14603,7 @@ function gridSlot(T, k, start = 0) {
   return { x, z, h, idx: f < .5 ? i : j, lat, y: lerp(T.E[i], T.E[j], f) };
 }
 function newCarState(T, box = 'auto') {
-  return { ...gridSlot(T, 0), vx: 0, vy: 0, r: 0, steer: 0, ax: 0, pitch: 0, spin: 0, slip: 0, surf: 'tarmac', rpm: RPM_MIN, crank: RPM_MIN, thr: 0, pull: 0, brakeInput: 0, bp: 0, slowUntil: 0, scrape: 0,
+  return { ...gridSlot(T, 0), vx: 0, vy: 0, r: 0, steer: 0, steerRate: 0, ax: 0, pitch: 0, spin: 0, slip: 0, surf: 'tarmac', rpm: RPM_MIN, crank: RPM_MIN, thr: 0, pull: 0, brakeInput: 0, bp: 0, slowUntil: 0, scrape: 0,
     stroke: 0, paddleL: 0, paddleR: 0, biasTarget: 0, biasStep: 0, biasOffset: 0, biasRoll: 0, dialTime: 0, biasReach: 0,
     box, gear: box === 'clutch' ? 0 : 1, eng: 'run', drive: 'locked', shifted: 0 };   // a clutch car waits on the grid in neutral
 }
@@ -15079,7 +15024,7 @@ function carStep(T, c, inp, dt, traffic = 0, race) {
     const correction = align + hold * L / c.vx * (rWant - c.r);
     target = clamp(Math.atan(L * rWant / c.vx) + Math.sign(rWant) * (slipAt(use) - slipAt(use / CP.rear)) + correction, -0.38, 0.38);
   } else target = inp.steer * 0.38;
-  c.steer += (target - c.steer) * Math.min(1, dt * STEER.act);
+  turnWheel(c, target, dt);
   // Braking shifts weight forward. Downforce remains on both axles.
   const Fzf = clamp(Fz * CP.b / L - CP.m * c.ax * CP.h / L, Fz * 0.15, Fz * 0.85), Fzr = Fz - Fzf;
   const vxs = Math.max(Math.abs(c.vx), 2.5);
@@ -15771,7 +15716,7 @@ function returnToRoad(T, c, traffic) {
     }
   }
   c.idx = i; c.x = T.X[i] + lat * T.NX[i]; c.z = T.Z[i] + lat * T.NZ[i]; c.h = Math.atan2(T.TZ[i], T.TX[i]);
-  c.vx = c.vy = c.r = c.steer = c.brakeInput = c.bp = c.ax = c.axr = c.ay = 0;
+  c.vx = c.vy = c.r = c.steer = c.steerRate = c.brakeInput = c.bp = c.ax = c.axr = c.ay = 0;
   c.ws = c.wspin = c.spun = c.abs = c.understeer = c.lurch = c.flare = c.slip = 0;
   c.hit = c.scrape = c.shiftT = c.blipT = c.deny = c.thr = c.bump = 0;
   c.stroke=c.paddleL=c.paddleR=c.dialTime=c.biasRoll=c.biasOffset=c.biasReach=0;
@@ -19212,8 +19157,10 @@ function startRace() {
   $('#replayBtn').textContent = 'Watch replay';
   for (const c of race.cars) if (c.drv) { c.mesh = makeCar(c.drv.color); scene.add(c.mesh); }
   if (!carMesh) { carMesh = prep.player || makeCar(track.color); prep.player = null; scene.add(carMesh); }
-  carMesh.userData.body.add(steering,steering.userData.legs);
   const cockpit=carMesh.userData;
+  cockpit.body.remove(cockpit.head);
+  cockpit.head=steering.userData.hood;
+  cockpit.body.add(cockpit.head,steering,steering.userData.legs);
   if (Pod.close && !cockpit.brow) cockpit.body.add(cockpit.brow = Pod.brow());
   CAR_AO.finish?.();   // a direct race start may have skipped the warm-up
   resetSkids(); hist = []; REC.f = [];
@@ -21283,7 +21230,8 @@ function placeCar(m, c0, time, slot) {
     ud.body.position.y += h * v[0]; ud.body.rotation.z += h * 0.25 * v[1]; ud.body.rotation.x += h * 0.15 * v[2];
   }
   if (c0 === car) {
-    steering.userData.legs.visible = steering.visible = camMode === 'Visor' || cam.position.distanceToSquared(m.position) < 36;
+    // Show the hands, wheel and sleeves together in exterior and replay views.
+    steering.userData.legs.visible = steering.visible = camMode === 'Visor' || cam.position.distanceToSquared(m.position) < 1600;
     if (steering.visible) {
       steering.userData.setRevs(motorRpm(c),c,time);
     }
@@ -21753,8 +21701,8 @@ function startFrames(){
   else focusCard('pick');
   requestAnimationFrame(frame);
 }
-Promise.all([suitReady, driverFiles]).then(([suit]) => {
-  steering = steeringRig(suit, handMode);
+driverFiles.then(() => {
+  steering = steeringRig(handMode);
   renderer.prepareCockpit?.();
 }).catch(error => {
   console.error(error);
