@@ -137,6 +137,7 @@ The rule for this project: if the real world has a number for it, use the number
 - **Rivals drive the same car you do,** and follow, pass and defend like racers.
 - **Your car and your rivals blend a live engine model with [recordings of seven V10s](audio/README.md).** Each team has its own exhaust note. You'll hear a sharper echo from a steel rail than from a tire wall.
 - **The light is measured,** and judges who didn't know which was which picked the new look in 12 of 14 pairs.
+- **Watch the pit crew as you drive past.** A mechanic on the radio keeps a hand on the headset as you pull away. [See how the crew and crowd move](docs/how-its-made.md#fans-who-watch-the-race).
 - **Every device drops the same band,** bit for bit, so a shared track is the same track.
 
 [How it's made](docs/how-its-made.md) has the full story: every system, the numbers behind it and how it was checked. It's long.
