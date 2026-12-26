@@ -84,32 +84,41 @@ Use the D-pad to move through menus. If your wheel has no D-pad, turn it to move
 
 Every track has a code like `m-204` (size and seed) in the page address. Send someone the link and they get the exact same drop, the same circuit and the same physics. Your best lap and a ghost of it are saved in your browser per track.
 
-**Featured tracks.** Not sure which band to drop? The start screen has 11 featured tracks from 25,500 simulated drops, and all 11 are shaped like real F1 circuits. Every drop is measured against 20 real circuits from the [TUM racetrack database](https://github.com/TUMFTM/racetrack-database), driven by this game's own car (it laps Monza in 1:16.9, against a real pole of about 1:18.8). The featured tracks come from the 16 drops that sit inside the range of all 20 real circuits on every measure: lap length, corners per km, longest straight, average speed, braking zones, heavy braking and how much the road turns, with one loop and at most one bridge. Each is the standout of its kind: the most like a real circuit, a power circuit, the most technical, the stop-and-go, a figure of eight like Suzuka, the most hairpins, the twistiest and more. Each note names the real circuit it is closest to, and each shows a map of its circuit before you pick it.
+### Featured tracks
 
-The featured list belongs to the current drop physics: change the band and every track changes. After any change to the drop, run the check (about 5 seconds). If it reports changed tracks, run the hunt, which rewrites the list in `index.html`. A change to the drop rarely moves a band far: across a day of road-height changes, 99% of bands kept their exact circuit. So after a change the hunt re-drops only the 1 in 20 bands that were near real F1 last time: 7 minutes on 4 cores instead of 82 for all 25,500, with the same 11 picks. `--full` drops every band. Most drops are large bands, because only large bands make laps as long as F1's. Every drop it measures is kept in `tools/.seed-cache.json`, keyed by the exact game code that made it, so changing the picker and hunting again takes about 3 seconds. Neither needs anything installed beyond Node.
+Try Valmont Circuit for close racing, Redmere Ring for a night race through the city, or Hollin Cross Ring for a short lap by the lake. On the start screen, open **Featured tracks** and choose a circuit. The race starts at the time of day in the photo unless you’ve set your own.
 
-| Featured tracks, measured against 20 real F1 circuits | Before | Now |
-|---|---|---|
-| Drops in the hunt | 7,500 | 25,500 |
-| Drops inside the real range on every measure | 3 | 16 |
-| Featured tracks shaped like F1 (the rest were novelties) | 9 of 11 | 11 of 11 |
-| Inside the real range on every measure | 0 of 11 | 11 of 11 |
-| Measures missed, all 11 tracks together | 20 | 0 |
-| One bridge at most | 9 of 11 | 11 of 11 |
-| Average lap | 5.0 km | 4.9 km |
+![All 12 featured circuits with maps, photos and driving tips](featured-tracks.jpg)
+
+Select the heart to save a track in **Favorites**. For a track you found yourself, look for the heart after the band lands, on the pause menu or on the results screen. Select it again to remove the track. Your list stays in this browser. Removing a favorite keeps your best lap and ghost.
+
+#### How the 12 made the list
+
+We screened 27,600 new drops and ran races on 32 candidates. We compared them with 24 real road courses from the [Technical University of Munich racetrack database](https://github.com/TUMFTM/racetrack-database). For each lap we measured length, longest straight, average speed and the number of hard braking zones. We also measured corners, braking zones and total turning angle per kilometer. The game estimates speeds on both sets of tracks with the same car on a dry lap.
+
+On all seven measures, each pick fell between the lowest and highest values we saw on the real courses. Eight computer drivers raced each circuit with the same three starting grids. We counted passes and time side by side after the first 20 seconds. Each pair of cars running alongside each other adds to that time. The new tracks averaged more passes and more hard contacts per race.
+
+| Club races | Previous 11 | New 12 |
+|---|---:|---:|
+| Tracks within the real range on all seven measures | 8 of 11 | 12 of 12 |
+| Races | 33 | 36 |
+| Passes after 20 seconds | 322 | 491 |
+| Passes per race after 20 seconds | 9.75 | 13.63 |
+| Seconds side by side per race | 37.48 | 54.48 |
+| Hard contacts over 4 m/s | 25 | 36 |
+| Cars that finished | 264 of 264 | 288 of 288 |
+
+See the [results for each circuit](featured-tracks.csv). At Valmont Circuit we counted 64 passes across three races, excluding the first 20 seconds of each race. The [barrier test](../tools/escape-bench.mjs) sent cars off both sides of the road at three angles every 12 meters. Across 24,138 attempts on the new tracks, no car escaped.
+
+Run the map and photo check offline. The circuit comparison downloads the 24 real layouts. The last command repeats the races.
 
 ```bash
 node tools/seed-hunt.mjs check
+node tools/seed-hunt.mjs compare
+MODE=cpu TRACKS=featured node tools/race-bench.mjs
 ```
 
-```bash
-node tools/seed-hunt.mjs
-```
-
-```bash
-node tools/seed-hunt.mjs --full
-```
-
+To look for replacements, run `node tools/seed-hunt.mjs --full`. It lists candidates by setting and keeps measurements in `tools/.seed-cache.json`. It leaves the featured list, driving tips and photos in place.
 
 ## Measured, not guessed
 
@@ -1107,7 +1116,7 @@ The game plans a dry lap before it places the braking boards. It looks for corne
 
 Where the car runs wide on exit, the kerb follows it. A strip of flat pavement fills the space between kerbs. The heaviest tire marks follow the line under braking.
 
-Run [the trackside check](../tools/trackside-bench.mjs) with `node tools/trackside-bench.mjs`. It covers the 11 featured circuits and the first 15 drops at each of three sizes. On those 56 laps, the car lost more than 24 m/s in 200 m at 273 points. Each point fell within 60 m of a planned braking zone. The check measures planned zones. It doesn't check whether you can see every board.
+Run [the trackside check](../tools/trackside-bench.mjs) with `node tools/trackside-bench.mjs`. It covers the 12 featured circuits and the first 15 rubber band drops at each of three sizes. On those 57 laps, the car lost more than 24 m/s in 200 m at 265 points. Each point fell within 60 m of a planned braking zone. The check can’t tell you whether a driver can see every braking board.
 
 ### Where the pit crew stand
 
@@ -1310,7 +1319,7 @@ Where things go beside the road now follows the FIA's own rulebooks for Grade 1 
 - **A pit lane you can see.** The ground under the pits is levelled twice: once for the road, then again once the pits are placed. The second pass reused the first one's work, so wherever the land beside the pits wasn't flat (all 3 tracks checked) the hillside stood over the pit lane, up to 3 m on l-53, and you saw grass. It also hid the tunnel's level ground. The pit straight now has what Appendix O asks for: tarmac up to the pit wall, a debris fence on the wall, an entry lane that peels off the track over 100 m and an exit that rejoins it (each built only where it's clear of the rest of the lap), the 80 km/h limit lines, a box marked out in front of every garage, and tarmac grip in the lane (it drove like grass).
 - **Marshals at their posts.** Each marshal post has three marshals in orange overalls beside the hut, who turn to follow you but never cheer, and the three 6 kg extinguishers Appendix H asks of every post. A recovery crane, boom stowed, waits behind the barrier before each of the six biggest stops.
 - **A service road behind the barriers.** 3.5 m of asphalt behind the marshal posts and floodlights, the way in for marshals, rescue and recovery, on about 90% of the barrier length (0% before). It follows the ground: on hilly l-53, 0.3% of points sit off it (worst 54 cm) where the road at track height had 43% of the road more than 15 cm off. The cranes park on it; fans, their fence and the grandstands stand behind it. Not on street circuits or beside the garages.
-- **No way off the circuit.** `node tools/escape-bench.mjs` launches a car off the road every 12 m, both sides, three ways, on every featured track, and counts the ones that get behind the barrier or drop more than 1 m. Across the 11 featured tracks and l-75961: 1,240 escapes on The esses and 141 on Rollercoaster before, 0 on all 12 now. What was open: the stretch where a tyre wall ends and the boards begin (a gap as deep as the trap), the 4 m between a barrier's end and a bridge's parapet or a tunnel's wall, every underpass, the far side of the pit lane at its entry and exit, and barriers whose wall was measured from ground that had fallen away under them. As road builders do it, the approach barrier now joins the bridge rail and matches its height ([Caltrans on guardrail-to-bridge-rail transitions](https://dot.ca.gov/-/media/dot-media/programs/local-assistance/documents/hsip/2017/techbrief5.pdf)).
+- **No way off the circuit.** `node tools/escape-bench.mjs` launches a car off the road every 12 m, both sides, three ways, on every featured track, and counts the ones that get behind the barrier or drop more than 1 m. On the previous 11 featured tracks and l-75961, escapes fell from 1,240 on The esses and 141 on Rollercoaster to 0 across all 12. What was open: the stretch where a tyre wall ends and the boards begin (a gap as deep as the trap), the 4 m between a barrier's end and a bridge's parapet or a tunnel's wall, every underpass, the far side of the pit lane at its entry and exit, and barriers whose wall was measured from ground that had fallen away under them. As road builders do it, the approach barrier now joins the bridge rail and matches its height ([Caltrans on guardrail-to-bridge-rail transitions](https://dot.ca.gov/-/media/dot-media/programs/local-assistance/documents/hsip/2017/techbrief5.pdf)).
 - **The land keeps to the road that was built.** The ground is graded again once the service road is placed. That second pass could turn road on the ground into a bridge (a trench under it, no parapet: 229 samples on The esses) or dig a neighbouring road's verge into a ditch. The service road now gives way wherever that would happen, and the pass is checked to leave every bridge, trap and verge as built (0 samples changed on all 12 tracks).
 - **Retaining walls where no bank fits.** Two parts of the lap can stand too close for the height between them (30 m of climb, 70 m apart), and the grading left a grass step steeper than grass stands. Road builders slope where a slope fits and wall where it doesn't, and stand the wall on level ground ([TxDOT Geotechnical Manual, ch. 6](https://www.txdot.gov/manuals/brg/geo/chapter-6--retaining-walls/section-3--design-considerations.html)). So a concrete wall now runs along each such step, following the road it faces, with the ground behind it level to its top. Over 6 m it is built in tiers 3 m apart with grass terraces, and it dies into the slope over its last 8 m. Cliffs (`node tools/terrain-bench.mjs`): 111 to 6 on the five worst maps, 34 to 3 on the 42 hard ones, still 0 on the 106 clean ones. On the game's final ground, three of those maps have 124 steep squares, 119 of them now behind a wall.
 - **Road on a low fill is road, not a bridge.** Any road more than 25 cm above the land used to be built as a deck with parapets, so nearly a quarter of the fast corners (the ones on 0.3 to 4 m of fill, 1.6 m at the middle) had concrete where a circuit has gravel. A circuit just widens the fill. Now only road 2 m or more above the land, or on a span, is a deck (`DECK`); below that it gets barriers, kerbs and run-off as on the flat. Corner length with the FIA's 30 m of run-off: 37% to 47%. Corners over 180 km/h with none: 54% to 45% (what is left is mostly road on real bridges and tall fills).
@@ -1478,7 +1487,7 @@ The earlier tests below measured how long it took to build the shape of the circ
 - **The run-off room check looks once per trap.** It used to search 300 m around every metre of every gravel trap. Now it lists the other parts of the lap near a trap once and tests each metre against that list.
 - **The seaside hills build four rows a step** instead of in one go.
 
-**Every circuit is the same as before, bit for bit.** 789 drops (600 across all three sizes, plus the 189 hard cases in `tools/land/`) give the same road, racing line and ground grid, compared by fingerprint, and 12 circuits built in Chrome end with the same ground after the scenery's regrading. A band dropped ahead is identical to the same band opened from its link. `escape-bench` passes on all 11 featured tracks, and `edge-bench` reports the same as before on the six of its twelve tracks compared side by side: the same edges, and the same open kerb edges it already reported before this work. That is a fault this work did not make or fix: 9 of the 12 tracks have 3 to 8 kerb edges with daylight under them, and `s-1990` also has ground through a strip in 24 places. (Both since fixed, under "Kerb ends slope down to the track" and "The pit lane keeps its ground": all twelve tracks are now clear.)
+**Every circuit is the same as before, bit for bit.** 789 drops (600 across all three sizes, plus the 189 hard cases in `tools/land/`) give the same road, racing line and ground grid, compared by fingerprint, and 12 circuits built in Chrome end with the same ground after the scenery's regrading. A band dropped ahead is identical to the same band opened from its link. `escape-bench` passed on all 11 tracks featured at the time, and `edge-bench` reports the same as before on the six of its twelve tracks compared side by side: the same edges, and the same open kerb edges it already reported before this work. That is a fault this work did not make or fix: 9 of the 12 tracks have 3 to 8 kerb edges with daylight under them, and `s-1990` also has ground through a strip in 24 places. (Both since fixed, under "Kerb ends slope down to the track" and "The pit lane keeps its ground": all twelve tracks are now clear.)
 
 The benches that drop thousands of bands got faster with it: `terrain-bench` on 16 large drops went from 25 s to 10 s with the same output.
 

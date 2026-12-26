@@ -1,0 +1,24 @@
+list,code,circuit,races,cars_finished,passes_after_20s,pair_seconds_side_by_side_after_20s,hard_contacts,barrier_attempts,escapes
+previous,l-22638,Valmont Park,3,24,23,65.93,1,,
+previous,l-21304,Hollin Cross Speedway,3,24,35,124.97,2,,
+previous,l-18102,Brackenridge Ring,3,24,33,112.73,1,,
+previous,l-21200,Monteverde Park,3,24,48,172.00,3,,
+previous,l-8923,Brackenridge International,3,24,31,129.07,3,,
+previous,l-2829,Kessington Raceway,3,24,28,104.85,1,,
+previous,l-18667,Redmere Grand Prix Circuit,3,24,31,112.95,3,,
+previous,l-12359,Kessington Ring,3,24,16,60.65,2,,
+previous,l-14813,Monteverde Ring,3,24,20,94.68,2,,
+previous,l-4701,Larchfield Ring,3,24,20,90.33,5,,
+previous,l-21152,Hollin Cross Grand Prix Circuit,3,24,37,168.69,2,,
+new,l-44802,Valmont Circuit,3,24,64,289.21,1,2274,0
+new,l-25685,Redmere Ring,3,24,37,154.49,1,2382,0
+new,m-24505,Marlow Heath Raceway,3,24,34,137.93,6,1530,0
+new,m-25418,Aldmoor Park,3,24,38,171.33,5,1836,0
+new,l-35319,Castlebrook International,3,24,34,120.71,1,2646,0
+new,s-24757,Kessington International,3,24,34,143.43,1,1296,0
+new,s-25128,Hollin Cross Ring,3,24,52,185.32,5,1176,0
+new,m-26167,Monteverde Speedway,3,24,47,166.73,4,1842,0
+new,l-33048,Valmont Speedway,3,24,37,135.37,3,2400,0
+new,m-25593,Larchfield Ring,3,24,36,134.62,3,2004,0
+new,l-33083,Fairhaven Speedway,3,24,33,113.25,2,2310,0
+new,l-38497,Stonehaven Autodrome,3,24,45,209.06,4,2442,0

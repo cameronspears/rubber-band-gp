@@ -96,16 +96,53 @@ body.touch #radio { bottom: auto; top: 132px; max-width: calc(100vw - 150px); }
 .results td.muted { color: var(--ink-muted); }
 .results tr.me td { background: #2a2f36; font-weight: 700; }
 .results tr.me td:first-child { border-radius: var(--r-sm) 0 0 var(--r-sm); } .results tr.me td:last-child { border-radius: 0 var(--r-sm) var(--r-sm) 0; }
-/* Featured tracks: a scrolling list of maps; bridges and raised decks in the accent */
-.feat { display: grid; gap: 4px; max-height: min(480px, calc(100dvh - 300px)); overflow-y: auto; overscroll-behavior: contain; margin: 0 -8px; padding: 2px 8px; }
-.feat button { display: grid; grid-template-columns: 56px minmax(0, 1fr); gap: 12px; align-items: center; text-align: left; background: none; border: 1px solid transparent; border-radius: var(--r-md); padding: 8px; transition: background-color 100ms; }
-.feat button:hover { background: #22272d; }
-.feat button[aria-current="true"] { background: #2a2f36; border-color: var(--border-strong); }
-.feat svg { width: 56px; height: 56px; background: #05070a; border-radius: var(--r-sm); fill: none; stroke-linejoin: round; stroke-linecap: round; stroke-width: 2; }
+/* Track selection. A saved drop carries its outline so browsing never rebuilds the road. */
+#featCard {
+  --edge: max(16px, 4vw, env(safe-area-inset-left), env(safe-area-inset-right));
+  inset: 0; width: 100%; max-height: none; border-radius: 0; gap: 0;
+  padding: max(16px,env(safe-area-inset-top)) var(--edge) max(16px,env(safe-area-inset-bottom));
+  grid-template: auto minmax(0, 1fr) auto / 1fr auto;
+}
+#trackLists { display: flex; gap: clamp(16px, 3vw, 40px); }
+#trackLists button { background: none; padding: 0; border: 0; border-bottom: 3px solid transparent; color: var(--ink-muted); font-weight: 700; font-size: clamp(18px, 2.4vw, 30px); min-height: 48px; letter-spacing: -.02em; }
+#trackLists [aria-pressed=true] { color: var(--ink); border-color: var(--accent); }
+#trackLists button:hover { color: var(--ink); }
+#featCard .actions { grid-area: 1/2; }
+.feat {
+  display: grid; grid-template-columns: repeat(auto-fill,minmax(min(100%, 302px),1fr)); align-content: start;
+  gap: clamp(12px,1.5vw,24px); overflow-y: auto; overscroll-behavior: contain;
+  grid-column: 1/-1; margin: 16px -8px 0; padding: 8px; scroll-padding: 8px;
+}
+.feat > p { grid-column: 1/-1; align-self: start; }
+.course { position: relative; display: grid; min-width: 0; }
+.coursePick {
+  display: flex; flex-direction: column; padding: 0; background: #191d23; border: 1px solid var(--border);
+  text-align: left; border-radius: var(--r-md); overflow: hidden;
+}
+.coursePick:hover { border-color: var(--border-strong); background: #22272d; }
+.coursePick[aria-current=true] { border-color: var(--accent); }
+.scene { position: relative; width: 100%; aspect-ratio: 12 / 5; display: grid; place-items: center; background: #05070a; }
+.scene img { position: absolute; width: 100%; height: 100%; object-fit: cover; }
+.scene svg { height: 86%; width: 86%; position: absolute; fill: none; stroke-linejoin: round; stroke-linecap: round; stroke-width: 1.6; }
+.scene img + svg { width: 68px; height: 68px; left: 12px; bottom: 12px; background: var(--instrument); border-radius: var(--r-sm); }
 .feat .rd { stroke: var(--ink); } .feat .gap { stroke: #05070a; stroke-width: 4; } .feat .up { stroke: var(--accent); }
-.feat b { display: block; font-weight: 600; }
-.feat .note { display: block; font-size: 14px; line-height: 20px; color: var(--ink-muted); text-wrap: pretty; }
-.feat .tag { display: block; font-family: var(--font); font-size: 12px; line-height: 16px; color: var(--ink-muted); }
+.courseInfo { display: grid; gap: 4px; padding: 14px 16px 16px; }
+.courseInfo b { font-size: 20px; line-height: 24px; letter-spacing: -.02em; }
+.courseInfo .note { color: var(--ink-muted); font-size: 15px; line-height: 20px; text-wrap: pretty; }
+.courseInfo .tag { font-size: 13px; line-height: 18px; color: var(--ink-muted); font-variant-numeric: tabular-nums; }
+.coursePick[aria-current=true] .tag { color: var(--ink); }
+.courseHead { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.favorite { flex: none; display: grid; place-items: center; width: 44px; height: 44px; background: var(--instrument); border: 1px solid var(--border); border-radius: 50%; }
+.course .favorite { position: absolute; right: 10px; top: 10px; }
+.favorite svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linejoin: round; }
+.favorite:hover { border-color: var(--ink-muted); }
+.favorite[aria-pressed=true] svg { fill: var(--accent); stroke: var(--accent); }
+@media (max-width: 740px) {
+  #featCard { grid-template: auto minmax(0,1fr) auto auto / 1fr; }
+  #featCard .actions { grid-area: 3/1; margin-top: 12px; }
+  #trackLists { justify-content: space-between; }
+  .feat { margin-top: 8px; }
+}
 #strip, #cluster {
   position: absolute; background: var(--instrument); box-shadow: 0 3px 14px #0003;
   font: 700 20px/normal Sprint, var(--font); white-space: nowrap;
@@ -166,7 +203,7 @@ body.touch #map { left: auto; bottom: auto; right: max(var(--gut),env(safe-area-
 .spd b { min-width: 3ch; text-align: right; font-size: 54px; line-height: .96; }
 #msg { position: fixed; z-index: 6; pointer-events: none; left: 50%; top: calc(max(16px, env(safe-area-inset-top, 0px)) + 8px); transform: translateX(-50%); padding: 8px 16px; border-radius: var(--r-md); background: var(--panel); font-weight: 600; text-align: center; opacity: 0; transition: opacity 200ms; white-space: nowrap; }
 #msg.show { opacity: 1; }
-#msg.warn { color: var(--danger); }
+#msg.warn { color: var(--danger); box-sizing: border-box; width: max-content; max-width: calc(100vw - 24px); white-space: normal; }
 #hud > button {
   pointer-events: auto; touch-action: none; position: absolute; right: max(var(--gut), env(safe-area-inset-right)); top: max(var(--gut), env(safe-area-inset-top));
   width: 44px; height: 44px; border-radius: 50%; background: var(--instrument); border: 1px solid #ffffff50; display: grid; place-items: center;
@@ -365,7 +402,8 @@ body.touch #help { display: none; }
 #mysteryAnswer { color: var(--ink-muted); font-size: 14px; line-height: 20px; }
 #sprintBtn { justify-content: space-between; padding-inline: 12px; }
 #sprintBtn span { color: var(--ink-muted); font-weight: 500; }
-@media(max-width: 980px) {
+@media(max-width: 1080px) {
+  #featBtn .wideLabel { display: none; }
   #bandBar { gap: 12px; flex-wrap: wrap; }
   #bandBar .btn { padding: 0 8px; font-size: 14px; }
 }
@@ -427,7 +465,6 @@ body.touch #help { display: none; }
   #trackCard .col { gap: 8px; }
   #trackCard .btn { min-height: 44px; }
   #trackCard:has(#showSetup[aria-expanded=true]) .col:first-child { display: none; }
-  #featCard .feat { max-height: max(100px,calc(100dvh - 266px)); }
   #pickCard { grid-template: auto / 1fr minmax(190px,30vw); align-content: stretch; }
   #pickCard::before { height: 100%; background: linear-gradient(90deg,var(--panel-solid),transparent 70%),var(--grid-photo) center/cover; }
   #lobby { display: block; align-self: center; padding: 12px 4vw; width: min(320px,48vw); }
@@ -452,7 +489,7 @@ body.touch #help { display: none; }
 #resultsGuessBtn:not([hidden]) ~ #raceAgainBtn { grid-column: 1; }
 #flanks { position: absolute; left: 50%; top: 62%; width: clamp(130px,20vw,280px); transform: translateX(-50%); font: 700 14px SprintWide, var(--font); }
 @media (max-height: 560px) {
-  #resultsCard:not([hidden]) ~ #msg { display: none; }
+  #resultsCard:not([hidden]) ~ #msg:not(.warn) { display: none; }
   #flanks { top: 66%; width: 130px; }
 }
 @media (orientation: portrait) {
@@ -534,7 +571,9 @@ body.touch #help { display: none; }
     </div>
     <div class="code">Band <b id="pickCode"></b></div>
     <div class="actions">
-      <button class="btn" id="featBtn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 15Q1 11 6 9L16 4Q23 2 22 8T16 12Q13 11 11 16T5 20Q2 19 2 15Z"/></svg>Featured tracks</button>
+      <button class="btn" id="featBtn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 15Q1 11 6 9L16 4Q23 2 22 8T16 12Q13 11 11 16T5 20Q2 19 2 15Z"/></svg><span>Featured<span class="wideLabel"> tracks</span></span></button>
+      <!-- Tabler heart, MIT (see LICENSE). https://tabler.io/icons/icon/heart -->
+      <button class="btn" id="favoritesBtn"><svg viewBox="0 0 24 24" aria-hidden="true"><path id="heart" d="M19.5 12.572l-7.5 7.428l-7.5 -7.428a5 5 0 1 1 7.5 -6.566a5 5 0 1 1 7.5 6.572"/></svg>Favorites</button>
       <button class="btn" id="rerollBtn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11a8 8 0 1 1 2 7 M4 4v7h7"/></svg>New band</button>
       <button class="btn" id="settingsBtn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h4m4 0h10M3 17h10m4 0h4M7 7a2 2 0 1 0 4 0a2 2 0 1 0 -4 0M13 17a2 2 0 1 0 4 0a2 2 0 1 0 -4 0"/></svg>Settings</button>
     </div>
@@ -613,14 +652,25 @@ if (nativeMode) {
 }
 </script>
 
-<section class="card panel" id="featCard" aria-labelledby="featTitle" hidden>
-  <div class="eyebrow">Featured tracks</div>
-  <h2 id="featTitle">Bands shaped like real F1</h2>
-  <div class="feat" id="featList"></div>
+<section class="card panel" id="featCard" aria-label="Tracks" hidden>
+  <div id="trackLists" role="group" aria-label="Track lists">
+    <button data-list="featured" aria-controls="featList">Featured tracks</button>
+    <button data-list="favorites" aria-controls="featList">Favorites</button>
+  </div>
   <div class="actions">
     <button class="btn" id="featBack">Back</button>
     <button class="btn primary" id="guessBtn">Guess the track</button>
   </div>
+  <div class="feat" id="featList"></div>
+  <template id="courseTemplate">
+    <div class="course">
+      <button class="coursePick">
+        <span class="scene"><svg viewBox="0 0 56 56" aria-hidden="true"><path class="rd"/><path class="gap"/><path class="up"/></svg></span>
+        <span class="courseInfo"><span class="eyebrow"></span><b></b><span class="note"></span><span class="tag"></span></span>
+      </button>
+      <button class="favorite"></button>
+    </div>
+  </template>
 </section>
 
 
@@ -633,8 +683,10 @@ if (nativeMode) {
 
 <section class="card panel" id="trackCard" aria-labelledby="trackName" hidden>
   <div class="col">
-  <div class="eyebrow" id="trackKind">Your circuit</div>
-  <h2 id="trackName"></h2>
+  <div class="courseHead">
+    <div><div class="eyebrow" id="trackKind">Your circuit</div><h2 id="trackName"></h2></div>
+    <button class="favorite"></button>
+  </div>
   <dl class="stats">
     <div><dt>Length</dt><dd id="stLen"></dd></div>
     <div><dt>Corners</dt><dd id="stTurns"></dd></div>
@@ -688,7 +740,7 @@ if (nativeMode) {
 
 <section class="card panel" id="pauseCard" aria-labelledby="pauseTitle" hidden>
   <div>
-    <h2 id="pauseTitle">Paused</h2>
+    <div class="courseHead"><h2 id="pauseTitle">Paused</h2><button class="favorite"></button></div>
     <p id="mysteryAnswer" hidden></p>
   </div>
   <!-- One column, as GT7's and F1's pause menus: up and down reach everything, Resume first -->
@@ -735,7 +787,7 @@ if (nativeMode) {
 </section>
 
 <section class="card panel" id="resultsCard" aria-labelledby="resultsTitle" hidden>
-  <div class="eyebrow" id="resultsTrack"></div>
+  <div class="courseHead"><div class="eyebrow" id="resultsTrack"></div><button class="favorite"></button></div>
   <h2 id="resultsTitle" aria-live="polite"></h2>
   <p id="resultsAward" hidden></p>
   <table id="raceTimes" class="results"><thead><tr><th class="n">Pos</th><th>Driver</th><th class="n">Time</th><th class="n bl">Best lap</th></tr></thead><tbody id="resultsBody"></tbody></table>
@@ -836,7 +888,7 @@ function sinCos(x) {   // [sin, cos]: quarter-turn reduction, then Taylor series
   const c = 1 + r2 * (-1 / 2 + r2 * (1 / 24 + r2 * (-1 / 720 + r2 * (1 / 40320 + r2 * (-1 / 3628800 + r2 * (1 / 479001600 + r2 * (-1 / 87178291200 + r2 / 20922789888000)))))));
   return [[s, c], [c, -s], [-s, -c], [-c, s]][(k % 4 + 4) % 4];
 }
-const store = { get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} } };
+const store = { get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch (e) { return false; } } };
 
 // ---------- World constants ----------
 const S = 22;            // metres per band unit
@@ -853,21 +905,22 @@ const BTU = BT / S;      // ... in band units
 const DS = 4;            // track sample spacing (m)
 const GRADE = 0.12;      // steepest bridge ramp
 const SIZES = { s: 120, m: 170, l: 230 }, SIZE_NAMES = { s: 'Small', m: 'Medium', l: 'Large' };
-// Featured tracks: the standout band of each kind from the 25,500 drops tools/seed-hunt.mjs measures, all inside the
-// range of 20 real F1 circuits on every measure. Codes, notes and maps belong to this drop physics: change the drop and they change too.
+// See tools/seed-hunt.mjs for the real circuit comparison and the offline map check.
 const FEATURED = [
-  { code: 'l-22638', title: 'Grand prix', note: 'Shaped most like Sepang, of 20 real F1 circuits', map: 'M25.6 45.9L31.6 46.9L33.1 46L33.7 44.3L32.6 42.1L27.7 39.9L24.9 40.2L24 39.7L23.7 38.6L25.9 33.7L25.6 30.1L23.9 27.4L17.8 22.9L16.1 19.8L15.7 16.6L16.9 12.9L19.4 10.3L22.4 9.2L26 9.4L35.1 11.6L38.9 13.6L42.8 16.9L46.3 22.3L51.8 36.4L51.9 38.5L50.9 40.4L49.5 41.5L47.4 41.7L44.5 40.3L43.4 37.3L45.4 28.5L45 25L41.6 21.3L36.7 20.7L33.2 22.5L31.3 25.9L31.4 29.1L34.1 35.4L33.9 36.8L32.5 38.4L30.4 38.6L24.3 35.5L21.5 35L19 35.7L12.8 39.3L4.2 41.6L4.1 42.6L4.9 43.3L13.1 42.5L18.5 44.5L25.6 45.9Z', up: 'M32.3 42L27.7 39.9L24.9 40.2L24 39.7L23.7 38.6L25.7 34.4L26 31.9' },
-  { code: 'l-21304', title: 'Power circuit', note: '238 km/h average and a 609 m straight. Most like Silverstone', map: 'M30.7 39.2L43.6 41.7L46 41L47.8 39.1L48.3 35.8L46.6 32.9L35.6 28.2L33 24.5L33.1 21.5L34.5 18.9L42.6 14.2L44.6 14.5L46.1 16L45.6 23.6L49.3 26.4L50.9 29.3L51.9 38.6L51 42.4L48.9 45.6L46.7 47.5L41 50.4L37.2 51.3L34.3 51.1L29.2 49L23.5 43.2L19.9 40.9L13.3 39.6L6.2 40.9L4.4 42L4.1 44.1L5.7 45.9L8 45.1L10.3 39.2L18 28.9L20 23.7L20.6 17.4L19.3 8.1L16.8 5.3L13.1 4.9L10.8 6L9.1 8.9L9 11L11 16.2L11.4 20L10.1 24.5L6.7 29.4L7 32.7L9.2 34.6L30.7 39.2Z', up: 'M4.1 42.8L4.2 44.5L5.3 45.7L6.6 45.9L8 45.1L10.6 38.8L18.7 27.3' },
-  { code: 'l-18102', refit: true, title: 'Technical', note: '12 corners in 4.2 km', map: 'M15.7 12L16.7 6.6L18.2 4.7L20 4L28.5 7.6L30.4 7.3L35.3 4.8L39.2 4.8L42.3 7.2L44.8 10.7L47.5 16.8L47.2 20.7L37.9 36.1L36.9 39.5L38 42.8L43 47.7L43.2 50.8L42 51.8L40.5 52L37.7 50.6L35.5 47.4L33.1 41.2L32.1 25.1L31.1 23.4L29.7 22.7L27.2 24.4L26.4 31.4L24.6 33.5L22 33.5L15.9 28.7L14 29L12.9 30.1L12.8 33.5L16.3 41.3L16 45.5L13.4 45.1L9.5 41.3L8.5 38.7L8.6 35.6L13.6 20.7L15.7 12Z', up: '' },
-  { code: 'l-21200', title: 'Fast and flowing', note: '12 corners at a 211 km/h average. Most like Interlagos', map: 'M39.8 12.1L29.5 5L26.4 4L23.5 4.4L21 5.9L19.6 8L18.8 10.8L19.4 16.5L20.8 20.4L23.4 24.2L26.8 26.7L31.4 28.4L43.8 30L49.2 32.9L51 32L51.2 30.1L49.4 28.3L47.3 28.1L45.3 29.5L44.6 31.4L45.3 33.7L51.6 40.9L51.5 43L50.4 44.2L47.3 44.1L42.2 37.7L39.8 37.6L37.9 39.3L37.7 41.3L40.6 47.8L39.6 50.9L38.2 51.8L36.2 51.9L7.5 43.5L5.1 41.9L4.3 39.2L6 35.9L7.8 35.1L9.9 35.3L19.3 44.6L23.2 45.9L25.9 44.9L32.1 38.8L38.3 35.6L39.9 33.6L40.3 30.8L37.4 23.9L38.1 21.2L39.4 20.2L41.5 20.1L47.1 23.4L49 22.6L49.8 20.7L48.7 18.1L39.8 12.1Z', up: 'M34.7 28.8L43.8 30L49.6 32.9L51 32L51.3 30.4L48.6 28.1L46.9 28.2L44.9 30.2' },
-  { code: 'l-8923', title: 'Stop and go', note: '9 heavy braking zones. Most like the Nürburgring', map: 'M29.1 43.3L28.4 50.2L26.2 51.9L23.3 51.5L16.3 42.8L8.6 36.5L7.7 34.6L7.8 32.6L9 30.5L11.2 29.3L19.5 29.6L21.9 29L24.3 27.3L26.5 23.8L29.4 22.3L31.9 22.5L39.8 25.2L42.9 24.6L44.6 22.3L44.6 20.2L43 17.9L40.7 17L37.6 18L30.4 24.9L28.3 24.9L26.4 22.9L26.9 19.7L38.3 8.2L41.6 5L45.1 4L48.9 5.5L51 9L50.1 17.2L48.9 20.8L46.4 24.6L42.1 27.8L38.2 29.1L34.8 29.4L7.5 24.2L5.9 24.7L5 26L5.2 27.6L6.4 28.7L12.6 27.8L15.2 28.7L16.2 30.5L15.3 35.8L17.4 37.6L19.7 36.9L23.8 30.8L26.2 30.3L27.8 30.9L29.3 33.7L29.1 43.3Z', up: 'M7.7 33L8.8 30.8L11.2 29.3L19.5 29.6L21.9 29L24.3 27.3L26.5 23.8L29.4 22.3L40.6 25.4M21.4 34L23.5 31L26.2 30.3' },
-  { code: 'l-2829', title: 'The esses', note: '4 quick left-right flicks. Most like Silverstone', map: 'M13.2 45.6L9 45.6L6.1 43.2L4 38.8L4.3 36.7L5.4 35.4L8.3 34.5L13.8 37.6L16.9 37.6L19.4 35.8L21.3 31.3L23.5 30.4L29.2 33.6L35.7 33.2L37.6 34.7L39.6 38.7L42.6 39.2L45.2 36.5L44.5 33.2L30.3 27.3L28.6 25.2L28.4 22.8L29.8 20.5L32.4 19.5L43.2 18.6L45.2 19.2L46.9 21L47.6 24L45.9 30.1L46.7 31.9L48.2 32.8L50.6 32.4L52 29.8L51.4 21.7L50 18.6L47.8 16.3L44.4 14.6L24.2 10.2L22.1 10.2L19.5 11.3L17.4 14.8L17.8 18.2L29.3 30L30.1 34L29.4 36L27.6 37.7L13.2 45.6Z', up: 'M45.1 34.1L44 32.7L41.4 31.6M38.2 30.4L30.3 27.3M29.3 26.4L28.4 24.5L28.5 22.5M46.5 27.3L46 30.7L48.2 32.8L51.1 32L52 29.1M27.6 28.2L29.3 30L30.1 32.2M30.1 32.2L29.8 35L28.7 36.8L22.7 40.4' },
-  { code: 'l-18667', title: 'Long lap', note: '5.0 km round. Most like Sepang', map: 'M12.9 48.5L14.9 47.9L16.1 46.3L16.4 44L15.8 42.4L14.4 41.4L12.7 41.3L9.2 43.3L7.2 43.5L5.7 42.1L6.2 39.6L14.3 35.3L15.9 35.1L17.8 35.9L22.6 41.9L25.3 42.6L27.8 41.8L34.1 34.6L48.4 24.9L51 21.7L52 18.5L51.7 15.4L48 8.2L45.4 7.5L43.1 8.9L42.6 15.2L42.5 20.4L41 23.4L39 24.7L32.5 26.4L26.5 31.4L24.2 31.9L22.1 30.7L21.2 28.3L25.1 17.7L25 15L23.8 13.4L22 12.6L18.6 13.8L17.5 15.9L16.3 37L13.5 38.6L9.8 37.1L7.4 36.9L5.1 38.3L4.1 40.4L4.2 42.8L5.4 44.8L11 48L12.9 48.5Z', up: 'M5.6 41.1L6.7 39.1L15.9 35.1L17.8 35.9L22.1 41.6L23.9 42.5L26.3 42.4M16.8 33.3L16.8 34.6' },
-  { code: 'l-12359', title: 'Rollercoaster', note: '96 m from the top of the hill to the bottom, about as much as Spa. Most like Silverstone', map: 'M14 47L7 50.2L5 49.5L4.1 48.1L4.2 46.4L5.2 45.2L14.7 42.4L16.1 40.9L16.6 38.8L16.2 35.9L12.8 33.7L11.7 31.3L8.2 27L6 21.9L4.3 11.4L6.2 7.7L8.8 6.1L12.5 6L25.4 10.6L27.1 12.5L27.8 15.4L27.3 17.5L24 22.8L24 24.9L25.2 27.2L31.2 31.3L38.3 38.1L42 38.5L45.1 36.4L45.8 33.1L44.4 30.1L32.4 24.3L31 22.7L30.4 20.3L31.8 16.8L34.8 15.3L46.6 17.2L50.5 15.7L52 11.8L50.2 8L46.7 6.6L42.6 7.7L21.6 15.1L17.6 18.1L16 21.6L16.3 26.3L18 29.2L22.8 34.1L23.9 38.2L23.1 41.1L21.6 43.1L14 47Z', up: 'M23.5 9.8L26.4 11.5L27.8 14.9L27.3 17.5L24.2 22' },
-  { code: 'l-14813', title: 'Figure of eight', note: 'Crosses itself on one bridge, as Suzuka does', map: 'M16.2 37.2L18 38.9L20.1 39L28.7 32L30.6 27L28.8 17.7L30.1 15.2L33.1 14.1L40.8 17L44.3 19.5L46.8 22.6L51.7 31.3L51.9 34.1L50.5 36.2L48.2 37.2L45.8 36.8L43.4 34.2L42.1 27.1L41.1 25.3L38.3 23.7L35.3 24.4L33.2 26.8L33.4 30.4L41.2 37.6L42.1 40.3L40.9 43.2L37.6 44.4L34.8 43L20.3 14.2L18.5 12.5L15.8 11.6L13.7 11.9L11.5 13.1L6.1 20.7L5.6 22.4L6.5 25.4L4 32.1L4.9 33.6L6.6 33.9L17.7 26.2L20.2 26.1L21.6 27.3L21.8 29.7L16.6 34L16.2 37.2Z', up: 'M23.3 36.7L28.7 32L30.6 27M4.9 29.4L4 32.5L4.9 33.6L6.2 34L13.9 28.9' },
-  { code: 'l-4701', title: 'Hairpins', note: '2 hairpins. Most like Interlagos', map: 'M42 16.6L40.1 19.1L36.8 20L34.2 19.1L31.1 15.5L27.6 13.6L23.3 13.5L18.9 14.2L17.7 15.1L17.4 16.6L18.7 18L25.8 18.6L41.3 23.7L42.5 25.2L42.5 27.2L38.9 31.4L39.3 32.6L41.3 32.8L48.1 30.9L49.9 31.7L51 33.8L49.9 36.7L38 42L27.7 51.4L23.8 52L19.9 49.5L14.6 44.7L6.3 39.9L5 37.1L5.7 34.4L7.8 32.7L10.2 32.6L11.9 33.6L16.6 38.4L21.6 39.1L24.5 37.9L35.9 27.9L36.3 25.2L34.9 23.4L32.9 23L27.2 24.5L25 23.6L23.4 21.3L22.1 14.3L22.4 11.5L24.1 7.9L27.3 5.1L32.7 4L37.5 6L39.5 8.4L41.8 13L42 16.6Z', up: 'M24.5 23L23.4 21.3L22.3 15.9L22.5 11.1L25.1 6.7L29.6 4.2' },
-  { code: 'l-21152', title: 'Twisty', note: '380° of turning per km. Most like Interlagos', map: 'M15.4 20.4L25.3 7.4L26.9 6.9L31.8 7.9L32.2 9L31.7 11.3L37.3 15.6L37.8 17.2L37.1 18.7L35.1 19.3L33.6 18.5L31 12L27.7 10.4L25.3 10.9L23.8 12.4L23.1 14.4L23.7 17.2L25.6 18.9L34.5 21L38.3 23.6L40.5 27.1L41.4 33.7L43 35.6L45.8 36.2L50.1 34.6L51.9 36.2L50.5 41.8L47.9 44.4L43.8 44.7L40 42.1L23.1 27.7L20.4 26.6L17.6 27.2L16 28.5L15 31.2L15.7 34.1L18.6 36.3L34.1 41.3L35.8 44.6L34.4 48L33 48.9L30.5 49L24 44.5L20.6 42.9L15.7 41.9L8.2 42.2L5.6 40.9L4.1 38.4L4.4 35.2L15.4 20.4Z', up: 'M24.2 8.6L26.9 6.9L31.8 7.9L31.9 11.7L36.3 14.9' },
+  { code: 'l-44802', title: 'Desert tower', note: 'The lap opens with four right turns.', time: 'sunset', metres: 4544, turns: 12, straight: 472, refit: true, map: 'M4 37.2L6.4 42.7L10.1 47L13.5 49.6L16.5 50L25.4 48.2L33.6 50.6L37 50.1L38.6 47.6L38.4 37.3L41.9 27.6L44.6 9.1L46.1 6.5L48.4 5.4L50.1 5.7L51.6 7.2L51.7 11.8L43 32.2L40.9 35.4L38.4 36.9L35.4 36.5L32.9 34.2L30.3 29.7L25.3 16.3L24.2 11.7L25.1 7.5L27.9 5.7L30.8 6.6L32.9 9.3L39.5 25.3L39.1 30L33.9 43.7L32.2 45L30.1 45.5L25 45L19.4 45.5L16.4 43.8L10.8 36.2L8.5 34.2L5.6 34.1L4 37.2Z', up: 'M43.7 30.5L40.9 35.4L37.9 37L34 35.5L31.1 31.2' },
+  { code: 'l-25685', title: 'City hairpin', note: 'Brake hard for the left at Turn 11.', time: 'night', metres: 4771, turns: 12, straight: 517, refit: false, map: 'M5.5 28.9L7 26.3L21.3 18.4L23.9 14.2L24.2 8L24.9 6.1L27 4.3L29.8 4.1L45.2 10L48.5 13.1L50.3 17.2L50.4 21.4L48 32.7L45.6 34.1L43.6 33.6L40.9 27.3L39 26.7L37.6 28.5L38.7 32.3L38 36.4L33.4 50.4L32.2 51.6L30.5 52L28.5 50.8L28 48.5L28.9 47L32.6 44.5L33.6 40.8L32.4 38.7L28.6 35.6L28.1 33.7L29 32.1L30.5 31.5L36.4 34.5L39.2 33.3L39.8 31.3L38.7 25.4L36.9 22.1L34.4 20.8L31.7 21L9.4 32.1L6.7 31.5L5.5 28.9Z', up: 'M31.6 31.7L36.4 34.5L38.5 34L39.7 32.3L38.2 23.7L36.9 22.1L34.4 20.8' },
+  { code: 'm-24505', title: 'Ferris wheel', note: 'Turn 3 tightens before the long climb.', time: 'day', metres: 3056, turns: 8, straight: 621, refit: true, map: 'M4 29.3L4.7 27.4L5.9 26.3L12.3 24.8L15 22.5L15.1 20.9L14.1 19.2L8.4 15.9L5.9 13.1L6.8 11.6L10.5 11.7L15.6 14.2L27.5 24.2L41.6 33.5L44.3 36L45.7 38.5L47.6 43L50.4 44.6L51.7 43.7L51.7 41.8L48 40.4L36.2 40.8L22.2 44.1L20.5 43.1L19.8 41.2L23.4 33.9L23.2 31.8L22.2 30.6L19 29.9L7.7 32.1L5 31.2L4 29.3Z', up: 'M49.6 44.5L51.2 44.4L52 43L51.5 41.5L49.6 40.6L40.2 40.4L34.5 41.1' },
+  { code: 'm-25418', title: 'Ski lift', note: 'Link five bends on the uphill run.', time: 'day', metres: 3668, turns: 9, straight: 608, refit: false, map: 'M6.5 44.6L6.8 37.7L8 31.9L18.3 12.1L21.6 11.6L23.8 14L23.4 16.9L19.7 20.4L19 22L19.7 24.4L22 25.5L24.9 23.9L31 6.1L32 4.8L35.3 4.2L40.5 8.6L44.7 8.3L46.7 9.8L48.2 14.7L47.1 19.2L44.5 21.4L36.3 25.1L34.8 26.6L34.4 28.7L35 30.7L37 32.3L38.7 32.7L44.6 31.7L47.6 33.1L49.5 36.9L48.1 40.4L45.4 41.8L14.5 52L11.2 51.5L8.7 49.8L6.9 46.9L6.5 44.6Z', up: '' },
+  { code: 'l-35319', title: 'Harbor run', note: 'Brake downhill for the right at Turn 4.', time: 'day', metres: 5289, turns: 15, straight: 724, refit: false, map: 'M9.9 25.4L10.6 24L24.4 16.9L27.9 12.9L32.2 5L34.1 4L36.7 5.4L36.6 12.5L38.1 15.2L41.2 17.8L41.1 20.2L39.8 21L38.3 20.9L35.4 16.5L32.8 15.7L27.8 20.3L20.9 22.2L19 24.4L19.8 27.3L24.1 31.4L25.8 32.1L28.9 30.7L30.3 26.3L31.4 24.9L34.6 23.9L37.5 25.5L39.8 35.4L41.6 38L45.2 40.9L46.1 43.5L44.4 46.3L31.2 52L28.7 50.4L29.1 47.4L30.3 46.4L39.9 43.7L41.1 41.6L40.5 38.9L38.7 37.7L23.7 32.4L18.2 27.9L11.1 27.1L9.9 25.4Z', up: 'M22.8 21.9L20.9 22.2L19.5 23.3L18.9 25.1L19.4 26.8L24.6 31.8L26.8 32L28.6 31' },
+  { code: 's-24757', title: 'Forest sprint', note: 'Line up a pass on the 764 m straight.', time: 'day', metres: 2589, turns: 7, straight: 764, refit: false, map: 'M4 27.8L4.9 24.6L7.6 22.5L46.1 16.5L49.5 17.8L51.6 20.5L51.9 24.6L50.1 28.3L47.4 30.4L26.6 39.5L23.7 38L20.1 37.5L18.6 31.7L17.3 30.4L14.8 30.7L11.7 34.8L8.4 34.8L4.9 30.8L4 27.8Z', up: '' },
+  { code: 's-25128', title: 'Lakeside sprint', note: 'Brake downhill for Turn 6.', time: 'sunset', metres: 2351, turns: 7, straight: 544, refit: false, map: 'M13.7 27.8L14.3 26.2L37.2 4.3L39.3 4.1L41.5 5.3L42.3 7.3L41.9 9.4L31.8 16.6L29 20.4L27.8 23.6L27.5 28.7L30.7 46.5L29.6 49.7L26.5 51.8L23.6 51.8L18.5 49.5L15.1 45.7L14.5 42.3L16.4 34.1L13.7 27.8Z', up: '' },
+  { code: 'm-26167', title: 'Street circuit', note: 'Carry speed through the first two lefts.', time: 'sunset', metres: 3683, turns: 9, straight: 436, refit: false, map: 'M9.2 23L10.7 27.3L16.8 33.4L19.9 35L25.5 35.7L28 37.5L30.2 43L34.1 48.2L33.3 51.1L30.3 52L28.5 51.1L27.4 49.3L27.8 44.9L30.4 42.7L41.6 40L43.7 38.8L45.2 36.8L45.9 34.2L44.7 29.9L43.6 23L44.3 19.6L46.8 13.8L46.1 11.2L44.4 10L42 10.1L33.2 16.4L30.9 16.5L29.8 15.6L29.3 14L31.4 6.6L30.8 5L29.3 4.1L26.3 4.7L11.6 17.6L9.9 19.9L9.2 23Z', up: 'M27.3 49L27.4 45.9L29.2 43.3L37.2 41' },
+  { code: 'l-33048', title: 'Castle descent', note: 'Turns 5 to 11 wind downhill.', time: 'sunset', metres: 4803, turns: 12, straight: 721, refit: false, map: 'M12.1 40.1L12.6 42.4L14 44.7L16 46.1L18.6 46.7L21 46.4L32.7 41.7L34.7 41.8L36.8 44.2L36.1 49L36.7 50.9L39.1 52L41.1 50.9L43.6 37L43.4 33.7L41 29.9L35.1 26.4L33.8 24.7L34 21.8L37.4 18L37.1 16L35.2 14.8L31.3 15.5L29.1 14.8L26.2 10.9L23.7 10.2L20.7 7.8L20.3 5.5L22.4 4L33.4 9.4L39.4 14.8L43.7 23.3L43.8 26.3L42.2 29.6L37.9 32.2L16.4 34.3L13.3 36.5L12.1 40.1Z', up: 'M43.7 36.1L42.2 31.3L37.2 27.5' },
+  { code: 'm-25593', title: 'City crossing', note: 'Brake for Turn 8 after four fast lefts.', time: 'night', metres: 4001, turns: 10, straight: 612, refit: false, map: 'M6.5 10.3L7.1 13.1L11.7 21.6L15.2 24.4L18.5 24.8L21.9 23.2L28.5 12.1L30.5 10.8L32.5 11.4L33.2 12.4L32.1 18.5L32.8 20.5L34 21.6L36.8 21.9L45.4 20.2L47.8 20.9L49.1 22.6L49.5 24.6L48.7 26.9L27.5 48.9L24 51.8L21.9 51.9L20.2 50.8L19.4 48.9L20.1 46.1L26.2 43.5L27.2 42.2L27.3 40.5L25.7 38.7L17.8 36.1L16.2 33.8L16.8 31.8L18.2 30.8L29.3 32.3L31.6 31.4L33.1 29.4L33.1 26.1L26.8 15.7L24.9 8.1L23.7 6.4L21.2 4.9L12 4L8 6.1L6.5 10.3Z', up: 'M21.2 23.7L23.2 21.7L29 11.5L31.3 10.8L33 12' },
+  { code: 'l-33083', title: 'Seafront', note: 'Slow for the right-left-right at Turn 8.', time: 'sunset', metres: 4622, turns: 12, straight: 417, refit: false, map: 'M4 28L5 32.3L7.7 35.8L21.4 44.2L24.4 44.5L26.3 43.5L27.7 41.2L26.4 34.2L27 32.3L28.8 30.8L31.5 30.5L37 32.3L40.1 32L43.2 30.5L47.3 26.4L48.9 25.9L50.5 26.3L51.7 27.5L51.5 30.5L49.6 32.9L47.3 34.2L44.6 34.1L41 32.1L39.5 29.9L39 27.9L40.2 22.9L40 20.6L38.3 18.5L36 17.8L16.7 20L13.8 17.6L12.6 12.4L10.2 11.4L8.1 12.9L8 15.3L17.4 30.4L18.1 32.9L11 35.4L7.8 33L6.7 29.4L10.2 22.8L9.2 20.9L5.8 21.2L4.6 21.9L4 28Z', up: 'M33.7 31.4L37 32.3L40.1 32L42.6 30.9L45.2 28.6' },
+  { code: 'l-38497', title: 'Observatory', note: 'Alternate right and left for eight turns.', time: 'day', metres: 4885, turns: 14, straight: 425, refit: false, map: 'M4.4 38.6L5.3 47.6L6.2 49.8L8.9 51.8L12.6 51.6L15.5 49.3L20.1 38.8L28.7 28.4L28.8 27.1L27.6 24.5L26.9 17.4L25.7 15.4L23.9 14.6L21.2 15.2L10.5 24.6L7.2 24.8L4.9 22.5L4.7 20.2L5.6 18.5L12.4 13.2L17.9 6L20.7 4.3L23.6 4.1L25.9 4.8L36.9 12.2L41.4 17.8L44.2 24.9L51.5 43.6L51.3 46L48.9 48.2L46.1 47.9L42 44.7L38.8 43.7L34.6 44.5L27.3 49.1L25 48.9L23.3 47.3L23.2 44.5L24.7 42.7L27 42.2L32.1 43.3L34.3 41.6L33.9 38.5L29.2 35.2L28.2 32.6L29.5 30.1L36.6 27.3L38.5 25.2L39 22.9L38.4 20.6L35.2 17.8L31.6 18.5L27.8 22.1L25.3 23.6L13.3 26.5L10.2 27.9L6 32.4L4.4 38.6Z', up: 'M21 37.6L28.8 28L27.6 24.5L26.6 16.5L24.4 14.7L21.6 14.9L13 22.5M22.6 24.5L20.2 24.9' },
 ];
+
 // Real exercise mini band (latex): sets how floppy the simulated band is. Sources: README.md, "The band is real latex".
 // The thinnest band in a standard 5-pack (0.35 / 0.5 / 0.7 / 0.9 / 1.1 mm). Measured over 32 drops each, thinner bands
 // curl tighter and make better circuits: 2.3 braking zones per km and a 90 km/h slowest corner, against 1.1 and 170 at 0.9 mm.
@@ -16378,6 +16431,19 @@ function moveFocus(dir) {
   const bs = menuButtons(), cur = document.activeElement, i = bs.indexOf(cur);
   if (!bs.length) return;
   if (cur && cur.classList.contains('opt') && (dir === 'left' || dir === 'right')) return stepOpt(cur, dir === 'right' ? 1 : -1);
+  if (phase === 'featured' && i >= 0) {
+    // Move vertically by a row. Left and right also reach each track's heart.
+    const tile = cur.closest('.course');
+    if (tile && (dir === 'up' || dir === 'down')) {
+      const tiles = [...featList.children], columns = tiles.filter(t => t.offsetTop === tiles[0].offsetTop).length;
+      const next = tiles.indexOf(tile) + (dir === 'up' ? -columns : columns);
+      if (next < 0) return focusOn($('#trackLists [aria-pressed=true]'));
+      if (next >= tiles.length) return focusOn($('#featBack'));
+      return focusOn(tiles[next].querySelector(cur.classList.contains('favorite') ? '.favorite' : '.coursePick'));
+    }
+    if (tile && (dir === 'left' || dir === 'right')) return focusOn(bs[(i + (dir === 'left' ? -1 : 1) + bs.length) % bs.length]);
+    if (dir === 'down' && featList.querySelector('.coursePick')) return focusOn($(FOCUS.featured) || featList.querySelector('.coursePick'));
+  }
   let to = null;
   if (i < 0) to = $(FOCUS[phase] || '') || bs[0];
   else if (dir !== 'left' && dir !== 'right') to = bs[(i + (dir === 'next' || dir === 'down' ? 1 : -1) + bs.length) % bs.length];   // up and down walk the list in reading order and wrap (Xbox Accessibility Guideline 112), so nothing sits off to one side
@@ -18842,12 +18908,12 @@ let field = store.get('rbgp-field') === 'pro' ? 'pro' : 'club';
 let simAcc = 0, overview = { x: 0, y: 0, z: 0, ext: 800, span: 0, a: 0.6 };
 let lap = null;  // per-race timing state
 const cards = { pick: '#pickCard', settings: '#settingsCard', featured: '#featCard', dropping: '#dropCard', track: '#trackCard', paused: '#pauseCard', setup: '#setupCard', results: '#resultsCard', replay: '#replayCard' };
-const FOCUS = { pick: '#knockoutBtn', settings: '#settingsCard .opt', featured: '#featList [aria-current="true"]', track: '#raceBtn', paused: '#resumeBtn', setup: '#setupSkip', results: '#raceAgainBtn', replay: '#replayBackBtn' };
+const FOCUS = { pick: '#knockoutBtn', settings: '#settingsCard .opt', featured: '#featList [aria-current=true]', track: '#raceBtn', paused: '#resumeBtn', setup: '#setupSkip', results: '#raceAgainBtn', replay: '#replayBackBtn' };
 function focusCard(p) {
   if (phase !== p || (isTouch && device !== 'pad')) return;
   const card = $(cards[p]);
   if (card.contains(document.activeElement)) return;
-  const el = $(FOCUS[p]) || card.querySelector('button');
+  const el = $(FOCUS[p]) || card.querySelector('.coursePick') || card.querySelector('button');
   if (device === 'pad') focusOn(el);
   else el.focus({ preventScroll: true, focusVisible: true });
 }
@@ -18866,6 +18932,7 @@ function setPhase(p) {
     $('#sprintBtn').dataset.section = sprint.section;
     $('#sprintBtn span').textContent = sprint.label;
   }
+  if (p === 'track' || p === 'paused' || p === 'results') syncFavorite($(cards[p] + ' .favorite'), codeOf());
   if (p === 'results') {
     $('#resultsGuessBtn').hidden = !blind;
     if (blind) $('#resultsTrack').textContent = mysteryAnswer();
@@ -18901,7 +18968,7 @@ function syncTouch() {
   $('#touch').hidden = !(isTouch && device !== 'pad' && phaseIs('countdown', 'racing'));
 }
 const codeOf = () => sizeKey + '-' + seed;
-const linkOf = () => codeOf() + (weather === 'dry' ? '' : '-' + weather);
+const linkOf = (code = codeOf()) => code + (weather === 'dry' ? '' : '-' + weather);
 // Keep old records where the road stayed the same. The shared link never changes.
 const recordCode = (T = track, code = linkOf()) => code + (T?.refit ? '-v2' : '');
 const lapKey = () => 'rbgp-' + recordCode();
@@ -18965,14 +19032,16 @@ function newBand(newSeed, format = 'free') {
 }
 function showBand() {   // this seed's band, hanging: a new band, or the variation a band moved on to
   const { venue, name } = trackRoll(seed);
-  if (TOD.t !== skyAt(TOD.name, venue)) setTimeOfDay(TOD.name);
+  const featured = featuredNow();
+  const time = Object.hasOwn(TODS, timePreference) ? timePreference : featured?.time || 'day';
+  if (!band || TOD.t !== skyAt(time, venue)) { setTimeOfDay(time); syncTod(); }
   want(VENUE_TEX[venue]);
   band = makeBand(seed, SIZES[sizeKey]); setLand(band.land);
   drawBand(band);
   const c = bandCenter(band); overview.x = c.x; overview.z = c.z; overview.ext = c.ext; overview.y = c.y; overview.span = c.span; overview.a = band.yaw + Math.PI / 4;   // three-quarter view of the hanging loop
   $('#dropName').textContent = prep.format === 'blind' ? 'Guess the track' : name;
-  const f = featuredNow(); $('#pickCode').textContent = codeOf() + (f ? ' · ' + f.title : ''); camSnap = true;
-  for (const b of $('#featList').children) b.setAttribute('aria-current', String(b.dataset.code === codeOf()));
+  const listed = featured || favorites.some(f => f.code === codeOf());
+  $('#pickCode').textContent = codeOf() + (listed ? ' · ' + name : ''); camSnap = true;
   updateBandLink();
 }
 function updateBandLink() {
@@ -19582,6 +19651,30 @@ function setSector(k) {
 }
 
 // ---------- Minimap ----------
+// A 56 x 56 map of the circuit, simplified to stay small; raised decks get their own path.
+function maps(path) {
+  let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity; for (const [x, z] of path) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z); }
+  const sc = 48 / Math.max(x1 - x0, z1 - z0), S = path.map(([x, z, e]) => [(56 - (x1 - x0) * sc) / 2 + (x - x0) * sc, (56 - (z1 - z0) * sc) / 2 + (z - z0) * sc, e]);
+  const rdp = (p, eps = 0.45) => { if (p.length < 3) return p; const [a, b] = [p[0], p[p.length - 1]], L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1e-9; let dm = 0, k = 0;
+    for (let i = 1; i < p.length - 1; i++) { const d = Math.abs((b[1] - a[1]) * p[i][0] - (b[0] - a[0]) * p[i][1] + b[0] * a[1] - b[1] * a[0]) / L; if (d > dm) { dm = d; k = i; } }
+    return dm > eps ? rdp(p.slice(0, k + 1), eps).slice(0, -1).concat(rdp(p.slice(k), eps)) : [a, b]; };
+  const d = pts => pts.map((q, i) => (i ? 'L' : 'M') + q[0].toFixed(1).replace('.0', '') + ' ' + q[1].toFixed(1).replace('.0', '')).join('');
+  const n = S.length, h = n >> 1, map = d(rdp(S.slice(0, h + 1)).concat(rdp(S.slice(h).concat([S[0]])).slice(1))) + 'Z';
+  let up = '', run = [], start = Math.max(0, S.findIndex(q => q[2] <= 3));
+  for (let k = 0; k <= n; k++) { const q = S[(start + k) % n]; if (q[2] > 3 && k < n) run.push(q); else if (run.length) { run.unshift(S[(start + k - run.length - 1 + n) % n]); run.push(q); up += d(rdp(run)); run = []; } }
+  return { map, up };
+}
+
+function trackMap(T) {
+  // Anchor the outline at the western edge even if the grid moves along the straight.
+  const path = [], start = T.X.indexOf(Math.min(...T.X));
+  for (let k = 0; k < T.M; k += 2) {
+    const i = (start + k) % T.M;
+    path.push([Math.round(T.X[i]), Math.round(T.Z[i]), Math.round(T.L[i])]);
+  }
+  return { metres: Math.round(T.len), turns: T.turns, straight: Math.round(T.longest), refit: !!T.refit, ...maps(path) };
+}
+
 const mapC = $('#map'), mapG = mapC.getContext('2d'); let mapBase = null, mapXf = null;
 function drawMinimapBase() {
   const T = track, size = 360; mapBase = document.createElement('canvas'); mapBase.width = mapBase.height = size;
@@ -20912,7 +21005,7 @@ function frame(now) {
       applyPose(overviewPose(dt), camSnap ? 1 : follow(dt)); camSnap = false;
       // The opaque home screen covers the canvas. Keep building the actual
       // circuit and polling controls, but spend no frames drawing behind it.
-      if (phase === 'pick') return;
+      if (phaseIs('pick', 'featured')) return;
       break;
     }
     case 'dropping': {
@@ -21578,9 +21671,13 @@ function syncWeather() {
 }
 document.querySelectorAll('#wxSeg button').forEach(b => b.addEventListener('click', () => { weather = b.dataset.wx; if (track) { wxInit(track, weather, seed); setLimit(); } syncWeather(); wake(); }));
 syncField();
+let timePreference = store.get('rbgp-tod');   // An explicit choice takes priority over the featured photo.
 function syncTod() { document.querySelectorAll('#todSeg button').forEach(x => x.setAttribute('aria-pressed', String(x.dataset.tod === TOD.name))); }
-document.querySelectorAll('#todSeg button').forEach(b => b.addEventListener('click', () => { if (b.dataset.tod !== TOD.name) setTimeOfDay(b.dataset.tod); store.set('rbgp-tod', b.dataset.tod); syncTod(); wake(); }));
-setTimeOfDay(TODS[store.get('rbgp-tod')] ? store.get('rbgp-tod') : 'day'); syncTod();   // kept between visits, like the gearbox; it changes the look, never the lap
+document.querySelectorAll('#todSeg button').forEach(b => b.addEventListener('click', () => {
+  timePreference = b.dataset.tod;
+  if (timePreference !== TOD.name) setTimeOfDay(timePreference);
+  store.set('rbgp-tod', timePreference); syncTod(); wake();
+}));
 function setAids(a) { aids = a; input.aids = a; store.set('rbgp-aids', a); document.querySelectorAll('#aidsSeg button').forEach(x => x.setAttribute('aria-pressed', String(x.dataset.aids === a))); }
 document.querySelectorAll('#aidsSeg button').forEach(b => b.addEventListener('click', () => setAids(b.dataset.aids)));
 setAids(aids);
@@ -21615,15 +21712,112 @@ function guessTrack() {
   setSize(f.code[0]); newBand(+f.code.slice(2), 'blind'); drop('blind');
 }
 for (const id of ['#guessBtn','#nextGuessBtn','#resultsGuessBtn']) $(id).addEventListener('click',guessTrack);
-function drawFeatured() {   // each featured band shows your pace on it, like a campaign map
-  $('#featList').innerHTML = FEATURED.map(f => { const g = (store.get('rbgp-' + recordCode(f, f.code)) || {}).gap;
-    return `<button data-code="${f.code}" aria-current="${f.code === codeOf()}"><svg viewBox="0 0 56 56" aria-hidden="true"><path class="rd" d="${f.map}"/><path class="gap" d="${f.up}"/><path class="up" d="${f.up}"/></svg>`
-    + `<span><b>${f.title}</b><span class="note">${f.note}</span><span class="tag">${g != null ? 'You: ' + pctTxt(g) + ' off · ' : ''}${SIZE_NAMES[f.code[0]]} · ${f.code}</span></span></button>`; }).join('');
+const FAVORITES_KEY = 'rbgp-favorites';
+const featList = $('#featList');
+let trackList = 'featured';
+function readFavorites() {
+  const rows = store.get(FAVORITES_KEY);
+  return Array.isArray(rows) ? rows.filter(f => typeof f?.code === 'string' && /^[sml]-\d{1,6}$/.test(f.code) &&
+    typeof f.map === 'string' && typeof f.up === 'string' && Number.isFinite(f.metres) &&
+    Number.isInteger(f.straight) && Number.isInteger(f.turns)) : [];
 }
-drawFeatured();
-$('#featList').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { setSize(b.dataset.code[0]); newBand(+b.dataset.code.slice(2)); } });
-$('#featList').addEventListener('focusin', e => e.target.scrollIntoView({ block: 'nearest' }));
-$('#featBtn').addEventListener('click', () => { drawFeatured(); setPhase('featured'); });
+let favorites = readFavorites();
+function syncFavorite(button, code) {
+  if (!button.firstChild) button.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><use href="#heart"/></svg>';
+  const on = favorites.some(f => f.code === code);
+  button.setAttribute('aria-pressed', String(on));
+  button.setAttribute('aria-label', 'Favorite ' + trackRoll(+code.slice(2)).name);
+  button.title = on ? 'Remove from favorites' : 'Add to favorites';
+}
+function toggleFavorite(button, code) {
+  const list = favorites.filter(f => f.code !== code);
+  if (list.length === favorites.length) {
+    const {metres, turns, straight, refit, map, up} = FEATURED.find(f => f.code === code) || trackMap(track);
+    list.unshift({code, metres, turns, straight, refit, map, up});
+  }
+  if (!store.set(FAVORITES_KEY, list)) return flash('Can’t save favorites. Check browser storage.', true, 3500);
+  favorites = list;
+  if (phase === 'featured' && trackList === 'favorites') {
+    const tile = button.closest('.course');
+    const next = tile.nextElementSibling || tile.previousElementSibling;
+    tile.remove();
+    if (!next) drawFeatured(trackList);
+    const target = next?.querySelector('.coursePick') || $('[data-list="featured"]');
+    if (device === 'pad') focusOn(target);
+    else target.focus({preventScroll:true});
+  } else syncFavorite(button, code);
+}
+for (const button of document.querySelectorAll('.courseHead .favorite')) {
+  button.addEventListener('click', () => toggleFavorite(button, codeOf()));
+}
+function drawFeatured(view) {
+  trackList = view;
+  const featured = view === 'featured';
+  for (const b of $('#trackLists').children) b.setAttribute('aria-pressed', String(b.dataset.list === view));
+  $('#guessBtn').hidden = !featured;
+  const entries = featured ? FEATURED : favorites;
+  featList.replaceChildren();
+  if (!entries.length) {
+    const empty = document.createElement('p');
+    empty.textContent = 'No favorites yet. Select the heart on a track to save it in this browser.';
+    featList.append(empty);
+    return;
+  }
+  for (const item of entries) {
+    const f = featured ? item : FEATURED.find(p => p.code === item.code) || item;
+    const {name, venue} = trackRoll(+f.code.slice(2));
+    const tile = $('#courseTemplate').content.firstElementChild.cloneNode(true);
+    const pick = tile.querySelector('.coursePick');
+    const current = f.code === codeOf();
+    pick.dataset.code = f.code;
+    pick.setAttribute('aria-current', String(current));
+    if (FEATURED.includes(f)) {
+      const photo = new Image();
+      photo.alt = '';
+      photo.loading = 'lazy';
+      photo.onerror = () => photo.remove();
+      photo.src = 'textures/featured/' + f.code + '.webp';
+      tile.querySelector('.scene').prepend(photo);
+    }
+    for (const path of tile.querySelectorAll('path')) path.setAttribute('d', path.classList.contains('rd') ? f.map : f.up);
+    tile.querySelector('b').textContent = name;
+    tile.querySelector('.eyebrow').textContent = VENUES[venue].name + ' · ' + (f.metres / 1000).toFixed(2) + ' km · ' + f.turns + ' corners';
+    tile.querySelector('.note').textContent = f.note || 'Longest straight · ' + f.straight + ' m';
+    const record = store.get('rbgp-' + recordCode(f, linkOf(f.code)));
+    const pace = Number.isFinite(record?.gap) ? ' · ' + pctTxt(record.gap) + ' off' : '';
+    tile.querySelector('.tag').textContent = (current ? 'Selected · ' : '') + SIZE_NAMES[f.code[0]] + ' · ' + f.code + pace;
+    syncFavorite(tile.querySelector('.favorite'), f.code);
+    featList.append(tile);
+  }
+}
+function openTracks(view) {
+  drawFeatured(view);
+  setPhase('featured');
+  featList.scrollTop = 0;
+  featList.querySelector('[aria-current=true]')?.scrollIntoView({block:'nearest'});
+}
+addEventListener('storage', e => {
+  if (e.key !== FAVORITES_KEY && e.key !== null) return;
+  favorites = readFavorites();
+  if (phase === 'featured') drawFeatured(trackList);
+  if (phaseIs('track','paused','results')) syncFavorite($(cards[phase] + ' .favorite'), codeOf());
+});
+featList.addEventListener('click', e => {
+  const tile = e.target.closest('.course');
+  if (!tile) return;
+  const code = tile.querySelector('.coursePick').dataset.code;
+  const heart = e.target.closest('.favorite');
+  if (heart) return toggleFavorite(heart, code);
+  setSize(code[0]);
+  newBand(+code.slice(2));
+});
+featList.addEventListener('focusin', e => e.target.closest('.course').scrollIntoView({ block: 'nearest' }));
+for (const button of $('#trackLists').children) button.addEventListener('click', () => {
+  drawFeatured(button.dataset.list);
+  featList.scrollTop = 0;
+});
+$('#featBtn').addEventListener('click', () => openTracks('featured'));
+$('#favoritesBtn').addEventListener('click', () => openTracks('favorites'));
 $('#featBack').addEventListener('click', () => setPhase('pick'));
 $('#rerollBtn').addEventListener('click', () => newBand(randomSeed()));
 $('#againBtn').addEventListener('click', () => { newBand(randomSeed()); drop(); });

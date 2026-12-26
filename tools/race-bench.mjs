@@ -19,12 +19,13 @@
 //   PRO=1 ...                              rivals as they drive against a player on Experienced aids
 //   FIELD=pro ...                          another field (default club)
 //   MODE=cpu SEEDS=6 DETAIL=1 ...           one field, 6 grids per track, a line per rival-caused touch (DETAIL=bot: robot-caused)
+//   MODE=cpu TRACKS=featured ...            race the same grids on every featured track (or give comma-separated band codes)
 import { game, probeContact, selfThree, run } from './engine.mjs';
 let code = game(process.argv[2]).race();
 if (process.env.PRO) code = code.replace("inp && inp.aids && inp.aids !== 'full'", 'true');   // PRO=1: rivals drive as they do against a player on Experienced aids
 const hook = `const contacts = [], st = c => c.drv ? (c.drv.err != null ? 'ERR ' : '') + (c.drv.stuck > 1.5 ? 'STUCK ' : '') + 'off' + c.drv.off.toFixed(1) + ' side' + c.drv.side + (c.drv.def ? ' DEF' + c.drv.def : '') + ' vx' + c.vx.toFixed(0) + ' vy' + c.vy.toFixed(1) + ' lap' + c.lapN : 'P';`;
 code = probeContact(code, `contacts.push({ t: R.t, a, b, vn, g: B.dist - A.dist, dlat: B.lat - A.lat, latvA: A.latv || 0, latvB: B.latv || 0, sA: st(A), sB: st(B) });`);
-const E = run(selfThree(), code + '\n' + hook, `simulate, SIZES, newCarState, carStep, speedProfile, makeRace, raceStep, standings, W, MU, CP, STEER, clamp, angDiff, contacts`);
+const E = run(selfThree(), code + '\n' + hook, `simulate, SIZES, newCarState, carStep, speedProfile, makeRace, raceStep, standings, W, MU, CP, STEER, clamp, angDiff, contacts, featured: typeof FEATURED === 'undefined' ? [] : FEATURED`);
 const { W, MU, CP, STEER, clamp } = E, DT = 1 / 240, KMH = 3.6;
 const beta = c => Math.atan2(c.vy, Math.max(Math.abs(c.vx), 0.1));
 
@@ -39,7 +40,10 @@ function blindInput(T, c, V) {
   return { steer, thr: e > 0 ? clamp(e * 2, 0, 1) : 0, brk: e < -0.3 && c.vx > 1.5 ? clamp(-e * 0.6, 0, 1) : 0 };
 }
 
-const TRACKS = 'l-53 l-716 m-772 s-573 l-665 l-887 m-1658 s-226 m-1443 m-1997'.split(' ').map(c => E.simulate(+c.slice(2), E.SIZES[c[0]]));
+const codes = process.env.TRACKS === 'featured' ? E.featured.map(f => f.code) :
+  process.env.TRACKS?.split(',') || 'l-53 l-716 m-772 s-573 l-665 l-887 m-1658 s-226 m-1443 m-1997'.split(' ');
+if (!codes.length || codes.some(c => !/^[sml]-\d{1,6}$/.test(c))) throw Error('Expected band codes like m-204 or TRACKS=featured');
+const TRACKS = codes.map(c => E.simulate(+c.slice(2), E.SIZES[c[0]]));
 const SEEDS = +(process.env.SEEDS || 3);   // races per track, each a different grid and form
 const MODES = (process.env.MODE || 'cpu,fast,slow,mid').split(',');
 const BOT = { fast: 0.97, slow: 0.8, mid: 0.86 };   // the blind robot's grip in each field
@@ -47,7 +51,8 @@ console.log('field   contacts  CPU fault  robot fault  hard(>4 m/s)  passes  CPU
 const fight = [];
 for (const mode of MODES) {
   const tot = { botP: 0, held: 0, pass1: 0, stuck: 0, sbs: 0, rho: 0, n: 0, cpu: 0, bot: 0, hard: 0, pass: 0, spins: 0, off: 0, lap: 0 };
-  for (const [k, T] of TRACKS.flatMap(T => Array.from({ length: SEEDS }, () => T)).entries()) {
+  for (const [index, T] of TRACKS.flatMap(T => Array.from({ length: SEEDS }, () => T)).entries()) {
+    const k = process.env.TRACKS ? index % SEEDS : index;   // Keep the original ten-track benchmark unchanged.
     E.contacts.length = 0;
     const player = E.newCarState(T);
     if (mode === 'cpu') player.drv = { name: 'You', talent: 3, cool: 0.9, pct: 3, grip: 0.92, react: 0.2, off: 0, side: 0, r: (n => () => (n = (n * 16807) % 2147483647) / 2147483647)(k + 7) };
@@ -89,6 +94,7 @@ for (const mode of MODES) {
     tot.lap += Math.min(...R.cars.filter(c => c.best).map(c => c.best));
   }
   const n = TRACKS.length * SEEDS;
+  if (process.env.TRACKS) console.log(mode, n, 'races,', tot.pass1, 'passes after 20 s,', Math.floor(tot.sbs), 's side by side');
   console.log(`${mode.padEnd(8)}${String(tot.n).padStart(8)}${String(tot.cpu).padStart(11)}${String(mode === 'cpu' ? '-' : tot.bot).padStart(13)}${String(tot.hard).padStart(14)}${String(tot.pass).padStart(8)}${String(tot.spins).padStart(11)}${(tot.off.toFixed(0) + ' s').padStart(14)}${(tot.lap / n).toFixed(1).padStart(11)}${(mode === 'cpu' ? '-' : (tot.held / n).toFixed(0) + ' s').padStart(14)}${(mode === 'cpu' ? '-' : (tot.botP / n).toFixed(1)).padStart(12)}`);
   fight.push(`${mode.padEnd(8)}${(tot.pass1 / n).toFixed(1).padStart(12)}${((tot.stuck / n).toFixed(0) + ' s').padStart(16)}${((tot.sbs / n).toFixed(1) + ' s').padStart(15)}${(tot.rho / n).toFixed(2).padStart(12)}`);
 }

@@ -38,6 +38,8 @@ The game rendered the [4K title picture](textures/grid-storm.webp) on the starti
 
 ## What's new
 
+Try [Valmont Circuit](https://cameronspears.github.io/rubber-band-gp/#l-44802) in **Standard race**. It had the most passes of the [12 new featured tracks](docs/how-its-made.md#featured-tracks) in our simulations. Found a track you want to race again? Select the heart to save it in **Favorites**.
+
 [Race M-204 in the rain](https://cameronspears.github.io/rubber-band-gp/?visor#m-204-storm). The halo is the protective frame around the cockpit. In **Visor**, its center post now fades so you can see the rear light of the car ahead. Press **C** to switch to **Chase**, where the post stays solid.
 
 We lined up a rival’s rear light behind the post for [this comparison](docs/how-its-made.md#seeing-past-the-halo).
@@ -94,7 +96,8 @@ Every band is new, so a lap time on its own means nothing. Instead the game work
 - **Seven rivals** stand between you and the limit, from Lars Pimm (16% off) to Marta Snell (1.5% off). Beat a rival's pace on 3 different bands to pass them. Clean laps only, and rewound laps don't count.
 - **Today's band** is the same track for everyone each day. Set a clean lap and share a spoiler-free row of squares.
 - **Share any track.** Every track has a code like `m-204` in the page address. Send the link and your friend gets the exact same drop, circuit and physics.
-- **Featured tracks.** The start screen has 11 bands picked from 25,500 simulated drops, each shaped like a real F1 circuit and named after the one it's closest to.
+- **Featured tracks.** We picked [12 circuits](docs/how-its-made.md#featured-tracks) from 27,600 rubber band drops. Each has an in-game photo, a map and a driving tip.
+- **Favorites.** Select the heart when the track appears, while paused or after the race. Open **Favorites** on the start screen to race it again. Your list stays in this browser.
 
 Choose Club or Pro rivals in **Race setup**. Race at dawn, day, sunset or night, in the dry or the rain, in one of six settings: parkland, pine forest, desert, alpine valley, and two street circuits (an ocean town and a city).
 
