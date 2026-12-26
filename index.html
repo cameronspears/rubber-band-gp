@@ -596,7 +596,7 @@ const carLightURL = 'lib/car-light.bin?v=3';
 function loadScripts(names) {
   return Promise.all(names.map(name => new Promise((resolve, reject) => {
     const script = document.createElement('script');
-    const revision = { 'native-scene': 7, 'native-car': 3, 'grip-light': 4, seated: 5 }[name] || 2;
+    const revision = { 'native-scene': 8, 'native-post': 3, 'native-car': 3, 'grip-light': 4, seated: 5 }[name] || 2;
     script.src = 'lib/' + name + '.js?v=' + revision;
     script.fetchPriority = 'high';
     script.onload = resolve;
@@ -798,7 +798,7 @@ if (nativeMode) {
 
 <script src="lib/three.min.js"></script>
 <script src="lib/helmet.js"></script>
-<script src="lib/cockpit.js?v=4"></script>
+<script src="lib/cockpit.js?v=6"></script>
 <script src="lib/racer.js?v=6"></script>
 <script src="lib/driver.js?v=7"></script>
 <script>
@@ -3489,16 +3489,17 @@ const finishFilm = film && new THREE.FullScreenQuad(new THREE.ShaderMaterial({
 // so it follows the sky, paint and shift lights even in a tunnel.
 function visorGlass(gpu) {
   const f = gpu ? 'let' : 'float', v = gpu ? 'let' : 'vec3', rgb = gpu ? 'vec3f' : 'vec3';
-  return `${gpu ? 'fn shield(light:vec3f,p:vec2f,echo:vec3f)->vec3f' : 'vec3 shield(vec3 light, vec2 p, vec3 echo)'} {
+  const opening = visorOpening(gpu, location.search);
+  return `${gpu ? 'fn shield(light:vec3f,p:vec2f,echo:vec3f,slope:vec2f)->vec3f' : 'vec3 shield(vec3 light, vec2 p, vec3 echo, vec2 slope)'} {
     ${f} side = p.x*p.x;
     ${f} edge = .62*side + .38*p.y*p.y;
     ${v} coat = ${rgb}(.97, .985, 1.) - ${rgb}(.32, .28, .24)*edge*edge;
     ${v} reflected = max(echo - .32, ${rgb}(0.));
     ${v} glass = light*coat + reflected/(1. + reflected*.45)*(.022 + .035*edge);
     // The near edge of the opening is well outside the focal plane.
-    ${f} brow = p.y + (.11 + .055*side)*side + .024*p.x;
+    ${opening || `${f} brow = p.y + (.11 + .055*side)*side + .024*p.x;
     ${f} chin = -p.y + .22*side*side;
-    ${f} seal = smoothstep(.86,1.015,brow) + smoothstep(.98,1.23,chin);
+    ${f} seal = smoothstep(.86,1.015,brow) + smoothstep(.98,1.23,chin);`}
     return mix(glass, ${rgb}(.0024,.0019,.0022), seal);
   }`;
 }
@@ -3695,7 +3696,7 @@ post.mat = new THREE.ShaderMaterial({
       c = mix(c,glare,glow)*ev;
       if (visor) {
         vec2 echo = uv + vec2(.031,-.047)*(uv-.5) + vec2(.006,-.018);
-        c = shield(c, 2.*screen-1., textureLod(tGlare,echo,1.4).rgb*ev);
+        c = shield(c, 2.*screen-1., textureLod(tGlare,echo,1.4).rgb*ev, (2.*uv-1.)*pInv);
       }
       float peak = max(c.r, max(c.g, c.b));
       // A shoulder on highlights retains their colour up to the hottest cores.
@@ -3925,17 +3926,23 @@ function drawFrame() {
   // As the scene regains detail, ease off the sharpening on the smaller canvas.
   post.mat.uniforms.sharp.value = output === OUT_PR ? 1 : output === TAA_PR ? 1.033 :
     gov.pr === gov.min ? 1.025 : .98;
+  post.visorLens = null;
   if (race) for (const c of race.cars) {
     const m = c === car ? carMesh : c.mesh, ud = m && m.userData;
     if (!ud || !ud.wheels) continue;
     const distance = cam.position.distanceToSquared(m.position);
     const inside = c === car && camMode === 'Visor' && phaseIs('racing','countdown','paused') && distance < 1.6;
     if (c === car) {
+      if (ud.postImage) ud.postImage.visible = inside;
+      if (inside && Pod.optics) {
+        post.visorLens = Pod.optics.lens(cam);
+        if (ud.postImage) Pod.optics.update(cam, ud.body, ud.head, reducedMotion);
+      }
       ud.head.visible = !inside;
       if (ud.brow) ud.brow.visible = inside;
     }
     const far = +(distance > 2025);
-    ud.shell.geometry = far ? distantBody.geo : inside ? carGeo.geo : exteriorShell;
+    ud.shell.geometry = far ? distantBody.geo : inside ? visorShell : exteriorShell;
     if (ud.far === far) continue;
     ud.far = far;
     for (const { wm } of ud.wheels) {
@@ -4021,6 +4028,8 @@ function drawFrame() {
   U.background.value = L ? 0 : 1 - smooth(0, .05, post.dof);
   if (L) {   // a real lens: the blur circle of a thin lens, aperture f/N, in pixels at 720 lines on a 24 mm tall (full-frame) sensor
     U.aperture.value = (L.f / L.N) * L.f * 360 / (Math.max(L.s - L.f, 0.01) * 0.024); U.focus.value = L.s; U.cocMax.value = 28;
+  } else if (post.visorLens) {
+    [U.focus.value, U.aperture.value, U.cocMax.value, U.background.value] = post.visorLens;
   } else {
     U.aperture.value = 25 * post.dof; U.cocMax.value = 12;
     const dir = cam.getWorldDirection(post.dir);   // focus on the band while it hangs, on the ground it lies on once it's a circuit
@@ -13179,6 +13188,8 @@ function buildBody(far, loftSection = loft) {
 }
 const carGeo = buildBody(false), distantBody = buildBody(true, (sections, around = 28) => loft(sections, Math.min(12, around), 1));
 const exteriorShell = Pod.exteriorShell(carGeo);
+// Omit only the original colour draw. Leave the caster and baked indices alone.
+const visorShell = Pod.hidePost ? Pod.optics.shell(carGeo) : carGeo.geo;
 // Distant cars draw the titanium trim later. Match the paint by name at both distances.
 for (const group of distantBody.geo.groups) group.materialIndex = carGeo.keys.indexOf(distantBody.keys[group.materialIndex]);
 // The driver's helmet: a real modelled F1 helmet's shape (lib/helmet.js, credited there and in the README), painted by
@@ -14444,6 +14455,15 @@ function makeCar(color, player = true) {
     return m;
   };
   const shell = mesh(carGeo); body.add(shell);
+  // A single-sided lamp can prevent mesh() from making a separate caster.
+  // Keep all exterior groups in the light pass even when Visor omits the post.
+  if (player && Pod.hidePost && !shell.userData.caster) {
+    shell.castShadow = false;
+    const caster = shell.userData.caster = new THREE.Mesh(exteriorShell, shell.material);
+    caster.layers.set(CAR_SHADOW_LAYER);
+    caster.castShadow = true;
+    shell.add(caster);
+  }
   const head = mesh(helmetGeo); head.position.set(HEAD.x, HEAD.y, 0); head.rotation.order = 'YXZ'; body.add(head);
   // frame: follows the road (its slope); body: rides on the springs above it (dive, roll, chatter); the wheels stay
   // in the frame, on the road, and the suspension's skinned arms join the two.
@@ -14456,7 +14476,9 @@ function makeCar(color, player = true) {
   frame.add(body); g.add(frame); g.updateMatrixWorld(true); susp.bind(new THREE.Skeleton(bones));
   if (!nativeMode) { const sh = new THREE.Mesh(new THREE.PlaneGeometry(CAR_AO.LX, CAR_AO.LZ), CAR_AO.mat || bakeCarAO(g)); sh.rotation.set(-Math.PI / 2, 0, 0, 'ZYX'); sh.position.set(CAR_AO.CX, 0.05, 0); g.add(sh); g.userData.ao = sh; }
   body.rotation.order = 'YZX';
-  g.userData = { frame, body, shell, wheels, lamp, head, ao: g.userData.ao }; return g;
+  g.userData = { frame, body, shell, wheels, lamp, head, ao: g.userData.ao };
+  if (player && Pod.stereo) body.add(g.userData.postImage = Pod.optics.panel(mats.pillar));
+  return g;
 }
 // Keep the old nominal compound as a reference. Fit the grip and
 // wing together against the Monza and Miami stops on flat tarmac.
