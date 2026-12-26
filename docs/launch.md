@@ -2,6 +2,25 @@
 
 Pick **Knockout** or **Standard race** as soon as the menu appears. The game remembers your choice while it loads the driver and builds the track.
 
+## While the band settles
+
+On [M-204](https://cameronspears.github.io/rubber-band-gp/#m-204), we counted 21 pauses of at least 100 ms during **Settling** across three drops. After the change, no pause reached 100 ms.
+
+Each figure is the median of three drops.
+
+| What we timed | Before | After |
+|---|---:|---:|
+| Opening the page to the first frame of the drop | 565 ms | 340 ms |
+| First frame to landing | 3,336 ms | 2,010 ms |
+| Longest pause per drop during **Settling** | 195 ms | 57 ms |
+| Opening the page to race setup | 5,551 ms | 3,740 ms |
+
+[See all six runs](settling.csv). We measured gaps between frames from the moment **Settling** appeared until the band landed.
+
+We ran the [previous version](https://github.com/cameronspears/rubber-band-gp/commit/ad40c0d5c4c9da147b90dc21b03dc8abe7c30276) and the update locally in WebKit on a Mac with touch controls and an 844 × 390 window. Each run started with an empty browser cache and selected **Standard race** as soon as the button accepted input. We haven't timed this on a physical iPhone or over a mobile connection.
+
+To simulate a slower processor in Chrome, [start the local server](../README.md#play-it) and run `node tools/frame-bench.mjs http://localhost:8000 m-204 --drop --native --early --phone`.
+
 ## When the band lands
 
 On [Castlebrook (M-56)](https://cameronspears.github.io/rubber-band-gp/#m-56), the road started to unfold on the same frame the band came to rest in all three runs of the new version. The game prepares the asphalt and paint first. Buildings can appear later, even during the countdown.

@@ -629,14 +629,30 @@ function rendererChoice() {
 }
 const renderPath = rendererChoice();
 const nativeMode = renderPath !== 'webgl';
+// Ask for hardware while the parser is still fetching the game. Recovery
+// requests a new device, so a lost device never gets handed back to the race.
+async function raceDevice() {
+  const adapter = await navigator.gpu?.requestAdapter({powerPreference:'high-performance'});
+  if (!adapter || adapter.info.isFallbackAdapter) throw Error('A hardware WebGPU adapter is required');
+  const requiredFeatures = ['float32-filterable','texture-formats-tier1'].filter(f => adapter.features.has(f));
+  return { adapter, device: await adapter.requestDevice({requiredFeatures}) };
+}
+const firstDevice = nativeMode && raceDevice();
+if (firstDevice) firstDevice.catch(() => {}); // rendererStartError handles a failed request after parsing.
 // Keep the cockpit and the renderer on the same revision.
 // A cached cockpit can refer to materials the new car no longer has.
 const carLightURL = 'lib/car-light.bin?v=3';
+const sceneFiles = ['race-gpu','native-weather','native-geometry','native-textures',
+  'native-car','native-city','native-grass','native-crowd','native-road','native-post','native-skylight',
+  'native-air','native-reflections','native-contact','native-scene'];
+function scriptURL(name) {
+  const revision = { 'race-gpu': 3, 'native-scene': 9, 'native-post': 3, 'native-skylight': 3, 'native-reflections': 3, 'native-car': 3, 'grip-light': 4, seated: 5, hardware: 4 }[name] || 2;
+  return 'lib/' + name + '.js?v=' + revision;
+}
 function loadScripts(names) {
   return Promise.all(names.map(name => new Promise((resolve, reject) => {
     const script = document.createElement('script');
-    const revision = { 'native-scene': 8, 'native-post': 3, 'native-car': 3, 'grip-light': 4, seated: 5 }[name] || 2;
-    script.src = 'lib/' + name + '.js?v=' + revision;
+    script.src = scriptURL(name);
     script.fetchPriority = 'high';
     script.onload = resolve;
     script.onerror = () => reject(Error(script.src));
@@ -645,6 +661,12 @@ function loadScripts(names) {
 }
 // Get the renderer and its lighting before the first venue queues tree atlases.
 if (nativeMode) {
+  // The scene reads constants declared in the game, so only fetch it here.
+  for (const name of sceneFiles) {
+    const link = document.createElement('link');
+    link.rel = 'preload'; link.as = 'script'; link.href = scriptURL(name);
+    document.head.append(link);
+  }
   const light = document.createElement('link');
   light.rel = 'preload'; light.as = 'fetch'; light.crossOrigin = 'anonymous';
   light.href = carLightURL;
@@ -851,17 +873,30 @@ if (nativeMode) {
 <script src="lib/three.min.js"></script>
 <script src="lib/helmet.js"></script>
 <script src="lib/cockpit.js?v=6"></script>
-<script src="lib/racer.js?v=6"></script>
-<script src="lib/driver.js?v=7"></script>
+<script src="lib/racer.js?v=7"></script>
+<script src="lib/driver.js?v=8"></script>
 <script>
 'use strict';
-// The road and mirrors read the course and cockpit constants at evaluation.
-// Queue their downloads first, but run them after this script initializes both.
-const graphics = nativeMode && loadScripts(['race-gpu','native-weather','native-geometry','native-textures',
-  'native-car','native-city','native-grass','native-crowd','native-road','native-post','native-skylight',
-  'native-air','native-reflections','native-contact','native-scene']);
+const graphics = nativeMode && loadScripts(sceneFiles);
 const handMode = new URLSearchParams(location.search).get('hands');
-const driverFiles = loadScripts(['seated','poses','hardware',handMode === 'bare' ? 'bare' : 'grip-light']);
+async function loadDriver() {
+  if (window.DecompressionStream && location.protocol !== 'file:') {
+    try {
+      const response = await fetch('lib/driver.bin?v=1', { priority: 'high' });
+      if (response.ok) {
+        const stream = response.body.pipeThrough(new DecompressionStream('gzip'));
+        const { seatedScan, fittedHand } = unpackDriver(new Uint8Array(await new Response(stream).arrayBuffer()));
+        // Match the two globals provided by the original model scripts.
+        window.seatedScan = seatedScan;
+        window.fittedHand = fittedHand;
+        return;
+      }
+    } catch {} // A missing or interrupted pack can still use the two originals.
+  }
+  await loadScripts(['seated','poses']);
+}
+const hardwareFiles = loadScripts(['hardware',handMode === 'bare' ? 'bare' : 'grip-light']);
+const driverFiles = Promise.all([loadDriver(), hardwareFiles]);
 const $ = s => document.querySelector(s);
 const TAU = Math.PI * 2;
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
@@ -1077,7 +1112,8 @@ const DEPTH_K = REVZ ? -cam.near : Math.log2(cam.far + 1);
 const DW_GLSL = 'float dW(float d) { return logF < 0. ? -logF / max(d, 1e-30) : exp2(d * logF) - 1.; }\n';
 function canvasTex(w, h, draw, rx, ry) {
   const c = document.createElement('canvas'); c.width = w; c.height = h;
-  draw(c.getContext('2d'), w, h);
+  // These static maps are read back for both the lighting bake and upload.
+  draw(c.getContext('2d', { willReadFrequently: true }), w, h);
   const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace;
   t.anisotropy = renderer.capabilities.getMaxAnisotropy(); if (rx) t.repeat.set(rx, ry); return t;
 }
@@ -1434,11 +1470,11 @@ function showSky(P) {
 }
 function loadSky(P) {
   if (!P || P.tex) return;
-  P.tex = new THREE.TextureLoader().load('textures/'+P.f+'.webp', tex=>{
+  P.tex = loadMap('textures/'+P.f+'.webp', tex=>{
     if (P.tex!==tex || TOD.t.pano!==P) return;
     showSky(P);
     if (track) bakeSkyLight(track,true);
-  }, undefined, ()=>{ P.tex=null; });
+  }, ()=>{ P.tex=null; });
   P.tex.minFilter=THREE.LinearFilter; P.tex.generateMipmaps=false; P.tex.wrapS=THREE.RepeatWrapping;
 }
 function setTimeOfDay(name,landing=false) {
@@ -1625,40 +1661,45 @@ function tunnelAt(x, z) { if (!TUN.data) return 0; const a = Math.floor((x - TUN
 // light's bounce and the light bench's plain surfaces both use it.
 function textureSamples(materials) {
   const cv = document.createElement('canvas'); cv.width = 16; cv.height = materials.length * 16;
-  const g = cv.getContext('2d');
+  const g = cv.getContext('2d', { willReadFrequently: true });
   materials.forEach((m, i) => g.drawImage(m.map.image, 0, i * 16, 16, 16));
   return g;
 }
-function* sampleMaterials(solid, flat, immediate) {
+function sampleMaterials(solid, flat) {
   // Pack the material swatches into one strip. Reading each canvas on its own
   // made Chrome wait for the GPU again for every textured material.
   const maps = new Set();
-  for (const o of [...solid, ...flat]) for (const m of [].concat(o.material)) {
+  function collect(m) {
     if (!m.userData.alb && m.map?.image?.width) maps.add(m);
   }
-  if (!maps.size) return;
-  const materials = [...maps], worker = BUILDER, g = textureSamples(materials);
-  let data;
-  if (!immediate && worker && window.createImageBitmap && window.OffscreenCanvas) {
-    const { port1, port2 } = new MessageChannel();
-    port1.onmessage = e => { data = e.data; };
-    try {
-      createImageBitmap(g.canvas).then(bitmap => {
-        if (data === undefined) worker.postMessage({ swatches: bitmap, port: port2 }, [bitmap, port2]);
-        else bitmap.close();
-      }).catch(() => { data = null; });
-      while (data === undefined && worker === BUILDER && !immediate) immediate = yield;
-    } finally { port1.close(); if (!data) data = null; }
+  for (const list of [solid, flat]) for (const o of list) {
+    if (Array.isArray(o.material)) o.material.forEach(collect);
+    else collect(o.material);
   }
-  if (!data) data = g.getImageData(0, 0, 16, g.canvas.height).data;
+  if (!maps.size) return;
+  const materials = [...maps], g = textureSamples(materials);
+  const data = g.getImageData(0, 0, 16, g.canvas.height).data;
   materials.forEach((m, i) => albedoOf(m, data.subarray(i * 1024, (i + 1) * 1024)));
 }
+// Every color channel in a swatch is one byte. Convert each possible
+// value to linear light once, including its share of the 16 × 16 average.
+const swatchLinear = Float64Array.from({ length: 256 }, (_, i) => i / 255 / 256);
+const swatchSRGB = swatchLinear.map(v => {
+  const x = v * 256;
+  return (x <= .04045 ? x / 12.92 : ((x + .055) / 1.055) ** 2.4) / 256;
+});
 function albedoOf(m, samples) {
   if (m.userData.alb) return m.userData.alb;
   const c = m.color ? m.color.toArray() : [0.5, 0.5, 0.5], im = m.map && m.map.image, a = [1, 1, 1];
   if (im && im.width > 0) {
-    const d = samples || textureSamples([m]).getImageData(0, 0, 16, 16).data, lin = x => (x /= 255) <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; a.fill(0);
-    for (let i = 0; i < d.length; i += 4) for (let k = 0; k < 3; k++) a[k] += (m.map.colorSpace === THREE.SRGBColorSpace ? lin(d[i + k]) : d[i + k] / 255) / 256; }
+    const d = samples || textureSamples([m]).getImageData(0, 0, 16, 16).data;
+    const value = m.map.colorSpace === THREE.SRGBColorSpace ? swatchSRGB : swatchLinear;
+    let red = 0, green = 0, blue = 0;
+    for (let i = 0; i < d.length; i += 4) {
+      red += value[d[i]]; green += value[d[i + 1]]; blue += value[d[i + 2]];
+    }
+    a[0] = red; a[1] = green; a[2] = blue;
+  }
   const r = c.map((v, k) => Math.min(0.9, Math.max(0.02, v * a[k]))); if (!m.map || (im && im.width > 0)) m.userData.alb = r;   // a texture still loading is measured again next time
   return r;
 }
@@ -1882,8 +1923,8 @@ function* skyBake(T) {
       renderer.setRenderTarget(null); cube.dispose(); q.material.uniforms.tCube.value = null;
     }
   }
-  const immediate = yield;
-  yield* sampleMaterials(solid, flat, immediate);
+  yield;
+  sampleMaterials(solid, flat);
   yield;
   // The grid's floor: the circuit's own graded ground under each column.
   const win = new THREE.Vector4(x0, z0, x1 - x0, z1 - z0), bh = new Uint16Array(nx * nz);
@@ -2243,6 +2284,68 @@ const std = (o, key = 'std', frag, rough) => lit(new THREE.MeshStandardMaterial(
 // roughness map for shine. Until the files load, or if they can't (opening index.html from disk), uScan is 0 and the
 // procedural detail stands in.
 const texLoader = new THREE.TextureLoader();
+// On WebKit even an awaited createImageBitmap can stop animation for an
+// entire tree sheet. Decode away from both the frame loop and track builder.
+const bitmapOptions = { imageOrientation: 'flipY', premultiplyAlpha: 'none', colorSpaceConversion: 'none' };
+const decodeBitmap = (() => {
+  const direct = blob => createImageBitmap(blob, bitmapOptions);
+  if (!LOW || !window.Worker) return direct;
+  const pending = new Map();
+  let worker, serial = 0, idle;
+  function stop() {
+    clearTimeout(idle);
+    worker?.terminate();
+    worker = undefined;
+  }
+  function failed() {
+    stop();
+    worker = null; // This browser needs the direct path for subsequent images too.
+    for (const finish of pending.values()) finish(null);
+    pending.clear();
+  }
+  return blob => {
+    if (worker === null) return direct(blob);
+    clearTimeout(idle);
+    if (!worker) {
+      try { worker = new Worker('lib/texture-worker.js?v=1'); }
+      catch { failed(); return direct(blob); }
+      worker.onerror = event => { event.preventDefault(); failed(); };
+      worker.onmessageerror = failed;
+      worker.onmessage = ({data: {id, image}}) => {
+        const finish = pending.get(id);
+        if (!finish) return image?.close();
+        pending.delete(id);
+        finish(image);
+        if (!pending.size) idle = setTimeout(stop, 2000);
+      };
+    }
+    return new Promise(resolve => {
+      const id = ++serial;
+      pending.set(id, resolve);
+      try { worker.postMessage({id, blob, options: bitmapOptions}); }
+      catch { failed(); }
+    }).then(image => image || direct(blob));
+  };
+})();
+async function bitmap(url, priority) {
+  const response = await fetch(url, { priority });
+  if (!response.ok) throw Error(url);
+  return decodeBitmap(await response.blob());
+}
+function loadMap(url, done, failed) {
+  if (!window.createImageBitmap || location.protocol === 'file:') return texLoader.load(url, done, undefined, failed);
+  const t = new THREE.Texture();
+  function publish(image) {
+    t.image = image;
+    t.needsUpdate = true;
+    done?.(t);
+  }
+  bitmap(url, 'auto').then(image => {
+    t.flipY = false;
+    publish(image);
+  }, () => new THREE.ImageLoader().load(url, publish, undefined, failed));
+  return t;
+}
 // Decode off the main thread and upload one image or one strip of a large atlas per frame
 // (UPLOADS, from the frame loop): an image texture is decoded at its first draw, ~200 ms for a 2304 px tree atlas, all
 // in the frame the circuit's trees first appear. Flipped while decoding, as three.js would on upload; raw, like its loader.
@@ -2254,8 +2357,7 @@ function decodeImages() {
   while (images.length && decoding + UPLOADS.length < 2) {
     const { url, done, atlas } = images.shift();
     decoding++;
-    fetch(url, { priority: 'low' }).then(r => r.ok ? r.blob() : Promise.reject())
-      .then(blob => createImageBitmap(blob, { imageOrientation: 'flipY', premultiplyAlpha: 'none', colorSpaceConversion: 'none' }))
+    bitmap(url, 'low')
       .then(im => {
         const t = new THREE.Texture(im); t.flipY = false; t.needsUpdate = true;
         UPLOADS.push({ t, done, atlas });
@@ -2289,6 +2391,7 @@ function uploadImage() {
     const {t,done,atlas}=UPLOADS.shift();
     const publish=done(t);
     if(atlas) publish();
+    renderer.upload(t);
     decodeImages();
     return;
   }
@@ -4086,7 +4189,7 @@ function drawFrame() {
   } else {
     U.aperture.value = 25 * post.dof; U.cocMax.value = 12;
     const dir = cam.getWorldDirection(post.dir);   // focus on the band while it hangs, on the ground it lies on once it's a circuit
-    U.focus.value = phaseIs('reveal', 'track') && dir.y < -0.05 ? (cam.position.y - (track ? track.gMid : 0)) / -dir.y : cam.position.distanceTo(camLook);
+    U.focus.value = phaseIs('reveal', 'track', 'grid') && dir.y < -0.05 ? (cam.position.y - (track ? track.gMid : 0)) / -dir.y : cam.position.distanceTo(camLook);
   }
   post.frame++; if (!reducedMotion) U.seed.value = (post.frame % 64) * 7.31;
   const selective = film && gov.pr < gov.max && phase === 'racing' && !post.lens && post.blur;
@@ -5388,12 +5491,30 @@ function* groundSteps(T) {   // groundOf in slices of 64 road samples, so the la
   // The first pass. The ground is graded again and again on the same grid with only a few stretches' shelves and spans
   // changed (a trap fit, below; the service road giving way, buildScenery): the last grade's first pass is kept
   // (T.gFirst), and only the squares those stretches reach are worked out again, from every stretch.
-  { let only = null, rows = null; const last = T.gFirst, grid = [x0, z0, nx, nz, R1].join(), road = [T.E, T.GR, T.K];
-    if (last && last.grid === grid) { [D, CAP, CUT, EMB, EI, CI].forEach((A, q) => A.set(last.A[q])); [only, rows] = fresh();
-      for (let i = 0, j = 1 % T.M; i < T.M; i++, j = (i + 1) % T.M) { const sp = SPN[i] && SPN[j];
-        if (RUN0[i] !== last.RUN[0][i] || RUN1[i] !== last.RUN[1][i] || sp !== (last.SPN[i] && last.SPN[j]) || sp && (UC[i] !== last.UC[i] || UC[j] !== last.UC[j]) || road.some((A, q) => A[i] !== last.road[q][i] || A[j] !== last.road[q][j])) redo(i, only, rows); } }
-    for (let i = 0; i < T.M; i++) { if ((i & 63) === 63) yield; put(i, only, rows); }
-    T.gFirst = { grid, RUN, SPN, UC, road: road.map(A => A.slice()), A: [D, CAP, CUT, EMB, EI, CI].map(A => A.slice()) }; }
+  {
+    // A car park or lake can extend the grid. The original grid already
+    // covered every road sample out to R1. New cells beyond it stay empty.
+    const last = T.gFirst, road = [T.E, T.GR, T.K], fields = [D, CAP, CUT, EMB, EI, CI];
+    const reuse = last && x0 === last.x0 && z0 === last.z0 && R1 === last.R1 && nx >= last.nx && nz >= last.nz;
+    let only, rows;
+    if (reuse) {
+      fields.forEach((A, q) => {
+        const src = last.A[q];
+        if (nx === last.nx) A.set(src);
+        else for (let z = 0; z < last.nz; z++) A.set(src.subarray(z * last.nx, (z + 1) * last.nx), z * nx);
+      });
+      for (let i = 0; i < T.M; i++) {
+        const j = (i + 1) % T.M, sp = SPN[i] && SPN[j];
+        if (RUN0[i] !== last.RUN[0][i] || RUN1[i] !== last.RUN[1][i] || sp !== (last.SPN[i] && last.SPN[j]) ||
+            sp && (UC[i] !== last.UC[i] || UC[j] !== last.UC[j]) || road.some((A, q) => A[i] !== last.road[q][i] || A[j] !== last.road[q][j])) {
+          if (!only) [only, rows] = fresh();
+          redo(i, only, rows);
+        }
+      }
+    }
+    if (!reuse || only) for (let i = 0; i < T.M; i++) { if ((i & 63) === 63) yield; put(i, only, rows); }
+    T.gFirst = { x0, z0, nx, nz, R1, RUN, SPN, UC, road: road.map(A => A.slice()), A: fields.map(A => A.slice()) };
+  }
   // Bridge or bank, decided by whether the bank fits (as Galin et al. 2010 decide per sample): raised road whose bank
   // another road's cutting takes away stands on a span instead, over the land as it is. Then the ground again, but only
   // near what changed: every square within R1 of a stretch that became a span or lost its bank, from every stretch that reaches it.
@@ -5738,17 +5859,6 @@ function builderMain() {
       if (r.done) job = null; else if (p) { const m = p.T ? { id, T: bare(p.T) } : { id, B: bare(p.B), rec: p.rec }; postMessage(m, [...buildBuffers(m)]); } }
     if (job) next.port2.postMessage(0); };
   onmessage = ({ data }) => {
-    if (data.swatches) {
-      const { swatches, port } = data;
-      try {
-        const c = new OffscreenCanvas(swatches.width, swatches.height), g = c.getContext('2d');
-        g.drawImage(swatches, 0, 0);
-        const pixels = g.getImageData(0, 0, c.width, c.height).data;
-        port.postMessage(pixels, [pixels.buffer]);
-      } catch { port.postMessage(null); }
-      finally { swatches.close(); port.close(); }
-      return;
-    }
     if (data.grade || data.terrain) {
       const T = data.grade || data.terrain;
       T.land = makeLand(data.seed, data.n);
@@ -6163,7 +6273,7 @@ function roadVarying(mat) {
   return mat;
 }
 // The four rows in bake-edges share a texture and a 12 m repeat.
-const edgeMap=location.protocol==='file:' ? null : texLoader.load('textures/trackside.webp');
+const edgeMap=location.protocol==='file:' ? null : loadMap('textures/trackside.webp');
 if (edgeMap) {
   edgeMap.colorSpace=THREE.SRGBColorSpace;
   edgeMap.wrapS=THREE.RepeatWrapping;
@@ -6206,89 +6316,19 @@ const mats = {
   // collects there. A soft strip laid along the foot (u: 0 at the wall, 1 out), darkening whatever it lies on.
   contact: new THREE.MeshBasicMaterial({ color: 0x000000, alphaMap: contactTex, transparent: true, opacity: 0.42, depthWrite: false, side: THREE.DoubleSide, fog: false, polygonOffset: true, polygonOffsetFactor: -2,
     blending: THREE.CustomBlending, blendSrc: THREE.ZeroFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor }),
-  leaf: (m => (m.color.multiplyScalar(0.7), m))(leafMaterial()),
   bush: std({ color: new THREE.Color().setScalar(0.7), roughness: 1 }, 'bush', BUSH_GLSL),   // leaves in visible light, as the turf (VEG_VIS)
   trunk: barkMaterial(),
   light: new THREE.MeshBasicMaterial({ color: 0x3a1214 }),
 };
 const merge = parts => { const pos = []; for (const p of parts) pos.push(...(p.index ? p.toNonIndexed() : p).attributes.position.array); const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.computeVertexNormals(); return g; };
-// Trees are built the way photographs see them: a canopy is a cloud of leaf clusters, not a solid. Each tree is a few
-// dozen alpha-cut cards of a painted leaf spray, scattered through the crown's volume. They're lit as one soft round
-// mass (normals point out from the crown's centre, so the sun side is bright and the far side falls into shade without
-// facets), darker inside and underneath where leaves shade each other, with cut-outs kept sharp at every distance.
-// Colour comes from each instance; the texture only carries light and dark.
-const TREE_GEO = (() => {
-  const r = rng(91);
-  const cards = (n, at, centre, size) => {
-    const pos = [], nor = [], uv = [], col = [], P = new THREE.Vector3(), U = new THREE.Vector3(), V = new THREE.Vector3(), N = new THREE.Vector3();
-    for (let k = 0; k < n; k++) {
-      const [x, y, z, inner] = at(r, k / n); P.set(x, y, z);
-      N.set(r() - .5, r() - .5, r() - .5).normalize(); U.set(N.y, -N.x, 0.3).cross(N).normalize(); V.crossVectors(N, U);
-      const sz = size * (0.8 + r() * 0.5), o = Math.floor(r() * 4), u0 = (o & 1) * .5, v0 = (o >> 1) * .5;
-      const C = [[-1, -1], [1, -1], [1, 1], [-1, -1], [1, 1], [-1, 1]];
-      for (const [a, b] of C) {
-        const q = P.clone().addScaledVector(U, a * sz).addScaledVector(V, b * sz);
-        const n0 = centre(q); nor.push(n0.x, n0.y, n0.z); pos.push(q.x, q.y, q.z);
-        uv.push(u0 + (a + 1) * .25, v0 + (b + 1) * .25);
-        const ao = 0.45 + 0.55 * inner; col.push(ao, ao, ao);   // self-shading: deep in the crown gets little light
-      }
-    }
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
-    g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
-    return g;
-  };
-  // Broadleaf (oak/ash/beech): a lumpy ellipsoid crown 11 m across on a 5 m bole, a second lobe offset for asymmetry.
-  const lobes = [[0, 9.6, 0, 5.4, 4.4], [2.0, 12.2, 1.1, 3.6, 3.0], [-2.2, 8.6, -1.4, 3.4, 3.0]];
-  const broad = cards(70, (r, f) => {
-    const L = lobes[f < .6 ? 0 : f < .82 ? 1 : 2]; let x, y, z, d;
-    do { x = r() * 2 - 1; y = r() * 2 - 1; z = r() * 2 - 1; d = x * x + y * y + z * z; } while (d > 1);
-    const sh = Math.sqrt(d) ** 0.4;   // most clusters near the surface, as on a real crown
-    return [L[0] + x / Math.sqrt(d || 1) * sh * L[3], L[1] + y / Math.sqrt(d || 1) * sh * L[4], L[2] + z / Math.sqrt(d || 1) * sh * L[3], clamp(0.35 + 0.5 * sh + 0.25 * y, 0, 1)];
-  }, q => new THREE.Vector3(q.x, (q.y - 9.6) * 1.2 + 1.5, q.z).normalize(), 2.3);
-  // Conifer (spruce/fir): sprays in whorls around a cone, drooping, normals out from the trunk axis and a little up.
-  const pine = cards(64, (r, f) => {
-    const h = 3 + Math.pow(r(), 0.8) * 14, rad = (17 - h) / 14 * 4.6 * (0.55 + 0.45 * r()), a = r() * TAU;
-    return [Math.cos(a) * rad, h, Math.sin(a) * rad, clamp(0.25 + rad / 4.6 * 0.6 + (h - 3) / 14 * 0.3, 0, 1)];
-  }, q => new THREE.Vector3(q.x, Math.hypot(q.x, q.z) * 0.6 + 0.5, q.z).normalize(), 1.9);
-  const trunk = new THREE.CylinderGeometry(0.2, 0.38, 8, 7, 1, true).translate(0, 4, 0);   // a 75 cm bole at the root, running up into the crown
-  return { pine, broad, trunk };
-})();
+// Only the palms use a separate trunk. The other species use the tree scans.
+const TREE_GEO = { trunk: new THREE.CylinderGeometry(0.2, 0.38, 8, 7, 1, true).translate(0, 4, 0) };
 // Bark: a photo-scanned trunk (CC0, Poly Haven "Bark Brown 02", 1 m tile) wrapped round the bole, its detail map
 // times the measured bark colour (stored at half value, hence x2) and its bump map in the light.
 function barkMaterial() {
   const m = std({ color: 0x5e554b, roughness: 1 }, 'bark');
   const set = (f, slot) => bigTex(`textures/${f}.webp`, t => { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(2, 8); m[slot] = t; if (slot === 'map') m.color.multiplyScalar(2); m.needsUpdate = true; });
   set('bark_brown_02', 'map'); set('bark_brown_02_n', 'normalMap');
-  return m;
-}
-// A spray of overlapping leaves on a transparent card, in four variants (2x2 atlas). Values only, so instance colour
-// gives the species and season; a few darker twigs. Leaves bunch toward each card's middle so no square edges show.
-function leafMaterial() {
-  // 512 px per spray over a ~4.6 m card: about 1 cm a pixel, so leaves are drawn at real size (blades 6-10 cm long).
-  const tex = canvasTex(1024, 1024, (g, w, h) => {
-    const r = rng(5);
-    for (let q = 0; q < 4; q++) { const ox = (q & 1) * 512, oy = (q >> 1) * 512, cx = ox + 256, cy = oy + 256;
-      g.strokeStyle = 'rgba(70,60,45,0.85)';
-      for (let t = 0; t < 7; t++) { const a = r() * TAU; g.lineWidth = 2.5; g.beginPath(); g.moveTo(cx, cy); const ex = cx + Math.cos(a) * 200, ey = cy + Math.sin(a) * 200; g.lineTo(ex, ey); g.stroke();
-        g.lineWidth = 1; for (let s = 0; s < 4; s++) { const f = 0.3 + s * 0.17, bx = cx + (ex - cx) * f, by = cy + (ey - cy) * f, b = a + (r() < .5 ? 1 : -1) * (0.5 + r() * 0.5); g.beginPath(); g.moveTo(bx, by); g.lineTo(bx + Math.cos(b) * 60, by + Math.sin(b) * 60); g.stroke(); } }
-      for (let k = 0; k < 2600; k++) {
-        const a = r() * TAU, d = Math.pow(r(), 0.85) * 205, x = cx + Math.cos(a) * d, y = cy + Math.sin(a) * d, v = 140 + r() * 115;
-        g.save(); g.translate(x, y); g.rotate(r() * TAU); g.fillStyle = `rgb(${v * 0.96 | 0},${v | 0},${v * 0.86 | 0})`;
-        g.beginPath(); g.ellipse(0, 0, 4 + r() * 3.5, 1.8 + r() * 1.6, 0, 0, TAU); g.fill(); g.restore();
-      } }
-  });
-  tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping;
-  const m = std({ map: tex, vertexColors: true, alphaTest: 0.5, side: THREE.DoubleSide, roughness: 0.9 }, 'leaf',
-    // Shrunk textures average the leaf edges away and distant crowns go see-through: re-sharpen the cut-out to a
-    // one-pixel edge at every distance so crowns stay dense (Golus, 2017). Not alpha-to-coverage: the finishing pass
-    // reads each pixel's alpha as its sky-light share.
-    `diffuseColor.a = clamp((diffuseColor.a - .45) / max(fwidth(diffuseColor.a), 1e-4) + .5, 0., 1.);
-     // Light through leaves: a sunlit crown seen against the sun glows yellow-green at its edges.
-     vec3 Vd = normalize(cameraPosition - vWorld); diffuseColor.rgb *= 1. + .55 * pow(max(dot(-Vd, uSunDir), 0.), 4.) * (1. - uFlood) * vec3(1.1, 1.15, .6);`);
-  const before = m.onBeforeCompile;   // double-sided cards keep the crown's own normal on both faces, or back faces go dark
-  m.onBeforeCompile = sh => { before(sh); sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_begin>', THREE.ShaderChunk.normal_fragment_begin.replace(/normal\s*=\s*normal\s*\*\s*faceDirection;/g, '').replace(/normal\s*\*=\s*faceDirection;/g, '')); };
-  m.userData.depth = new THREE.MeshDepthMaterial({ depthPacking: THREE.BasicDepthPacking, map: tex, alphaTest: 0.45 });   // leaf-shaped shadows, not squares
   return m;
 }
 let trackGroup = null, revealMeshes = [], gantryLights = [], lineMesh = null;
@@ -7210,7 +7250,7 @@ function fanAtlas(standing, seated) {
     }
   }
   bake();
-  texLoader.load('textures/supporters.webp', tex => {
+  loadMap('textures/supporters.webp', tex => {
     tex.colorSpace = THREE.SRGBColorSpace;
     fanFaces.tFaces.value = tex;
     fanFaces.uFaces.value = 1;
@@ -7330,7 +7370,7 @@ const NEAR = { key: 'imp_jac', R: 60, MAX: 64, u: { value: new THREE.Vector4() }
   const f16 = (buffer, offset, count) => typeof Float16Array === 'function'
     ? new Float32Array(new Float16Array(buffer, offset, count))
     : Float32Array.from(new Uint16Array(buffer, offset, count), THREE.DataUtils.fromHalfFloat);
-  const tex = (f, srgb = true) => { const t = texLoader.load(`textures/${f}.webp`); if (srgb) t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; t.wrapS = t.wrapT = THREE.RepeatWrapping; return t; };
+  const tex = (f, srgb = true) => { const t = loadMap(`textures/${f}.webp`); if (srgb) t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; t.wrapS = t.wrapT = THREE.RepeatWrapping; return t; };
   // Leaf cards keep the crown's outward normal on both faces: three flips it for a card seen from behind, so half the
   // leaves faced away from the sun and the shady side of every crown went near black. And no shine: as on the impostors,
   // a canopy is thousands of tiny leaves, not one glossy card.
@@ -7438,7 +7478,8 @@ const enamel = (() => {
 // it. The hull takes the instance colour (mostly white, some navy); the decks stay white with vertex colours, as a
 // navy-hulled yacht's do. small: a 15 m motor yacht, two decks; big: a 70 m superyacht, four decks and a radar mast
 // (Monaco's quays in race week: 100-odd yachts over 24 m, the biggest 100-135 m: YachtBuyer 2026, ESPN).
-const YACHT = (() => {
+let fleet;
+function buildYachts() {
   const {paint, join} = enamel;
   const side = (pts, w) => new THREE.ExtrudeGeometry(new THREE.Shape(pts.map(([x, y]) => new THREE.Vector2(x, y))), { depth: w, bevelEnabled: false }).translate(0, 0, -w / 2);
   // The hull, lofted from stations as a naval architect draws it: half-beam from a flat transom to a fine bow, the sheer
@@ -7602,7 +7643,7 @@ const YACHT = (() => {
       for (const x of [-3.2, 3.2]) P.push(paint(bx(0.16, 0.6, 0.12, x, 0.72 + 0.32, 0), 0xffffff));
       P.push(paint(bx(0.9, 0.5, 1, -0.4, 0.72 + 0.1, 0), 0xffffff));
       return { hull, sup: join(P), Lr: L }; })() };
-})();
+}
 // Small repeated models use one vertex-coloured mesh per shape. The
 // instance supplies its paint, the vertices supply trim and recesses.
 function sceneryKit() {
@@ -8088,7 +8129,6 @@ const PROP = {
     g.computeVertexNormals(); return g;
   })(),
 };
-for (const t in YACHT) { PROP['yh_' + t] = YACHT[t].hull; PROP['ys_' + t] = YACHT[t].sup; }
 const FIELD_COLS = [0xb8a568, 0xc2b585, 0xb8a568, 0xc9bd5a, 0x7d6a55, 0x86725c, 0x7f9a55, 0x6f8f50, 0x6f8f50, 0xa3a77a, 0xb0a07a, 0x88a060];   // wheat, barley, wheat, rapeseed, ploughed x2, young crop, pasture x2, hay, stubble, grass ley
 // Venues: every circuit is built in one of five settings, each from what the famous circuits of that kind share.
 // fields: farm colours close in (none: open ground); wood: share of those fields that are woods (cone: conifers);
@@ -8161,7 +8201,7 @@ const FAC_SCAN = { tFacA: { value: null }, tFacN: { value: null }, uFacScan: { v
 LAZY.riviera = () => {
   pineCrowns.value=pineCover();
   for (const [name, slot] of [['rock_face_03', cliffScan], ['roof_tiles', roofScan]]) {
-    texLoader.load('textures/' + name + '.webp', tex => {
+    loadMap('textures/' + name + '.webp', tex => {
       tex.colorSpace = THREE.SRGBColorSpace;
       tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
       tex.anisotropy = 4;
@@ -8577,7 +8617,7 @@ function hangPrints(items, material, group) {
 // number in the high part of U, with 128 repeats to either side of zero.
 function landmarkMaterial() {
   if (location.protocol==='file:') return std({vertexColors:true,roughness:.76});
-  const map=texLoader.load('textures/landmarks.webp');
+  const map=loadMap('textures/landmarks.webp');
   map.anisotropy=4;
   const mat=std({map,vertexColors:true},'landmark'), light=mat.onBeforeCompile;
   mat.onBeforeCompile=sh=>{
@@ -8666,7 +8706,6 @@ function sceneryMats() {
     door: faceScan(std({ color: 0xffffff, roughness: 0.5, metalness: 0.3 }, 'door', DOOR_GLSL), 'painted_metal_shutter', 2, { bump: 0.9, shine: 0.5 }),
     glaze: std({ color: 0x18202a, roughness: 0.05, metalness: 0.2, envMapIntensity: 1.4 }, 'glaze', GLAZE_GLSL, 'roughnessFactor = mix(roughnessFactor, .5, frameM);'),
     steel: std({ color: 0xffffff, roughness: 0.5, metalness: 0.5 }, 'steel', STEEL_GLSL, 'roughnessFactor = clamp(roughnessFactor + (steelM - .5) * .4, .2, 1.);'),
-    leaf: mats.leaf,
     ads: (m => { const b = m.onBeforeCompile; m.onBeforeCompile = sh => { b(sh); sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n' + ADS_NORMAL); }; return m; })(std({ map: ads, roughness: 0.55 }, 'ads', ADS_GLSL + boardGLSL(32))),
     back: std({ color: 0xffffff, roughness: 0.5, metalness: 0.5 }, 'steel', STEEL_GLSL, 'roughnessFactor = clamp(roughnessFactor + (steelM - .5) * .4, .2, 1.);'),   // the guardrail's galvanised back
     // Blended, not alpha-tested: filtered wires fade to a haze with distance, as real chain-link does, instead of
@@ -9840,6 +9879,7 @@ function* trackFurniture(T,L,g,M,{V,boundary,bars,at,yawAt,inTun,free,offBuilt,o
 function* buildScenery(T, details) {   // yields between its biggest parts: a frame each (landSteps)
   const M = sceneryMats(), V = venueMap(T), VN = VENUES[T.venue], hw = W / 2, r = rng(T.M * 131 + 17), r0 = r, rm = rng(T.M * 131 + 89), g = new THREE.Group(), s0 = T.solid.length;   // solids from here on stand on the ground: lifted onto it at the end
   const L = { ibeam: [], arm: [], fan: [], fanSit: [], crew: [], paint: [], door: [], glaze: [], steel: [], hip: [], car: [], modules: [], tent: [], lump: [], pine: [], broad: [], palm: [], cone: [], tower: [], arc: [], stair: [], town: [], block: [], lamp: [], jet: [], walk: [], iron: [], bird: [], modern: [], pool: [], basin: [], disc: [], dome: [] };
+  const YACHT = VN.sea ? (fleet ??= buildYachts()) : {};
   for (const t in YACHT) L['yh_' + t] = [], L['ys_' + t] = [];
   const wi = i => (i % T.M + T.M) % T.M, yawAt = i => -Math.atan2(T.TZ[i], T.TX[i]);
   const at = (i, along, off) => [T.X[i] + T.TX[i] * along + T.NX[i] * off, T.Z[i] + T.TZ[i] * along + T.NZ[i] * off];
@@ -10500,6 +10540,7 @@ function* buildScenery(T, details) {   // yields between its biggest parts: a fr
       withSvc(); }
     if (T.regravel) { mkBars().forEach((nb, s) => Object.assign(bars[s], nb));   // a trap narrowed: its barrier moves in with it, to where the ground is still level (it stood at the old line, past a drop)
       const now = dip(); let left = 0; for (let i = 0; i < T.M; i++) if ((T.span[i] === 1) === (was.span[i] === 1) && [0, 1].some(k => now[2 * i + k] > 0.6 && now[2 * i + k] > was.dip[2 * i + k] + 0.3)) left++; T.shelfFit[3] = left; } }   // and what is left dug away is counted inside the barrier as it now stands
+  yield;
   // Service lanes and turning pads share their edge vertices with a bank,
   // including the short ends by the boom gates.
   {
@@ -10547,6 +10588,7 @@ function* buildScenery(T, details) {   // yields between its biggest parts: a fr
     if (pos.length) details.add(new THREE.Mesh(geoFrom(pos), mats.tarmac));
     addTurf(T, details, turf);
   }
+  yield;
   // Floodlight poles (FLOOD), for night: 16 m tall every 64 m each side, staggered so one stands every 32 m, as along
   // Losail's lap, behind the debris fence with a bank of lamps on top leaning out over the track. Wherever that leaves
   // a stretch with no lamp within 36 m (no barrier there: a bridge, the pits, another part of the lap close by), a
@@ -10621,6 +10663,7 @@ function* buildScenery(T, details) {   // yields between its biggest parts: a fr
       mark(i); } }
   // Keep pole positions for wet-road glints before the tunnel fixtures join the list.
   T.roadLamps = lamps.slice();
+  yield;
   // Recheck the final wall, after the shelf and pit lane have moved it.
   // The thresholds select game props, not safety ratings. Spread a strike
   // across the neighbouring modules rather than protecting one sample.
@@ -10706,7 +10749,9 @@ function* buildScenery(T, details) {   // yields between its biggest parts: a fr
   // before the pit entry and the pit lane's speed limit at its line (80 km/h: F1 Sporting Regulations). They face the
   // cars coming, stand behind the barrier, and are drawn as one mesh from one sheet of labels.
   const infoBoard = (i, along, off, y, w, h, text, cap, kind) => { info.push({ i, along, off, y, w, h, text, cap, kind }); box(i, along + 0.06, off, 0, 0.07, y + h * 0.5, 0.07, 0x9aa0a6, 'steel'); };
-  bars.forEach((b, s) => { const sg = s ? 1 : -1, off = i => sg * b.o[i], back = i => sg * (b.o[i] + 0.15), ads = i => b.ok[i] && !(b.tyre(i) && b.tyre(wi(i - 1)) && b.tyre(wi(i + 1)));   // a tyre wall's end samples too, so the boards join it: a trap's end left one stretch with neither, and the barrier steps out round a trap (11 m on l-12359), so it was a gap a car fitted through
+  for (const [s, b] of bars.entries()) {
+    yield;
+    const sg = s ? 1 : -1, off = i => sg * b.o[i], back = i => sg * (b.o[i] + 0.15), ads = i => b.ok[i] && !(b.tyre(i) && b.tyre(wi(i - 1)) && b.tyre(wi(i + 1)));   // a tyre wall's end samples too, so the boards join it: a trap's end left one stretch with neither, and the barrier steps out round a trap (11 m on l-12359), so it was a gap a car fitted through
     // Choose by whole chords. Both meshes meet at the same posts even
     // where the outside rail steps back to make room for a gravel trap.
     const bare=i=>{
@@ -10796,7 +10841,7 @@ function* buildScenery(T, details) {   // yields between its biggest parts: a fr
         T.solid.push(hitCircle(x,z,.09,0,.63));
       }
     }
-  });
+  }
   yield;
   if(recoveryPaving.length) details.add(new THREE.Mesh(geoFrom(recoveryPaving),mats.tarmac));
   addTurf(T,details,recoveryTurf);
@@ -12884,7 +12929,7 @@ function* buildScenery(T, details) {   // yields between its biggest parts: a fr
   yield;
   for (const [geo, mat, list] of [[PROP.box, M.built, L.paint], [PROP.box, M.door, L.door], [PROP.box, M.glaze, L.glaze], [PROP.box, M.steel, L.steel], [PROP.ibeam, M.steel, L.ibeam], [PROP.arm, M.steel, L.arm], [M.fanGeo, M.fan, L.fan], [M.fanGeo, M.crew, L.crew], [M.fanSitGeo, M.fanSit, tierSeats], [M.fanSitGeo, M.fanSit, L.fanSit], [M.fanGeo, M.walk, L.walk], [ROOF_GEO, M.roof, L.hip], [PROP.car, M.detail, L.car], [PROP.module, M.detail, L.modules], [PROP.tent, M.paint, L.tent], ...(IMPOSTOR.imp_shrub1 ? [] : [[PROP.lump, mats.bush, L.lump]]),
     [TREE_GEO.trunk, mats.trunk, L.palm.map((v, k) => k % 8 === 7 ? 0xffffff : v)], [PROP.palm, M.frond, L.palm],
-    ...(yield* impostorLists(L, (x, z) => offLane(x,z,4) && clearOf(x, z, edge + 4) && (!builtReach || offBuilt(x, z, 4)) ? (T.solid.push(hitCircle(x, z, 0.5, 0, 6)), true) : false, VN.hillside ? hillH : null)).map(([key, list]) => (key === NEAR.key && (nearList = list), (T.trees = T.trees || []).push(list), [M.impGeo[key], M[key], list])), ...Object.keys(YACHT).flatMap(t => [[PROP['yh_' + t], M.hull, L['yh_' + t]], [PROP['ys_' + t], M.deck, L['ys_' + t]]]), [PROP.box, M.tower, L.tower], [PROP.box, M.town, L.town], [PROP.box, M.block, L.block], [PROP.box, M.modern, L.modern], [PROP.disc, M.built, L.disc], [PROP.jet, M.steel, L.jet], [PROP.dome, M.built, L.dome]]) { if (list.length && mat.userData.want) want([mat.userData.want]); props(geo, mat, onGround(list), g, list !== tierSeats); yield; }
+    ...(yield* impostorLists(L, (x, z) => offLane(x,z,4) && clearOf(x, z, edge + 4) && (!builtReach || offBuilt(x, z, 4)) ? (T.solid.push(hitCircle(x, z, 0.5, 0, 6)), true) : false, VN.hillside ? hillH : null)).map(([key, list]) => (key === NEAR.key && (nearList = list), (T.trees = T.trees || []).push(list), [M.impGeo[key], M[key], list])), ...Object.entries(YACHT).flatMap(([t, boat]) => [[boat.hull, M.hull, L['yh_' + t]], [boat.sup, M.deck, L['ys_' + t]]]), [PROP.box, M.tower, L.tower], [PROP.box, M.town, L.town], [PROP.box, M.block, L.block], [PROP.box, M.modern, L.modern], [PROP.disc, M.built, L.disc], [PROP.jet, M.steel, L.jet], [PROP.dome, M.built, L.dome]]) { if (list.length && mat.userData.want) want([mat.userData.want]); props(geo, mat, onGround(list), g, list !== tierSeats); yield; }
   T.crowds = crowdSources(L.fan, L.fanSit, tierSeats);
   // Include the new crowns in the broadcast camera's line-of-sight test.
   if (L.palm.length) { T.palms = L.palm; (T.trees ??= []).push(T.palms); }
@@ -13239,12 +13284,17 @@ function buildBody(far, loftSection = loft) {
   P.push([new THREE.BoxGeometry(0.03, 0.06, 0.12).translate(-2.33, 0.31, 0), 'lamp']);
   return bake(P);
 }
-const carGeo = buildBody(false), distantBody = buildBody(true, (sections, around = 28) => loft(sections, Math.min(12, around), 1));
-const exteriorShell = Pod.exteriorShell(carGeo);
-// Omit only the original colour draw. Leave the caster and baked indices alone.
-const visorShell = Pod.hidePost ? Pod.optics.shell(carGeo) : carGeo.geo;
-// Distant cars draw the titanium trim later. Match the paint by name at both distances.
-for (const group of distantBody.geo.groups) group.materialIndex = carGeo.keys.indexOf(distantBody.keys[group.materialIndex]);
+let carGeo, distantBody, exteriorShell, visorShell;
+function* carBodies() {
+  carGeo = buildBody(false);
+  exteriorShell = Pod.exteriorShell(carGeo);
+  // Omit only the original color draw. Leave the caster and baked indices alone.
+  visorShell = Pod.hidePost ? Pod.optics.shell(carGeo) : carGeo.geo;
+  yield;
+  distantBody = buildBody(true, (sections, around = 28) => loft(sections, Math.min(12, around), 1));
+  // Distant cars draw the titanium trim later. Match the paint by name at both distances.
+  for (const group of distantBody.geo.groups) group.materialIndex = carGeo.keys.indexOf(distantBody.keys[group.materialIndex]);
+}
 // The driver's helmet: a real modelled F1 helmet's shape (lib/helmet.js, credited there and in the README), painted by
 // helmPaint. Hand-built shells, however carefully traced from photos, read as a ball or a pod; this one has the real
 // lid's lines: the visor and its ears on chrome pivots, the clear chin guard and crown vents, the rear spoiler.
@@ -13252,7 +13302,7 @@ for (const group of distantBody.geo.groups) group.materialIndex = carGeo.keys.in
 const HEAD = { x: .267, y: .67, lean: 0.004, nod: 0.003, look: 0.5 };   // neck pivot (m); lean, nod: rad per m/s²; look: share of steering angle
 const HELM = { c: 0.1 };   // shell centre above the neck pivot (m): the paint is laid out by direction from it
 const helmetGeo = (() => {
-  const M = HELMET_MESH, raw = Uint8Array.from(atob(M.data), ch => ch.charCodeAt(0)).buffer, n = M.verts;
+  const M = HELMET_MESH, raw = driverBytes(M.data).buffer, n = M.verts;
   const q = new Uint16Array(raw, 0, n * 3), nb = new Int8Array(raw, n * 6, n * 3), idx = new Uint16Array(raw.slice(n * 9));   // the indices may start on an odd byte: copied
   const pos = new Float32Array(n * 3), nor = new Float32Array(n * 3);
   for (let i = 0; i < n * 3; i++) { pos[i] = M.box[i % 3] + q[i] / 65535 * M.box[3 + i % 3]; nor[i] = nb[i] / 127; }
@@ -13627,12 +13677,32 @@ function updateProbe() {
 // faces, as three.js does by default, the floor cast nothing and the shadow under the car was a hollow outline.
 const carMat = m => { CAR_ENV.mats.add(m); m.shadowSide = THREE.DoubleSide; return m; };
 const carStd = (o, wheel) => carMat(lit(new THREE.MeshStandardMaterial({ roughness: 0.85, envMap: CAR_ENV.tex, ...o }), wheel ? 'wheel' : 'car', null, wheel ? 2 : 1));
-const SIDEWALL = COMPOUND.map((_, k) => (nativeMode ? [0] : [0, 0.04, 0.15, 1]).map(b => sidewallTex(k, b))), TREAD = COMPOUND.map((_, k) => treadTex(k));   // per compound: sharp, then smeared by more of a turn as the wheel spins faster
-const carMats = { dark: carStd({ color: 0x08090a, roughness: 0.9 }), ti: carStd({ color: 0x8e9297, roughness: 0.32, metalness: 1 }),   // ti: titanium and steel, the hubs and driveshafts
+// The opening only draws the landscape and band. Use the time while the
+// graphics compile to build the car once, letting input through between parts.
+function nextTask() {
+  // WebKit can run several timers before it draws the band again.
+  if (LOW && phase === 'dropping') return new Promise(resolve => requestAnimationFrame(() => setTimeout(resolve, 0)));
+  return window.scheduler?.yield?.() ?? new Promise(resolve => setTimeout(resolve, 0));
+}
+const SIDEWALL = [], TREAD = [];
+let carMats;
+async function prepareCar() {
+  await nextTask();
+  for (const _ of carBodies()) await nextTask();
+  for (let k = 0; k < COMPOUND.length; k++) {
+    await nextTask();
+    SIDEWALL[k] = (nativeMode ? [0] : [0, 0.04, 0.15, 1]).map(b => sidewallTex(k, b));
+    await nextTask();
+    TREAD[k] = treadTex(k);
+  }
+  // Paint the signs after the fonts arrive, before the road needs them.
+  if (nativeMode) document.fonts.ready.then(sceneryMats);
+  carMats = { dark: carStd({ color: 0x08090a, roughness: 0.9 }), ti: carStd({ color: 0x8e9297, roughness: 0.32, metalness: 1 }),   // titanium and steel, the hubs and driveshafts
   tyre: carStd({ color: 0xc2cedc, map: TREAD[0].map, roughnessMap: TREAD[0].data, bumpMap: TREAD[0].data, bumpScale: 0.055, roughness: 1, envMapIntensity: 1.05 }, true), sidewall: carStd({ map: SIDEWALL[0][0], roughness: 0.55, envMapIntensity: 0.5 }, true),
   rim: carStd({ color: 0x9a9fa5, roughness: 0.3, metalness: 0.9 }, true),
   mirror: carStd({ color: 0xc8ccd0, roughness: 0.04, metalness: 1, envMapIntensity: 1.2 }),   // mirror glass shows the sky
   chrome: carStd({ color: 0xe2e5e8, roughness: 0.12, metalness: 1 }), clear: carStd({ color: 0xe8eef2, roughness: 0.04, transparent: true, opacity: 0.3, depthWrite: false }) };
+}
 // A car keeps its number, sponsors and paint in every camera and renderer.
 // The first ten colours belong to the teams. Four more come from the band.
 const LIVERY = (() => {
@@ -14321,8 +14391,11 @@ const helmShell = (team, U, visor, irid) => carMat(helmPaint(lit(new THREE.MeshP
   ...irid && { iridescence: 1, iridescenceIOR: 1.8, iridescenceThicknessRange: [250, 650] } }), 'helm', null, 1), U, visor));
 function paintOf(color) { return LIVERY.team(LIVERY.index(color)).uBase.value; }
 // The driver stays in the seat. The gloves and controls turn with the wheel.
-function steeringRig(mode) {
-  const {wheel,fingers,strip,selector,thumbwheel,update}=wheelHardware(THREE);
+function steeringRig(mode, hardware = wheelHardware(THREE)) {
+  return finishAssembly(steeringSteps(mode, hardware));
+}
+function* steeringSteps(mode, hardware) {
+  const {wheel,fingers,strip,selector,thumbwheel,update}=hardware;
   const pulls=wheel.userData.pulls;
   const {palms,contact,pose:moveHands}=fitDriver(THREE,mode);
   // The upper ear and the shift blade now pivot together.
@@ -14339,6 +14412,7 @@ function steeringRig(mode) {
       m.material.opacity=.18;
     });
   }
+  yield;
   const {arms,pose:moveArms,fabric,body,hood}=scanDriver(THREE,wheel,HEAD);
   wheel.userData.arms=arms;
   wheel.userData.legs=body;
@@ -14479,6 +14553,7 @@ function steeringRig(mode) {
       pose(reach,lag,squeeze,roll,cloth,c);
     }
   };
+  yield;
   pose(0,0,0);
   return wheel;
 }
@@ -16004,7 +16079,7 @@ let kbSteer = 0, device = isTouch ? 'touch' : 'keys', padStyle = 'xbox';
 const driveKey = /^(Arrow(Left|Right|Up|Down)|Key[WASD]|Space|Shift(Left|Right)|Backspace)$/;
 // Knockout goes straight from the driving tip to the start lights.
 // A key held through the drop won't send another initial keydown.
-const drivingPhase = () => phaseIs('racing', 'countdown', 'flyin') || (phaseIs('dropping', 'reveal') && prep.format === 'knockout');
+const drivingPhase = () => phaseIs('racing', 'countdown', 'flyin') || (phaseIs('dropping', 'reveal', 'grid') && prep.format === 'knockout');
 addEventListener('keydown', e => {
   if (e.target.closest && e.target.closest('button') && (e.key === 'Enter' || e.key === ' ')) return;
   const driving = drivingPhase();
@@ -18424,7 +18499,7 @@ function workerAudio(ac, master, failed) {
   const fill = () => {
     // Building the grid can occupy the main thread for a few frames.
     // Buffer extra sound before the fly-in and shed it before driving.
-    const build = phaseIs('track', 'reveal', 'flyin') || (phase === 'countdown' && phaseT < 0.4);
+    const build = phaseIs('track', 'reveal', 'grid', 'flyin') || (phase === 'countdown' && phaseT < 0.4);
     const depth = build ? 10 : phase === 'dropping' ? 7 : 3;
     while (queued < depth) { thread.postMessage(frames); queued++; }
   };
@@ -18892,7 +18967,8 @@ function updateAudio(active) {
 }
 
 // ---------- Game state ----------
-// One named stage owns everything: pick -> dropping -> reveal -> track -> flyin -> countdown -> racing (<-> paused) -> results (a race ends when you take the flag) (<-> replay)
+// pick -> dropping -> reveal -> track -> [grid] -> flyin -> countdown -> racing (<-> paused) -> results (<-> replay)
+// Only enter grid if the player starts before the cockpit arrives.
 let phase = 'pick', phaseT = 0;
 const phaseIs = (...p) => p.includes(phase);
 let sizeKey = 'm', seed = 0, band = null, prep = null, track = null, car = null, carMesh = null, race = null;
@@ -18946,7 +19022,10 @@ function setPhase(p) {
   if (p === 'pick') { gov.hz = 60; if (audio) updateAudio(false); }
   if (p === 'racing') { gov.mirrorUntil=0; gov.mode = 'free'; gov.hold = gov.calm = gov.cpu = gov.lag = gov.dts.length = 0; gov.wait = 15000; gov.step = 'hold'; }   // what the governor concluded on the grid (a still picture, the sky-light bake running) says nothing about the race
   for (const [k, sel] of Object.entries(cards)) $(sel).hidden = k !== p;
-  if (p === 'reveal' && (blind || !steering)) $('#dropCard').hidden = false;
+  if ((p === 'grid' || p === 'dropping') && !blind)
+    $('#dropMode').textContent = prep.format === 'knockout' ? 'Knockout · 8 drivers' : 'Standard race · 8 drivers';
+  if (p === 'grid' || (p === 'reveal' && blind)) $('#dropCard').hidden = false;
+  if (p === 'grid') $('#dropStatus').textContent = $('#startup span').textContent;
   $('#map').hidden = blind;
   // Give the camera the final size of the instruments during the fly-in.
   const measure = isTouch && p === 'flyin';
@@ -18988,7 +19067,12 @@ function startBuilder() {
       landGeo.toString(), pierMesh.toString(), chevrons.toString(), mergeGeos.toString(), ...pick(/^const (hitCircle|hitBox) =/), ...pick(/^const (MU|CP|BRAKE|AI|brakeAccel) =/), 'builderMain();'];
     BUILDER = new Worker(URL.createObjectURL(new Blob([code.join('\n')], { type: 'application/javascript' })));
     BUILDER.onmessage = ({ data: m }) => { const b = [prep, ahead].find(b => b && b.id === m.id); if (!b) return;   // not a band that was left behind
-      if (m.terrain) { b.terrain = m.terrain; return; }
+      if (m.terrain) {
+        const { land, ...details } = m.terrain;
+        b.ground = unpackGeometry(land);
+        b.terrain = details;
+        return;
+      }
       if (m.grade) { b.grade = m.grade; return; }
       if (m.T) { m.T.land = b.B.land; trackFns(m.T); } else m.B.land = makeLand(m.B.seed, m.B.n);
       buildPart(b, m); };
@@ -19077,7 +19161,6 @@ function drop(format = 'free') {
     document.fonts.ready.then(() => { if (prep === current) renderer.prepareGate(); });
   }
   $('#dropCard').classList.toggle('mystery', format === 'blind');
-  $('#dropMode').textContent = format === 'knockout' ? 'Knockout · 8 drivers' : 'Standard race · 8 drivers';
   const keys = device === 'keys' && !isTouch;
   $('#dropTip').innerHTML = (keys ? '<b>↑</b> Gas &nbsp; <b>← →</b> Steer &nbsp; <b>↓</b> Brake<br>' : '') +
     (showLine ? 'Ease off the gas on <b class="lift">yellow</b>. Brake on <b class="brake">red</b>.' : 'Brake before the corner. Accelerate on the way out.');
@@ -19163,30 +19246,35 @@ function* stageGeometry(group, T) {
   }
   if (bytes) upload();
 }
+function startReveal() {
+  showLand(prep.ground, null);
+  LAND_U.uGrade.value = 0;
+  setPhase('reveal');
+}
 function* landSteps(prep) {
   while (prep.step !== 'built') yield stepBuild(prep) ? undefined : LAND_WAIT;   // the maths first: the builder's, or here in slices
   const T = prep.T; T.stage = [];
   loadSky(skyAt(TOD.name,T.venue).pano);
   yield;
   if (nativeMode) {
+    while (!carMats) yield LAND_WAIT;
     for (const w of [CARDIM.tyreF, CARDIM.tyreR]) for (const key of [w, -w]) {
       if (!wheelGeo.has(key)) { makeWheelGeo(w, key < 0); yield; }
     }
     prep.player = makeCar(T.color); yield;
   }
+  // The twist only needs the final band pose and the road centerline.
+  snapFrom(prep.B, T); yield;
   const g = yield* buildTrackMeshes(T); yield;
   g.userData.sceneryTime = 0;
   if (nativeMode) yield* renderer.precompile(prep.player, true);
-  const land = prep.terrain ? unpackGeometry(prep.terrain.land) : yield* landGeo(prep.B.land, T);
-  prep.terrain = null; land.computeBoundingBox(); yield;
-  // The builder has the settled pose even while the player sees the band fall.
-  // Prepare the twist and the wet or dry lap without touching the visible scene.
-  snapFrom(prep.B, T); yield;
+  if (!prep.ground) prep.ground = yield* landGeo(prep.B.land, T);
+  prep.terrain = null; prep.ground.computeBoundingBox(); yield;
   const forecast = weather;
   wxInit(T, forecast, seed); yield;
   const limit = planLap(T); yield;
-  // Queue every WebGPU layout within the normal frame budget. WebGL uploads
-  // stay one batch per frame and can continue during the reveal.
+  // Finish the WebGPU layouts before displaying the venue. WebGL can
+  // continue uploading one batch per frame until the road appears.
   const buffers = stageGeometry(g, T);
   if (nativeMode) yield* buffers;
   else buffers.next();
@@ -19200,7 +19288,8 @@ function* landSteps(prep) {
   if (TOD.t!==skyAt(TOD.name,T.venue)) setTimeOfDay(TOD.name,true);
   else nightShadows();
   dsLight();
-  showLand(land, null); bakeSkyLight(track, true); LAND_U.uGrade.value = 0;   // graded as the circuit appears (reveal)
+  if (phase !== 'reveal') startReveal();
+  bakeSkyLight(track, true);
   { const gg = track.gg, t = new THREE.DataTexture(gg.H, gg.nx, gg.nz, THREE.RedFormat, THREE.FloatType); t.needsUpdate = true; GROUND.tHgt.value.dispose(); GROUND.tHgt.value = t; GROUND.uHgtWin.value.set(gg.x0, gg.z0, gg.c, gg.nx); }
   trackGroup.userData.details.visible = trackGroup.userData.scenery.visible = false;
   for (const m of revealMeshes) m.visible = false;
@@ -19216,7 +19305,6 @@ function* landSteps(prep) {
   $('#trackCode').textContent = linkOf();
   $('#trackKind').textContent = (featuredNow() ? 'Featured · ' + featuredNow().title : 'Your circuit') + ' · ' + VENUES[track.venue].name;
   drawMinimapBase();
-  setPhase('reveal');
 }
 function clearRivals() {
   if (!race) return;
@@ -19230,6 +19318,7 @@ function showRaceLap(number) {
   $('#hudLap').replaceChildren(label, ' ' + number + ' ', total);
 }
 function startRace() {
+  if (!steering) return setPhase('grid');
   initAudio(); clearRivals(); LIVERY.ensure();
   car = newCarState(track, gearbox);
   carAcc = 0;
@@ -20371,7 +20460,7 @@ const spray = (() => {
   g.instanceCount = 0;
   g.setAttribute('inst', new THREE.InstancedBufferAttribute(new Float32Array(SPRAY.n * 4), 4)); g.setAttribute('alpha', new THREE.InstancedBufferAttribute(new Float32Array(SPRAY.n*2), 2));
   const m = new THREE.ShaderMaterial({
-    uniforms: { ...OVER, ...FLOOD.u, uFlood: TOD.u.uFlood, uSunDir:TOD.u.uSunDir, tWake: { value: wakeTexture() } },
+    uniforms: { ...OVER, ...FLOOD.u, uFlood: TOD.u.uFlood, uSunDir:TOD.u.uSunDir, tWake: { value: nativeMode ? null : wakeTexture() } },
     vertexShader: WX_LIGHT + `uniform vec3 uSunDir; attribute vec4 inst; attribute vec2 alpha;
       varying vec3 vWake;
       varying float vA, vW; varying vec2 vQ; varying vec3 vMist;
@@ -21028,29 +21117,42 @@ function frame(now) {
       else if (band.t > 0.6 && prevTime <= 0.6) $('#dropStatus').textContent = 'Settling…';
       const c = bandCenter(band, true); overview.x += (c.x - overview.x) * dt; overview.z += (c.z - overview.z) * dt; overview.ext += (c.ext - overview.ext) * dt; overview.y += (c.y - overview.y) * Math.min(1, dt * 4); overview.span += (c.span - overview.span) * Math.min(1, dt * 4);
       applyPose(overviewPose(dt), camSnap ? 1 : follow(dt, 5)); camSnap = false;
-      if (!firstDrop) stepLand(band.settled ? LAND_MS.landed : clamp(rawDt * .25, 4, 12));   // the last step moves on to the reveal
+      // On phones, let the band flatten on the finished ground while the
+      // stands and trees are still being built. Reduced motion skips this move.
+      if (LOW && !reducedMotion && band.settled && prep.ground) startReveal();
+      if (!firstDrop) stepLand(band.settled ? LAND_MS.landed : clamp(rawDt * .25, 4, 12));
       break;
     }
     case 'reveal': {
       // One move, 1.4 s: the band pulls taut and lies down flat as the road (0.8 s) while its hill eases into the graded one; its latex fades into the tarmac now
       // under it while the venue rises around it and its sand or sea floods in. Reduced motion: a 0.3 s crossfade.
       const [lay, f0, f1, r0, r1] = reducedMotion ? [0, 0, 0.3, 0, 0.3] : [0.8, 0.7, 1.1, 0.8, 1.4];
-      const t = phaseT, fade = smooth(f0, f1, t), rise = smooth(r0, r1, t), ud = trackGroup.userData;
+      if (!trackGroup) {
+        stepLand(LAND_MS.landed);
+        if (!trackGroup) phaseT = Math.min(phaseT, f0);   // keep the band opaque until the road is ready
+      }
+      const t = phaseT, fade = smooth(f0, f1, t), rise = smooth(r0, r1, t);
       if (!nativeMode && t < r0) prep.buffers?.next();
       else prep.buffers = null;
-      if (lay && t - dt < lay) snapBand(track, Math.min(1, t / lay));   // stops once it has drawn u = 1
+      if (lay && t - dt < lay) snapBand(prep.T, Math.min(1, t / lay));   // stops once it has drawn u = 1
       bandMat.opacity = 1 - fade; LAND_U.uGrade.value = smooth(0, f1, t); bandMesh.visible = fade < 0.99; bandMesh.castShadow = fade < 0.5;
-      for (const m of revealMeshes) m.visible = t >= f0;
-      ud.details.visible = t >= r0;
-      venueGround(track, rise);
+      if (trackGroup) {
+        for (const m of revealMeshes) m.visible = t >= f0;
+        trackGroup.userData.details.visible = t >= r0;
+        venueGround(track, rise);
+      }
       applyPose(overviewPose(dt), follow(dt));
-      // The circuit can unfold while the cockpit finishes loading.
-      if (t >= r1 && steering) {
+      // Race setup and a new drop only need the circuit.
+      if (t >= r1) {
         if (prep.format === 'free') setPhase('track'); else startRace();
       }
       break;
     }
-    case 'track': applyPose(overviewPose(dt), follow(dt)); break;
+    case 'grid':
+    case 'track':
+      applyPose(overviewPose(dt), follow(dt));
+      if (phase === 'grid' && steering) startRace();
+      break;
     case 'flyin': {
       revGrid(race, dt, 0); placeCars();
       const t = Math.min(1, phaseT / 2.6), k = ease(t), to = chasePose(dt, true);
@@ -21924,30 +22026,46 @@ function startFrames(){
   else focusCard('pick');
   requestAnimationFrame(frame);
 }
-driverFiles.then(() => {
-  steering = steeringRig(handMode);
+if (nativeMode) {
+  renderer.ready=graphics.then(()=>initNativeScene(renderer,()=>stepLand(LAND_MS.idle))).then(startFrames);
+  renderer.ready.catch(rendererStartError);
+} else startFrames();
+const carReady = nativeMode ? graphics.then(prepareCar) : prepareCar();
+async function prepareAssembly(parts) {
+  let step;
+  do { await nextTask(); step = parts.next(); } while (!step.done);
+  return step.value;
+}
+// Build the wheel while the much larger driver model is in flight.
+Promise.all([hardwareFiles, carReady]).then(async () => {
+  const instruments = await prepareAssembly(instrumentSteps(THREE));
+  await nextTask();
+  const hardware = wheelHardware(THREE, instruments);
+  await driverFiles;
+  steering = await prepareAssembly(steeringSteps(handMode, hardware));
   renderer.prepareCockpit?.();
 }).catch(error => {
   console.error(error);
   setPhase('pick');
   startupError();
 });
-if (nativeMode) {
-  renderer.ready=graphics.then(()=>initNativeScene(renderer,()=>stepLand(LAND_MS.idle))).then(startFrames);
-  renderer.ready.catch(rendererStartError);
-} else startFrames();
 // Compile one material per frame, in the same linear target as the game. Compiling for the
 // screen makes different programs, and a warm-up draw also advances the visible frame's history.
-if (!nativeMode) Promise.all([document.fonts.ready, NEAR.ready]).then(() => {
+if (!nativeMode) Promise.all([document.fonts.ready, NEAR.ready, carReady]).then(() => {
   const M = sceneryMats(), queue = [GRASS.mesh];
   const tile = new THREE.InstancedMesh(PROP.box, SKYV.peel, 1);
   tile.setColorAt(0, _hc);
+  // The first view is from high above the stands. It draws the distant
+  // crowd and its shadow, even though the track was built with 3D fans.
+  const stands = new THREE.InstancedMesh(M.card, M.fan.crowd.far, 1);
+  stands.setColorAt(0, _hc);
+  queue.unshift(stands);
   queue.push(SKYV.unwrap._mesh, SKYV.gather._mesh, tile, new THREE.Mesh(PROP.box, SKYV.peel));
   const standalone = new Set([SKYV.unwrap.material, SKYV.gather.material, SKYV.peel]);
   for (const m of [carMats.tyre, carMats.sidewall, carMats.rim]) queue.push(new THREE.Mesh(PROP.box, m));
   for (const m of Object.values(mats)) if (m.isMaterial) queue.push(new THREE.Mesh(PROP.box, m));
   const plain = new Set([M.ads, M.back, M.fence, M.field, M.coastRock, M.hills, M.shore, M.shallows, M.water, M.armco, M.masonry, M.tiles]);
-  for (const m of Object.values(M)) if (m.isMaterial && m !== M.leaf) {
+  for (const m of Object.values(M)) if (m.isMaterial) {
     if (plain.has(m)) queue.push(new THREE.Mesh(PROP.box, m));
     else {
       const inst = new THREE.InstancedMesh(PROP.box, m, 1);
@@ -21974,11 +22092,13 @@ if (!nativeMode) Promise.all([document.fonts.ready, NEAR.ready]).then(() => {
     const depth = new THREE.MeshDepthMaterial({ depthPacking: THREE.BasicDepthPacking, side });
     queue.unshift(new THREE.Mesh(PROP.box, depth));
     if (side === THREE.BackSide) {
+      const mapped = new THREE.MeshDepthMaterial({ depthPacking: THREE.BasicDepthPacking, side, map: M.ads.map });
+      queue.unshift(new THREE.Mesh(PROP.box, mapped), new THREE.InstancedMesh(PROP.box, mapped, 1));
       const inst = new THREE.InstancedMesh(PROP.box, depth, 1);
       inst.setColorAt(0, _hc); queue.unshift(inst);
     }
   }
-  for (const m of [M.fence, M.leaf]) {
+  for (const m of [M.fence, M.armco]) {
     const depth = new THREE.MeshDepthMaterial({ depthPacking: THREE.BasicDepthPacking, side: THREE.DoubleSide, map: m.map, alphaTest: m.alphaTest });
     queue.unshift(new THREE.Mesh(PROP.box, depth));
   }

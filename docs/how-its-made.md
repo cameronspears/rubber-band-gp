@@ -1469,6 +1469,8 @@ The band sometimes stopped in midair when the game asked WebGPU to prepare the w
 
 The game now starts with the road and its painted lines. It prepares up to eight scene programs at a time and keeps the band moving between batches. The walls and roofs rise together once their programs are ready. [See the Castlebrook timings](launch.md#when-the-band-lands).
 
+On phones, the game decodes the tree images in a separate worker. When a lake or parking lot extends the map, the game can reuse the ground heights along the road. [See the M-204 drop times](launch.md#while-the-band-settles).
+
 The earlier tests below measured how long it took to build the shape of the circuit.
 
 | What we timed | Before | After |

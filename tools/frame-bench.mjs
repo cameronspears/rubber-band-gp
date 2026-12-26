@@ -4,6 +4,8 @@
 //
 // Add --drop to time a quick release and the circuit reveal instead of the race.
 // Use --drop --native for WebGPU, including the pause after the band lands.
+// Add --early to click as soon as the menu accepts input, even before the game loads.
+// Add --phone for a landscape touch screen, cold cache and 4x CPU slowdown in Chrome.
 // Use --drop --full to hold the opening at the same resolution as the full race test.
 // With --drop --profile, freeze one pose 1.3 s into the fall and time the same frame
 // with individual effects removed. Use --drop alone to measure live frame pacing.
@@ -22,11 +24,14 @@ import { launch, sleep } from './chrome.mjs';
 const args = process.argv.slice(2), URL0 = args[0] && args[0].startsWith('http') ? args.shift() : 'http://localhost:8765';
 const EXTRA = process.env.FB_EVAL ? (await import('node:fs')).readFileSync(process.env.FB_EVAL, 'utf8') : '', PROFILE = args.includes('--profile');
 const DROP = args.includes('--drop'), FULL = args.includes('--full'), NATIVE = args.includes('--native');
+const EARLY = args.includes('--early'), PHONE = args.includes('--phone');
 const minutes = Number(process.env.FB_MINUTES ?? 0);
 if (!Number.isInteger(minutes) || minutes < 0 || (minutes && (DROP || PROFILE || EXTRA))) throw Error('Use FB_MINUTES with a whole number of minutes and a normal race.');
 if (FULL && !DROP) throw Error('--full requires --drop. Race runs already measure both resolutions.');
 if (NATIVE && (!DROP || PROFILE)) throw Error('Use --native with --drop. Pass profiling requires WebGL.');
-const seeds = args.filter(a => !['--profile', '--drop', '--full', '--native'].includes(a));
+if (EARLY && (!DROP || PROFILE)) throw Error('Use --early with --drop and no profiling.');
+if (PHONE && !DROP) throw Error('Use --phone with --drop.');
+const seeds = args.filter(a => !['--profile', '--drop', '--full', '--native', '--early', '--phone'].includes(a));
 if (!seeds.length) seeds.push('m-204');
 const { send, ev, until, close } = await launch({ port: 9333, tag: 'fb-', flags: ['--window-size=1470,1010', '--no-first-run', '--no-default-browser-check', '--disable-background-timer-throttling',
   '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows', '--autoplay-policy=no-user-gesture-required', ...(process.env.FB_FLAGS || '').split(' ').filter(Boolean)],
@@ -88,6 +93,14 @@ await send('Runtime.enable');
 // A background focus change would pause the race during an unattended run.
 if (minutes) await send('Emulation.setFocusEmulationEnabled', { enabled: true });
 if (DROP) await send('Page.enable');
+if (PHONE) {
+  await send('Emulation.setDeviceMetricsOverride', { width: 844, height: 390, deviceScaleFactor: 3, mobile: true,
+    screenOrientation: { type: 'landscapePrimary', angle: 90 } });
+  await send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
+  await send('Emulation.setCPUThrottlingRate', { rate: 4 });
+  await send('Network.enable');
+  await send('Network.setCacheDisabled', { cacheDisabled: true });
+}
 // Pass costs by elimination: GPU timers can't be trusted in Chrome on Apple silicon, and a readPixels only waits for
 // work the read depends on. So time a batch of whole frames ending in a read of the screen, then again with one pass removed.
 function measurePasses(drop, quick) {
@@ -113,7 +126,12 @@ function measurePasses(drop, quick) {
   };
   const leaves = [], casters = [], inst = [], plain = [];
   if (!drop) scene.traverse(o => { if (o.isMesh && o.visible && o !== sky) (o.isInstancedMesh ? inst : plain).push(o); });
-  if (!drop) scene.traverse(o => { if (o.isMesh && [TREE_GEO.broad, TREE_GEO.pine, TREE_GEO.trunk].some(t => t.attributes.position === o.geometry.attributes.position)) leaves.push(o); if (o.isMesh && o.castShadow) casters.push(o); });
+  if (!drop) scene.traverse(o => {
+    if (!o.isMesh) return;
+    if (o.geometry.attributes.position === TREE_GEO.trunk.attributes.position ||
+        o === NEAR.wood || o === NEAR.leaf || o.material.userData?.want?.startsWith('imp_')) leaves.push(o);
+    if (o.castShadow) casters.push(o);
+  });
   // Keep the race benchmark’s best round. Report the median for the shorter drop test.
   for (let r = 0; r < rounds; r++) {
     const keys = Object.keys(V);
@@ -143,22 +161,59 @@ function measurePasses(drop, quick) {
 }
 
 // Install before navigation so the polling interval never gives the builder a head start.
-// The first callback follows the game's draw. Submission is a lower bound on display latency.
-if (DROP) await send('Page.addScriptToEvaluateOnNewDocument', { source: `
+// WebGPU already requests a completion notification after each draw. Observe
+// the same promise without adding a fence. This excludes display scanout.
+if (DROP) await send('Page.addScriptToEvaluateOnNewDocument', { source: `(() => {
+  let started, clickTime, firstGPU, lastGPU, gridGPU, worstGPU = 0;
+  function pressDrop(button) {
+    started = performance.now();
+    button.click();
+    clickTime = performance.now() - started;
+  }
+  if (${EARLY}) {
+    const watch = new MutationObserver(() => {
+      const button = document.getElementById('dropBtn');
+      if (!button?.onclick) return;
+      watch.disconnect();
+      pressDrop(button);
+    });
+    watch.observe(document, { childList: true, subtree: true });
+  }
+  if (${NATIVE} && window.GPUQueue) {
+    const done = GPUQueue.prototype.onSubmittedWorkDone;
+    GPUQueue.prototype.onSubmittedWorkDone = function () {
+      const pending = done.call(this);
+      if (started == null || !band?.t) return pending;
+      const stage = phase;
+      pending.then(() => {
+        if (gridGPU != null) return;
+        const now = performance.now();
+        firstGPU ??= now;
+        if (lastGPU) worstGPU = Math.max(worstGPU, now - lastGPU);
+        lastGPU = now;
+        if (stage === 'track') gridGPU ??= now;
+      }, () => {});
+      return pending;
+    };
+  }
   addEventListener('DOMContentLoaded', () => {
     const button = document.getElementById('dropBtn');
     if (!button) return;
     window.dropSample = new Promise((resolve, reject) => requestAnimationFrame(() => {
-      const times = { dropping: [], reveal: [] }, ready = !!prep.rec;
+      const times = { dropping: [], settling: [], reveal: [] }, ready = started == null && !!prep.rec;
       ${FULL ? 'gov.min = gov.max; if (gov.pr !== gov.max) { gov.pr = gov.max; resize(); }' : ''}
       let minWidth = post.rt.width, maxWidth = minWidth;
-      const start = performance.now();
-      button.click();
-      const handler = performance.now() - start;
-      let prev = start, stage = phase, motion, landed, reveal, frames = 0;
+      if (started == null) pressDrop(button);
+      const start = started, handler = clickTime;
+      let prev = start, stage = phase, motion, landed, reveal, cockpit, frames = 0;
       function tick() {
         const now = performance.now();
         if (now - start > 120000) return reject(Error('Drop stalled in ' + phase));
+        if (steering) cockpit ??= now;
+        if (stage === 'track') {
+          if (nativeMode && (gridGPU == null || cockpit == null)) return requestAnimationFrame(tick);
+          return resolve({ times, handler, motion, ready, minWidth, maxWidth, wait: reveal - landed, start, firstGPU, gridGPU, worstGPU, cockpit });
+        }
         ${PROFILE ? `if (band.t >= 1.3) {
           try { resolve((${measurePasses})(true, false)); } catch (e) { reject(e); }
           return;
@@ -167,18 +222,21 @@ if (DROP) await send('Page.addScriptToEvaluateOnNewDocument', { source: `
         if (nativeMode && (!renderer.frames || renderer.frames === frames)) return requestAnimationFrame(tick);
         frames = renderer.frames;
         if (motion == null && band.t > 0) motion = now - start;
+        // Include the frame that crosses into Settling and the last moving frame.
+        if (prev !== start && stage === 'dropping' && band.t > 0.6 && landed == null) times.settling.push(now - prev);
         if (band.settled) landed ??= now;
         if (phase === 'reveal') reveal ??= now;
         minWidth = Math.min(minWidth, post.rt.width);
         maxWidth = Math.max(maxWidth, post.rt.width);
-        times[stage]?.push(now - prev);
-        if (phase === 'track') return resolve({ times, handler, motion, ready, minWidth, maxWidth, wait: reveal - landed });
+        // Count the transition into the menu as the last reveal frame.
+        // Report startup separately from the pace of a moving band.
+        if (prev !== start || !${EARLY}) times[stage]?.push(now - prev);
         stage = phase; prev = now; requestAnimationFrame(tick);
       }
       requestAnimationFrame(tick);
     }));
   });
-` });
+})()` });
 for (const seed of seeds) {
   await send('Page.navigate', { url: 'about:blank' }); await sleep(300);
   // These pass timings use gl.readPixels. Native timings live in storm-drive.
@@ -194,12 +252,14 @@ for (const seed of seeds) {
       if (noisy.length) console.warn(seed, 'timings varied by over 15% in the middle three rounds', noisy.join(', '));
       continue;
     }
-    const { times, handler, motion, ready, minWidth, maxWidth, wait } = await ev('window.dropSample');
+    const { times, handler, motion, ready, minWidth, maxWidth, wait, start, firstGPU, gridGPU, worstGPU, cockpit } = await ev('window.dropSample');
     console.log(`${seed} ${FULL ? 'full' : 'live'} scene width ${minWidth}–${maxWidth} px`);
     if (FULL && minWidth !== maxWidth) throw Error('Scene width changed during a fixed-resolution drop');
     console.log(`${seed} click ${f1(handler)} ms  first moving frame submitted ${f1(motion)} ms  simulation ready at click ${ready}`);
+    if (NATIVE) console.log(`${seed} from navigation: click ${f1(start)} ms  first moving frame complete ${f1(firstGPU)} ms  setup menu ${f1(gridGPU)} ms  worst completion gap ${f1(worstGPU)} ms  extra wait for cockpit ${f1(Math.max(0, cockpit - gridGPU))} ms`);
     console.log(`${seed} band at rest before reveal ${f1(wait)} ms`);
     for (const [phase, d] of Object.entries(times)) {
+      if (!d.length) continue;
       const t = stats(d);
       console.log(`${seed} ${phase}  ${f1(t.fps)} fps  p95 ${f1(t.p95)} ms  worst ${f1(Math.max(...d))} ms  ${d.filter(x => x >= 40).length} frames >= 40 ms  ${f1(d.length / t.fps)} s`);
     }

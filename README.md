@@ -38,6 +38,8 @@ The game rendered the [4K title picture](textures/grid-storm.webp) on the starti
 
 ## What's new
 
+Try [M-204](https://cameronspears.github.io/rubber-band-gp/#m-204) on your phone. Tap **Standard race** as soon as the menu appears. The game now loads the trees in the background so the band keeps moving as it settles. [See the drop times](docs/launch.md#while-the-band-settles).
+
 Try [Valmont Circuit](https://cameronspears.github.io/rubber-band-gp/#l-44802) in **Standard race**. It had the most passes of the [12 new featured tracks](docs/how-its-made.md#featured-tracks) in our simulations. Found a track you want to race again? Select the heart to save it in **Favorites**.
 
 [Race M-204 in the rain](https://cameronspears.github.io/rubber-band-gp/?visor#m-204-storm). The halo is the protective frame around the cockpit. In **Visor**, its center post now fades so you can see the rear light of the car ahead. Press **C** to switch to **Chase**, where the post stays solid.

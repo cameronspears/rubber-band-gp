@@ -1,0 +1,7 @@
+version,run,open_to_first_drop_frame_ms,first_frame_to_landing_ms,worst_settling_gap_ms,settling_gaps_at_least_100ms,landing_to_reveal_ms,open_to_race_setup_ms
+before,1,1256,3316,191,8,0,5946
+after,1,450,2024,54,0,0,3872
+after,2,328,2010,57,0,0,3725
+before,2,563,3336,197,6,268,5551
+before,3,565,3353,195,7,0,5314
+after,3,340,2001,58,0,0,3740
