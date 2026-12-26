@@ -6,6 +6,7 @@
 // Use --drop --native for WebGPU, including the pause after the band lands.
 // Add --early to click as soon as the menu accepts input, even before the game loads.
 // Add --phone for a landscape touch screen, cold cache and 4x CPU slowdown in Chrome.
+// Use l-2339 --drop --iphone to check automatic graphics selection in portrait.
 // Use l-2339 --drop --native --phone --lost-replies to test an early freeze in portrait.
 // Use --drop --full to hold the opening at the same resolution as the full race test.
 // With --drop --profile, freeze one pose 1.3 s into the fall and time the same frame
@@ -25,16 +26,18 @@ import { launch, sleep } from './chrome.mjs';
 const args = process.argv.slice(2), URL0 = args[0] && args[0].startsWith('http') ? args.shift() : 'http://localhost:8765';
 const EXTRA = process.env.FB_EVAL ? (await import('node:fs')).readFileSync(process.env.FB_EVAL, 'utf8') : '', PROFILE = args.includes('--profile');
 const DROP = args.includes('--drop'), FULL = args.includes('--full'), NATIVE = args.includes('--native');
-const EARLY = args.includes('--early'), PHONE = args.includes('--phone');
+const IPHONE = args.includes('--iphone');
+const EARLY = args.includes('--early'), PHONE = IPHONE || args.includes('--phone');
 const LOST = args.includes('--lost-replies');
 const minutes = Number(process.env.FB_MINUTES ?? 0);
 if (!Number.isInteger(minutes) || minutes < 0 || (minutes && (DROP || PROFILE || EXTRA))) throw Error('Use FB_MINUTES with a whole number of minutes and a normal race.');
 if (FULL && !DROP) throw Error('--full requires --drop. Race runs already measure both resolutions.');
 if (NATIVE && (!DROP || PROFILE)) throw Error('Use --native with --drop. Pass profiling requires WebGL.');
 if (EARLY && (!DROP || PROFILE)) throw Error('Use --early with --drop and no profiling.');
-if (PHONE && !DROP) throw Error('Use --phone with --drop.');
+if (PHONE && !DROP) throw Error('Use --phone or --iphone with --drop.');
+if (IPHONE && NATIVE) throw Error('--iphone checks the default. Omit --native.');
 if (LOST && !(NATIVE && PHONE)) throw Error('Use --lost-replies with --drop --native --phone.');
-const seeds = args.filter(a => !['--profile', '--drop', '--full', '--native', '--early', '--phone', '--lost-replies'].includes(a));
+const seeds = args.filter(a => !['--profile', '--drop', '--full', '--native', '--early', '--phone', '--iphone', '--lost-replies'].includes(a));
 if (!seeds.length) seeds.push('m-204');
 const { send, ev, until, close } = await launch({ port: 9333, tag: 'fb-', flags: ['--window-size=1470,1010', '--no-first-run', '--no-default-browser-check', '--disable-background-timer-throttling',
   '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows', '--autoplay-policy=no-user-gesture-required', ...(process.env.FB_FLAGS || '').split(' ').filter(Boolean)],
@@ -97,8 +100,10 @@ await send('Runtime.enable');
 if (minutes) await send('Emulation.setFocusEmulationEnabled', { enabled: true });
 if (DROP) await send('Page.enable');
 if (PHONE) {
-  await send('Emulation.setDeviceMetricsOverride', { width: LOST ? 393 : 844, height: LOST ? 690 : 390, deviceScaleFactor: 3, mobile: true,
-    screenOrientation: LOST ? { type: 'portraitPrimary', angle: 0 } : { type: 'landscapePrimary', angle: 90 } });
+  const portrait = IPHONE || LOST;
+  if (IPHONE) await send('Emulation.setUserAgentOverride', { userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 26_0 like Mac OS X) AppleWebKit/605.1.15 CriOS/146.0 Mobile/15E148 Safari/604.1' });
+  await send('Emulation.setDeviceMetricsOverride', { width: portrait ? 393 : 844, height: portrait ? 690 : 390, deviceScaleFactor: 3, mobile: true,
+    screenOrientation: portrait ? { type: 'portraitPrimary', angle: 0 } : { type: 'landscapePrimary', angle: 90 } });
   await send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
   await send('Emulation.setCPUThrottlingRate', { rate: 4 });
   await send('Network.enable');
@@ -168,6 +173,13 @@ function measurePasses(drop, quick) {
 // the same promise without adding a fence. This excludes display scanout.
 if (DROP) await send('Page.addScriptToEvaluateOnNewDocument', { source: `(() => {
   let started, clickTime, firstGPU, lastGPU, gridGPU, worstGPU = 0, lost = 0, lostAt;
+  let carBuilt;
+  if (${IPHONE}) window.Worker = class extends Worker {
+    constructor(...args) {
+      super(...args);
+      this.addEventListener('message', ({data}) => { if (data?.treads) carBuilt = true; });
+    }
+  };
   function pressDrop(button) {
     started = performance.now();
     button.click();
@@ -208,6 +220,8 @@ if (DROP) await send('Page.addScriptToEvaluateOnNewDocument', { source: `(() => 
     const button = document.getElementById('dropBtn');
     if (!button) return;
     window.dropSample = new Promise((resolve, reject) => requestAnimationFrame(() => {
+      if (${IPHONE} && (nativeMode || !navigator.gpu || location.search.includes('webgl')))
+        return reject(Error('Expected iPhone to choose WebGL directly with WebGPU available'));
       const times = { dropping: [], settling: [], reveal: [] }, ready = started == null && !!prep.rec;
       ${FULL ? 'gov.min = gov.max; if (gov.pr !== gov.max) { gov.pr = gov.max; resize(); }' : ''}
       let minWidth = post.rt.width, maxWidth = minWidth;
@@ -222,6 +236,8 @@ if (DROP) await send('Page.addScriptToEvaluateOnNewDocument', { source: `(() => 
         if (steering) cockpit ??= now;
         if (stage === 'track') {
           if (${LOST} && lost !== 3) return reject(Error('Failed to exercise the graphics queue'));
+          if (${IPHONE} && cockpit == null) return requestAnimationFrame(tick);
+          if (${IPHONE} && !carBuilt) return reject(Error('Car preparation fell back to the main thread'));
           if (nativeMode && (gridGPU == null || cockpit == null)) return requestAnimationFrame(tick);
           return resolve({ times, handler, motion, ready, minWidth, maxWidth, wait: reveal - landed, start, firstGPU, gridGPU, worstGPU, cockpit });
         }
@@ -252,7 +268,7 @@ for (const seed of seeds) {
   await send('Page.navigate', { url: 'about:blank' }); await sleep(300);
   // These pass timings use gl.readPixels. Native timings live in storm-drive.
   const url = new URL(URL0);
-  url.searchParams.set(NATIVE ? 'native' : 'webgl', '1');
+  if (!IPHONE) url.searchParams.set(NATIVE ? 'native' : 'webgl', '1');
   url.hash = seed;
   await send('Page.navigate', { url: url.href });
   if (DROP) {

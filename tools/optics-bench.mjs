@@ -9,7 +9,8 @@ const {cockpitGeometry,helmetGeo,HEAD,wheelHardware,carGeo,visorGlass,visorOpeni
   read('lib/helmet.js'),read('lib/cockpit.js'),read('lib/driver.js'),read('lib/hardware.js'),
   "const location={search:''},nativeMode=false, Pod=cockpitGeometry(location.search)",
   src.grab('function visorGlass(gpu)', 'post.mat = new THREE.ShaderMaterial'),
-  src.grab('const CARDIM =','// Helmet paint, shared')
+  src.grab('const CARDIM =','// Helmet paint, shared'),
+  'for (const _ of carBodies()) {}'
 ].join('\n'),'cockpitGeometry,helmetGeo,HEAD,wheelHardware,carGeo,visorGlass,visorOpening')
 const pod=cockpitGeometry(''), o=pod.optics
 const centre=pod.eye, right=new V(0,0,1), d=new V(1,-pod.down,0).normalize()

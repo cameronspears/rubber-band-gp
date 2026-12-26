@@ -38,7 +38,7 @@ The game rendered the [4K title picture](textures/grid-storm.webp) on the starti
 
 ## What's new
 
-If the graphics processor stops replying for about 1.5 seconds during the drop, the game reloads the same band using WebGL. [See the Castlebrook tests](docs/launch.md#when-the-band-stops-moving).
+On iPhone, the game now builds the cars in the background to keep the band moving as it drops. Try [Castlebrook International](https://cameronspears.github.io/rubber-band-gp/#l-2339) and tap **Standard race**. [See how we tested the drop](docs/launch.md#starting-on-iphone).
 
 Try [M-204](https://cameronspears.github.io/rubber-band-gp/#m-204) on your phone. Tap **Standard race** as soon as the menu appears. The game now loads the trees in the background so the band keeps moving as it settles. [See the drop times](docs/launch.md#while-the-band-settles).
 
@@ -72,7 +72,7 @@ Choose **Featured tracks** and then **Guess the track**. Can you name the circui
 
 Press **C** to switch between **Chase** and **Visor**. On a phone, tap the camera beside Pause. You can keep your thumb on the gas.
 
-The game now tries desktop lighting on your phone. If your browser can’t start WebGPU, you’ll still get the original lighting. Try [S-25 in a storm](https://cameronspears.github.io/rubber-band-gp/#s-25-storm). Tap **Standard race**, then **Race setup**. Set **Time of day** to **Night** and tap **Start race**. [Compare the lighting](docs/how-its-made.md#phone-lighting).
+Try [S-25 in a storm](https://cameronspears.github.io/rubber-band-gp/#s-25-storm). Tap **Standard race**, then **Race setup**. Set **Time of day** to **Night** and tap **Start race**. [Compare the lighting on phones](docs/how-its-made.md#phone-lighting).
 
 On S-1990, run wide into the gravel and look back for the grooves each tire cut. [See how gravel affects grip](docs/how-its-made.md#braking-you-can-see-and-hear).
 

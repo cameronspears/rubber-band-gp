@@ -2,9 +2,27 @@
 
 Pick **Knockout** or **Standard race** as soon as the menu appears. The game remembers your choice while it loads the driver and builds the track.
 
+## Starting on iPhone
+
+On an iPhone, [Castlebrook International](https://cameronspears.github.io/rubber-band-gp/#l-2339) froze while the screen said **Dropping the band…** Switching to WebGL got the race started, but the band still paused for a couple of seconds.
+
+The game now starts with WebGL on iPhone. It builds the cars, tire treads and spray in a background worker. It draws the signs and assembles the steering wheel over several frames.
+
+We timed both versions in Chrome on a Mac simulating an iPhone. We haven’t timed the update on a physical iPhone.
+
+| Median of three starts | [Before](https://github.com/cameronspears/rubber-band-gp/commit/488dbfe05cf6a9648be2ae0288e509a7554fd5d8) (WebGL) | After (WebGL) |
+|---|---:|---:|
+| Longest pause during the drop | 204.3 ms | 93.8 ms |
+| Longest pause during **Settling** | 91.1 ms | 81.0 ms |
+| Opening the page to race setup | 5,311.2 ms | 4,918.3 ms |
+
+[See all six runs](iphone-drop.csv). We used an empty cache, a 393 × 690 touch screen and a 4× CPU slowdown. We served both versions locally and selected **Standard race** as soon as the button appeared. We measured the time between frames from the first draw until the band landed.
+
+To check that the game selects WebGL on its own, [start the local server](../README.md#play-it) and run `node tools/frame-bench.mjs http://localhost:8000 l-2339 --iphone --drop --early`.
+
 ## When the band stops moving
 
-The game used to wait for the graphics processor to confirm that it had drawn the band. Three missing replies could leave the band hanging forever. The game now checks again. If the graphics processor still hasn't replied after about 1.5 seconds during the drop, the game reloads the same band using WebGL.
+When the game starts with WebGPU, it checks that the graphics processor has drawn the band. If the browser keeps running but the graphics processor stops replying for about 1.5 seconds during the drop, the game reloads the same band using WebGL.
 
 We tested [Castlebrook International (L-2339)](https://cameronspears.github.io/rubber-band-gp/#l-2339) in portrait. In one test, we delayed three graphics replies by 3.8 seconds just as the band started to fall.
 

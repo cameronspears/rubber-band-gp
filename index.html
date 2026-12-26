@@ -621,9 +621,13 @@ if (location.search.includes('resumeRace=')) {
   history.replaceState(history.state, '', url);
   if (format === 'free' || format === 'knockout') chooseRace(format, true);
 }
+const iPhone = /\biPhone\b/.test(navigator.userAgent) || navigator.platform === 'iPhone';
 function rendererChoice() {
   const search = new URLSearchParams(location.search);
   if (search.has('native') || search.has('webgpu')) return 'native';
+  // On iPhone the entire page can stall on the first WebGPU frames.
+  // Choose WebGL before requesting a device or preloading desktop lighting.
+  if (iPhone) return 'webgl';
   if (search.has('webgl') || location.protocol === 'file:' || !navigator.gpu) return 'webgl';
   return 'auto';
 }
@@ -646,7 +650,7 @@ const sceneFiles = ['race-gpu','native-weather','native-geometry','native-textur
   'native-car','native-city','native-grass','native-crowd','native-road','native-post','native-skylight',
   'native-air','native-reflections','native-contact','native-scene'];
 function scriptURL(name) {
-  const revision = { 'race-gpu': 3, 'native-scene': 10, 'native-post': 3, 'native-skylight': 3, 'native-reflections': 3, 'native-car': 3, 'grip-light': 4, seated: 5, hardware: 4 }[name] || 2;
+  const revision = { 'race-gpu': 3, 'native-scene': 10, 'native-post': 3, 'native-skylight': 3, 'native-reflections': 3, 'native-car': 3, 'grip-light': 4, seated: 5, hardware: 5 }[name] || 2;
   return 'lib/' + name + '.js?v=' + revision;
 }
 function loadScripts(names) {
@@ -8658,9 +8662,15 @@ function landmarkMaterial() {
   };
   return mat;
 }
+// If the road needs the signs early, finish the same batch in place.
+const sceneryPrep = scenerySteps();
 function sceneryMats() {
-  if (scnMats) return scnMats;
+  if (!scnMats) for (const _ of sceneryPrep) {}
+  return scnMats;
+}
+function* scenerySteps() {
   const ads = canvasTex(8192, 192, sponsorArt);   // 256 px a metre, 2x what it was: legible from a car's length away
+  yield;
   // A 24 m sprayer pass leaves paired wheel tracks through the drill rows.
   // Mipmaps blend the furrows first, then the tracks and finally whole passes.
   const rows = canvasTex(128, 256, (g, w, h) => {
@@ -8696,6 +8706,7 @@ function sceneryMats() {
     mat.crowd = { mat, geo: sit ? seated : standing, bake: sit ? sitting : upright, far: crowdMat(atlas,sit,crew,walk) };
     return mat;
   }
+  yield;
   return scnMats = {
     card,
     print: streetPrint(),
@@ -13291,9 +13302,6 @@ function buildBody(far, loftSection = loft) {
 let carGeo, distantBody, exteriorShell, visorShell;
 function* carBodies() {
   carGeo = buildBody(false);
-  exteriorShell = Pod.exteriorShell(carGeo);
-  // Omit only the original color draw. Leave the caster and baked indices alone.
-  visorShell = Pod.hidePost ? Pod.optics.shell(carGeo) : carGeo.geo;
   yield;
   distantBody = buildBody(true, (sections, around = 28) => loft(sections, Math.min(12, around), 1));
   // Distant cars draw the titanium trim later. Match the paint by name at both distances.
@@ -13427,7 +13435,7 @@ function sidewallTex(kind, blur) {   // u runs round the tyre, v from the should
 }
 // The tread: albedo, plus one data texture with height in red (bump) and roughness in green, as three.js reads them.
 // u runs round the tyre (2.2 mm a pixel), v across it. Grooves on intermediates and wets sweep back from the centre.
-function treadTex(kind) {
+function treadPixels(kind) {
   const W = 1024, H = 128, A = new Float32Array(W * H), Hg = new Float32Array(W * H), R = new Float32Array(W * H);
   let sd = 1234567 + kind; const rnd = () => (sd = (sd * 16807) % 2147483647) / 2147483647;
   for (let y = 0; y < H; y++) { const v = (y + 0.5) / H, e = smooth(0, 0.14, Math.min(v, 1 - v));   // 0 at the shoulders, 1 across the contact patch
@@ -13461,9 +13469,8 @@ function treadTex(kind) {
     for (let i = 0; i < N; i++) for (const sgn of [1, -1]) for (let t = 0; t <= 1; t += 0.004) { const v = 0.5 + sgn * (0.04 + 0.44 * t); dot(i * W / N + t * t * W / N * 1.4, v * H, wd, 22, 0.05, 0.85); }
     if (kind === 2) for (const v of [0.3, 0.7]) for (let x = 0; x < W; x += 0.5) dot(x, v * H, 2.2, 22, 0.05, 0.85); }
   // Write straight into the clamped pixel buffers. No temporary arrays per pixel.
-  function cv(albedo) {
-    const c = document.createElement('canvas'); c.width = W; c.height = H;
-    const g = c.getContext('2d', { willReadFrequently: nativeMode }), id = g.createImageData(W, H), p = id.data;
+  function pixels(albedo) {
+    const p = new Uint8ClampedArray(W * H * 4);
     for (let k = 0, j = 0; k < W * H; k++, j += 4) {
       if (albedo) {
         const a = clamp(A[k], 0, 255);
@@ -13473,7 +13480,15 @@ function treadTex(kind) {
       }
       p[j+3] = 255;
     }
-    g.putImageData(id, 0, 0);
+    return p;
+  }
+  return { W, H, map: pixels(true), data: pixels(false) };
+}
+function treadTex(kind, { W, H, map, data } = treadPixels(kind)) {
+  function cv(albedo) {
+    const c = document.createElement('canvas'); c.width = W; c.height = H;
+    const g = c.getContext('2d', { willReadFrequently: nativeMode });
+    g.putImageData(new ImageData(albedo ? map : data, W, H), 0, 0);
     const t = new THREE.CanvasTexture(c);
     if (albedo) t.colorSpace = THREE.SRGBColorSpace;
     t.wrapS = THREE.RepeatWrapping; t.anisotropy = renderer.capabilities.getMaxAnisotropy();
@@ -13690,14 +13705,67 @@ function nextTask() {
 }
 const SIDEWALL = [], TREAD = [];
 let carMats;
+// The band builder has its own deadline. Keep the car on a separate worker
+// and transfer just the finished buffers, including the cockpit's shadow.
+function makeCarParts(compounds) {
+  for (const _ of carBodies()) {}
+  const pack = ({ attributes, index, groups }) => ({ attributes, index, groups });
+  const body = ({ geo, keys }) => ({ ...pack(geo), keys });
+  const parts = { near: body(carGeo), far: body(distantBody), surround: pack(Pod.surround),
+    treads: Array.from({ length: compounds }, (_, k) => treadPixels(k)), wake: wakePixels() };
+  postMessage(parts, [...buildBuffers(parts)]);
+}
+async function preparePhoneCar() {
+  let worker, url, timer;
+  try {
+    const cockpit = document.querySelector('script[src^="lib/cockpit.js"]').src;
+    const three = new URL('lib/three.min.js', location.href).href;
+    const code = [
+      `importScripts(${JSON.stringify(three)},${JSON.stringify(cockpit)});`,
+      `const TAU = Math.PI * 2, clamp = ${clamp}, smooth = ${smooth}, lerp = ${lerp}, plate = ${plate}, rod = ${rod};`,
+      `const Pod = cockpitGeometry(${JSON.stringify(location.search)}), CARDIM = ${JSON.stringify(CARDIM)};`,
+      'let carGeo, distantBody;', rng, loft, wing, smoothSkin, mirrorZ, bake, buildBody, carBodies,
+      treadPixels, wakePixels, buildBuffers, makeCarParts, `makeCarParts(${COMPOUND.length});`
+    ];
+    url = URL.createObjectURL(new Blob([code.join('\n')], { type: 'application/javascript' }));
+    worker = new Worker(url);
+    return await new Promise(resolve => {
+      worker.onmessage = e => resolve(e.data);
+      worker.onerror = worker.onmessageerror = e => { e.preventDefault(); resolve(null); };
+      timer = setTimeout(resolve, 4000); // A stalled import must not hold the grid.
+    });
+  } catch { return null; }
+  finally {
+    clearTimeout(timer);
+    worker?.terminate();
+    if (url) URL.revokeObjectURL(url);
+  }
+}
 async function prepareCar() {
-  await nextTask();
-  for (const _ of carBodies()) await nextTask();
+  const parts = iPhone && !nativeMode && window.Worker && location.protocol !== 'file:' ? await preparePhoneCar() : null;
+  if (parts) {
+    const body = data => {
+      const geo = unpackGeometry(data);
+      geo.groups = data.groups;
+      geo.computeBoundingSphere();
+      return { geo, keys: data.keys };
+    };
+    carGeo = body(parts.near);
+    distantBody = body(parts.far);
+    Pod.surround.copy(unpackGeometry(parts.surround));
+  } else {
+    await nextTask();
+    for (const _ of carBodies()) await nextTask();
+  }
+  exteriorShell = Pod.exteriorShell(carGeo);
+  // Omit only the original color draw. Leave the caster and baked indices alone.
+  visorShell = Pod.hidePost ? Pod.optics.shell(carGeo) : carGeo.geo;
+  if (iPhone && !nativeMode) spray.mesh.material.uniforms.tWake.value = wakeTexture(parts?.wake);
   for (let k = 0; k < COMPOUND.length; k++) {
     await nextTask();
     SIDEWALL[k] = (nativeMode ? [0] : [0, 0.04, 0.15, 1]).map(b => sidewallTex(k, b));
     await nextTask();
-    TREAD[k] = treadTex(k);
+    TREAD[k] = treadTex(k, parts?.treads[k]);
   }
   // Paint the signs after the fonts arrive, before the road needs them.
   if (nativeMode) document.fonts.ready.then(sceneryMats);
@@ -20422,7 +20490,7 @@ const SPRAY = { n: LOW ? 600 : 1500, life: 1.1 };
 // one texture instead of sampling two locations for every layer of spray.
 // 8 cells across the tile for mist, 72 for drops, three octaves each.
 // At 32 repeats the finest octave still has two texels per cell.
-function wakeTexture() {
+function wakePixels() {
   const n = 576, bytes = new Uint8Array(n*n*4), r = rng(238);
   const field = new Float32Array(n*n);
   for (const channel of [0,1]) {
@@ -20450,6 +20518,9 @@ function wakeTexture() {
       }
     }
   }
+  return { bytes, n };
+}
+function wakeTexture({ bytes, n } = wakePixels()) {
   const tex = new THREE.DataTexture(bytes,n,n);
   tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
   tex.magFilter = tex.minFilter = THREE.LinearFilter;
@@ -20467,7 +20538,7 @@ const spray = (() => {
   g.instanceCount = 0;
   g.setAttribute('inst', new THREE.InstancedBufferAttribute(new Float32Array(SPRAY.n * 4), 4)); g.setAttribute('alpha', new THREE.InstancedBufferAttribute(new Float32Array(SPRAY.n*2), 2));
   const m = new THREE.ShaderMaterial({
-    uniforms: { ...OVER, ...FLOOD.u, uFlood: TOD.u.uFlood, uSunDir:TOD.u.uSunDir, tWake: { value: nativeMode ? null : wakeTexture() } },
+    uniforms: { ...OVER, ...FLOOD.u, uFlood: TOD.u.uFlood, uSunDir:TOD.u.uSunDir, tWake: { value: nativeMode || iPhone ? null : wakeTexture() } },
     vertexShader: WX_LIGHT + `uniform vec3 uSunDir; attribute vec4 inst; attribute vec2 alpha;
       varying vec3 vWake;
       varying float vA, vW; varying vec2 vQ; varying vec3 vMist;
@@ -22048,9 +22119,11 @@ async function prepareAssembly(parts) {
 }
 // Build the wheel while the much larger driver model is in flight.
 Promise.all([hardwareFiles, carReady]).then(async () => {
-  const instruments = await prepareAssembly(instrumentSteps(THREE));
+  const split = iPhone && !nativeMode;
+  const instruments = await prepareAssembly(instrumentSteps(THREE, split));
+  const rear = split ? await prepareAssembly(makeRear(THREE)) : undefined;
   await nextTask();
-  const hardware = wheelHardware(THREE, instruments);
+  const hardware = wheelHardware(THREE, instruments, rear);
   await driverFiles;
   steering = await prepareAssembly(steeringSteps(handMode, hardware));
   renderer.prepareCockpit?.();
@@ -22061,6 +22134,7 @@ Promise.all([hardwareFiles, carReady]).then(async () => {
 });
 // Compile one material per frame, in the same linear target as the game. Compiling for the
 // screen makes different programs, and a warm-up draw also advances the visible frame's history.
+if (iPhone && !nativeMode) document.fonts.ready.then(() => prepareAssembly(sceneryPrep));
 if (!nativeMode) Promise.all([document.fonts.ready, NEAR.ready, carReady]).then(() => {
   const M = sceneryMats(), queue = [GRASS.mesh];
   const tile = new THREE.InstancedMesh(PROP.box, SKYV.peel, 1);

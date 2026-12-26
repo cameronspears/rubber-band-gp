@@ -1525,11 +1525,11 @@ The median gap between browser updates fell from 9.7 to 9.0 ms. The slow frames 
 
 #### Phone lighting
 
-The game used to pick WebGL for every touchscreen. It now tries WebGPU first and falls back to WebGL if the browser can’t start it. Phones still draw fewer pixels and use smaller shadow maps.
+On iPhone, the game starts with WebGL because [the band could freeze during the drop](launch.md#starting-on-iphone). Other phones try WebGPU for desktop lighting and use WebGL if the browser can’t start it. Phones draw fewer pixels and use smaller shadow maps.
 
 In Chrome on a Mac, we compared desktop and simulated phone views at 844 × 390. We split each picture into 32 columns and 16 rows and compared the average brightness of matching blocks on a scale of 0 to 255. Across [eight pairs of shots](mobile-lighting.csv), the average absolute difference fell from 18.43 to 6.45.
 
-Run [`node tools/storm-drive.mjs mobile`](../tools/storm-drive.mjs) to check that the game picks WebGPU and lights the track through the first corner on S-25.
+Run [`node tools/storm-drive.mjs mobile`](../tools/storm-drive.mjs) to check WebGPU lighting through the first corner on S-25. This test simulates a touchscreen in desktop Chrome.
 
 #### Earlier lighting test
 
