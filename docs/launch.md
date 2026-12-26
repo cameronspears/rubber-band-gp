@@ -2,6 +2,23 @@
 
 Pick **Knockout** or **Standard race** as soon as the menu appears. The game remembers your choice while it loads the driver and builds the track.
 
+## When the band stops moving
+
+The game used to wait for the graphics processor to confirm that it had drawn the band. Three missing replies could leave the band hanging forever. The game now checks again. If the graphics processor still hasn't replied after about 1.5 seconds during the drop, the game reloads the same band using WebGL.
+
+We tested [Castlebrook International (L-2339)](https://cameronspears.github.io/rubber-band-gp/#l-2339) in portrait. In one test, we delayed three graphics replies by 3.8 seconds just as the band started to fall.
+
+| Median of three drops | [Before](https://github.com/cameronspears/rubber-band-gp/commit/a7f301bbf4ba30bb7a5b9b96343a6364d90fca47) | After |
+|---|---:|---:|
+| Longest pause before Settling | 56 ms | 25 ms |
+| Longest pause during Settling | 56 ms | 37 ms |
+| Opening the page to race setup | 4,217 ms | 4,216 ms |
+| Longest pause before Settling with delayed replies | 3,801 ms | 26 ms |
+
+[See all 12 runs](castlebrook.csv). We measured gaps between draws in WebKit on a Mac simulating a 393 × 690 touchscreen. We ran both versions locally with an empty cache. The delayed replies simulate one way a drop can freeze. We haven't confirmed the cause on a physical iPhone.
+
+To test what happens when three replies never arrive in Chrome, [start the local server](../README.md#play-it) and run `node tools/frame-bench.mjs http://localhost:8000 l-2339 --drop --native --phone --lost-replies`.
+
 ## While the band settles
 
 On [M-204](https://cameronspears.github.io/rubber-band-gp/#m-204), we counted 21 pauses of at least 100 ms during **Settling** across three drops. After the change, no pause reached 100 ms.

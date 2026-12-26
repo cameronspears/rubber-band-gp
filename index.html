@@ -646,7 +646,7 @@ const sceneFiles = ['race-gpu','native-weather','native-geometry','native-textur
   'native-car','native-city','native-grass','native-crowd','native-road','native-post','native-skylight',
   'native-air','native-reflections','native-contact','native-scene'];
 function scriptURL(name) {
-  const revision = { 'race-gpu': 3, 'native-scene': 9, 'native-post': 3, 'native-skylight': 3, 'native-reflections': 3, 'native-car': 3, 'grip-light': 4, seated: 5, hardware: 4 }[name] || 2;
+  const revision = { 'race-gpu': 3, 'native-scene': 10, 'native-post': 3, 'native-skylight': 3, 'native-reflections': 3, 'native-car': 3, 'grip-light': 4, seated: 5, hardware: 4 }[name] || 2;
   return 'lib/' + name + '.js?v=' + revision;
 }
 function loadScripts(names) {
@@ -2287,8 +2287,11 @@ const texLoader = new THREE.TextureLoader();
 // On WebKit even an awaited createImageBitmap can stop animation for an
 // entire tree sheet. Decode away from both the frame loop and track builder.
 const bitmapOptions = { imageOrientation: 'flipY', premultiplyAlpha: 'none', colorSpaceConversion: 'none' };
+// The distant trees use square sheets of 6×6 or 8×8 views. Keep whole
+// cells at phone resolution, including the matching normal maps.
+const treeOptions = { ...bitmapOptions, resizeWidth: 1152, resizeHeight: 1152 };
 const decodeBitmap = (() => {
-  const direct = blob => createImageBitmap(blob, bitmapOptions);
+  const direct = (blob, options) => createImageBitmap(blob, options);
   if (!LOW || !window.Worker) return direct;
   const pending = new Map();
   let worker, serial = 0, idle;
@@ -2303,12 +2306,12 @@ const decodeBitmap = (() => {
     for (const finish of pending.values()) finish(null);
     pending.clear();
   }
-  return blob => {
-    if (worker === null) return direct(blob);
+  return (blob, options) => {
+    if (worker === null) return direct(blob, options);
     clearTimeout(idle);
     if (!worker) {
       try { worker = new Worker('lib/texture-worker.js?v=1'); }
-      catch { failed(); return direct(blob); }
+      catch { failed(); return direct(blob, options); }
       worker.onerror = event => { event.preventDefault(); failed(); };
       worker.onmessageerror = failed;
       worker.onmessage = ({data: {id, image}}) => {
@@ -2322,15 +2325,15 @@ const decodeBitmap = (() => {
     return new Promise(resolve => {
       const id = ++serial;
       pending.set(id, resolve);
-      try { worker.postMessage({id, blob, options: bitmapOptions}); }
+      try { worker.postMessage({id, blob, options}); }
       catch { failed(); }
-    }).then(image => image || direct(blob));
+    }).then(image => image || direct(blob, options));
   };
 })();
 async function bitmap(url, priority) {
   const response = await fetch(url, { priority });
   if (!response.ok) throw Error(url);
-  return decodeBitmap(await response.blob());
+  return decodeBitmap(await response.blob(), LOW && url.startsWith('textures/imp_') ? treeOptions : bitmapOptions);
 }
 function loadMap(url, done, failed) {
   if (!window.createImageBitmap || location.protocol === 'file:') return texLoader.load(url, done, undefined, failed);
@@ -9877,6 +9880,7 @@ function* trackFurniture(T,L,g,M,{V,boundary,bars,at,yawAt,inTun,free,offBuilt,o
   if(sails.length) props(PROP.sail,M.detail,sails,g);
 }
 function* buildScenery(T, details) {   // yields between its biggest parts: a frame each (landSteps)
+  if (!T) return;
   const M = sceneryMats(), V = venueMap(T), VN = VENUES[T.venue], hw = W / 2, r = rng(T.M * 131 + 17), r0 = r, rm = rng(T.M * 131 + 89), g = new THREE.Group(), s0 = T.solid.length;   // solids from here on stand on the ground: lifted onto it at the end
   const L = { ibeam: [], arm: [], fan: [], fanSit: [], crew: [], paint: [], door: [], glaze: [], steel: [], hip: [], car: [], modules: [], tent: [], lump: [], pine: [], broad: [], palm: [], cone: [], tower: [], arc: [], stair: [], town: [], block: [], lamp: [], jet: [], walk: [], iron: [], bird: [], modern: [], pool: [], basin: [], disc: [], dome: [] };
   const YACHT = VN.sea ? (fleet ??= buildYachts()) : {};
@@ -19184,6 +19188,9 @@ function stepLand(ms) {   // on the start screen (LAND_MS.idle), once this band'
       const current = prep;
       function prepareCircuit(idle) {
         if (current !== prep || prep.buffers || band.settled || launch.stage === 'failed') return;
+        // Without idle callbacks the zero-delay timer can spend several
+        // frame budgets in a row. Let the drop own this work on phones.
+        if (LOW && phase === 'dropping') return;
         const budget = renderer.draw ? LAND_MS.idle : 12;
         if (prep.T) stepLand(idle ? Math.min(idle.timeRemaining(), budget) : budget);
         // WebKit can lack idle callbacks. Yield between slices for taps
@@ -21074,8 +21081,8 @@ function frame(now) {
   // (two a frame held the fly-in at 15 fps for 2 s: measured, 14 to 34 frames of 67 ms and more).
   // A failed drawable must stop the clock before the next physics step.
   if (renderPath === 'auto' && renderer.failure) return recoverRenderer();
-  if(nativeMode) renderer.nextFrame(frame);
-  else requestAnimationFrame(frame);
+  requestAnimationFrame(frame);
+  if (nativeMode && !renderer.canDraw(now)) return;
   anticipateLoad(now, now - last);
   // Poll the previous frame's programs before sending more work to the GPU.
   const firstDrop = phase === 'dropping' && band.t === 0;
@@ -21966,6 +21973,9 @@ $('#setupCancel').addEventListener('click', () => endSetup(false));
 document.addEventListener('visibilitychange', () => { if (document.hidden) loseControls(); });
 if (initialBand) { setSize(initialBand[1]); weather = initialBand[3] || 'dry'; }
 newBand(ahead.seed);
+// WebKit compiles the large scenery generator on first use. Do that once
+// while the menu covers the canvas, before the band starts moving.
+if (LOW) buildScenery().next();
 function rendererStartError(error) {
   console.warn('Native renderer could not start', error);
   if (renderPath !== 'auto') return startupError();
@@ -21974,7 +21984,7 @@ function rendererStartError(error) {
   const url = new URL(location.href);
   url.searchParams.set('webgl', '1');
   if (launch.stage === 'queued') url.searchParams.set('resumeRace', launch.format);
-  else if (phase === 'dropping' && prep.format !== 'blind') url.searchParams.set('resumeRace', prep.format);
+  else if (phaseIs('dropping', 'reveal') && prep.format !== 'blind') url.searchParams.set('resumeRace', prep.format);
   location.replace(url);
 }
 async function recoverRenderer() {

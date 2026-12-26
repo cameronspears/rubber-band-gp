@@ -38,6 +38,8 @@ The game rendered the [4K title picture](textures/grid-storm.webp) on the starti
 
 ## What's new
 
+If the graphics processor stops replying for about 1.5 seconds during the drop, the game reloads the same band using WebGL. [See the Castlebrook tests](docs/launch.md#when-the-band-stops-moving).
+
 Try [M-204](https://cameronspears.github.io/rubber-band-gp/#m-204) on your phone. Tap **Standard race** as soon as the menu appears. The game now loads the trees in the background so the band keeps moving as it settles. [See the drop times](docs/launch.md#while-the-band-settles).
 
 Try [Valmont Circuit](https://cameronspears.github.io/rubber-band-gp/#l-44802) in **Standard race**. It had the most passes of the [12 new featured tracks](docs/how-its-made.md#featured-tracks) in our simulations. Found a track you want to race again? Select the heart to save it in **Favorites**.

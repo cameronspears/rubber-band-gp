@@ -1,0 +1,13 @@
+test,version,run,longest_opening_gap_ms,longest_settling_gap_ms,open_to_setup_ms,landing_to_reveal_ms
+normal,before,1,65,52,4236,0
+normal,after,1,25,37,4216,0
+normal,after,2,25,48,4225,0
+normal,before,2,56,57,4217,0
+normal,before,3,55,56,4214,0
+normal,after,3,26,33,4215,0
+three_replies_delayed_3800ms,before,1,3801,45,8030,0
+three_replies_delayed_3800ms,after,1,25,39,4224,0
+three_replies_delayed_3800ms,after,2,43,32,4192,0
+three_replies_delayed_3800ms,before,2,3805,45,7948,0
+three_replies_delayed_3800ms,before,3,3794,44,7923,0
+three_replies_delayed_3800ms,after,3,26,38,4223,0
