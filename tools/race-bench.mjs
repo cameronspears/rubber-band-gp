@@ -20,8 +20,41 @@
 //   FIELD=pro ...                          another field (default club)
 //   MODE=cpu SEEDS=6 DETAIL=1 ...           one field, 6 grids per track, a line per rival-caused touch (DETAIL=bot: robot-caused)
 //   MODE=cpu TRACKS=featured ...            race the same grids on every featured track (or give comma-separated band codes)
+//   MODE=styles ...                         compare all seven rivals at identical speed, grip and reaction time
 import { game, probeContact, selfThree, run } from './engine.mjs';
 let code = game(process.argv[2]).race();
+if (process.env.MODE === 'styles') {
+  // A one-tick decision near the start of Knockout. Test what the driver
+  // does with the same road and rival, independent of pace and qualifying.
+  const E = run(selfThree(), code, 'RIVALS, aiInput, newLap');
+  const M = 200, row = value => new Float64Array(M).fill(value);
+  const choices = {};
+  for (const rival of E.RIVALS) {
+    function decide({ distance = 16, lat = 1, speed = 42, ahead = 38, turn = .006, slowAt = 0 } = {}) {
+      const T = { M, ds: 4, len: 4*M, LO: row(0), LK: row(turn), LS: row(4), KV: row(0), GR: row(0),
+        X: row(0).map((_, i) => 4*i), Z: row(0), NX: row(0), NZ: row(1), TX: row(1), TZ: row(0) };
+      const d = { ...rival, grip: .91, react: .2, off: 0, side: 0, r: () => .8 };
+      E.newLap(T, d);
+      d.V = d.VF = row(speed + 2);
+      if (slowAt) d.V[slowAt] = speed - 12;
+      const me = { drv: d, idx: 0, h: 0, x: 0, z: 0, dist: 0, lat: 0, vx: speed, vy: 0, bp: 0, lapN: 1 };
+      const other = { ...me, drv: null, idx: (M + Math.round(distance/4)) % M, x: distance, dist: distance, lat, vx: ahead };
+      const input = E.aiInput({ T, cars: [me, other], t: 7 }, me, 1/240);
+      return { brake: input.brk > 0, line: d.side < 0 ? 'outside' : d.side ? 'inside' : 'wait', cover: !!d.def };
+    }
+    choices[rival.code] = {
+      earlyCover: decide({ distance: -35, ahead: 42, slowAt: 19 }).cover,
+      defended: decide({ lat: 2, slowAt: 11 }).line,
+      braking: decide({ distance: 28, lat: 3.3, speed: 61, ahead: 49, slowAt: 3 }).brake,
+      rivalOutside: decide({ lat: -1 }).line, earlyPass: decide({ distance: 20 }).line,
+      inTow: decide({ distance: 17, turn: 0 }).line === 'wait', rivalInside: decide().line,
+    };
+  }
+  console.table(choices);
+  const count = new Set(Object.values(choices).map(choice => JSON.stringify(choice))).size;
+  console.log('Distinct driving patterns', count);
+  process.exit(!process.argv[2] && count !== E.RIVALS.length ? 1 : 0);
+}
 if (process.env.PRO) code = code.replace("inp && inp.aids && inp.aids !== 'full'", 'true');   // PRO=1: rivals drive as they do against a player on Experienced aids
 const hook = `const contacts = [], st = c => c.drv ? (c.drv.err != null ? 'ERR ' : '') + (c.drv.stuck > 1.5 ? 'STUCK ' : '') + 'off' + c.drv.off.toFixed(1) + ' side' + c.drv.side + (c.drv.def ? ' DEF' + c.drv.def : '') + ' vx' + c.vx.toFixed(0) + ' vy' + c.vy.toFixed(1) + ' lap' + c.lapN : 'P';`;
 code = probeContact(code, `contacts.push({ t: R.t, a, b, vn, g: B.dist - A.dist, dlat: B.lat - A.lat, latvA: A.latv || 0, latvB: B.latv || 0, sA: st(A), sB: st(B) });`);

@@ -85,7 +85,15 @@ body.touch .opt { grid-template-columns: minmax(0, 1fr) 44px minmax(11ch, auto) 
 #radio .channel { display: flex; align-items: baseline; gap: 10px; margin-bottom: 4px; font-size: 14px; }
 #radio .channel span { font: 600 11px var(--font); text-transform: uppercase; letter-spacing: .08em; color: var(--ink-muted); }
 body.touch #radio { bottom: auto; top: 132px; max-width: calc(100vw - 150px); }
-@media (max-height: 475px) { #radio { display:none; } }
+#finishRadio { color: var(--ink-muted); font-size: 14px; line-height: 1.35; }
+@media (max-height: 475px) {
+  body.touch #radio, #radio {
+    top: auto; left: max(var(--gut),env(safe-area-inset-left,0px)); bottom: max(82px,calc(env(safe-area-inset-bottom,0px) + 78px));
+    width: min(31vw, 244px); font-size: 13px; padding: 6px 9px;
+  }
+  #radio .channel { margin-bottom: 2px; font-size: 12px; }
+  #radio .channel span { display: none; }
+}
 .results tr { font-family:var(--font); font-variant-numeric:tabular-nums; }
 .results i { display:block; width:4px; height:14px; border-radius:2px; }
 .results { width: 100%; border-collapse: collapse; font-size: 14px; line-height: 20px; }
@@ -171,6 +179,7 @@ body.touch #radio { bottom: auto; top: 132px; max-width: calc(100vw - 150px); }
 #strip.risk #posBox { --accent: var(--danger); }
 #hudDelta { grid-area: 1 / 3 / 3 / 4; font: 600 17px Sprint, var(--font); }
 #hudDelta.idle { display: none; }
+#hudDelta.ghost, #challengeResult { color: var(--focus); }
 #hudWx { grid-column: 1 / -1; padding: 5px 0 7px 14px; font: 600 14px var(--font); color: var(--ink-muted); }
 #hudWx.warn { color: var(--danger); }
 .d-neg { color: var(--t-green); }
@@ -319,7 +328,7 @@ body.touch #help { display: none; }
   #titleStripe { stroke-width: 6; }
 }
 #lobby p { margin: 20px 0 clamp(20px,5vh,52px); color: var(--ink); text-shadow: var(--shadow); }
-#lobby .stack, #startup { min-height: 160px; }
+#startup { min-height: 222px; }
 #startup { display: flex; gap: 16px; align-items: center; font-weight: 600; }
 #startup svg { width: 72px; stroke: var(--accent); fill: none; stroke-width: 3; stroke-linecap: round; }
 @media(prefers-reduced-motion:no-preference) {
@@ -384,6 +393,40 @@ body.touch #help { display: none; }
 #trackCard .stats { grid-template-columns: auto auto auto auto; gap: 6px; }
 .stats dt { letter-spacing: .03em; }
 .stats dd { font-size: 17px; }
+#throwCard {
+  inset: 0; width: 100%; height: 100%; max-height: none; padding: 0; gap: 0;
+  grid-template: minmax(0,1fr) auto / minmax(0,1fr);
+}
+#throwGrip { position: relative; overflow: hidden; touch-action: none; cursor: grab; }
+#throwGrip:active { cursor: grabbing; }
+#throwHandle {
+  position: absolute; top: -16px; left: -40px; width: 80px; height: 32px; pointer-events: none;
+  fill: none; stroke: white; stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round;
+  filter: drop-shadow(0 1px 2px var(--panel-solid));
+}
+#throwGrip:active #throwHandle path { display: none; }
+#throwBack {
+  position: absolute; top: max(16px,env(safe-area-inset-top)); left: max(16px,env(safe-area-inset-left));
+  background: var(--panel); min-height: 44px;
+}
+#throwControls {
+  display: grid; justify-content: center; align-items: center; gap: 8px clamp(16px,3vw,32px);
+  grid-template-columns: repeat(2,minmax(0,240px)) minmax(120px,160px);
+  padding: 20px max(16px,env(safe-area-inset-right)) max(16px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left));
+  background: linear-gradient(var(--panel),var(--panel-solid));
+}
+#throwHelp { grid-column: 1/-1; color: var(--ink); text-align: center; text-wrap: balance; line-height: 1.35; }
+#throwControls label { display: grid; grid-template-columns: 1fr auto; align-items: center; font-weight: 600; }
+#throwControls .num { color: var(--ink-muted); }
+#throwControls input { grid-column: 1/-1; width: 100%; height: 44px; margin: 0; accent-color: var(--accent); cursor: pointer; touch-action: none; }
+@media(max-width: 540px) and (orientation: portrait) {
+  #throwControls { grid-template-columns: 1fr 1fr; padding-top: 14px; }
+  #releaseBtn { grid-column: 1/-1; }
+}
+@media(max-height: 540px) {
+  #throwControls { padding-block: 8px max(4px,env(safe-area-inset-bottom)); gap: 0 16px; font-size: 14px; }
+  #throwBack { top: max(8px,env(safe-area-inset-top)); }
+}
 #dropCard {
   inset: auto 0 0; width: 100%; padding: 80px max(5vw,env(safe-area-inset-right)) max(5vh,env(safe-area-inset-bottom)) max(5vw,env(safe-area-inset-left));
   background: linear-gradient(transparent,var(--panel) 45%,var(--panel-solid)); grid-template-columns: 1fr auto; gap: 8px 24px;
@@ -427,7 +470,7 @@ body.touch #help { display: none; }
   #lobby { display: grid; grid-template-rows: 1fr auto auto; align-self: stretch; padding: max(20px,env(safe-area-inset-top)) var(--gutter) clamp(16px,4vh,40px); width: auto; }
   #pickTitle { font-size: clamp(34px,10.5vw,68px); align-self: start; min-height: 0; }
   #lobby p { margin: 0 0 16px; font-size: 15px; }
-  #lobby .stack, #startup { min-height: 136px; }
+  #startup { min-height: 202px; }
   .raceMode .sub { text-wrap: balance; }
   .raceMode { padding: 8px 14px; }
   .raceMode .who { font-size: 18px; }
@@ -470,8 +513,9 @@ body.touch #help { display: none; }
   #lobby { display: block; align-self: center; padding: 12px 4vw; width: min(320px,48vw); }
   #pickTitle { min-height: 0; font-size: 32px; }
   #lobby .sub, #bandBar .opt .lab { display: none; }
+  #lobby:has(#throwBtn[hidden]) #knockoutBtn .sub { display: block; font-size: 13px; }
   #lobby p { font-size: 14px; margin: 12px 0; }
-  #lobby .stack, #startup { min-height: 104px; }
+  #startup { min-height: 154px; }
   #bandBar { display: flex; flex-direction: column; justify-content: center; margin: 0; background: var(--panel); border: 0; gap: 4px; }
   #bandBar .opt { grid-template-columns: 44px auto 44px; }
   #bandBar .code { margin: 0; }
@@ -485,6 +529,8 @@ body.touch #help { display: none; }
 #resultsCard .actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 #resultsCard .btn { padding-inline: 6px; }
 #raceAgainBtn { grid-column: 1 / -1; grid-row:1; }
+#challengeBtn, #challengeLink { grid-column: 1 / -1; }
+#challengeLink { width: 100%; min-width: 0; padding: 10px; font: 16px var(--font); user-select: text; -webkit-user-select: text; }
 #resultsGuessBtn:not([hidden]) { grid-row: 1; grid-column: 2; }
 #resultsGuessBtn:not([hidden]) ~ #raceAgainBtn { grid-column: 1; }
 #flanks { position: absolute; left: 50%; top: 62%; width: clamp(130px,20vw,280px); transform: translateX(-50%); font: 700 14px SprintWide, var(--font); }
@@ -560,6 +606,7 @@ body.touch #help { display: none; }
     <div class="stack">
       <button class="raceMode" id="knockoutBtn"><span class="who">Knockout</span><span class="sub">Top five advance. Two reach the duel.</span></button>
       <button class="raceMode" id="dropBtn"><span class="who">Standard race</span><span class="sub">Beat seven rivals to the finish.</span></button>
+      <button class="raceMode" id="throwBtn"><span class="who">Throw a band</span><span class="sub">Swing and twist it to shape the track.</span></button>
     </div>
   </div>
   <div id="bandBar" inert>
@@ -593,7 +640,7 @@ function openAudio(asyncOutput) {
   return ac;
 }
 function chooseRace(format, resume = false) {
-  if (launch.stage === 'ready') return drop(format);
+  if (launch.stage === 'ready') return format === 'throw' ? beginThrow() : drop(format);
   if (launch.stage !== 'loading') return;
   launch.stage = 'queued';
   launch.format = format;
@@ -602,6 +649,7 @@ function chooseRace(format, resume = false) {
 }
 document.querySelector('#knockoutBtn').onclick = () => chooseRace('knockout');
 document.querySelector('#dropBtn').onclick = () => chooseRace('free');
+document.querySelector('#throwBtn').onclick = () => chooseRace('throw');
 function startupError() {
   if (launch.stage === 'failed') return;
   launch.stage = 'failed';
@@ -619,7 +667,7 @@ if (location.search.includes('resumeRace=')) {
   const url = new URL(location.href), format = url.searchParams.get('resumeRace');
   url.searchParams.delete('resumeRace');
   history.replaceState(history.state, '', url);
-  if (format === 'free' || format === 'knockout') chooseRace(format, true);
+  if (format === 'free' || format === 'knockout' || format === 'throw') chooseRace(format, true);
 }
 const iPhone = /\biPhone\b/.test(navigator.userAgent) || navigator.platform === 'iPhone';
 function rendererChoice() {
@@ -650,7 +698,7 @@ const sceneFiles = ['race-gpu','native-weather','native-geometry','native-textur
   'native-car','native-city','native-grass','native-crowd','native-road','native-post','native-skylight',
   'native-air','native-reflections','native-contact','native-scene'];
 function scriptURL(name) {
-  const revision = { 'race-gpu': 3, 'native-scene': 10, 'native-post': 3, 'native-skylight': 3, 'native-reflections': 3, 'native-car': 3, 'grip-light': 4, seated: 5, hardware: 5 }[name] || 2;
+  const revision = { 'race-gpu': 3, 'native-scene': 11, 'native-post': 3, 'native-skylight': 3, 'native-reflections': 3, 'native-car': 3, 'grip-light': 4, seated: 5, hardware: 5 }[name] || 2;
   return 'lib/' + name + '.js?v=' + revision;
 }
 function loadScripts(names) {
@@ -699,6 +747,23 @@ if (nativeMode) {
   </template>
 </section>
 
+
+<section class="card" id="throwCard" aria-label="Throw a band" hidden>
+  <div id="throwGrip">
+    <svg id="throwHandle" viewBox="-40 -16 80 32" aria-hidden="true">
+      <circle r="12" stroke="var(--panel-solid)" stroke-width="5" opacity=".5"/>
+      <circle r="12"/>
+      <path d="M-25 -6l-6 6 6 6M25 -6l6 6-6 6"/>
+    </svg>
+  </div>
+  <button class="btn" id="throwBack">Back</button>
+  <div id="throwControls">
+    <p id="throwHelp"></p>
+    <label>Swing ↔<span class="num" aria-hidden="true"></span><input id="swing" type="range" min="-100" max="100" value="0" aria-label="Swing"></label>
+    <label>Twist ↕<span class="num" aria-hidden="true"></span><input id="twist" type="range" min="-100" max="100" value="0" aria-label="Twist"></label>
+    <button class="btn primary" id="releaseBtn">Throw</button>
+  </div>
+</section>
 
 <section class="card" id="dropCard" hidden>
   <div class="eyebrow" id="dropMode"></div>
@@ -782,6 +847,7 @@ if (nativeMode) {
     <div class="opt" data-opt="vol" data-label="Volume"></div>
     <div class="opt" data-opt="line" data-label="Braking line"></div>
     <div class="opt" data-opt="radio" data-label="Team radio"></div>
+    <div class="opt" data-opt="music" data-label="Music"></div>
     <div class="opt" data-opt="box" data-label="Gearbox"></div>
     <div class="opt" data-opt="aids" data-label="Driving aids"></div>
     <div class="opt pad-only" data-opt="rumble" data-label="Rumble" hidden></div>
@@ -802,6 +868,7 @@ if (nativeMode) {
     <div class="opt" data-opt="vol" data-label="Volume"></div>
     <div class="opt" data-opt="line" data-label="Braking line"></div>
     <div class="opt" data-opt="radio" data-label="Team radio"></div>
+    <div class="opt" data-opt="music" data-label="Music"></div>
     <div class="opt pad-only" data-opt="rumble" data-label="Rumble" hidden></div>
     <div class="opt ps-only" data-opt="trig" data-label="PS5 triggers" hidden></div>
   </div>
@@ -816,12 +883,16 @@ if (nativeMode) {
   <div class="courseHead"><div class="eyebrow" id="resultsTrack"></div><button class="favorite"></button></div>
   <h2 id="resultsTitle" aria-live="polite"></h2>
   <p id="resultsAward" hidden></p>
+  <p id="challengeResult" hidden></p>
+  <p id="finishRadio" hidden></p>
   <table id="raceTimes" class="results"><thead><tr><th class="n">Pos</th><th>Driver</th><th class="n">Time</th><th class="n bl">Best lap</th></tr></thead><tbody id="resultsBody"></tbody></table>
   <div class="actions">
     <button class="btn" id="resultsNewBtn">New band</button>
     <button class="btn" id="resultsGuessBtn" hidden>Next mystery track</button>
     <button class="btn" id="replayBtn">Watch replay</button>
     <button class="btn primary" id="raceAgainBtn">Race again</button>
+    <button class="btn" id="challengeBtn" hidden aria-live="polite">Challenge a friend</button>
+    <input id="challengeLink" type="text" aria-label="Challenge link" readonly hidden>
   </div>
 </section>
 
@@ -980,9 +1051,9 @@ const BAND_COLORS = [0xd8423a, 0x2f6fd6, 0xe0a63a, 0x2fa36b, 0x9b59d0, 0xe0703a]
 // Start solving the first drop while the renderer and the venue textures initialise.
 // newBand consumes this job just like the next one prepared by stepAhead.
 let ahead = null, BUILDER = null, builds = 0;
-const initialBand = /^#([sml])-(\d{1,6})(?:-(showers|storm))?$/.exec(location.hash);
+const initialBand = parseBand(location.hash.slice(1).split('~')[0]);
 startBuilder();
-ahead = startBuild(initialBand ? +initialBand[2] : Math.floor(Math.random() * 99999) + 1, SIZES[initialBand ? initialBand[1] : 'm']);
+ahead = startBuild(initialBand?.seed ?? Math.floor(Math.random() * 99999) + 1, SIZES[initialBand?.size || 'm'], initialBand?.toss);
 
 // ---------- Renderer ----------
 // The look: a sunlit model circuit. A physical sky and sun (three.js Preetham sky), soft cast shadows and drifting
@@ -4370,21 +4441,46 @@ function makeLand(seed, n) {
   };
   return { venue, amp, r1, h, key: seed + ':' + n };
 }
-function makeBand(seed, n) {
+// Two signed percentages fit in three base-36 digits. Quantize before drawing so
+// the release pose, the builder and a friend opening the link get the same band.
+function parseBand(code) {
+  const m = /^([sml])-(\d{1,6})(?:-t([0-9a-z]{3}))?(?:-(showers|storm))?$/.exec(code);
+  return m && (!m[3] || parseInt(m[3], 36) < 201 * 201)
+    ? { size: m[1], seed: +m[2], toss: m[3] || '', weather: m[4] || 'dry' } : null;
+}
+function tossCode(swing, twist) { return ((swing + 100) * 201 + twist + 100).toString(36).padStart(3, '0'); }
+function tossAngles(toss) {
+  const k = parseInt(toss, 36);
+  return [Math.floor(k / 201) - 100, k % 201 - 100];
+}
+function makeBand(seed, n, toss = '', held) {
   const r = rng(seed);
   // Drop pose: pinched at one point and hanging, like holding an exercise band at knee height.
-  const yaw = r() * TAU, twist = (r() - .5) * 1.2, w0 = RB * 0.56;
+  const [swing, wind] = toss ? tossAngles(toss) : [0, 0];
+  const yaw = r() * TAU, twist = (r() - .5) * 1.2 + wind * TAU / 300;
+  const w0 = RB * 0.56 + n * .0003 * Math.max(Math.abs(swing), Math.abs(wind));
   const Q = []; for (let i = 0; i < n; i++) { const [sn, cs] = sinCos(i / n * TAU); Q.push([Math.sign(sn) * Math.sqrt(Math.sqrt(Math.abs(sn))), (1 - cs) / 2]); }
   let Ld = n / 2;
   for (let k = 0; k < 6; k++) { let per = 0; for (let i = 0; i < n; i++) { const a = Q[i], b = Q[(i + 1) % n]; const dx = (b[0] - a[0]) * w0, dy = (b[1] - a[1]) * Ld; per += Math.sqrt(dx * dx + dy * dy); } Ld *= n * 0.985 / per; }
   const top = LATEX.pinch / SEG;   // pinch height in band units
-  const B = Object.assign(bandAlloc(n, false), { seed, yaw, color: BAND_COLORS[Math.floor(r() * BAND_COLORS.length)], land: makeLand(seed, n), hg: new Float64Array(n) });
+  // While held, reuse the unstepped solver arrays and the same terrain.
+  const color = BAND_COLORS[Math.floor(r() * BAND_COLORS.length)];
+  const B = held || Object.assign(bandAlloc(n, false), { seed, yaw, color, land: makeLand(seed, n), hg: new Float64Array(n) });
+  B.toss = toss;
   const dt = 1 / 120, [swS, swC] = sinCos(r() * TAU), sway = 0.6 + r() * 1.8;
+  // Rotate around the pinch in the camera's plane, then release along the tangent.
+  const [rx, nz] = sinCos(yaw + TAU / 8), ry = -nz, [sn, cs] = sinCos(swing * TAU / 1500);
   Q.forEach(([sd, dp], i) => {
-    const [sa, ca] = sinCos(yaw + twist * dp), x = sd * w0 * ca, y = sd * w0 * sa, z = top - dp * Ld;
+    const [sa, ca] = sinCos(yaw + twist * dp);
+    let x = sd * w0 * ca, y = sd * w0 * sa, z = top - dp * Ld;
+    let vx = swC * sway * dp, vy = swS * sway * dp, vz = 0;
+    if (toss) {
+      const d = x * rx + y * ry, dx = d * (cs - 1) + dp * Ld * sn, v = swing * .05 * dp;
+      x += dx * rx; y += dx * ry; z = top - dp * Ld * cs + d * sn;
+      vx = rx * v * cs; vy = ry * v * cs; vz = v * sn;
+    }
     B.x[i] = x; B.y[i] = y; B.z[i] = z;
-    const vx = swC * sway * dp, vy = swS * sway * dp;   // a little swing as it is let go
-    B.px[i] = x - vx * dt; B.py[i] = y - vy * dt; B.pz[i] = z;
+    B.px[i] = x - vx * dt; B.py[i] = y - vy * dt; B.pz[i] = z - vz * dt;
   });
   // Width points out of the loop's plane (its moulded ring axis): area vector of the hanging loop.
   let A = [0, 0, 0]; for (let i = 0; i < n; i++) { const j = (i + 1) % n; A = [A[0] + B.y[i] * B.z[j] - B.z[i] * B.y[j], A[1] + B.z[i] * B.x[j] - B.x[i] * B.z[j], A[2] + B.x[i] * B.y[j] - B.y[i] * B.x[j]]; }
@@ -5839,18 +5935,18 @@ function kerbCrown(T, i, side) {
   const fast = smooth(32, 68, T.dryLap?.[i] ?? 32);
   return lerp(.022, .012, fast) + inside * (T.street ? .032 : .028) * (1 - .65*fast);
 }
-function simulate(seed, n, line) { const B = makeBand(seed, n); while (!B.settled) bandStep(B); return buildTrack(B, line); }
+function simulate(seed, n, line, toss) { const B = makeBand(seed, n, toss); while (!B.settled) bandStep(B); return buildTrack(B, line); }
 // Record the same band the player requested, even when the road needs extra bridge work.
-function* prepSteps(seed, n) {
-  const B = makeBand(seed, n), rec = [];
+function* prepSteps(seed, n, toss) {
+  const B = makeBand(seed, n, toss), rec = [];
   while (!B.settled) { bandStep(B); const f = new Float32Array(n * 3 + B.ne * 4); f.set(B.x); f.set(B.y, n); f.set(B.z, 2 * n); f.set(B.q, 3 * n); rec.push(f); yield; }
   return { seed, n, B, rec, T: buildTrack(B, false), k: 0 };
 }
 function prepareBand(seed, n, job = prepSteps(seed, n)) { for (;;) { const r = job.next(); if (r.done) return r.value; } }   // job: one already begun
 // One band's whole build, the maths only: the drop, the circuit, its racing line, its ground. Yields between slices,
 // and each part as it is finished: { B, rec } once the band has landed, { T } at the end.
-function* buildSteps(seed, n) {
-  const P = yield* prepSteps(seed, n); yield { B: P.B, rec: P.rec };
+function* buildSteps(seed, n, toss) {
+  const P = yield* prepSteps(seed, n, toss); yield { B: P.B, rec: P.rec };
   yield* lineSteps(P.T); yield* groundSteps(P.T); yield { T: P.T };
 }
 // The builder: buildSteps on a thread of its own, so none of it holds up a frame. The page starts it from this same
@@ -5889,7 +5985,7 @@ function builderMain() {
       postMessage({ id: data.id, grade }, [...buildBuffers(grade)]);
       return;
     }
-    const idle = !job; id = data.id; job = buildSteps(data.seed, data.n);
+    const idle = !job; id = data.id; job = buildSteps(data.seed, data.n, data.toss);
     if (idle) next.port2.postMessage(0);
   };
 }
@@ -13608,10 +13704,10 @@ function bakeCarEnv() {
   if (nativeMode) return;
 
   const pm = new THREE.PMREMGenerator(renderer), env = new THREE.Scene(); env.add(sky.clone(), CAR_ENV.ground);
-  const old = CAR_ENV.tex; CAR_ENV.tex = pm.fromScene(env, 0, 0.5, 100000).texture; pm.dispose();
+  const old = CAR_ENV.tex; CAR_ENV.tex = pm.fromScene(env, 0, 0.5, 100000, {size: LOW ? 128 : 256}).texture; pm.dispose();
   if (PROBE.state !== 'live') CAR_ENV.mats.forEach(m => { m.envMap = CAR_ENV.tex; }); if (old) old.dispose();
 }
-bakeCarEnv();
+// weatherLook builds the first car reflections from the selected sky.
 // Live reflections. Real paint, carbon, rims and visors are curved mirrors of whatever is round them: the road under
 // the car, the barrier beside it, trees, stands, the bridge overhead. The sky bake above can only show sky over a grey
 // disc, and the car was the biggest giveaway left (README, "Judged against photos"). So while you race, a 360° photo
@@ -14466,7 +14562,7 @@ function paintOf(color) { return LIVERY.team(LIVERY.index(color)).uBase.value; }
 function steeringRig(mode, hardware = wheelHardware(THREE)) {
   return finishAssembly(steeringSteps(mode, hardware));
 }
-function* steeringSteps(mode, hardware) {
+function* steeringSteps(mode, hardware, mobile = false) {
   const {wheel,fingers,strip,selector,thumbwheel,update}=hardware;
   const pulls=wheel.userData.pulls;
   const {palms,contact,pose:moveHands}=fitDriver(THREE,mode);
@@ -14599,7 +14695,7 @@ function* steeringSteps(mode, hardware) {
     moveArms(wheel.rotation.x,squeeze,clamp(lag/.04,-1,1),cloth,c.lean,c.gaze,c.nod);
     moveHands(arms,pulls,reach,squeeze,roll);
   }
-  let previous=-Infinity, filtered=0, angle, lastRoll, lastReach, lastLag, lastSqueeze, cloth=0, lean, gaze, nod;
+  let posedAt=-Infinity, posedAngle=0, previous=-Infinity, filtered=0, angle, lastRoll, lastReach, lastLag, lastSqueeze, cloth=0, lean, gaze, nod;
   wheel.userData.setRevs=(rpm,c,time=0)=>{
     const dt=time-previous, reach=c.biasReach||0,roll=c.biasRoll||0;
     const kick=wheel.userData.kick=steeringKick(c);
@@ -14618,7 +14714,17 @@ function* steeringSteps(mode, hardware) {
     previous=time;
     const squeeze=clamp((c.bp||0)*.78+Math.abs(kick)*4+Math.abs(rack)*.22,0,1);
     const pedals=body.userData.pedals(c.bp||0,c.thr||0);
-    if(update(rpm,c,time)||pedals||lean!==c.lean||gaze!==c.gaze||nod!==c.nod||angle!==wheel.rotation.x||roll!==lastRoll||reach!==lastReach||lag!==lastLag||lastSqueeze!==squeeze||drag!==cloth){
+    const shift=update(rpm,c,time);
+    // The gloves turn with the wheel every frame. On phones, reuse the fit
+    // until the cuff moves about 4 mm. Always refit for a shift or thumb reach.
+    if(mobile && phase==='racing' && !shift && !race.rewind && time>=posedAt && time-posedAt<.1 &&
+       roll===lastRoll && reach===lastReach && Math.abs(wheel.rotation.x-posedAngle)<.028 &&
+       Math.abs(squeeze-lastSqueeze)<.16 && Math.abs(lag-lastLag)<.009){
+      angle=wheel.rotation.x; cloth=drag;
+      return;
+    }
+    if(shift||pedals||lean!==c.lean||gaze!==c.gaze||nod!==c.nod||posedAngle!==wheel.rotation.x||angle==null||roll!==lastRoll||reach!==lastReach||lag!==lastLag||lastSqueeze!==squeeze||drag!==cloth){
+      posedAt=time; posedAngle=wheel.rotation.x;
       angle=wheel.rotation.x; lastReach=reach; lastRoll=roll; lastLag=lag; lastSqueeze=squeeze;
       cloth=drag;
       lean=c.lean; gaze=c.gaze; nod=c.nod;
@@ -15423,6 +15529,9 @@ function carStep(T, c, inp, dt, traffic = 0, race) {
     ax += clamp(-c.vx / dt - ax, -hold, hold);
     if (Math.abs(c.vx) < 0.4 && Math.abs(c.vy) < 0.1) ay += clamp(-c.vy / dt - ay, -hold, hold);
   }
+  // Serve a penalty at up to 12 m/s. Ease down at 8 m/s² without
+  // adding to harder braking. A driver below the cap can still pull away.
+  if (race && c.slowUntil > race.t) ax = Math.min(ax, Math.max(-8, (12 - c.vx) / dt));
   c.vx += ax * dt; c.vy += ay * dt; c.r += rd * dt;
   c.axr = ax - c.vy * c.r; c.ax += (c.axr - c.ax) * Math.min(1, dt * 8);   // axr: this step's push; ax: eased like the suspension, for weight transfer
   // Stability control limits yaw and brings a slide back in line.
@@ -15683,15 +15792,16 @@ const PACE = [[-0.45, 0.99], [0, 0.97], [1.48, 0.92], [3.39, 0.87], [5.63, 0.82]
 const gripFor = pct => { for (let i = 1; i < PACE.length; i++) if (pct <= PACE[i][0]) return lerp(PACE[i - 1][1], PACE[i][1], (pct - PACE[i - 1][0]) / (PACE[i][0] - PACE[i - 1][0])); return PACE[PACE.length - 1][1]; };
 // The field: pace range (% off the limit) for each level, fastest to slowest.
 const FIELDS = { club: [6, 8], pro: [1, 1.8] };   // Club spans 2%, about a real F1 grid's spread: wider fields put the quickest out of sight. Pro is the fastest field, and the closest: 0.8% from first to last, so every place is a fight
-// Talent orders them; cool is consistency (1 = never wobbles).
+// Talent sets pace, cool sets consistency. The other choices survive a
+// change of field: reaction time, seconds to commit, braking plan and line.
 const RIVALS = [
-  { name: 'Marta Snell', code: 'SNE', talent: 0, patience: 1.4, cool: 0.88 },
-  { name: 'Kofi Brandt', code: 'BRA', talent: 1, patience: 1.85, cool: 0.9 },
-  { name: 'Yuki Tanabe', code: 'TAN', talent: 2, patience: 1.65, cool: 0.92 },
-  { name: 'Rosa Elgin', code: 'ELG', talent: 3, patience: 1.25, cool: 0.85 },
-  { name: 'Theo Varga', code: 'VAR', talent: 4, patience: 0.95, cool: 0.7 },
-  { name: 'Priya Okafor', code: 'OKA', talent: 5, patience: 2.1, cool: 0.9 },
-  { name: 'Lars Pimm', code: 'PIM', talent: 6, patience: 1.1, cool: 0.75 },
+  { name: 'Marta Snell',  code: 'SNE', talent: 0, cool: .88, launch: .21, patience: 1.40, brake: 1.00, tactic: 'cover' },
+  { name: 'Kofi Brandt',  code: 'BRA', talent: 1, cool: .90, launch: .24, patience: 1.85, brake:  .98, tactic: 'cutback' },
+  { name: 'Yuki Tanabe',  code: 'TAN', talent: 2, cool: .92, launch: .23, patience: 1.65, brake: 1.05, tactic: 'outbrake' },
+  { name: 'Rosa Elgin',   code: 'ELG', talent: 3, cool: .85, launch: .25, patience: 1.25, brake: 1.00, tactic: 'outside' },
+  { name: 'Theo Varga',   code: 'VAR', talent: 4, cool: .70, launch: .18, patience:  .75, brake: 1.02, tactic: 'pounce' },
+  { name: 'Priya Okafor', code: 'OKA', talent: 5, cool: .90, launch: .24, patience: 2.10, brake: 1.00, tactic: 'draft' },
+  { name: 'Lars Pimm',    code: 'PIM', talent: 6, cool: .75, launch: .28, patience: 1.70, brake:  .94, tactic: 'gap' },
 ];
 // Seven rivals share ten team colours. Rotate the field by circuit so each
 // team races, and a restart or shared link keeps the same cars and fans.
@@ -15708,8 +15818,13 @@ function makeRace(T, field, player, seed, grid, start = 0) {
     const [lo, hi] = FIELDS[field], cols = rivalColors(T);
     const quali = RIVALS.map(p => { const pct = Math.max(PACE[0][0], lerp(lo, hi, p.talent / (RIVALS.length - 1)) + (r() - 0.5) * 1); return { p, pct, q: pct + r() * 0.8 }; });   // talent plus a little form on the day
     quali.sort((a, b) => a.q - b.q);   // qualifying: fastest at the front, give or take; you start at the back
-    // Pro drivers make half the mistakes: their cool is moved halfway to 1.
-    quali.reverse().forEach(({ p, pct }, k) => cars.unshift({ ...newCarState(T), drv: { ...p, cool: field === 'pro' ? 1 - (1 - p.cool) / 2 : p.cool, color: cols[p.talent % cols.length], pct, grip: gripFor(pct), react: 0.18 + r() * 0.15, off: 0, side: 0, r: rng(seed * 31 + k, true) } }));
+    // Pro drivers make half the mistakes in corners. Their similar lap
+    // times make a missed launch worth fighting back from all race.
+    const pro = field === 'pro';
+    quali.reverse().forEach(({ p, pct }, k) => cars.unshift({ ...newCarState(T), drv: {
+      ...p, cool: pro ? 1 - (1 - p.cool) / 2 : p.cool, color: cols[p.talent % cols.length],
+      pct, grip: gripFor(pct), react: p.launch + r() * (pro ? .1 : .06), off: 0, side: 0, r: rng(seed * 31 + k, true)
+    } }));
   }
   if (grid) {
     const id = c => c === player ? 'YOU' : c.drv.code;
@@ -15730,16 +15845,29 @@ function newLap(T, d, cool) {
   const M = T.M, n = Math.ceil(M / 25) + 1, wob = (1 - d.cool) * 0.04, pts = Array.from({ length: n }, () => 1 - d.r() * wob);
   if (d.r() < (1 - d.cool) * 0.6) pts[Math.floor(d.r() * n)] = Math.sqrt(1.01 / d.grip);   // a mistake: into one corner just past what the tyres can do, and wide
   const m = Float32Array.from({ length: M }, (_, i) => lerp(pts[(i / 25) | 0], pts[((i / 25) | 0) + 1], (i % 25) / 25));
-  d.V = speedProfile(T, cool ? 0.7 : d.grip, AI.brake * (cool ? 0.7 : d.grip), cool ? null : m);
-  const gF = fightGrip(d); d.VF = cool ? d.V : speedProfile(T, gF, AI.brake * gF);   // the plan when fighting for a place: later brakes, more speed
+  // A late braker budgets less distance. Everyone still uses the same brakes.
+  const g = cool ? .7 : d.grip, brake = AI.brake * (cool || T.wg ? 1 : d.brake ?? 1);
+  d.V = speedProfile(T, g, brake * g, cool ? null : m);
+  const gF = fightGrip(d); d.VF = cool ? d.V : speedProfile(T, gF, brake * gF);
+  // All drivers see the same 160 m of turns. Slide a 40-sample window
+  // around the circuit once, including the corner across the start line.
+  if (!T.aheadTurn) {
+    T.aheadTurn = new Float32Array(M);
+    let sum = 0;
+    for (let i = 0; i < 40; i++) sum += T.LK[i % M] * T.LS[i % M];
+    for (let i = 0; i < M; i++) {
+      T.aheadTurn[i] = sum;
+      const j = (i + 40) % M;
+      sum += T.LK[j] * T.LS[j] - T.LK[i] * T.LS[i];
+    }
+  }
 }
 // In a fight a driver digs deeper than the pace they can hold for a whole race, up to the car's limit.
 const fightGrip = d => Math.min(PACE[0][1], d.grip + AI.push);
 // How fast a car is crossing the road (m/s, + towards the left edge).
 const latV = (T, c) => { const ch = Math.cos(c.h), sh = Math.sin(c.h); return (c.vx * ch - c.vy * sh) * T.NX[c.idx] + (c.vx * sh + c.vy * ch) * T.NZ[c.idx]; };
-// Keep a common buffer through the launch and first turns. Once the pack
-// spreads out, each rival waits their own time before committing to a move.
-function attackDelay(R, d) { return R.t < 20 ? AI.held : d.patience ?? AI.held; }
+// Keep the launch buffer while everyone is still in their grid lanes.
+function attackDelay(R, d) { return R.t < 2 ? AI.held : d.patience ?? AI.held; }
 function aiInput(R, c, dt) {
   // Leave another 1.2 m in the wet. On a switchback a driver can still be
   // moving sideways when the racing line reaches the opposite edge.
@@ -15752,7 +15880,9 @@ function aiInput(R, c, dt) {
   const Ld = AI.look0 + AI.lookV * v, patience = attackDelay(R, d);
   let j = c.idx, acc = -(c.along || 0); while (acc < Ld) { acc += T.ds; j = (j + 1) % M; }
   const at = o => clamp(T.LO[j] + o.lat - T.LO[o.idx], -lim, lim) - T.LO[j], here = o => { const ol = o.lat + latV(T, o) * 0.4; return clamp(Math.abs(ol - c.lat) < Math.abs(o.lat - c.lat) ? ol : o.lat, -lim, lim) - T.LO[j]; };   // where a car ahead will be (its own offset from the line), and a car beside us (where it is, or soon will be if it's coming across at us)
-  let bend = 0; for (let k = 0, i = c.idx; k < 40; k++, i = (i + 1) % M) bend += T.LK[i] * T.LS[i];   // how far the road turns in the next 160 m (rad)
+  const bend = T.aheadTurn[c.idx], inside = Math.abs(bend) > .25 ? Math.sign(bend) : 0;
+  const cover = d.tactic === 'cover';
+  let follow = 0, nearest = Infinity;
   let lo = -lim - T.LO[j], hi = lim - T.LO[j], cap = 1e9, side = 1e9;   // side: speed of the slowest car alongside that's level or ahead
   const block = [], threat = [], aPlan = d.V[(c.idx + Math.round(v / T.ds)) % M] - c.vx;   // our planned speed change over the next second (m/s²)
   let hunted = false, blue = false, attacker = false, ahead = false, wheel = false, heldBy = null;   // ahead: a car alongside is more than half a car in front; wheel: we're wheel to wheel with someone
@@ -15760,7 +15890,7 @@ function aiInput(R, c, dt) {
     if (o === c) continue;
     let g = (o.dist - c.dist) % T.len; if (g > T.len / 2) g -= T.len; else if (g < -T.len / 2) g += T.len;
     if (g < -5.8 && g > -16 && (!o.drv || o.drv.grip > d.grip)) hunted = true;   // a faster car right on our gearbox
-    if (g < -9 && g > -6 - v * 0.6 && o.vx > c.vx - 1 && o.vx < c.vx + 3 && Math.abs(o.lat - c.lat) < 2 && !c.fin) attacker = true;   // in our wake within 0.6 s, keeping up but not flying past, not yet pulled out
+    if (g < -9 && g > -6 - v * (cover ? .8 : .6) && o.vx > c.vx - 1 && o.vx < c.vx + 3 && Math.abs(o.lat - c.lat) < 2 && !c.fin) attacker = true;   // keeping up in our wake, not yet pulled out
     if (g < -5.8 && g > -60 && o.dist - c.dist > T.len / 2 && !c.fin) blue = true;   // blue flag: a car a lap up is coming through
     if (g < -6.2 && g > -40) {   // mirrors: a car coming in hot (it would hit us at 2 m/s or more when we brake as planned), in our path, gets out of its way (a car's width beside it). One just sitting on our gearbox doesn't
       const cl = o.vx - c.vx, room = -g - 5.8, ra = aPlan - (o.ax || 0);   // the gap if we brake as we plan to and they keep doing what they're doing
@@ -15773,17 +15903,30 @@ function aiInput(R, c, dt) {
     const dl = o.lat - c.lat, dlv = latV(T, o) - latV(T, c), tc = clamp(-dl / (dlv || 1e-6), 0, g < 6.2 ? 0.5 : Math.min(1.5, Math.max(0, ttc)));
     const clear = d.side ? 2.3 + .35 * clamp(patience - 1, 0, 1) : 3;   // committed to a move, we accept a tighter margin beside them
     if ((g >= 6.2 || g >= 3 && ov > 5) && (Math.abs(dl) < clear || Math.abs(dl + dlv * tc) < clear)) {   // ahead (half alongside counts, unless it's stopped: go round that; level with us, we hold our ground), and in our path now or by the time we reach them: never into the back of anyone. Slow enough to stop behind them even if they brake as hard as they can (RSS); extra room on the bunched first lap
-      const room = g - 5.8 - (c.lapN <= 1 ? 1.8 : 0) - c.vx * AI.head, vo = Math.max(0, ov), aB = brakeAccel(v, AI.brake * (d.side ? fightGrip(d) : d.grip)) * AI.stop, aO = brakeAccel(vo, AI.brake * (o.drv ? o.drv.grip : 1));
+      // Allow up to another tenth of a second when we're closing fast.
+      const head = AI.head + .1 * clamp((close - 2) / 12, 0, 1);
+      const room = g - 5.8 - (c.lapN <= 1 ? 1.8 : 0) - c.vx * head, vo = Math.max(0, ov), aB = brakeAccel(v, AI.brake * (d.side ? fightGrip(d) : d.grip)) * AI.stop, aO = brakeAccel(vo, AI.brake * (o.drv ? o.drv.grip : 1));
       const D = room + vo * vo / (2 * aO);   // where they could stop; we need to stop short of it after reacting
       cap = Math.min(cap, D > 0 ? aB * (Math.sqrt(AI.rt * AI.rt + 2 * D / aB) - AI.rt) : vo + room * 3);
     }
     if (g < 6.2) { if (o.lat > c.lat) hi = Math.min(hi, here(o) - w); else lo = Math.max(lo, here(o) + w); if (g > -2.5) side = Math.min(side, ov); if (g > 2.5) ahead = true; wheel = true; continue; }
-    // go for it when we'll be on them within 3 s, or we're on them and could go faster
     if (g > 0 && g < 25 && (o === d.prey || Math.abs(o.lat - c.lat) < 3) && (!heldBy || o === d.prey)) heldBy = o;   // the car holding us up; once we're hunting it, it stays our target even when we've pulled out beside it
-    if ((close > 0.5 && ttc < 3) || (g < 8 + v * 0.25 && d.V[c.idx] > ov + 0.5) || (o === d.prey && d.held > patience)) block.push([oo - w, oo + w]);
+    // Priya tucks into the slipstream until she needs room to pull out.
+    // Kofi hangs back if a defender covers the entry. He can cross behind
+    // them on the exit. Neither changes sides once the move has started.
+    if (!d.side && g > 12 && g < 35 && ttc > 1.5 && v > 18) {
+      const draft = d.tactic === 'draft' && !inside && Math.abs(dl) < 3.5;
+      const cutback = d.tactic === 'cutback' && inside && oo * inside > 1.5 && aPlan < -4;
+      if (draft || cutback) {
+        if (g < nearest) { nearest = g; follow = draft ? oo : -inside; }
+        continue;
+      }
+    }
+    const reach = d.tactic === 'pounce' ? 4 : 3;
+    if ((close > 0.5 && ttc < reach) || (g < 8 + v * 0.25 && d.V[c.idx] > ov + 0.5) || (o === d.prey && d.held > patience)) block.push([oo - w, oo + w]);
   }
   // Held up: stuck close behind the same car, and quicker than it somewhere on this stretch. Each driver waits a different time before committing.
-  // that car stays our target, wherever we are on the lap, until we're past or the gap opens.
+  // That car stays our target until we're past or the gap opens.
   if (heldBy && heldBy === d.prey) d.held += (d.V[c.idx] > heldBy.vx + 0.3 || d.held > patience ? 1 : 0.25) * dt; else { d.prey = heldBy; d.held = 0; }
   const my = d.off;
   if (side < 1e9 && ahead && (lo > hi || my < lo - 0.5 || my > hi + 0.5)) cap = Math.min(cap, side - 3);   // no room beside a car that's clearly ahead: back out and tuck in behind. Level with it, we hold on: it has to leave us room
@@ -15791,29 +15934,42 @@ function aiInput(R, c, dt) {
   if (lo > hi) want = (lo + hi) / 2;   // squeezed: hold the middle and drop back
   else {
     want = clamp(0, lo, hi);
-    if (block.length) {   // a car ahead sits on our line: pass on the inside of the next corner, round the outside if they've shut the inside, or anywhere on a straight
-      const inside = Math.abs(bend) > 0.25 ? Math.sign(bend) : 0;
+    if (block.length) {
+      const prefer = d.tactic === 'outside' ? -inside : d.tactic === 'gap' ? 0 : inside;
       for (const [a, b] of block) if (want > a && want < b) {
-        const ok = s => s < 0 ? a >= lo : b <= hi, s = d.side && ok(d.side) ? d.side : inside ? (ok(inside) ? inside : ok(-inside) ? -inside : 0) : ok(-1) && ok(1) ? (Math.abs(a) < Math.abs(b) ? -1 : 1) : ok(-1) ? -1 : ok(1) ? 1 : 0;   // the inside if it's open, else round the outside
+        const choice = d.side || prefer || (Math.abs(a) < Math.abs(b) ? -1 : 1);
+        const s = a < lo ? (b > hi ? 0 : 1) : b > hi ? -1 : choice;
         if (s) { want = s < 0 ? a : b; d.side = s; } else { want = clamp(0, lo, hi); d.side = 0; }
       }
-    } else { d.side = 0; if (blue) want = clamp(T.LO[j] > 0 ? -4 : 4, lo, hi); }   // let the leader through: off the line
+    } else {
+      d.side = 0;
+      if (blue) want = clamp(T.LO[j] > 0 ? -4 : 4, lo, hi);
+      else if (!wheel && follow) want = clamp(follow, lo, hi);
+    }
   }
   // Defend (FIA driving standards): with a car on our tail and a braking zone coming, one move to cover the inside, made
   // before we brake, then held until the braking is done. Never a new move once braking, and never a squeeze on a car already alongside.
-  let vMin = 1e9; for (let k = 0, i = c.idx, n = Math.round(v * 1.5 / T.ds); k < n; k++, i = (i + 1) % M) vMin = Math.min(vMin, d.V[i]);   // slowest point of our plan in the next 1.5 s
-  if (d.def && d.braking) d.defB = true; else if (d.def && d.defB) d.def = d.defB = 0;   // the move lasts until the braking for that corner is done
-  if (!d.def && attacker && vMin < c.vx - 8 && Math.abs(bend) > 0.25 && !blue && !d.braking && side === 1e9 && !block.length) { d.def = Math.sign(bend); d.defB = false; }
-  if (d.def && !block.length && !threat.length) want = clamp(d.def * Math.max(0, AI.cover - d.def * T.LO[j]), lo, hi);   // our lane no wider than `cover` m from the middle on the inside
+  if (!d.def && attacker && inside && !blue && !d.braking && !wheel && !block.length && !threat.length) {
+    const n = Math.round(v * (cover ? 2 : 1.5) / T.ds);
+    for (let k = 0; k < n; k++) if (d.V[(c.idx + k) % M] < c.vx - 8) { d.def = inside; break; }
+  }
+  if (d.def && !block.length && !threat.length && !blue) want = clamp(d.def * Math.max(0, (cover ? 4 : AI.cover) - d.def * T.LO[j]), lo, hi);
   for (const oo of threat) if (Math.abs(want - oo) < w) {   // dodge to whichever side has room, nearer first
     const a = oo - w, b = oo + w, s = d.off < oo ? (a >= lo ? -1 : 1) : (b <= hi ? 1 : -1);
     want = clamp(s < 0 ? a : b, lo, hi);
   }
   // Pressure: hunted by a faster car, a less cool driver may brake too late into a corner: they run wide, lose time and leave the inside open.
   const fight = !!(d.side || side < 1e9) && !blue && !c.fin, gd = fight ? fightGrip(d) : d.grip;   // attacking (going for a gap, or alongside a car level or ahead): dig deeper
-  const vt = (fight ? d.VF : d.V)[(c.idx + Math.round(v * AI.lead / T.ds) + 1) % M];
+  const lead = fight && d.tactic === 'outbrake' && !T.wg ? .06 : AI.lead;
+  const vt = (fight ? d.VF : d.V)[(c.idx + Math.round(v * lead / T.ds) + 1) % M];
   d.press = hunted ? (d.press || 0) + dt : Math.max(0, (d.press || 0) - dt);
-  if (vt < c.vx - 2) { if (!d.braking) { d.braking = true; if (d.press > 1 && Math.abs(bend) > 0.25 && d.r() < (1 - d.cool) * AI.press) d.err = c.idx; } } else d.braking = false;
+  if (vt < c.vx - 2) {
+    if (!d.braking && d.press > 1 && inside && d.r() < (1 - d.cool) * AI.press) d.err = c.idx;
+    d.braking = true;
+  } else {
+    if (d.braking || d.def !== inside) d.def = 0;
+    d.braking = false;
+  }
   if (d.err != null && (c.idx - d.err + M) % M > 40) d.err = null;
   if (d.err != null) want = clamp(-Math.sign(bend) * lim * 2, lo, hi);
   const sl = AI.slide * (threat.length ? 2 : 1) * dt; d.off = clamp(d.off + clamp(want - d.off, -sl, sl), -2 * lim, 2 * lim);   // a dodge is quicker than a lane change
@@ -15827,7 +15983,10 @@ function aiInput(R, c, dt) {
   let target = Math.min(vt * (d.err != null ? 0.9 : blue ? 0.92 : 1), cap);
   if (Math.abs(d.off) > 0.4) {
     const ca = 0.5 * 1.225 * CP.ClA / CP.m, bg = AI.brake * gd * (wg ? wg[c.idx] ** 2 : 1);
-    for (let k = 0, i = c.idx, s = 0; k < 70; k++, i = (i + 1) % M) {
+    // Stop scanning when even a dead stop there wouldn't affect the pedals
+    // now. Braking only gets stronger with speed. At +2 m/s we're flat out.
+    const decel = 2 * brakeAccel(0, bg), bound = Math.min(target, v + 2) ** 2;
+    for (let k = 0, i = c.idx, s = 0; k < 70 && decel * s < bound; k++, i = (i + 1) % M) {
       const mu = MU * gd * (wg ? wg[i] : 1), e = clamp(T.LO[i] + d.off, -lim, lim) - T.LO[i], den = Math.abs(T.LK[i] / Math.max(0.4, 1 - T.LK[i] * e)) - mu * ca;   // our lane there, held inside the track
       if (den > 1e-5) { const vc2 = mu * 9.81 / den; target = Math.min(target, Math.sqrt(vc2 + 2 * brakeAccel(Math.sqrt(vc2), bg) * s)); }   // braking from the corner's speed up: downforce and drag help, so this is still on the safe side
       s += T.LS[i];
@@ -15914,7 +16073,7 @@ function collide(R) {
         const gap = (B.x - A.x) * tx + (B.z - A.z) * tz;
         const va = vA[0] * tx + vA[1] * tz, vb = vB[0] * tx + vB[1] * tz;
         if (Math.abs(gap) > 4.2 && Math.min(va,vb) >= 0 && Math.sign(gap)*(va-vb) > 4)
-          slowDown(R, gap > 0 ? A : B, 'Rear-end hit', 4);
+          slowDown(R, gap > 0 ? A : B, 'Rear-end hit', 7);
       }
       vA[0] -= nx * j; vA[1] -= nz * j; vB[0] += nx * j; vB[1] += nz * j;
       A.vx = vA[0] * ca + vA[1] * sa; A.vy = -vA[0] * sa + vA[1] * ca; B.vx = vB[0] * cb + vB[1] * sb; B.vy = -vB[0] * sb + vB[1] * cb;
@@ -16095,7 +16254,6 @@ function raceStep(R, inp, dt) {
     }
     if (off && R.cars.length > 1 && c.lat*T.K[c.idx] > 0 && c.vx > 15) slowDown(R,c,'Corner cut',2);
     const out = off || c.slowUntil > R.t;
-    if (c.slowUntil > R.t && c.vx > 15) c.vx = Math.max(15, c.vx - dt * 16);
     if (out || c.dist < (c.lapN-1)*T.len) c.lapT = null;
     const line = c.lapN * T.len;
     if (!c.fin && previous < line && c.dist >= line) {
@@ -16160,6 +16318,10 @@ addEventListener('keydown', e => {
     if (driving && driveKey.test(e.code)) driveControl(keys, e.code, true, e.timeStamp);
   }
   if (phase === 'setup') { if (e.code === 'Escape') endSetup(false); return; }
+  if (phase === 'throw') {
+    if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); if (!e.repeat) releaseThrow(); return; }
+    if (e.target.type === 'range' && e.key.startsWith('Arrow')) return;
+  }
   if (cards[phase] && phase !== 'paused' || phase === 'paused' && e.code !== 'Escape' && e.code !== 'KeyP') {   // menus: the keys move like a d-pad
     const dir = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right' }[e.code];
     if (dir) { e.preventDefault(); return moveFocus(dir); }
@@ -16180,6 +16342,7 @@ addEventListener('keydown', e => {
 });
 addEventListener('keyup', e => { if (driveKey.test(e.code)) driveControl(keys, e.code, false, e.timeStamp); });
 function loseControls() {
+  if (phase === 'throw') cancelGrab();
   clearControls(); stopFeel();
   if (phase === 'racing') setPhase('paused');
 }
@@ -16456,8 +16619,9 @@ function pollPads(now) {
       if (manual && button(5) && !bound('up')) mem.hits.push('shiftUp');
       if (manual && button(4) && !bound('down')) mem.hits.push('shiftDown');
       if (manual ? !menu && button(12) : button(4)) mem.hits.push('line');
-      navHit(mem, 'up', down(12) || ay < -PAD.nav, now); navHit(mem, 'down', down(13) || ay > PAD.nav, now);
-      navHit(mem, 'left', down(14) || ax < -PAD.nav, now); navHit(mem, 'right', down(15) || ax > PAD.nav, now);
+      const nav = phase !== 'throw';   // the stick moves the band directly
+      navHit(mem, 'up', down(12) || nav && ay < -PAD.nav, now); navHit(mem, 'down', down(13) || nav && ay > PAD.nav, now);
+      navHit(mem, 'left', down(14) || nav && ax < -PAD.nav, now); navHit(mem, 'right', down(15) || nav && ax > PAD.nav, now);
       if (Math.abs(ax) > 0.3 || Math.abs(ay) > 0.3 || val(6) > 0.1 || val(7) > 0.1) busy = true;
     } else {
       if (!taught(p) && p.axes.some((v, i) => Math.abs(v - (mem.rest[i] || 0)) > 0.5 && !((mem.rest[i] || 0) > 1.2 && (mem.rest[i] || 0) < 1.4))) busy = true;
@@ -16507,6 +16671,10 @@ function pollPads(now) {
     if (pad.raw.length) initAudio();
   }
   const driver = pad.list.find(p => p.index === pad.active);
+  if (phase === 'throw' && device === 'pad' && driver?.mapping === 'standard' && !throwGrab) {
+    const [x, y] = driver.axes;
+    if (x*x + y*y > .02) aimThrow(100*x, -100*y);
+  }
   if (driver && device !== 'touch' && (device === 'pad' || padMem.get(driver.index).busy)) {
     // A wheel and a separate pedal box share one saved setup.
     const setup = taught(driver);
@@ -16561,12 +16729,13 @@ function padActions() {
     else if (a === 'shiftUp' || a === 'shiftDown') queueShift(a === 'shiftUp' ? 1 : -1);
     else if (a === 'line' && phaseIs('racing', 'countdown', 'paused')) toggleLine();
     else if (a === 'camera' && phaseIs('racing', 'countdown')) cycleCam();
+    else if (phase === 'throw' && a === 'select') releaseThrow();
     else if (cards[phase] && a === 'select') pick();
     else if (cards[phase] && ['up', 'down', 'left', 'right', 'prev', 'next'].includes(a)) moveFocus(a);
   }
 }
 // Back, one meaning everywhere: B, Esc, or a wheel's pause button. The start screen is the root and has none.
-const BACK = { paused: () => setPhase('racing'), settings: () => setPhase('pick'), featured: () => setPhase('pick'), track: () => newBand(seed), results: () => prep.format === 'free' ? setPhase('track') : newBand(seed), replay: () => endReplay() };
+const BACK = { paused: () => setPhase('racing'), settings: () => setPhase('pick'), featured: () => setPhase('pick'), throw: cancelThrow, track: returnToBand, results: () => prep.format === 'free' ? setPhase('track') : returnToBand(), replay: () => endReplay() };
 function goBack() { if (BACK[phase]) BACK[phase](); }
 function pick() { const el = document.activeElement; if (el && el.classList.contains('opt')) stepOpt(el, 1, true); else if (menuButtons().includes(el)) el.click(); else moveFocus('next'); }
 const menuButtons = () => cards[phase] ? [...$(cards[phase]).querySelectorAll('button, .opt')].filter(b => !b.hidden && b.offsetParent) : [];
@@ -16575,6 +16744,11 @@ function focusOn(el) {   // never off screen in a scrolling card, and marked eve
   for (const x of document.querySelectorAll('.is-focus')) x.classList.remove('is-focus'); el.classList.add('is-focus'); syncHints();
 }
 function moveFocus(dir) {
+  if (phase === 'throw') {
+    const dial = dir === 'up' || dir === 'down' ? twistDial : swingDial;
+    dial.value = +dial.value + (['left', 'down', 'prev'].includes(dir) ? -10 : 10);
+    return wake();
+  }
   const bs = menuButtons(), cur = document.activeElement, i = bs.indexOf(cur);
   if (!bs.length) return;
   if (cur && cur.classList.contains('opt') && (dir === 'left' || dir === 'right')) return stepOpt(cur, dir === 'right' ? 1 : -1);
@@ -16615,10 +16789,17 @@ const segOpt = sel => { const bs = () => [...$(sel).children]; return { n: () =>
 const RUMBLES = ['full', 'soft', 'off'];
 const ICON = { dpad: '<svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M5 1h4v4h4v4H9v4H5V9H1V5h4z" fill="currentColor"/></svg>',
   l: '<svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><path d="M7 1 2 5l5 4z" fill="currentColor"/></svg>', r: '<svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><path d="m3 1 5 4-5 4z" fill="currentColor"/></svg>' };
-let radioOn = store.get('rbgp-radio') === true;
+const RADIO_MODES = ['off', 'text', 'voice'], radioPref = store.get('rbgp-radio');
+let radioMode = radioPref === false ? 'off' : radioPref === true ? 'text' : RADIO_MODES.includes(radioPref) ? radioPref : 'voice';
+let musicOn = store.get('rbgp-music') !== false;
 const OPTS = {
   camera: { n: () => 2, get: () => +(camMode === 'Visor'), set: cycleCam, text: () => [camMode, ''], wrap: true },
-  radio: { n: () => 2, get: () => +radioOn, set: i => { radioOn = !!i; store.set('rbgp-radio', radioOn); }, text: i => [i ? 'On' : 'Off', 'Text only'] },
+  radio: { n: () => 3, get: () => RADIO_MODES.indexOf(radioMode), wrap: true,
+    set: i => { radioMode = RADIO_MODES[i]; store.set('rbgp-radio',radioMode); silenceRadio(); },
+    text: i => [['Off',''],['Text only',''],['Voices','+ captions']][i] },
+  music: { n: () => 2, get: () => +musicOn, wrap: true, set: i => {
+    musicOn = !!i; store.set('rbgp-music',musicOn); syncMusic();
+  }, text: i => [i ? 'On' : 'Off','Menus & wins'] },
   size: segOpt('#sizeSeg'), field: segOpt('#fieldSeg'), wx: segOpt('#wxSeg'), tod: { ...segOpt('#todSeg'), wrap: true }, box: segOpt('#boxSeg'), aids: segOpt('#aidsSeg'),
   vol: { n: () => 11, get: () => muted ? 0 : Math.round(volume / 10), set: i => i ? setSound(i * 10, false) : setSound(volume, true), text: i => [i ? i * 10 + '%' : 'Off', ''] },
   line: { n: () => 2, get: () => +showLine, set: i => { if (i !== +showLine) toggleLine(); }, text: i => i ? ['On', 'Where to brake'] : ['Off', 'Learn it yourself'], wrap: true },
@@ -16645,6 +16826,15 @@ function syncOpts() {
 }
 // Button hints, in the pad's own names (or a wheel's), for what this screen and this focus can do.
 function syncHints() {
+  if (phase === 'throw') {
+    $('#hints').hidden = true;
+    const g = GLYPH[padStyle];
+    $('#throwHelp').textContent = device === 'pad'
+      ? (g ? 'Use the stick to aim. Press ' + g.a + ' to throw or ' + g.b + ' to go back.' : 'Turn to swing. Press a button to throw.')
+      : device === 'keys' ? 'Drag and let go, or aim with the arrow keys and press Enter.'
+      : 'Drag sideways to swing, up or down to twist. Let go to throw.';
+    return;
+  }
   const el = $('#hints'), on = device === 'pad' && !!cards[phase] && phase !== 'setup' && phase !== 'dropping'; el.hidden = !on; if (!on) return;
   if (el.parentNode !== $(cards[phase])) $(cards[phase]).appendChild(el);
   const g = GLYPH[padStyle], k = s => '<kbd>' + s + '</kbd>', row = document.activeElement && document.activeElement.classList.contains('opt');
@@ -17217,9 +17407,9 @@ class Wake {
     this.pos = (i * 29311) % 76800; this.step = 24000 * hop / sr;
     this.gain = 0;
   }
-  set(v, relative, back, dt) {
+  set(v, relative, back, dt, pass = 0) {
     const broadside = 1 - back * back, speed = Math.min(1.1, v / 80);
-    const target = speed * speed * (0.08 + 0.92 * relative) * (0.07 + 0.645 * broadside);
+    const target = speed * speed * (0.08 + 0.92 * relative) * (0.07 + 0.645 * broadside) + 0.72 * pass;
     this.gain += (target - this.gain) * (1 - Math.exp(-dt / (target > this.gain ? 0.012 : 0.112)));
   }
   read(bank) {
@@ -17254,7 +17444,7 @@ const IMPACT = [
   [184, 0.25, 1.25, 375, 950, 2070, 1.5, 0.029], // sign
   [95, 1.1, 0.7, 147, 331, 642, 0.75, 0.08]    // post or trunk
 ];
-const chipDecay = Math.exp(-1 / (sr * 0.014)), BAND_DECAY = Math.exp(-1 / (sr * 0.018));
+const chipDecay = Math.exp(-1 / (sr * 0.014)), BAND_DECAY = Math.exp(-1 / (sr * 0.018)), FLICK_DECAY = Math.exp(-1 / (sr * 0.029));
 const RELEASE_RUB = Math.exp(-1 / (0.055 * sr)), FOLLOW_RUB = pole(48);
 class Crash {
   constructor() { this.lo = new SVF(); this.md = new SVF(); this.md.set(420, 0.7); this.hi = new SVF(); this.hi.set(1500, 0.8); this.sh = new SVF(); this.gr = new SVF(); this.gr.set(480, 1);
@@ -17547,7 +17737,7 @@ class Rival {
   constructor(k) {
     Object.assign(this, { hv: 0, ph: (k * 0.37) % 1, slot: 0, rpm: 1800, rpmT: 1800, load: 0, loadT: 0, v: 0,
       x: 0, y: 0, z: 0, vx: 0, vz: 0, fx: 1, fz: 0, live: 0, g: 0, gT: 0, dL: 0, dR: 0, gL: 0, gR: 0, src: 0, aL: 1, aR: 1, mL: 0, mR: 0, oL: 0, oR: 0, aS: 1, i: 0 });
-    this.moving = this.edge = this.screen = this.dc = this.stepL = this.stepR = this.roarG = this.dir = this.crowd = 0;
+    this.moving = this.edge = this.screen = this.dc = this.stepL = this.stepR = this.roarG = this.dir = this.crowd = this.pass = 0;
     this.impact = new Crash(); this.mic = new TrackMic(HOP); this.wake = new Wake(HOP, k);
     this.scrub = this.spray = this.front = this.rear = this.gravel = 0;
     this.squealF = this.squealR = this.loose = this.water = this.stride = 0;
@@ -17741,6 +17931,7 @@ class Car extends AudioWorkletProcessor {
     this.sleepAt = 0;
     this.join = this.endL = this.endR = 0;
     this.fall = this.airflow = this.slap = this.slapSide = 0;
+    this.flick = this.flickSide = 0; this.pinch = new SVF();
     this.latex = new SVF(); this.floor = new SVF(); this.fallAir = new SVF();
     this.floor.set(123, 2.1); this.fallAir.set(440, 0.7);
     this.field = null; this.fieldGain = 0; this.location = -1; this.outdoor = 0;
@@ -17772,6 +17963,11 @@ class Car extends AudioWorkletProcessor {
         return;
       }
       this.fall = d.fall ? d.fall[0] : 0;
+      if (d.release) {
+        const [swing, twist] = d.release;
+        this.flick = .46 + .0054 * Math.max(Math.abs(swing), Math.abs(twist));
+        this.flickSide = swing * .0035;
+      }
       if (d.fall && d.fall[1] > this.slap) {
         this.slap = d.fall[1]; this.slapSide = d.fall[2];
         this.latex.set(580 + 880 * this.slap, 1.2);
@@ -17851,7 +18047,7 @@ class Car extends AudioWorkletProcessor {
       t.frontHit = t.nose.s1 = t.nose.s2 = t.spring.s1 = t.spring.s2 = 0;
       t.riseF = t.riseR = undefined;
     }
-    this.duck = this.duckS = this.knock = this.scrapeGain = this.wOn = 0;
+    this.duck = this.duckS = this.knock = this.scrapeGain = this.wOn = this.flick = 0;
     this.tv.buf.fill(0); this.tv.live = false; this.tv.g = this.tv.past.fade = this.tv.wake.gain = 0;
     for (const v of this.rivals) if (v.i || v.gT) v.retire();
     for (const echo of this.images) echo.g = 0;
@@ -17878,10 +18074,25 @@ class Car extends AudioWorkletProcessor {
     // At racing distance, hear the car beside the driver even when the
     // chase camera trails both of them. Keep the camera's flight time.
     const view = this.view;
+    let sweep = 0;
+    v.pass = 0;
     if (!this.tv.live && !v.crowd && view.length > 3) {
       const ax = x - view[2] - (view[6] || 0) * dt, az = z - view[3] - (view[7] || 0) * dt;
-      const range = ax * ax + az * az, close = 1 / (1 + range / 168);
-      const across = az * (view[4] ?? this.rz) - ax * (view[5] ?? -this.rx);
+      const deck = Math.max(0, Math.abs(v.y - (view[8] ?? v.y)) - 1.5);
+      const range = ax * ax + az * az + 6 * deck * deck, close = 1 / (1 + range / 168);
+      const fx = view[4] ?? this.rz, fz = view[5] ?? -this.rx, across = az * fx - ax * fz;
+      // Place the rush at the driver's shoulder. An equally fast car
+      // holding station or one on a bridge shouldn't sound like a pass.
+      if (range < 324 && view.length >= 8) {
+        const relative = (v.vx - view[6]) * fx + (v.vz - view[7]) * fz;
+        const pace = Math.min(1, (v.v + Math.abs(relative)) / 50);
+        const closing = Math.min(1, Math.max(0, (Math.abs(relative) - 1) / 10));
+        const along = ax * fx + az * fz + Math.sign(relative) * .65;
+        const gap = Math.max(0, Math.abs(across) - 2.25);
+        v.pass = pace * pace * closing * Math.min(1, Math.abs(across) / 2) * (1 - range / 324)
+          / (1 + .065 * along * along + .14 * gap * gap + deck * deck);
+        sweep = -Math.sign(relative) * Math.max(-1, Math.min(1, along * .44));
+      }
       const ear = across / Math.sqrt(2 + range);
       side += close * (ear - side);
       width = 0.58 * close * across / Math.sqrt(2 + 0.35 * range + 0.65 * across * across);
@@ -17940,7 +18151,7 @@ class Car extends AudioWorkletProcessor {
     const motion = Math.min(1, sideSpeed / 52), back = v === this.tv ?
       (speed > 1 ? (dx * v.vx + dz * v.vz) / (speed * d) : this.view[1]) : (dx * v.fx + dz * v.fz) / d;
     const pattern = 0.63 + 0.5 * (1 - back * back);
-    v.wake.set(speed, motion, back, interval);
+    v.wake.set(speed, motion, back, interval, v.pass);
     if (v === this.tv) {
       // A long lens follows one car. Raise its microphone level beyond
       // 16 m without changing the delay, pitch or air absorption.
@@ -17949,9 +18160,9 @@ class Car extends AudioWorkletProcessor {
       return;
     }
     const pipes = 0.7 + 0.3 * back;
-    v.dir = pipes + motion * (pattern - pipes); v.moving = motion;
+    v.dir = pipes + motion * (pattern - pipes) + .22 * v.pass; v.moving = motion;
     v.aS = pole((5700 + 1800 * back + 1350 * motion) * HOP);
-    this.roarSet(v);
+    this.roarSet(v, sweep);
     if (!v.crowd && this.bankGain < 1) {
       const tf = (V.tone[0] + V.tone[1] * v.load * v.load + V.tone[2] * Math.min(1.2, v.rpm / TOP)) * RDARK * HOP;
       v.pipeL.tone.set(tf, 0.8); v.pipeR.tone.set(tf * 1.08, 0.8);
@@ -17966,11 +18177,14 @@ class Car extends AudioWorkletProcessor {
     const roar = fieldAt(this.field[v.crowd - 1], fieldPos(5, this.t + (v.crowd - 1) * 3.37));
     return bed * (1 - 0.65 * this.fieldGain) + roar * this.fieldGain * (0.25 + 2.1 * v.ex);
   }
-  roarSet(v) {
+  roarSet(v, sweep) {
     const s = Math.min(1, v.v / 90);
-    v.roar.set((500 + s * 810 + v.spray * 1850) * HOP, 0.6);
+    // Expose the brighter leading edge, then the lower rush behind it.
+    v.roar.set((500 + s * 810 + v.spray * 1850 + v.pass * (550 + 1200 * sweep)) * HOP, 0.6 + .38 * v.pass);
     const tread = Math.min(1, v.squealF + v.squealR + v.loose);
-    v.roarG = (0.18 + 0.5 * v.spray) * s * s + v.scrub * Math.min(1, v.v / 12) * (0.55 - 0.42 * tread);
+    // Let the recorded air take over as the Suzuka bank fades in.
+    v.roarG = (0.18 + 0.5 * v.spray) * s * s + v.scrub * Math.min(1, v.v / 12) * (0.55 - 0.42 * tread)
+      + v.pass * (.95 + 4.5 * (1 - this.bankGain));
   }
   // The place itself, under everything (venue: 0 parkland, 1 forest, 2 desert, 3 ocean town, 4 alpine, 5 city).
   // Sea: surf swelling on a 7 s cycle with a hiss as each wave breaks, and gulls; city: a low traffic rumble, passing
@@ -18041,7 +18255,7 @@ class Car extends AudioWorkletProcessor {
     const rpmT = P.rpm[0], load = P.load[0], cut = P.cut[0] > 0.5, on = P.on[0], v = P.speed[0], slip = P.slip[0], surf = P.surf[0] | 0;
     // Let echoes decay before parking a silent mix. A new world frame or
     // engine command wakes it on the next block.
-    if (on || this.wOn || this.ambT || this.fall || this.slap > 0.001) this.sleepAt = this.t + 2.5;
+    if (on || this.wOn || this.ambT || this.fall || this.slap > 0.001 || this.flick > 0.001) this.sleepAt = this.t + 2.5;
     else if (this.t >= this.sleepAt) { L.fill(0); R.fill(0); return true; }
     const run = this.eng === 'run', crank = this.eng === 'crank', limiter = run && rpmT > 12700 && load > 0.5;
     this.sound.change(P.cut[0]);
@@ -18132,7 +18346,7 @@ class Car extends AudioWorkletProcessor {
     const fbk = 0.9 + 0.023 * boxed * (1 - this.tun) + 0.052 * this.tun - 0.027 * travel;
     const damp = pole(Math.max(800, 2200 + 900 * bright - 1100 * this.tun)), aD = pole(2200), aH = pole(160);
     const ramp = (1 - Math.exp(-N / (0.008 * sr))) / N;
-    let pack = 0;
+    let pack = 0, passing = 0;
     for (let k = 0; k < this.n; k++) {
       const v = this.rivals[k]; this.aim(v, ramp, N / sr);
       v.screen += ((this.env[screen + 1 + k] || 0) - v.screen) * ease;
@@ -18154,11 +18368,13 @@ class Car extends AudioWorkletProcessor {
         if (echo.aim(this.env, 32 + 16 * k + 4 * i, this.cut, drift, age)) v.audible[v.reflect++] = echo;
       }
       v.sound.burn(v.load, v.rpm, N / sr, v.rpm > 12700 && v.load > 0.5);
+      if (!v.past.queued) v.gT *= 1 + 2 * v.pass;
+      passing = Math.max(passing, v.pass * (1 - v.screen));
       pack += v.gT * v.gT * (1 - 0.53 * v.screen) ** 2;
     }
-    // Leave more room for the driver in a chase or cockpit view.
-    // Preserve their relative levels, and leave the crowd and player alone.
-    const budget = this.tv.live ? 3 : 2.1;
+    // Give the passing car a moment above the pack. A three-wide fight
+    // gets the same headroom as a single pass. Leave the player alone.
+    const budget = this.tv.live ? 3 : 2.1 + 1.45 * passing;
     if (pack > budget) {
       const trim = Math.sqrt(budget / pack);
       for (let k = 0; k < this.n; k++) this.rivals[k].gT *= trim;
@@ -18209,6 +18425,7 @@ class Car extends AudioWorkletProcessor {
     const airGain = site === this.location && this.field ? (site === 0 ? 0.105 : site === 1 ? 0.19 : 0.26) : 0;
     const wetGain = this.water * Math.min(1, v / 64) * (0.45 + 0.2 * onb) * exM;
     this.sprayL.set(2200 + 15*v, 0.7); this.sprayR.set(2400 + 14*v, 0.7);
+    if (this.flick > .0001) this.pinch.set(235 + 1070 * this.flick, 5.7);
     for (let n = 0; n < N; n++) {
       onb += dSeat; exM += dEx; mechM += dMech; near += dNear;
       if (!(n & 7)) this.hv += (rnd() - this.hv) * 0.0004;
@@ -18413,6 +18630,12 @@ class Car extends AudioWorkletProcessor {
         airL += (this.field ? fieldAt(this.field[0], j) * wet : rnd() * this.rain * 0.07) + this.dropL.run(Math.abs(rnd()) < density ? rnd() : 0) * drops;
         airR += (this.field ? fieldAt(this.field[1], j) * wet : rnd() * this.rain * 0.07) + this.dropR.run(Math.abs(rnd()) < density ? rnd() : 0) * drops;
       }
+      // The pinched rubber slips free and relaxes before the loop hits.
+      if (this.flick > .0001) {
+        const flick = this.pinch.run(rnd() * this.flick * 1.31) + .22 * this.pinch.bp;
+        airL += flick * (1 - this.flickSide); airR += flick * (1 + this.flickSide);
+        this.flick *= FLICK_DECAY;
+      }
       // Air displaced by the falling loop, followed by short rubber slaps.
       if (this.fall || this.airflow > 1e-5 || this.slap > 1e-5) {
         this.airflow += (this.fall - this.airflow) * 0.0006;
@@ -18454,11 +18677,127 @@ const soundGain = () => muted || document.hidden ? 0 : 0.5 * (volume / 100) ** 2
 // A hidden tab may stop drawing frames before it sends the pause to the audio thread.
 document.addEventListener('visibilitychange', () => {
   if (audio) audio.master.gain.setTargetAtTime(soundGain(), audio.ac.currentTime, 0.015);
+  if (document.hidden) endCue(audio,'voice',.01);
+  syncMusic();
 });
 function setSound(v, m) {
   volume = clamp(Math.round(v), 0, 100); muted = m; store.set('rbgp-volume', volume);
   if (audio) audio.master.gain.setTargetAtTime(soundGain(), audio.ac.currentTime, 0.02);   // eased, so dragging never clicks
+  if (!soundGain()) endCue(audio,'voice',.01);
+  syncMusic();
   syncOpts();
+}
+// The same sound banks work over HTTP and when opened directly from disk.
+// Fetch on demand. The grid and throttle always take priority over radio.
+function unpackAudio(bank) {
+  if (Uint8Array.fromBase64) return Uint8Array.fromBase64(bank);
+  const raw = atob(bank), bytes = new Uint8Array(raw.length);
+  for (let i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i);
+  return bytes;
+}
+function recording(name) {
+  const { ac, recordings } = audio;
+  if (!recordings.has(name)) recordings.set(name, new Promise(resolve => {
+    const script = document.createElement('script');
+    script.src = 'audio/' + name + '.js?v=' + (name === 'score' ? 1 : 3);
+    script.fetchPriority = 'low';
+    script.onload = script.onerror = async () => {
+      script.remove();
+      try {
+        // Keep the radio compressed. Only the call that airs needs a PCM buffer.
+        if (!script.bank) { recordings.delete(name); return resolve(null); }
+        resolve(name === 'score' ? await ac.decodeAudioData(unpackAudio(script.bank).buffer) : script.bank);
+      } catch { recordings.delete(name); resolve(null); }
+    };
+    document.head.appendChild(script);
+  }));
+  return recordings.get(name);
+}
+// Keep the engine's low end and the stereo position of other cars. Make
+// more room in the speech range until the driver releases the radio.
+function radioMix(mix, talking) {
+  const t = mix.ac.currentTime, tau = talking ? .022 : .135;
+  mix.trackMix.gain.setTargetAtTime(talking ? .55 : 1, t, tau);
+  mix.presence.gain.setTargetAtTime(talking ? -5 : 0, t, tau);
+}
+function endCue(mix, channel, fade) {
+  const cue = mix?.[channel];
+  if (!cue) return;
+  mix[channel] = null;
+  if (cue.source) {
+    const t = mix.ac.currentTime;
+    cue.gain.gain.setTargetAtTime(0, t, fade);
+    cue.source.stop(t + fade * 5);
+  }
+  if (channel === 'voice') radioMix(mix, false);
+}
+async function radioClip(name, topic) {
+  const mix = audio;
+  try {
+    const bank = await recording(name);
+    if (!bank?.[topic] || mix !== audio) return null;
+    return await mix.ac.decodeAudioData(unpackAudio(bank[topic]).buffer);
+  } catch { return null; }   // Leave captions running if a file can't play.
+}
+// The helmet bobs under load and the boom rattles when its own car hits a kerb.
+// Keep the fast vibration on the audio clock, independent of the display rate.
+function helmetMic(cue, driver) {
+  const ac = cue.source.context;
+  const rattle = ac.createOscillator(), depth = ac.createGain();
+  depth.gain.value = 0;
+  rattle.connect(depth).connect(cue.gain.gain);
+  cue.mic = { driver, rattle, depth };
+  rattle.start();
+}
+function updateMic(cue, t) {
+  const { driver: c, rattle, depth } = cue.mic;
+  const load = smooth(5, 39, Math.abs(c.ay || 0) + .7 * Math.abs(c.ax));
+  const rough = c.surf === 'kerb' || c.surf === 'gravel' || c.surf === 'grass';
+  const jolt = c.hit > 1 ? 1 : rough ? smooth(4, 28, c.vx) : 0;
+  rattle.frequency.setTargetAtTime(13 + .0011 * motorRpm(c) + 12 * jolt, t, .035);
+  depth.gain.setTargetAtTime(.035 + .12 * load + .22 * jolt, t, jolt ? .012 : .07);
+  cue.source.playbackRate.setTargetAtTime(1 + .016 * load - .02 * jolt, t, .04);
+}
+async function playCue(channel, name, { topic, driver, start = 0, length, level, loop = false }) {
+  if (!audio || !soundGain()) return;
+  const mix = audio, {ac, master} = mix;
+  endCue(mix, channel, .018);
+  const cue = mix[channel] = { name, start }, when = performance.now();
+  const buffer = await (topic ? radioClip(name, topic) : recording(name));
+  if (mix !== audio || mix[channel] !== cue) return;
+  // Never announce a pass after the cars have already changed places again.
+  if (!buffer || !soundGain() || (channel === 'voice' && performance.now() - when > 600)) return endCue(mix, channel, .02);
+  const source = cue.source = ac.createBufferSource(), gain = cue.gain = ac.createGain();
+  gain.gain.value = 0;
+  gain.gain.setTargetAtTime(level, ac.currentTime, channel === 'voice' ? .005 : .06);
+  source.buffer = buffer; source.connect(gain); gain.connect(topic ? master : mix.trackMix);
+  source.onended = () => {
+    if (cue.mic) {
+      cue.mic.rattle.stop();
+      cue.mic.rattle.disconnect();
+      cue.mic.depth.disconnect();
+    }
+    source.disconnect(); gain.disconnect();
+    if (mix[channel] !== cue) return;
+    mix[channel] = null;
+    if (topic) radioMix(mix, false);
+  };
+  if (topic) {
+    if (driver && phase === 'racing') helmetMic(cue, driver);
+    radioMix(mix, true);
+  }
+  if (loop) {
+    source.loop = true; source.loopStart = start; source.loopEnd = start + length;
+    source.start(0, start);
+  } else if (topic) source.start();
+  else source.start(0, start, length);
+}
+function syncMusic(win = false) {
+  if (!audio) return;
+  const menu = phaseIs('pick','throw','featured','settings','track');
+  if (!musicOn || !soundGain() || (!menu && !win)) return endCue(audio,'score',.057);
+  if (win) playCue('score','score',{ start: 22.5, length: 8.6, level: .77 });
+  else if (audio.score?.start !== 0) playCue('score','score',{ length: 22.5, level: .62, loop: true });
 }
 // The mixer starts on the first gesture. Each recording can load on its own,
 // including when the game opens from disk without a web server.
@@ -18473,13 +18812,7 @@ function loadTrackAudio(node, name, done) {
     if (!script.bank || (audio?.engine !== node && audio?.basic !== node)) return;
     if (name === 'grid' && node.full) return;
     try {
-      let bytes;
-      if (Uint8Array.fromBase64) bytes = Uint8Array.fromBase64(script.bank);
-      else {
-        const raw = atob(script.bank);
-        bytes = new Uint8Array(raw.length);
-        for (let i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i);
-      }
+      const bytes = unpackAudio(script.bank);
       if (name !== 'field') {
         // Goodwood in stereo, Suzuka and the close mic in mono, air and twelve exhaust bursts.
         const size = (1102 * 2 + 4 * 148 + 138) * 320 + 76800 + 12 * 1920;
@@ -18604,9 +18937,13 @@ function initAudio(asyncOutput = !!window.AudioContext?.prototype.setSinkId) {
       audio.engine?.disconnect(); ac.close().catch(() => {}); audio = null; initAudio(false);
     });
     const master = ac.createGain(); master.gain.value = soundGain(); master.connect(ac.destination);
-    audio = { ac, master, engine: null, basic: null, cars: new Float32Array(88), effects: new Float32Array(80), px: new Float32Array(24), crowd: new Float32Array(10), last: null, cheer: 0.15 };
+    const trackMix = ac.createGain(), presence = ac.createBiquadFilter();
+    presence.type = 'peaking'; presence.frequency.value = 1800; presence.Q.value = .72;
+    trackMix.connect(presence); presence.connect(master);
+    audio = { ac, master, trackMix, presence, recordings: new Map(), engine: null, basic: null, cars: new Float32Array(88), effects: new Float32Array(80), px: new Float32Array(24), crowd: new Float32Array(10), last: null, cheer: 0.15 };
+    if (phase !== 'pick') syncMusic();
     // The backup oscillator covers the wait for the recording and missing files.
-    const basic = () => { const o = ac.createOscillator(), f = ac.createBiquadFilter(), g = ac.createGain(); o.type = 'sawtooth'; f.type = 'lowpass'; g.gain.value = 0; o.connect(f); f.connect(g); g.connect(master); o.start(); audio.basic = { o, f, g }; loadTrackAudio(audio.basic, 'engine'); };
+    const basic = () => { const o = ac.createOscillator(), f = ac.createBiquadFilter(), g = ac.createGain(); o.type = 'sawtooth'; f.type = 'lowpass'; g.gain.value = 0; o.connect(f); f.connect(g); g.connect(trackMix); o.start(); audio.basic = { o, f, g }; loadTrackAudio(audio.basic, 'engine'); };
     const attach = async node => {
       audio.engine = node;
       // Load the engines before the crowd and weather on a slow link.
@@ -18629,7 +18966,7 @@ function initAudio(asyncOutput = !!window.AudioContext?.prototype.setSinkId) {
     const localMix = () => {
       if (audio?.ac !== ac) return;
       const backup = () => { audio.engine = null; basic(); };
-      try { attach(workerAudio(ac, master, backup)); } catch { backup(); }
+      try { attach(workerAudio(ac, trackMix, backup)); } catch { backup(); }
     };
     if (!ac.audioWorklet) localMix();
     else {
@@ -18644,7 +18981,7 @@ function initAudio(asyncOutput = !!window.AudioContext?.prototype.setSinkId) {
           if (audio?.engine !== node) return;
           node.disconnect(); audio.engine = null; localMix();
         };
-        node.connect(master); attach(node);
+        node.connect(trackMix); attach(node);
       }).catch(localMix).finally(() => { if (!local) URL.revokeObjectURL(url); });
     }
   } catch (e) { audio = null; if (asyncOutput) initAudio(false); }
@@ -18949,6 +19286,7 @@ function bandAudio(B, a) {
 const camFwd = new THREE.Vector3();
 function updateAudio(active) {
   if (!audio) return; const t = audio.ac.currentTime, c = car && carView(car);
+  if (audio.voice?.mic) updateMic(audio.voice, t);
   const audible = !muted && volume > 0 && !document.hidden;
   const on = audible && active && c && phaseIs('racing', 'countdown', 'flyin', 'results', 'replay');
   const wx = on && track?.wx;
@@ -18964,6 +19302,11 @@ function updateAudio(active) {
     const now = last, dt = audio.last ? clamp((now - audio.last.t) / 1000, 0.001, 0.05) : 1;
     const cp = phaseIs('flyin') && flyEar ? flyEar : cam.position, A = audio.cars;
     if (phase !== 'dropping') audio.drop = null;
+    let release;
+    if (audio.drop && !audio.drop.released && audible && band.t < .2) {
+      release = band.toss ? tossAngles(band.toss) : [0, 0];
+      audio.drop.released = true;
+    }
     const lit = phaseIs('countdown') ? Math.min(5, Math.floor(phaseT*(race.gate ? 2.5 : 1))) : 0;
     // Wheelspin and a missed manual shift can both carry the crank above
     // the limiter. Cutting sparks is audible without pinning the pitch there.
@@ -19019,9 +19362,9 @@ function updateAudio(active) {
     // As the lights come on the crowd hushes and the place falls away under the revs, so lights out lands on a held breath
     const hush = lit > 0 ? 1 : 0;
     const crowd = on && track ? crowdFrame(track.crowds, cp, c, hush ? 0.02 : audio.cheer, audio.crowd) : null;
-    e.port.postMessage({ cut, rewind, gear: c?.gear, shaft, eng: c?.eng, on: on ? 1 : 0, crowd, V: [vd, vb, c?.x || 0, c?.z || 0, ch, sh, vx, vz], L: [cp.x, cp.y, cp.z, ...lv, camFwd.x / fl, camFwd.z / fl], n, cars: A, effects: audio.effects, env, tun, px: audio.px, np, far: audio.far,
+    e.port.postMessage({ cut, rewind, gear: c?.gear, shaft, eng: c?.eng, on: on ? 1 : 0, crowd, V: [vd, vb, c?.x || 0, c?.z || 0, ch, sh, vx, vz, (c?.y || 0) + .6], L: [cp.x, cp.y, cp.z, ...lv, camFwd.x / fl, camFwd.z / fl], n, cars: A, effects: audio.effects, env, tun, px: audio.px, np, far: audio.far,
       tv,
-      fall: audible && phase === 'dropping' ? audio.drop?.cue : null,
+      release, fall: audible && phase === 'dropping' ? audio.drop?.cue : null,
       // Use the controller's physics step for grip. Interpolate only the listening position.
       road: on && track ? tyreFrame(track, car, camFwd.x / fl, camFwd.z / fl) : null,
       rain: wx?.W ? Math.min(1, Math.sqrt(wx.I / 30)) : 0, night: !!TOD.t.night,
@@ -19055,8 +19398,8 @@ try { if (!store.get('rbgp-fields2')) {   // once: the old Pro field (between Cl
 let field = store.get('rbgp-field') === 'pro' ? 'pro' : 'club';
 let simAcc = 0, overview = { x: 0, y: 0, z: 0, ext: 800, span: 0, a: 0.6 };
 let lap = null;  // per-race timing state
-const cards = { pick: '#pickCard', settings: '#settingsCard', featured: '#featCard', dropping: '#dropCard', track: '#trackCard', paused: '#pauseCard', setup: '#setupCard', results: '#resultsCard', replay: '#replayCard' };
-const FOCUS = { pick: '#knockoutBtn', settings: '#settingsCard .opt', featured: '#featList [aria-current=true]', track: '#raceBtn', paused: '#resumeBtn', setup: '#setupSkip', results: '#raceAgainBtn', replay: '#replayBackBtn' };
+const cards = { pick: '#pickCard', settings: '#settingsCard', featured: '#featCard', throw: '#throwCard', dropping: '#dropCard', track: '#trackCard', paused: '#pauseCard', setup: '#setupCard', results: '#resultsCard', replay: '#replayCard' };
+const FOCUS = { pick: '#knockoutBtn', settings: '#settingsCard .opt', featured: '#featList [aria-current=true]', throw: '#releaseBtn', track: '#raceBtn', paused: '#resumeBtn', setup: '#setupSkip', results: '#raceAgainBtn', replay: '#replayBackBtn' };
 function focusCard(p) {
   if (phase !== p || (isTouch && device !== 'pad')) return;
   const card = $(cards[p]);
@@ -19069,12 +19412,12 @@ function setPhase(p) {
   if (p !== 'racing') {
     endPan();
     msgTimer = 0; $('#msg').className = '';
-    $('#radio').hidden = true;
-    if (race?.radio) race.radio.until = 0;
+    silenceRadio();
   }
   phase = p; phaseT = 0; wake(); if (p !== 'dropping') shadersReady();   // Check shader logs outside the release gesture.
   const blind = prep?.format === 'blind';
   if (p === 'track') {
+    $('#againBtn').textContent = prep.toss ? 'Throw again' : 'Drop again';
     $('#showSetup').setAttribute('aria-expanded', 'false');
     const sprint = bestSprint(track);
     $('#sprintBtn').dataset.section = sprint.section;
@@ -19095,7 +19438,8 @@ function setPhase(p) {
   if (p === 'racing') { gov.mirrorUntil=0; gov.mode = 'free'; gov.hold = gov.calm = gov.cpu = gov.lag = gov.dts.length = 0; gov.wait = 15000; gov.step = 'hold'; }   // what the governor concluded on the grid (a still picture, the sky-light bake running) says nothing about the race
   for (const [k, sel] of Object.entries(cards)) $(sel).hidden = k !== p;
   if ((p === 'grid' || p === 'dropping') && !blind)
-    $('#dropMode').textContent = prep.format === 'knockout' ? 'Knockout · 8 drivers' : 'Standard race · 8 drivers';
+    $('#dropMode').textContent = prep.challenge ? 'Knockout · Beat '+challengeTarget(prep.challenge) :
+      prep.format === 'knockout' ? 'Knockout · 8 drivers' : 'Standard race · 8 drivers';
   if (p === 'grid' || (p === 'reveal' && blind)) $('#dropCard').hidden = false;
   if (p === 'grid') $('#dropStatus').textContent = $('#startup span').textContent;
   $('#map').hidden = blind;
@@ -19105,6 +19449,7 @@ function setPhase(p) {
   $('#hud').style.visibility = measure ? 'hidden' : '';
   $('#lights').hidden = !phaseIs('countdown'); $('#strip').hidden = phaseIs('countdown');   // the start lights own the top of the screen
   if (p === 'countdown') {
+    if (!race.radio) gridRadio();
     lightsPlan = { out: race.gate ? 2.5 : 5.4 + Math.random() * 2.2 };
     if (car.box === 'clutch') {
       flash('Hold the clutch and shift up to 1st', false, 3500);
@@ -19112,13 +19457,15 @@ function setPhase(p) {
     }
   } else lightsPlan = null;
   syncTouch(); syncOpts(); syncHints();
+  if (phaseIs('throw','featured','settings')) initAudio();
+  syncMusic();
   if (FOCUS[p]) setTimeout(() => focusCard(p), 30);
 }
 function syncTouch() {
   if (!drivingPhase()) clearControls();
   $('#touch').hidden = !(isTouch && device !== 'pad' && phaseIs('countdown', 'racing'));
 }
-const codeOf = () => sizeKey + '-' + seed;
+const codeOf = () => sizeKey + '-' + seed + (prep?.toss ? '-t' + prep.toss : '');
 const linkOf = (code = codeOf()) => code + (weather === 'dry' ? '' : '-' + weather);
 // Keep old records where the road stayed the same. The shared link never changes.
 const recordCode = (T = track, code = linkOf()) => code + (T?.refit ? '-v2' : '');
@@ -19151,11 +19498,11 @@ function startBuilder() {
     BUILDER.onerror = e => { e.preventDefault(); if (location.protocol !== 'file:') console.warn('Builder thread failed, building on the main thread:', e.message); noBuilder(); };
   } catch (e) {}
 }
-function noBuilder() { if (BUILDER) BUILDER.terminate(); BUILDER = null; for (const b of [prep, ahead]) if (b && b.step !== 'built') b.job = buildSteps(b.seed, b.n); }
-function startBuild(seed, n) {
-  const b = { id: ++builds, seed, n, k: 0, step: 'dropping', job: null };
-  if (!BUILDER) b.job = buildSteps(seed, n);
-  else { if (ahead && ahead.step !== 'built') ahead = null; BUILDER.postMessage({ id: b.id, seed, n }); }   // the builder drops what it was building
+function noBuilder() { if (BUILDER) BUILDER.terminate(); BUILDER = null; for (const b of [prep, ahead]) if (b && b.step !== 'built') b.job = buildSteps(b.seed, b.n, b.toss); }
+function startBuild(seed, n, toss = '') {
+  const b = { id: ++builds, seed, n, toss, k: 0, step: 'dropping', job: null };
+  if (!BUILDER) b.job = buildSteps(seed, n, toss);
+  else { if (ahead && ahead.step !== 'built') ahead = null; BUILDER.postMessage({ id: b.id, seed, n, toss }); }   // the builder drops what it was building
   return b;
 }
 function stepBuild(b) {   // one slice of a build that runs on this thread; false when it has none to do here
@@ -19173,37 +19520,132 @@ function buildPart(b, p) {   // a finished part of a build, from either thread
     } else if (k === b.rec.length) band = b.B;
   }
 }
-function buildNow(seed, n) { const b = startBuild(seed, n); while (b.step === 'dropping' && stepBuild(b)); return b; }   // with no builder the drop is worked out here, before anything else
+function buildNow(seed, n, toss) { const b = startBuild(seed, n, toss); while (b.step === 'dropping' && stepBuild(b)); return b; }   // with no builder the drop is worked out here, before anything else
 const randomSeed = () => ahead && ahead.n === SIZES[sizeKey] ? ahead.seed : Math.floor(Math.random() * 99999) + 1;
 function stepAhead() {   // the next band, begun once this one is built; true once there is nothing to do for it on this thread (here only its drop is run ahead)
   if (prep.step !== 'built') return true;
   const n = SIZES[sizeKey]; if (!ahead || ahead.n !== n) ahead = startBuild(Math.floor(Math.random() * 99999) + 1, n);
   return ahead.step !== 'dropping' || !stepBuild(ahead);
 }
-function newBand(newSeed, format = 'free') {
+function newBand(newSeed, format = 'free', challenge = null, toss = '') {
   if (newSeed != null) seed = newSeed;
-  const n = SIZES[sizeKey]; if (ahead && ahead.seed === seed && ahead.n === n) { prep = ahead; ahead = null; while (prep.step === 'dropping' && stepBuild(prep)); } else prep = buildNow(seed, n);
+  const n = SIZES[sizeKey]; if (ahead && ahead.seed === seed && ahead.n === n && ahead.toss === toss) { prep = ahead; ahead = null; while (prep.step === 'dropping' && stepBuild(prep)); } else prep = buildNow(seed, n, toss);
   prep.format = format;
+  prep.challenge = challenge;
   seed = prep.seed; disposeTrack(); showBand(); setPhase('pick');
 }
 function showBand() {   // this seed's band, hanging: a new band, or the variation a band moved on to
   const { venue, name } = trackRoll(seed);
   const featured = featuredNow();
-  const time = Object.hasOwn(TODS, timePreference) ? timePreference : featured?.time || 'day';
+  const time = prep.challenge?.tod ?? (Object.hasOwn(TODS, timePreference) ? timePreference : featured?.time || 'day');
   if (!band || TOD.t !== skyAt(time, venue)) { setTimeOfDay(time); syncTod(); }
   want(VENUE_TEX[venue]);
-  band = makeBand(seed, SIZES[sizeKey]); setLand(band.land);
+  band = makeBand(seed, SIZES[sizeKey], prep.toss); setLand(band.land);
   drawBand(band);
   const c = bandCenter(band); overview.x = c.x; overview.z = c.z; overview.ext = c.ext; overview.y = c.y; overview.span = c.span; overview.a = band.yaw + Math.PI / 4;   // three-quarter view of the hanging loop
   $('#dropName').textContent = prep.format === 'blind' ? 'Guess the track' : name;
   const listed = featured || favorites.some(f => f.code === codeOf());
   $('#pickCode').textContent = codeOf() + (listed ? ' · ' + name : ''); camSnap = true;
+  $('#throwBtn').hidden = !!prep.challenge;
+  showChallenge();
   updateBandLink();
 }
 function updateBandLink() {
-  try { history.replaceState(null, '', prep.format === 'blind' ? location.pathname + location.search : '#' + linkOf()); } catch (e) {}
+  try { history.replaceState(null, '', prep.format === 'blind' ? location.pathname + location.search : '#' + linkOf() + (prep.challenge ? '~' + prep.challenge.token : '')); } catch (e) {}
 }
 function venueGround(T, k) { const v = T && VENUES[T.venue]; GROUND.uSand.value = v && v.sand ? k : 0; GROUND.uSea.value = v && v.sea ? k : 0; GROUND.uUrban.value = v && v.street ? k : 0; }   // the ground belongs to the track on show
+// Drag the actual loop. The two sliders expose the same release for precise
+// adjustments, or for someone who can't hold a pointer down while moving it.
+const throwGrip = $('#throwGrip'), swingDial = $('#swing'), twistDial = $('#twist');
+let throwGrab = null;
+function returnToBand() { newBand(seed, 'free', null, prep.toss); }
+function aimThrow(swing, twist) {
+  swingDial.value = Math.round(swing);
+  twistDial.value = Math.round(twist);
+  wake();
+}
+function previewThrow(force = false) {
+  const swing = +swingDial.value, twist = +twistDial.value, toss = tossCode(swing, twist);
+  if (!force && band.toss === toss) return;
+  band = makeBand(seed, band.n, toss, band);
+  drawBand(band);
+  markThrow();
+  const angle = (dial, degrees) => {
+    const n = Math.round(degrees);
+    dial.previousElementSibling.textContent = (n > 0 ? '+' : '') + n + '°';
+    dial.setAttribute('aria-valuetext', n + ' degrees');
+  };
+  angle(swingDial, swing * .24);
+  angle(twistDial, twist * 1.2);
+}
+function markThrow() {
+  const i = band.n >> 1;
+  const p = new THREE.Vector3(band.x[i] * S, band.z[i] * S, band.y[i] * S).project(cam);
+  $('#throwHandle').style.transform = 'translate(' + (1+p.x)*innerWidth/2 + 'px,' + (1-p.y)*innerHeight/2 + 'px)';
+}
+function fitThrow() {
+  if (phase !== 'throw') return;
+  // Keep the pinch still and the whole sweep in reach on narrow screens.
+  const h = throwGrip.clientHeight, size = Math.min(innerWidth, h * .82);
+  if (!size) return;
+  const scale = band.n * S * .49 / size, dist = innerHeight * scale / (2 * Math.tan(55 * TAU / 720));
+  const y = band.z[0] * S - scale * (size + innerHeight - h) / 2;
+  const a = overview.a = band.yaw + TAU / 8;
+  applyPose({ pos: new THREE.Vector3(Math.cos(a) * dist, Math.max(y, dist * .08), Math.sin(a) * dist), look: new THREE.Vector3(0, y, 0), fov: 55 }, 1);
+  cam.updateMatrixWorld(); markThrow();
+  camSnap = false; wake();
+}
+new ResizeObserver(fitThrow).observe(throwGrip);
+function beginThrow() {
+  if (phase !== 'pick' || prep.challenge) return;
+  // Present the loop open. At zero twist its two sides line up on a phone.
+  aimThrow(...(prep.toss ? tossAngles(prep.toss) : [-46, -68]));
+  setPhase('throw');
+  previewThrow(true);
+  fitThrow();
+}
+function cancelGrab() {
+  if (!throwGrab) return;
+  aimThrow(throwGrab.swing, throwGrab.twist);
+  throwGrab = null;
+}
+function cancelThrow() {
+  cancelGrab();
+  band = makeBand(seed, band.n, prep.toss, band);
+  drawBand(band);
+  setPhase('pick');
+  if (device === 'pad') focusOn($('#throwBtn'));
+  else if (!isTouch) $('#throwBtn').focus({preventScroll: true});
+}
+function releaseThrow() {
+  if (phase !== 'throw') return;
+  throwGrab = null;
+  previewThrow();
+  if (band.toss !== prep.toss) prep = startBuild(seed, band.n, band.toss);
+  updateBandLink();
+  Object.assign(overview, bandCenter(band));
+  drop();
+  const k = RUMBLE[rumble];
+  if (k && device === 'touch' && phoneRumble) navigator.vibrate(Math.round(20 * k));
+  if (k && device === 'pad') for (const a of padActuators()) playRumble(a, [.35*k, .75*k, 0, 0], 65);
+}
+function dragBand(e) {
+  const g = throwGrab;
+  if (g?.id !== e.pointerId) return;
+  aimThrow(g.swing + (e.clientX - g.x) * g.dx, g.twist + (g.y - e.clientY) * g.dy);
+  if (e.type === 'pointerup') releaseThrow();
+}
+throwGrip.onpointerdown = e => {
+  if (throwGrab || e.button !== 0) return;
+  throwGrip.setPointerCapture(e.pointerId);
+  throwGrab = { id: e.pointerId, x: e.clientX, y: e.clientY, swing: +swingDial.value, twist: +twistDial.value,
+    dx: 100 / Math.min(300, innerWidth * .38), dy: 100 / Math.min(240, throwGrip.clientHeight * .36) };
+};
+throwGrip.onpointermove = throwGrip.onpointerup = dragBand;
+throwGrip.onpointercancel = throwGrip.onlostpointercapture = e => { if (throwGrab?.id === e.pointerId) cancelGrab(); };
+swingDial.oninput = twistDial.oninput = wake;
+$('#throwBack').onclick = cancelThrow;
+$('#releaseBtn').onclick = releaseThrow;
 function disposeTrack() {
   TV.shot = TV.search = TV.blk = null;
   if (seaTest.query) {
@@ -19226,8 +19668,11 @@ function disposeTrack() {
 }
 function drop(format = 'free') {
   initAudio();
-  if (prep.seed !== seed || prep.n !== SIZES[sizeKey] || prep.step !== 'dropping' && !prep.rec) prep = buildNow(seed, SIZES[sizeKey]);
-  prep.format = format; prep.section = 0;
+  const challenge = prep.challenge;
+  if (prep.seed !== seed || prep.n !== SIZES[sizeKey] || prep.step !== 'dropping' && !prep.rec) prep = buildNow(seed, SIZES[sizeKey], prep.toss);
+  prep.challenge = format === 'knockout' ? challenge : null;
+  prep.format = format; prep.section = prep.challenge?.section || 0;
+  if (challenge && !prep.challenge) updateBandLink();
   if (nativeMode && format === 'knockout') {
     const current = prep;
     document.fonts.ready.then(() => { if (prep === current) renderer.prepareGate(); });
@@ -19255,7 +19700,7 @@ function stepLand(ms) {   // on the start screen (LAND_MS.idle), once this band'
     if (nativeMode) {
       const current = prep;
       function prepareCircuit(idle) {
-        if (current !== prep || prep.buffers || band.settled || launch.stage === 'failed') return;
+        if (current !== prep || prep.buffers || band.settled || phase === 'throw' || launch.stage === 'failed') return;
         // Without idle callbacks the zero-delay timer can spend several
         // frame budgets in a row. Let the drop own this work on phones.
         if (LOW && phase === 'dropping') return;
@@ -19328,6 +19773,7 @@ function startReveal() {
 }
 function* landSteps(prep) {
   while (prep.step !== 'built') yield stepBuild(prep) ? undefined : LAND_WAIT;   // the maths first: the builder's, or here in slices
+  if (!nativeMode && LOW && !CAR_ENV.tex) { bakeCarEnv(); yield; }
   const T = prep.T; T.stage = [];
   loadSky(skyAt(TOD.name,T.venue).pano);
   yield;
@@ -19381,8 +19827,179 @@ function* landSteps(prep) {
   $('#trackKind').textContent = (featuredNow() ? 'Featured · ' + featuredNow().title : 'Your circuit') + ' · ' + VENUES[track.venue].name;
   drawMinimapBase();
 }
+// Knockout links carry a driver's path across all three cuts. Track coordinates
+// keep the car on the right deck at crossings. Four bytes every 200 ms store
+// distance from the start, lateral offset and yaw. The final time is exact to 1 ms.
+const GHOST_MS = 200, GHOST_LIMIT = 120000, GHOST_SKY = ['dawn','day','sunset','night'];
+function ghostSample(T,R,c) { return { d:c.dist-T.s[R.start], lat:c.lat, h:c.h }; }
+function challengeCheck(code,bytes) {   // Catch a damaged link or a path pasted onto the wrong course.
+  let check=0;
+  for (const c of code) check=(check*31+c.charCodeAt(0))&65535;
+  for (let i=0; i<bytes.length-2; i++) check=(check*31+bytes[i])&65535;
+  return check;
+}
+function challengeToken(bytes) {
+  return btoa(String.fromCharCode(...bytes)).replaceAll('+','-').replaceAll('/','_').replace(/=+$/,'');
+}
+function makeChallenge(code,section,tod,R,c,timing) {
+  const ms=Math.round((R.place===1 ? c.crossedAt : R.t)*1000);
+  if (!timing.valid || timing.rewound || !(ms>0 && ms<=GHOST_LIMIT)) return null;
+  const samples=R.trail.slice(0,Math.ceil(ms/GHOST_MS));
+  samples.push(ghostSample(R.T,R,c));
+  const bytes=new Uint8Array(9+4*samples.length);
+  bytes.set([1,section,R.place,GHOST_SKY.indexOf(tod)+(R.field==='pro'?4:0),ms>>16,ms>>8,ms]);
+  let i=7;
+  for (const p of samples) {
+    const d=Math.round((p.d+1024)*16);
+    bytes[i++]=d>>8; bytes[i++]=d; bytes[i++]=Math.round(p.lat*8)+128; bytes[i++]=Math.round(p.h*256/TAU);
+  }
+  const check=challengeCheck(code,bytes);
+  bytes[i]=check>>8; bytes[i+1]=check;
+  return readChallenge('#'+code+'~'+challengeToken(bytes));
+}
+function readChallenge(hash=location.hash) {
+  const parts=hash.length<3300 && /^#([\w-]{1,32})~([\w-]{23,})$/.exec(hash);
+  if (!parts) return null;
+  const [,code,token]=parts;
+  let bytes;
+  try { bytes=Uint8Array.from(atob(token.replaceAll('-','+').replaceAll('_','/')),c=>c.charCodeAt(0)); }
+  catch { return null; }
+  const [version,section,place,options]=bytes, ms=(bytes[4]<<16)+(bytes[5]<<8)+bytes[6];
+  if (version!==1 || section>9 || !place || place>8 || options>7 || !ms || ms>GHOST_LIMIT ||
+      bytes.length!==9+4*(1+Math.ceil(ms/GHOST_MS)) || challengeToken(bytes)!==token ||
+      challengeCheck(code,bytes)!==bytes.at(-2)*256+bytes.at(-1)) return null;
+  const samples=[];
+  for (let i=7; i<bytes.length-2; i+=4) {
+    const d=(bytes[i]*256+bytes[i+1])/16-1024, lat=(bytes[i+2]-128)/8;
+    if (Math.abs(lat)>W/2+5 || (samples.length ? Math.abs(d-samples.at(-1).d)>30 :
+        Math.abs(d+GRID.pole+3*GRID.gap)>1 || Math.abs(lat-GRID.offset)>.5)) return null;
+    samples.push({d,lat,h:bytes[i+3]*TAU/256});
+  }
+  return {code,token,section,place,ms,samples,field:options>=4?'pro':'club',tod:GHOST_SKY[options%4]};
+}
+function challengeTarget(c) { return c.place===1 ? (c.ms/1000).toFixed(3)+' s' : 'P'+c.place; }
+function challengeScore(me,friend) {
+  if (me.place!==friend.place) return me.place<friend.place ? 'You beat your friend' : 'Your friend beat you';
+  if (me.place!==1 || me.ms===friend.ms) return 'You tied';
+  return (me.ms<friend.ms ? 'You won' : 'You lost')+' by '+(Math.abs(me.ms-friend.ms)/1000).toFixed(3)+' s';
+}
+const knockoutLabels = [$('#knockoutBtn .who'),$('#knockoutBtn .sub')].map(el=>[el,el.textContent]);
+function showChallenge() {
+  const c=prep.challenge;
+  if (!c) {
+    for (const [el,label] of knockoutLabels) el.textContent=label;
+    if (location.hash.includes('~') && !readChallenge()) $('#knockoutBtn .sub').textContent='Broken link. Race without the ghost.';
+    return;
+  }
+  $('#knockoutBtn .who').textContent = c.place === 1 ? 'Beat '+challengeTarget(c) :
+    c.place === 2 ? 'Finish first' : 'Finish in the top '+(c.place-1);
+  $('#knockoutBtn .sub').textContent='Race your friend’s ghost · '+FIELD_NAME[c.field];
+}
+// Pasting a rematch into the same tab changes only the fragment. Game menus
+// use replaceState, which doesn't fire this event.
+addEventListener('hashchange', () => {
+  const c=readChallenge(), band=c && parseBand(c.code);
+  if (!band) return;
+  if (!phaseIs('pick','track','results')) return location.reload();
+  setSize(band.size); weather=band.weather;
+  newBand(band.seed,'free',c,band.toss);
+});
+const localChallenge=/^(localhost|127\.\d+\.\d+\.\d+|\[::1\])$/.test(location.hostname);
+function challengeResult() {
+  const btn=$('#challengeBtn'), link=$('#challengeLink'), result=$('#challengeResult');
+  btn.hidden=link.hidden=result.hidden=true; link.value='';
+  if (!race.gate) return;
+  const me=makeChallenge(linkOf(),prep.section,TOD.name,race,car,lap);
+  if (!me) {
+    result.hidden=false;
+    result.textContent=lap.rewound ? 'You rewound. This run doesn’t count.' :
+      !lap.valid ? lap.reason+'. This run doesn’t count.' : 'This run is too long to share.';
+    return;
+  }
+  if (prep.challenge) {
+    $('#resultsTitle').textContent=challengeScore(me,prep.challenge);
+    result.textContent='You '+challengeTarget(me)+' · Friend '+challengeTarget(prep.challenge);
+    result.hidden=false;
+  }
+  if (!/^https?:$/.test(location.protocol)) return;
+  link.value=location.origin+location.pathname+'#'+me.code+'~'+me.token;
+  btn.dataset.invite=(me.place===1 ? 'I won in ' : 'I finished ')+challengeTarget(me)+' at '+track.name+'. Can you beat me?';
+  btn.textContent=localChallenge ? 'Copy local challenge link' : isTouch && navigator.share ? 'Share challenge' : 'Copy challenge link';
+  btn.hidden=false;
+}
+$('#challengeBtn').addEventListener('click', async ({currentTarget:btn}) => {
+  const link=$('#challengeLink'), url=link.value;
+  if (!url) return;
+  if (!localChallenge && isTouch && navigator.share) {
+    try { return await navigator.share({title:document.title,text:btn.dataset.invite,url}); }
+    catch (error) { if (error.name==='AbortError') return; }
+  }
+  try {
+    await navigator.clipboard.writeText(url);
+    if (link.value===url) btn.textContent=localChallenge ? 'Copied · This device only' : 'Challenge link copied';
+  } catch {
+    if (phase!=='results' || link.value!==url) return;
+    btn.textContent='Copy the link below';
+    link.hidden=false; link.focus(); link.select();
+  }
+});
+// One translucent mesh, lit once. It reads the scene depth but casts no shadow
+// and never enters the race's collision, timing or slipstream calculations.
+let ghostMesh;
+function ghostCar() {
+  if (ghostMesh) return ghostMesh;
+  const D=CARDIM, parts=[distantBody.geo,helmetGeo.geo];
+  for (const side of [-1,1]) for (const front of [true,false]) {
+    const tyre=new THREE.CylinderGeometry(D.r,D.r,front?D.tyreF:D.tyreR,20).rotateX(Math.PI/2);
+    parts.push(tyre.translate(front?D.front:D.rear,D.r,side*(front?D.trackF:D.trackR)));
+  }
+  // Share vertices across triangles and bake lighting into the colors, so
+  // the phone only needs to upload positions, colors and indices.
+  const count=parts.reduce((n,g)=>n+g.attributes.position.count,0);
+  const geo=new THREE.BufferGeometry(), pos=new Float32Array(count*3), rgb=new Float32Array(count*3);
+  const indices=new Uint16Array(parts.reduce((n,g)=>n+g.index.count,0));
+  let base=0, next=0;
+  for (const g of parts) {
+    const {position,normal}=g.attributes;
+    pos.set(position.array,3*base);
+    for (let i=0; i<normal.count; i++) {
+      const v=3*(base+i), light=.55+.32*normal.getY(i)-.14*normal.getX(i)+.08*normal.getZ(i);
+      if (g===helmetGeo.geo) { pos[v]+=HEAD.x; pos[v+1]+=HEAD.y; }
+      rgb[v]=.18*light; rgb[v+1]=1.2*light; rgb[v+2]=2.6*light;
+    }
+    for (const id of g.index.array) indices[next++]=base+id;
+    base+=position.count;
+  }
+  geo.setIndex(new THREE.BufferAttribute(indices,1));
+  geo.setAttribute('position',new THREE.BufferAttribute(pos,3));
+  geo.setAttribute('color',new THREE.BufferAttribute(rgb,3));
+  const mat=new THREE.MeshBasicMaterial({transparent:true,vertexColors:true,depthWrite:false});
+  mat.customProgramCacheKey=()=> 'sprint-ghost';
+  ghostMesh=new THREE.Mesh(geo,mat);
+  return ghostMesh;
+}
+function placeGhost(T,R,c,time) {
+  const {samples,ms}=c, m=R.ghost, t=clamp(time*1000,0,ms);
+  const k=Math.min(Math.floor(t/GHOST_MS),samples.length-2), a=samples[k], b=samples[k+1];
+  const u=(t-k*GHOST_MS)/Math.min(GHOST_MS,ms-k*GHOST_MS);
+  R.ghostDist=T.s[R.start]+lerp(a.d,b.d,u);
+  const p=R.ghostDist/T.ds, n=Math.floor(p), i=(n%T.M+T.M)%T.M, j=(i+1)%T.M, f=p-n;
+  // Show the challenger alongside on the grid. Fade out as the two launches
+  // overlap, then follow the recorded line as soon as the cars separate.
+  const lat=lerp(a.lat,b.lat,u)-(t<350 ? 3.5 : 0);
+  const x=lerp(T.X[i]+T.NX[i]*lat,T.X[j]+T.NX[j]*lat,f);
+  const z=lerp(T.Z[i]+T.NZ[i]*lat,T.Z[j]+T.NZ[j]*lat,f);
+  const y=lerp(T.E[i],T.E[j],f)+ROAD_Y+.02;
+  m.position.set(x,y,z);
+  m.rotation.set(0,-a.h-angDiff(b.h,a.h)*u,Math.atan(lerp(T.GR[i],T.GR[j],f)),'YZX');
+  const range=Math.hypot(x-R.player.x,z-R.player.z);
+  const fade=t<350 ? 1-smooth(0,350,t) : smooth(350,500,t);
+  m.material.opacity=.52*fade*smooth(1.5,3.5,range)*(1-smooth(140,190,range))*(1-smooth(ms,ms+350,time*1000));
+  m.visible=m.material.opacity>.01;
+}
 function clearRivals() {
   if (!race) return;
+  if (race.ghost) scene.remove(race.ghost);
   if (race.gate) scene.remove(race.gate.sign);
   for (const c of race.cars) if (c.mesh) { scene.remove(c.mesh); c.mesh = null; }
 }
@@ -19406,9 +20023,14 @@ function startRace() {
     grid.push(...grid.splice(0,section%grid.length));
     grid.splice(3,0,'YOU');
   }
-  race = makeRace(track, field, car, knockout ? seed + section*101 : (Math.random()*1e9)|0, grid, start);
+  race = makeRace(track, prep.challenge?.field || field, car, knockout ? seed + section*101 : (Math.random()*1e9)|0, grid, start);
   if (knockout) {
     race.start = start;
+    race.trail = [ghostSample(track, race, car)];
+    if (prep.challenge) {
+      race.ghost = ghostCar();
+      scene.add(race.ghost);
+    }
     race.sprintKey = 'rbgp-sprint-'+recordCode()+'-'+race.field+'-section-'+section;
     const savedSprint = store.get(race.sprintKey);
     race.best = typeof savedSprint === 'number' ? { place:savedSprint } : savedSprint || {};
@@ -19601,7 +20223,7 @@ function knockoutCut() {
       best[keep] = time;
       store.set(race.sprintKey,best);
     }
-    if (previous) split = ' · '+(time<previous ? '−' : '+')+Math.abs(time-previous).toFixed(2)+'s vs best';
+    if (previous) split = ' · '+(time<previous ? '−' : '+')+Math.abs(time-previous).toFixed(3)+' s vs best';
   }
   if (pos>keep || keep===1) {
     $('#resultsTrack').textContent = 'Knockout · '+track.name+' · '+FIELD_NAME[race.field];
@@ -19611,10 +20233,10 @@ function knockoutCut() {
     $('#resultsAward').hidden = false;
     $('#resultsAward').textContent = (won ? 'You beat '+rival.drv.name+' by '+margin+' m.' :
       rival.drv.name+' took '+(keep===1 ? 'the win' : 'P'+keep)+'. You were '+margin+' m short.')+
-      (won ? ' '+car.crossedAt.toFixed(2)+'s'+split : '');
+      (won && !prep.challenge && lap.valid && !lap.rewound ? ' '+car.crossedAt.toFixed(3)+' s'+split : '');
     $('#raceTimes').hidden = true;
     race.place=pos;
-    $('#raceAgainBtn').textContent = won ? 'Next sprint' : 'Retry';
+    $('#raceAgainBtn').textContent = prep.challenge ? 'Rematch' : won ? 'Next sprint' : 'Retry';
     $('#replayBtn').textContent = 'Replay last gate';
     coolDown();
     return;
@@ -19629,15 +20251,15 @@ function knockoutCut() {
   // Snapshots and replay samples use the live grid's array indices.
   hist.length = REC.f.length = 0;
   recordReplay(); snapshot();
-  race.radio = null; $('#radio').hidden = true;
   towerT = 0;
   flash(keep===2 ? 'Final duel' : 'Five left',false,1000);
 }
 function coolDown() {
+  challengeResult();
   recordReplay(true);
   car.drv = { cool: 1, off: 0, side: 0, grip: 0.7, react: 0, r: rng(1) }; newLap(track, car.drv, true);
   Object.assign(car, { box: 'auto', gear: Math.max(1, car.gear), eng: 'run' });   // the cool-down lap drives itself
-  TV.shot = TV.search = null; setPhase('results'); drawResults(); if (audio) audio.cheer = 1;
+  TV.shot = TV.search = null; setPhase('results'); drawResults(); finishRadio(); if (audio) audio.cheer = 1;
 }
 function finishRace() {
   const pos = standings(race).indexOf(car) + 1;
@@ -19753,6 +20375,7 @@ function respawn() {
   returnToRoad(track, car, race.cars);
   hudWxT = 0;
   race.resetView?.(car);
+  if (race.gate) lap.reason='You reset your car';
   if (lap.started || race.gate) { lap.valid = false; flash(race.gate ? 'Sprint time won’t count' : 'Lap time won’t count', true, 1500); }
 }
 
@@ -19766,7 +20389,12 @@ function lapTick(dt) {
   const penalty = c.slowUntil > race.t, out = penalty || outsideLimits(T,c) || !c.prev;
   if (race.gate) {
     // Crossing the circuit's timing line mid-sprint is not a new lap.
-    if (out) lap.valid=false;
+    if (out && lap.valid) {
+      lap.valid=false;
+      lap.reason=penalty ? 'Penalty' : c.prev ? 'Track limits' : 'Car reset';
+    }
+    if (race.trail && lap.valid && !lap.rewound && race.t*1000<=GHOST_LIMIT &&
+        race.t*1000+1e-5>=race.trail.length*GHOST_MS) race.trail.push(ghostSample(T,race,c));
     return;
   }
   if (out && lap.started && lap.valid) { lap.valid = false; flash(penalty ? 'Penalty · Lap deleted' : 'Track limits. Lap deleted.', true, 1800); }
@@ -19870,6 +20498,10 @@ function drawMinimap() {
     dot(track.X[i],track.Z[i],race.gate.keep===1 ? '#fff' : raceAccent,14);
   }
   if (race) for (const c of race.cars) if (c !== car) dot(c.x, c.z, carCol(c), 8);
+  if (race?.ghost && race.t*1000<prep.challenge.ms && phase==='racing') {
+    const p=race.ghost.position;
+    dot(p.x,p.z,'#66b6ff',10);
+  }
   if (car) dot(car.x, car.z, carCol(car), 12);
 }
 
@@ -20416,7 +21048,7 @@ function updateLine(dt) {
 // about a stop, as a photographer would. The sky's reflection is re-baked as it changes so paint and puddles mirror
 // the sky that's really there. The track shows the water the physics holds: damp tarmac darkens and turns satin,
 // a film turns it to a mirror, and the dry line the tyres clear shows as a lighter, rougher stripe.
-const look = { cover: 0, baked: 0, rain: 0 };
+const look = { cover: 0, baked: -1, rain: 0 };
 const WATER = { tex: { value: null }, v: { value: 0 }, on: { value: 0 }, history: { value: 0 }, vp: { value: new THREE.Matrix4() } };
 const RAIN = { n: LOW ? 3000 : 7000, box: 36, fall: 9, shutter: 1 / 60 };   // drops; 2 mm drops fall at ~9 m/s
 // Rain and spray draw last, over the finished picture: motion blur and the temporal pass would smear a streak or a
@@ -20914,7 +21546,10 @@ function weatherLook(dt) {
   post.mat.uniforms.exposure.value = LIGHT.exposure * T.ev * (1 + k * (1.1 - .88 * T.night));   // open up for the hour, and about a stop under cloud
   if (!nativeMode && (Math.abs(k - look.baked) > 0.08 || (k === 0) !== (look.baked === 0))) {   // the sky the paint and puddles reflect
     look.baked = k; const pm = new THREE.PMREMGenerator(renderer), env = new THREE.Scene(); env.add(sky.clone());
-    const old = scene.environment; scene.environment = pm.fromScene(env).texture; pm.dispose(); if (old) old.dispose(); bakeCarEnv();
+    const old = scene.environment;
+    scene.environment = pm.fromScene(env, 0, .1, 100, {size: LOW ? 128 : 256}).texture;
+    pm.dispose(); if (old) old.dispose();
+    if (old || !LOW) bakeCarEnv();
   }
   rainMesh.visible = look.rain > 0.005 && !!track && !(cam.position.y - (car ? car.y : 0) < 7 && tunnelAt(cam.position.x, cam.position.z) > 0.5);   // none falls in a tunnel
   if (rainMesh.visible) {
@@ -21102,7 +21737,6 @@ function rewindRace(dt) {
 }
 function rewindStep(to = Infinity) {
   if (hist.length < 2) return false;
-  race.radio = null; $('#radio').hidden = true;
   let now, sn;
   do {
     now = hist.pop(); sn = hist[hist.length-1];
@@ -21130,6 +21764,12 @@ function rewindStep(to = Infinity) {
     c.prev = race.rewind && Math.hypot(c.x - from.x, c.z - from.z) < 5 ? from : null;
   });
   race.t = sn.rt; race.flag = sn.flag;
+  if (race.radio) {
+    if (race.radio.until) silenceRadio();
+    race.radio.fights.clear();
+    race.radio.bump = race.radio.squeeze = race.radio.last = null;
+    race.radio.next = race.t + 6;
+  }
   if (race.loose) rewindDebris(race);
   track.signs?.reset(sn.signs);
   if (sn.guide) Object.assign(race.guide, sn.guide);
@@ -21157,7 +21797,7 @@ function frame(now) {
   anticipateLoad(now, now - last);
   // Poll the previous frame's programs before sending more work to the GPU.
   const firstDrop = phase === 'dropping' && band.t === 0;
-  if (!firstDrop && warmShaders && !warmShaders()) warmShaders = null;
+  if (!firstDrop && phase !== 'throw' && warmShaders && !warmShaders()) warmShaders = null;
   // WebGPU samples the last rendered sky. Let a new preset draw once
   // before calculating the light it casts on the track.
   if (!(nativeMode && phase === 'track' && post.taaReset))
@@ -21175,6 +21815,11 @@ function frame(now) {
       if (phaseIs('pick', 'featured')) return;
       break;
     }
+    case 'throw':
+      if (!stillDraws) return;
+      stillDraws--;
+      previewThrow();
+      break;
     case 'dropping': {
       const prevTime = band.t, falling = audio?.drop;
       if (falling) falling.cue[1] = 0;
@@ -21326,6 +21971,10 @@ function frame(now) {
   }
   updateAudio(phaseIs('countdown', 'racing', 'flyin', 'results', 'replay'));
   if (car) car.wallRub = null;
+  if (phase === 'racing' && race.radio && car.hit > 1.5 && car.hitMat === 3) {
+    const other = race.cars.find(c => c !== car && c.hit === car.hit && c.hitMat === 3);
+    if (other) race.radio.bump = { other, at: race.t };
+  }
   if (race) for (const c of race.cars) c.hit = 0;
   if (device === 'pad' && phase === 'racing' && audio && audio.ac.state === 'suspended' && !muted && !soundHinted) { soundHinted = true; flash('Click or press any key once to turn on sound', false, 3500); }
   if (!reducedMotion && phase !== 'paused') worldTime.value += dt;   // cloud shadows drift; a paused world holds still
@@ -21335,7 +21984,7 @@ function frame(now) {
   post.blur = phaseIs('racing', 'countdown', 'results', 'replay');
   // The transparent band has sky behind it in the depth buffer. Keep it
   // sharp through the fall, and refocus immediately on a cut to the grid.
-  post.dof = phaseIs('dropping', 'countdown') ? 0 :
+  post.dof = phaseIs('throw', 'dropping', 'countdown') ? 0 :
     lerp(post.dof, close ? 0 : 1, phase === 'flyin' ? Math.min(1, phaseT / 1.5) : follow(dt, 4));
   if (TUN.lamps) { const p = cam.position; close ? aimTunnelLamps((p.x + car.x) / 2, (p.z + car.z) / 2) : aimTunnelLamps(p.x, p.z); }   // the lamps between the camera and the car
   if (close) {
@@ -21413,6 +22062,10 @@ function placeCars() {
     race.t - (car.prev ? Math.max(0, 1 / 240 - carAcc) : 0));
   let slot = 0;
   for (const c of race.cars) placeCar(c === car ? carMesh : c.mesh, c, time, slot++);
+  if (race.ghost) {
+    if (phaseIs('racing','countdown','paused')) placeGhost(track,race,prep.challenge,Math.min(time,race.t));
+    else race.ghost.visible=false;
+  }
   showDebris(replay?.t ?? race.t);
   return time;
 }
@@ -21532,8 +22185,10 @@ function placeCar(m, c0, time, slot) {
     ud.body.position.y += h * v[0]; ud.body.rotation.z += h * 0.25 * v[1]; ud.body.rotation.x += h * 0.15 * v[2];
   }
   if (c0 === car) {
-    // Show the hands, wheel and sleeves together in exterior and replay views.
-    steering.userData.legs.visible = steering.visible = camMode === 'Visor' || cam.position.distanceToSquared(m.position) < 1600;
+    // In chase view the helmet and chassis hide the cockpit. Skip the glove,
+    // sleeve and pedal meshes on phones, including their grip shadow pass.
+    const chase = LOW && camMode === 'Chase' && phaseIs('racing','countdown','paused');
+    steering.userData.legs.visible = steering.visible = !chase && (camMode === 'Visor' || cam.position.distanceToSquared(m.position) < 1600);
     if (steering.visible) {
       steering.userData.setRevs(motorRpm(c),c,time);
     }
@@ -21705,110 +22360,247 @@ function trackWords(wx, c) {
 }
 const hex = c => '#' + new THREE.Color(c).getHexString(), carCol = c => hex(c.drv && c !== car ? c.drv.color : track.color);
 // Driver reactions use the same running order as the HUD.
-// Each driver speaks to their own pit wall. Only broadcast a line when
-// the running order confirms its subject. Nothing here advances the race RNG.
 const TEAM_RADIO = {
   SNE: {
-    lead: 'What’s the gap back?',
-    pass: 'I’m through. Who’s next?',
-    lost: 'Lost the place. Where am I losing time?',
-    chase: 'I’m quicker. Where can I get past?',
-    rain: 'How much more rain are we expecting?',
-    last: 'One to go. Keep giving me the gap.',
+    lost: 'I gave them that. Don’t replay it.',
+    pass: 'Through. Now I can see the corner.',
+    back: 'Got it back. Delete the last message.',
+    again: 'Oh, for God’s sake. Same car again.',
+    contact: 'Well, we’ve swapped paint.',
+    repeat: 'That’s twice. I’m counting.',
+    chase: 'Can someone tell them I’m still here?',
+    defend: 'They’re close. I’d quite like my mirrors back.',
+    room: 'A little room would be nice.',
+    reply: 'I left a car’s width. Measure it.',
+    win: 'Yes! Oh, we worked for that.',
+    lose: 'Second. Give me a minute.',
   },
   BRA: {
-    lead: 'Nice start, boys. Let’s settle in.',
-    pass: 'Got it. That was tidy.',
-    lost: 'Fair play. That was a good move.',
-    chase: 'I can stay with this car. Give me a lap.',
-    rain: 'There’s grip out here. We’re all right.',
-    last: 'Last lap already? I’m enjoying this.',
+    lost: 'Oh, that was nice. I hate that.',
+    pass: 'There we go.',
+    back: 'Got it back. You can stop laughing.',
+    again: 'We just keep trading places, huh?',
+    contact: 'Easy! I need that wheel.',
+    repeat: 'Again? You want my insurance?',
+    chase: 'I could reach out and touch that wing.',
+    defend: 'Come on, you’re not getting a free one.',
+    room: 'Hey! Where’s my half of the road?',
+    reply: 'I left a gap. You found it.',
+    win: 'Yes! Oh, that was lovely.',
+    lose: 'Second. Well driven.',
   },
   TAN: {
-    lead: 'Gap to second, please.',
-    pass: 'Clear. Give me the next gap.',
-    lost: 'They’re through. Gap ahead, please.',
-    chase: 'I’m close enough. How’s my exit speed?',
-    rain: 'Rain’s coming down. What’s the radar saying?',
-    last: 'Last lap. Just the gaps now, please.',
+    lost: 'Where did they find the brakes for that?',
+    pass: 'I’m through. I should probably breathe.',
+    back: 'Got the place back. That one counts.',
+    again: 'Not again! How late are they braking?',
+    contact: 'Ugh! Check the steering. Quick.',
+    repeat: 'Another hit! That’s getting expensive.',
+    chase: 'I’m closer than the timing says. Trust me.',
+    defend: 'They’re right there under braking.',
+    room: 'Leave me a bit of track!',
+    reply: 'Two meters. How wide’s your car?',
+    win: 'Yes! That’s the win!',
+    lose: 'Second. I want the splits.',
   },
   ELG: {
-    lead: 'Look at that. Clear track for once.',
-    pass: 'That’s one. Can we do that again?',
-    lost: 'Well, I left the door wide open there.',
-    chase: 'Any chance this car comes with a horn?',
-    rain: 'Can you send a dry visor next time?',
-    last: 'One more lap. Then I need a drink.',
+    lost: 'Oh! I held the door for you, did I?',
+    pass: 'Ooh, you left me just enough!',
+    back: 'Can I have that back? Cheers!',
+    again: 'Oh, we’re taking turns now!',
+    contact: 'Ow! That was my elbow!',
+    repeat: 'Again? At least buy me dinner!',
+    chase: 'Give us a look down the outside.',
+    defend: 'Get out of my mirrors, will you?',
+    room: 'Where d’you want me to go? The grandstand?',
+    reply: 'You could fit a bus in there!',
+    win: 'We won! Can we go again?',
+    lose: 'Second. I’ll get them next time.',
   },
   VAR: {
-    lead: 'I want to build a gap. Let me push.',
-    pass: 'Yes! Finally!',
-    lost: 'No, no. I’m getting that back.',
-    chase: 'I’m right here. I need a way past.',
-    rain: 'How long is this rain going to last?',
-    last: 'Last lap. I’m going for it.',
+    lost: 'What? You’re kidding. They’re through!',
+    pass: 'Finally! How wide is that thing?',
+    back: 'Yeah! Who’s behind who now?',
+    again: 'Oh, come on! Again?',
+    contact: 'Hey! That’s my wheel!',
+    repeat: 'That’s twice! Are we racing or what?',
+    chase: 'Move!',
+    defend: 'Pick a side, pick a side!',
+    room: 'Give me some damn room!',
+    reply: 'What, do you want both lanes?',
+    win: 'Yes! Yes! Oh, what a race!',
+    lose: 'Okay. That was good.',
   },
   OKA: {
-    lead: 'Let me know if they start closing.',
-    pass: 'Through. Let’s get a bit of air now.',
-    lost: 'Okay. I’ll see where they’re quicker.',
-    chase: 'I’ll wait for a better exit.',
-    rain: 'Keep me posted on the rain, please.',
-    last: 'Last lap. Call the gap every sector.',
+    lost: 'Ah! I showed them exactly where to go.',
+    pass: 'I’m through. Tell them thanks for the tow.',
+    back: 'Thank you, I’ll have my place back.',
+    again: 'Oh, we’re sharing this position now?',
+    contact: 'Oh! Was that my wheel?',
+    repeat: 'Again? Should we just share a car?',
+    chase: 'I’m close enough to push them.',
+    defend: 'They’re in my tow. This could hurt.',
+    room: 'Am I meant to fold the wheels in?',
+    reply: 'There was room. Just about.',
+    win: 'We won! That worked so well.',
+    lose: 'We’ll get them next time.',
   },
   PIM: {
-    lead: 'I’m leading? Say that again.',
-    pass: 'Ha! That worked!',
-    lost: 'Ah, come on. I had that.',
-    chase: 'I’m getting a very good look at that rear wing.',
-    rain: 'How wet is it at the other end?',
-    last: 'One lap left. Come on, come on.',
+    lost: 'Oh, I waved them through, didn’t I?',
+    pass: 'I’m through! Did you see that?',
+    back: 'Got it back! Don’t tell me how.',
+    again: 'Oh, for… I just passed you!',
+    contact: 'Sorry! Sorry! That was a bit close.',
+    repeat: 'We can’t keep meeting like this!',
+    chase: 'I can read the tiny writing on the wing.',
+    defend: 'Which side? Which side? Oh, God.',
+    room: 'How thin d’you think I am?',
+    reply: 'You fit, didn’t you?',
+    win: 'We won! Mum, we won!',
+    lose: 'Can we go again?',
   },
 };
-function updateRadio(st, me) {
-  const el = $('#radio'), t = race.t;
-  if (phase !== 'racing' || !radioOn || input.rew) {
-    el.hidden = true; race.radio = null; return;
+// A place changes hands when the cars clear each other, even if the radio
+// is quiet. Keep that history separate from which lines we actually aired.
+const recentCalls = [];
+const ANSWERS = { lost: 'back', pass: 'again', contact: 'repeat' };
+function silenceRadio() {
+  endCue(audio, 'voice', .018);
+  $('#radio').hidden = true; $('#finishRadio').hidden = true;
+  if (race?.radio) {
+    const state = race.radio;
+    state.until = 0;
+    state.reply = state.squeeze = state.bump = null;
   }
-  const state = race.radio ??= { next: t + 5, until: 0, said: new Set(), ahead: new Map() };
-  el.hidden = t >= state.until;
-  const ready = t >= state.next && car.fin == null;
-  function air(c, topic) {
-    if (!c || c === car || !c.drv || c.fin != null) return false;
-    const d = c.drv, key = d.code + topic;
-    if (state.said.has(key)) return false;
-    state.said.add(key);
-    $('#radioName').textContent = d.name;
-    $('#radioText').textContent = TEAM_RADIO[d.code][topic];
-    el.style.setProperty('--team', carCol(c));
+}
+function broadcast(c, topic) {
+  const d = c?.drv, text = TEAM_RADIO[d?.code]?.[topic];
+  if (!text || radioMode === 'off' || document.hidden || c === car) return false;
+  const state = race.radio, key = d.code + topic, t = race.t;
+  if (!state || state.said.has(key) || recentCalls.includes(key) || audio?.voice) return false;
+  if (phase === 'results') {
+    if (t - (state.last?.at ?? -Infinity) < 6) return false;
+    const el = $('#finishRadio');
+    el.textContent = d.name + '   “' + text + '”';
     el.hidden = false;
-    state.until = t + 4.4; state.next = t + 13;
-    return true;
+  } else {
+    if (phase !== 'racing' || c.fin != null) return false;
+    state.squeeze = null;
+    state.last = { c, topic, at: t };
+    state.until = t + clamp(.85 + text.length * .044, 2.1, 3.2);
+    state.next = t + (race.gate ? 14 : 19);
+    $('#radioName').textContent = d.name;
+    $('#radioText').textContent = text;
+    $('#radio').style.setProperty('--team', carCol(c));
+    $('#radio').hidden = false;
   }
-  // Wait until the cars have cleared each other. Ignore lapping and resets.
-  let move = null;
-  for (const c of st) if (c !== car) {
-    const gap = c.dist - car.dist;
-    if (Math.abs(gap) < 5.8) continue;
-    const ahead = gap > 0;
-    if (state.ahead.has(c) && state.ahead.get(c) !== ahead && Math.abs(gap) < 30 && c.vx > 8 && car.vx > 8)
-      move = [c, ahead ? 'pass' : 'lost'];
-    state.ahead.set(c, ahead);
+  state.said.add(key);
+  recentCalls.push(key);
+  if (recentCalls.length > 3) recentCalls.shift();
+  if (radioMode === 'voice') playCue('voice', d.code, { topic, driver: c, level: 1.4 });
+  return true;
+}
+async function gridRadio() {
+  const state = race.radio = { next: 6, until: 0, said: new Set(), fights: new Map() };
+  // Let the start lights and engines have the grid. Load the nearest cars first.
+  if (navigator.connection?.saveData) return;
+  for (let i = race.cars.length - 1; i >= 0; i--) {
+    if (state !== race?.radio || radioMode !== 'voice' || !audio || !soundGain()) return;
+    const c = race.cars[i];
+    if (c?.drv && c !== car) await recording(c.drv.code);
   }
-  if (!ready) return;
-  if (move && air(...move)) return;
-  const behind = st[me+1];
-  if (behind?.drv.prey === car && behind.drv.held > attackDelay(race, behind.drv) && air(behind, 'chase')) return;
-  if (race.T.wx?.I >= 2 && !state.said.has('rain') && air(st[me-1] || behind, 'rain')) {
-    state.said.add('rain'); return;
+}
+function finishRadio() {
+  const st = standings(race), won = st[0] === car;
+  if (won) syncMusic(true);
+  // An early knockout is not a win for the car that made the cut.
+  if (st.length < 2 || (race.gate && race.gate.keep !== 1)) return;
+  if (!won) broadcast(st[0], 'win');
+  else if (race.gate) broadcast(st[1], 'lose');
+}
+function updateRadio(st, me) {
+  const state = race.radio, t = race.t;
+  if (phase !== 'racing' || input.rew || !state) return;
+  if (state.until && t >= state.until && !audio?.voice) {
+    $('#radio').hidden = true;
+    state.until = 0;
   }
-  if (!race.gate && !state.said.has('last')) {
-    const final = st.find(c => c !== car && c.lapN === race.laps && c.fin == null);
-    if (final && air(final, 'last')) { state.said.add('last'); return; }
+  if (car.fin != null || race.launch) return;
+  if (radioMode === 'off' || document.hidden) {
+    state.fights.clear();
+    state.bump = null;
+    return;
   }
-  if (t < 12 && air(st[0], 'lead')) return;
-  for (const c of st) {
-    if (c !== car && c.drv.prey && c.drv.held > attackDelay(race, c.drv) && air(c, 'chase')) return;
+  // Track one fight per rival. A scrape across several frames is one hit.
+  let move, impact, pressure;
+  for (const c of st) if (c !== car && c.fin == null) {
+    const gap = c.dist - car.dist, distance = Math.abs(gap), ahead = gap > 0;
+    let f = state.fights.get(c);
+    if (!f) {
+      f = { ahead, passed: -Infinity, hit: -Infinity, close: t };
+      state.fights.set(c, f);
+    }
+    if (state.bump?.other === c && t - state.bump.at < .5 && t - f.hit > 2.5) {
+      impact = { c, topic: t - f.hit < 50 ? 'repeat' : 'contact' };
+      f.hit = t;
+    }
+    if (distance > 14 || distance < 5.8 || c.vx < 16 || car.vx < 16) f.close = t;
+    if (distance < 5.8) continue;
+    if (ahead !== f.ahead) {
+      const clean = distance < 25 && c.vx > 8 && car.vx > 8;
+      if (clean) {
+        const swap = t - f.passed < 32;
+        move = { c, topic: ahead ? (swap ? 'back' : 'pass') : (swap ? 'again' : 'lost') };
+      }
+      f.ahead = ahead;
+      f.passed = clean ? t : -Infinity;
+    }
+    if (t - f.close > 3 && (ahead ? st[me-1] === c : st[me+1] === c)) pressure = c;
+  }
+  state.bump = null;
+  if (state.until || audio?.voice) return;
+  // One short answer, only while the two cars are still in the fight.
+  if (state.reply) {
+    const { from, to, at } = state.reply;
+    if (t < at) return;
+    state.reply = null;
+    if (t < at + 1.5 && from.fin == null && st.includes(from) && st.includes(to) &&
+        Math.abs(from.dist - to.dist) < 30 && broadcast(to, 'reply')) return;
+  }
+  const last = state.last, event = impact || move;
+  // A driver who just lost the place can get the last word, but a third
+  // trade always waits. Never queue an old move for the end of the quiet period.
+  if (event) {
+    const answer = last?.c === event.c && t - last.at >= 5 && ANSWERS[last.topic] === event.topic;
+    if ((answer || t >= state.next) && broadcast(event.c, event.topic)) return;
+  }
+  if (t < state.next) return;
+  if (!state.said.has('argument')) {
+    // Only bicker over room if two rivals actually run wheel to wheel near you.
+    let pair = null;
+    for (let i = 1; i < st.length; i++) {
+      const a = st[i-1], b = st[i];
+      if (a === car || b === car || a.fin != null || b.fin != null || a.vx < 15 || b.vx < 15 ||
+          Math.abs(b.dist - car.dist) > 42 || Math.abs(a.dist - b.dist) > 4 ||
+          Math.abs(a.lat - b.lat) > 4) continue;
+      pair = state.squeeze;
+      if (!pair || !(pair.from === a && pair.to === b || pair.from === b && pair.to === a)) {
+        pair = { from: b, to: a, at: t };
+      }
+      break;
+    }
+    state.squeeze = pair;
+    if (pair && t - pair.at > .24 && !recentCalls.includes(pair.to.drv.code + 'reply') && broadcast(pair.from, 'room')) {
+      state.said.add('argument');
+      pair.at = state.until + .22;
+      state.reply = pair;
+      return;
+    }
+  }
+  if (pressure && t > state.next + 4 && !state.said.has('pressure')) {
+    const ahead = pressure.dist > car.dist;
+    if (ahead && pressure.drv.code === 'TAN' && pressure.bp < .1) return;
+    if (broadcast(pressure, ahead ? 'defend' : 'chase')) state.said.add('pressure');
   }
 }
 function drawTower() {
@@ -21817,7 +22609,13 @@ function drawTower() {
     const {keep} = race.gate, danger = me>=keep, target = st[danger ? keep-1 : keep];
     $('#strip').classList.toggle('risk',danger);
     const gap=Math.round(Math.abs(target.dist-car.dist));
-    hudText($('#hudDelta'), danger ? gap+' m to P'+keep : '', danger ? 'd-pos' : 'idle');
+    if (danger) hudText($('#hudDelta'),gap+' m to P'+keep,'d-pos');
+    else if (race.ghost) {
+      const delta=Math.round(race.ghostDist-car.dist), c=prep.challenge;
+      const ghost=race.t*1000>=c.ms ? 'Ghost · '+challengeTarget(c) :
+        !delta ? 'Level with ghost' : 'Ghost '+Math.abs(delta)+' m '+(delta>0?'ahead':'behind');
+      hudText($('#hudDelta'),ghost,'ghost');
+    } else hudText($('#hudDelta'),'','idle');
   }
   updateRadio(st, me);
   hudText($('#hudPos'), 'P' + (me + 1)); hudText($('#hudOf'), '/' + st.length);
@@ -21825,6 +22623,8 @@ function drawTower() {
 function drawResults() {
   if (race.gate) return;
   const st = standings(race), win = st[0];
+  // In a standard race, P2 can change after the player takes the flag.
+  if (win === car && st[1]?.fin != null) broadcast(st[1], 'lose');
   $('#resultsBody').innerHTML = st.map((c, i) => {
     const time = c.fin == null ? 'Racing' : i === 0 ? fmt(c.fin) : gapTo(race, win, c);
     return `<tr${c === car ? ' class="me"' : ''}><td class="n">${i + 1}</td><td class="who"><i style="background:${carCol(c)}"></i>${c === car ? 'You' : c.drv.name}</td><td class="n${c.fin == null ? ' muted' : ''}">${time}</td><td class="n bl">${c.best ? fmt(c.best) : '–'}</td></tr>`;
@@ -21862,7 +22662,7 @@ function setAids(a) { aids = a; input.aids = a; store.set('rbgp-aids', a); docum
 document.querySelectorAll('#aidsSeg button').forEach(b => b.addEventListener('click', () => setAids(b.dataset.aids)));
 setAids(aids);
 $('#raceAgainBtn').addEventListener('click', () => {
-  if (race.gate && race.place===1) prep.section=(prep.section+1)%10;
+  if (race.gate && !prep.challenge && race.place===1) prep.section=(prep.section+1)%10;
   restartGrid();
 });
 function startSignal() {
@@ -21897,7 +22697,7 @@ const featList = $('#featList');
 let trackList = 'featured';
 function readFavorites() {
   const rows = store.get(FAVORITES_KEY);
-  return Array.isArray(rows) ? rows.filter(f => typeof f?.code === 'string' && /^[sml]-\d{1,6}$/.test(f.code) &&
+  return Array.isArray(rows) ? rows.filter(f => typeof f?.code === 'string' && parseBand(f.code)?.weather === 'dry' &&
     typeof f.map === 'string' && typeof f.up === 'string' && Number.isFinite(f.metres) &&
     Number.isInteger(f.straight) && Number.isInteger(f.turns)) : [];
 }
@@ -21906,7 +22706,7 @@ function syncFavorite(button, code) {
   if (!button.firstChild) button.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><use href="#heart"/></svg>';
   const on = favorites.some(f => f.code === code);
   button.setAttribute('aria-pressed', String(on));
-  button.setAttribute('aria-label', 'Favorite ' + trackRoll(+code.slice(2)).name);
+  button.setAttribute('aria-label', 'Favorite ' + trackRoll(parseBand(code).seed).name);
   button.title = on ? 'Remove from favorites' : 'Add to favorites';
 }
 function toggleFavorite(button, code) {
@@ -21945,7 +22745,7 @@ function drawFeatured(view) {
   }
   for (const item of entries) {
     const f = featured ? item : FEATURED.find(p => p.code === item.code) || item;
-    const {name, venue} = trackRoll(+f.code.slice(2));
+    const {name, venue} = trackRoll(parseBand(f.code).seed);
     const tile = $('#courseTemplate').content.firstElementChild.cloneNode(true);
     const pick = tile.querySelector('.coursePick');
     const current = f.code === codeOf();
@@ -21988,8 +22788,9 @@ featList.addEventListener('click', e => {
   const code = tile.querySelector('.coursePick').dataset.code;
   const heart = e.target.closest('.favorite');
   if (heart) return toggleFavorite(heart, code);
-  setSize(code[0]);
-  newBand(+code.slice(2));
+  const f = parseBand(code);
+  setSize(f.size);
+  newBand(f.seed, 'free', null, f.toss);
 });
 featList.addEventListener('focusin', e => e.target.closest('.course').scrollIntoView({ block: 'nearest' }));
 for (const button of $('#trackLists').children) button.addEventListener('click', () => {
@@ -22000,7 +22801,10 @@ $('#featBtn').addEventListener('click', () => openTracks('featured'));
 $('#favoritesBtn').addEventListener('click', () => openTracks('favorites'));
 $('#featBack').addEventListener('click', () => setPhase('pick'));
 $('#rerollBtn').addEventListener('click', () => newBand(randomSeed()));
-$('#againBtn').addEventListener('click', () => { newBand(randomSeed()); drop(); });
+$('#againBtn').addEventListener('click', () => {
+  if (prep.toss) { returnToBand(); beginThrow(); }
+  else { newBand(randomSeed()); drop(); }
+});
 $('#showSetup').addEventListener('click', ({currentTarget}) => {
   currentTarget.setAttribute('aria-expanded', String(currentTarget.getAttribute('aria-expanded') !== 'true'));
   currentTarget.scrollIntoView({block:'nearest'});
@@ -22042,11 +22846,21 @@ $('#settingsBtn').addEventListener('click', () => setPhase('settings')); $('#set
 $('#setupSkip').addEventListener('click', () => setup.stage === 'center' ? nextStepRetry() : nextStep());
 $('#setupCancel').addEventListener('click', () => endSetup(false));
 document.addEventListener('visibilitychange', () => { if (document.hidden) loseControls(); });
-if (initialBand) { setSize(initialBand[1]); weather = initialBand[3] || 'dry'; }
-newBand(ahead.seed);
+if (initialBand) { setSize(initialBand.size); weather = initialBand.weather; }
+newBand(ahead.seed, 'free', initialBand ? readChallenge() : null, ahead.toss);
 // WebKit compiles the large scenery generator on first use. Do that once
 // while the menu covers the canvas, before the band starts moving.
 if (LOW) buildScenery().next();
+// Submit the first materials for parallel compilation while the menu is up.
+// Only the band needs sky light here. The cars get their own map later.
+if (LOW && !nativeMode) {
+  weatherLook(0);
+  renderer.setRenderTarget(post.rt);
+  renderer.compile(scene, cam);
+  for (const q of [post.linQuad, post.aoQuad, post.taaQuad, post.glareQuad]) renderer.compile(q._mesh, cam);
+  renderer.setRenderTarget(null);
+  renderer.compile(post.quad._mesh, cam);
+}
 function rendererStartError(error) {
   console.warn('Native renderer could not start', error);
   if (renderPath !== 'auto') return startupError();
@@ -22103,7 +22917,7 @@ function startFrames(){
   launch.stage = 'ready';
   startup.hidden = true;
   $('#bandBar').removeAttribute('inert');
-  if (launch.format) drop(launch.format);
+  if (launch.format) chooseRace(launch.format);
   else focusCard('pick');
   requestAnimationFrame(frame);
 }
@@ -22125,7 +22939,7 @@ Promise.all([hardwareFiles, carReady]).then(async () => {
   await nextTask();
   const hardware = wheelHardware(THREE, instruments, rear);
   await driverFiles;
-  steering = await prepareAssembly(steeringSteps(handMode, hardware));
+  steering = await prepareAssembly(steeringSteps(handMode, hardware, LOW));
   renderer.prepareCockpit?.();
 }).catch(error => {
   console.error(error);

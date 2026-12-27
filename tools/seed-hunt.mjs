@@ -12,10 +12,11 @@ const CACHE = new URL('./.seed-cache.json', import.meta.url);
 const DROPS = { s: 1200, m: 2400, l: 24000 };
 const source = game();
 const engineCode = source.track().replace(/const FEATURED = \[\n[\s\S]*?\n\];/, '') + '\n' + source.grab('function maps(path)', 'const mapC =');
-const E = run(selfThree(), engineCode, 'simulate, trackOK, racingLine, angDiff, SIZES, DS, planLap, trackMap');
+const E = run(selfThree(), engineCode, 'simulate, parseBand, tossCode, trackOK, racingLine, angDiff, SIZES, DS, planLap, trackMap');
 function measure(code, details = false) {
-  if (!/^[sml]-\d{1,6}$/.test(code)) throw Error('Invalid track code ' + code);
-  const T = E.simulate(+code.slice(2), E.SIZES[code[0]]);
+  const band = E.parseBand(code);
+  if (!band || band.weather !== 'dry') throw Error('Invalid dry track code ' + code);
+  const T = E.simulate(band.seed, E.SIZES[band.size], undefined, band.toss);
   return {code, name:T.name, venue:T.venue, ok:E.trackOK(T), ...stats(T), ...details && E.trackMap(T)};
 }
 
@@ -95,6 +96,12 @@ function check(featured) {
     if (changed.length) process.exitCode = 1;
   }
   if (!seen.size) throw Error('No featured tracks');
+  // Saved laps and shared challenges depend on these throws producing the same road.
+  for (const [swing, twist, key, metres, turns] of [[0,0,'fl4',2608,11], [100,-100,'v0o',2511,7]]) {
+    const r = measure('s-24757-t' + key, true);
+    if (E.tossCode(swing, twist) !== key || !r.ok || r.metres !== metres || r.turns !== turns) throw Error(r.code + ' throw changed');
+    console.log(r.code, r.name, 'OK');
+  }
 }
 
 // Run measure() over many bands on up to four cores.

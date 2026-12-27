@@ -439,6 +439,24 @@ if (HTML.includes('const ECHO_SURFACE =')) {
   node.port.onmessage({ data: { seek: true } });
   if (node.crash.t < sr * 2.5 || node.crash.rub || node.duck || [node.tv.buf, node.er, node.fb, node.pd].some(b => b.some(Boolean)))
     throw Error('The previous scene survived a jump in race time');
+  // Six cars hold station. The seventh passes at 14 m/s relative to the
+  // driver, 3 m to either side. Repeat overhead on another deck.
+  if (engine) {
+    const pass = (side, height = 0) => {
+      const mix = render(Array(720).fill([11500, 1, 57, .02, 0, 0, 0]), { world: t => {
+        const x = t * 57;
+        cars.set([x + 14 * (t - 1.5), .6 + height, side, 71, 0, 1, 0, 11900, .97, 0, 3]);
+        for (let k = 1; k < 7; k++)
+          cars.set([x + 9 * (k % 2 ? (k + 1) / 2 : -k / 2), .6, k % 3 ? -4 : 4, 57, 0, 1, 0, 11400 - 80 * k, .92, 0, 3 + k], 11 * k);
+        return { n: 7, cars, L: [x - 10, 3, 0, 57, 0, 0, 1, 0], V: [10, .95, x, 0, 1, 0, 57, 0, .6] };
+      } });
+      const [l, r] = kw(mix.out);
+      return level([r], 1.405, 1.595) - level([l], 1.405, 1.595);
+    };
+    const right = pass(3), left = -pass(-3), bridge = Math.abs(pass(3, 10));
+    console.log('  Passing in traffic       near ear +' + f(right, 2) + ' dB on right, +' + f(left, 2) + ' on left, ' + f(bridge, 2) + ' dB apart on bridge');
+    if (!(Math.min(left, right) > 2.5 && bridge < 1.5)) throw Error('Pass buried in the pack or heard on the wrong deck');
+  }
 }
 
 // The pad and sound share tyreFrame. A traction-control intervention can
@@ -476,7 +494,8 @@ if (contacts) {
 if (engine && HTML.includes("loadTrackAudio(node, 'grid'")) {
   const node = new Proc(), audio = { engine: { port: { postMessage: data => node.port.onmessage({ data }) } } };
   const script = { remove() {} }, doc = { currentScript: script, createElement: () => script, head: { append() {} } };
-  const load = new Function('document', 'audio', G.grab('function loadTrackAudio(', 'function engineWorker(') + '\nreturn loadTrackAudio;')(doc, audio);
+  const unpack = HTML.includes('function unpackAudio(') ? G.grab('function unpackAudio(', 'function recording(') : '';
+  const load = new Function('document', 'audio', unpack + '\n' + G.grab('function loadTrackAudio(', 'function engineWorker(') + '\nreturn loadTrackAudio;')(doc, audio);
   load(audio.engine, 'grid');
   new Function('document', readFileSync(new URL('../audio/grid.js', import.meta.url), 'utf8'))(doc);
   await script.onload();
@@ -488,4 +507,41 @@ if (engine && HTML.includes("loadTrackAudio(node, 'grid'")) {
   voice.cycles += take.span;
   take.read(full, voice, 0.4, 0);
   if (take.current !== full) throw Error('Still playing the short recording');
+}
+
+// A missing take silently falls back to captions. Check the same per-driver
+// scripts the game loads, including when it runs directly from disk.
+if (HTML.includes('function radioClip(')) {
+  const { RIVALS, TEAM_RADIO, gridRadio, updateRadio, recentCalls, race, car } = run(null,
+    G.grab('const RIVALS = [', 'function rivalColors(') + '\n' + G.grab('const TEAM_RADIO = {', 'function drawTower(') + `
+    const document={}, navigator={connection:{saveData:true}}, $=()=>({style:{setProperty(){}}}), carCol=()=>'';
+    const input={}, phase='racing', radioMode='text', audio=null, clamp=(x,a,b)=>Math.min(b,Math.max(a,x));
+    const car={dist:0,vx:35}, race={t:0,cars:[car]};
+  `, 'RIVALS, TEAM_RADIO, gridRadio, updateRadio, recentCalls, race, car');
+  const topics = Object.keys(TEAM_RADIO[RIVALS[0].code]), clips = new Set();
+  for (const { code } of RIVALS) {
+    const script = {};
+    new Function('document', readFileSync(new URL('../audio/' + code + '.js', import.meta.url), 'utf8'))({ currentScript: script });
+    for (const topic of topics) {
+      const clip = script.bank?.[topic];
+      if (!TEAM_RADIO[code]?.[topic] || !clip || !Buffer.from(clip, 'base64').length || clips.has(clip))
+        throw Error('Missing or repeated radio call ' + code + ' ' + topic);
+      clips.add(clip);
+    }
+  }
+  console.log('  Team radio               ' + clips.size + ' recordings with captions across ' + RIVALS.length + ' drivers');
+
+  // A pass used to bypass the quiet period. Only the same rival can answer it.
+  const a = { drv:RIVALS[0], dist:12, lat:1, vx:35 }, b = { drv:RIVALS[1], dist:22, lat:-1, vx:35 };
+  race.cars.push(a,b);
+  await gridRadio();
+  function at(t, x, y) {
+    race.t=t; a.dist=x; b.dist=y;
+    const order = race.cars.slice().sort((a,b)=>b.dist-a.dist);
+    updateRadio(order, order.indexOf(car));
+  }
+  at(0,12,22); at(7,-8,22); at(11,-12,-7); at(14,8,-8);
+  if (recentCalls.join() !== 'SNElost,SNEback') throw Error('Pass chatter or missing comeback');
+  at(19,20,10); at(35,20,18); at(35.25,20,18); at(38.75,20,18);
+  if (recentCalls.slice(-2).join() !== 'BRAroom,SNEreply') throw Error('Missing wheel-to-wheel exchange');
 }

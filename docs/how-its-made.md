@@ -4,6 +4,28 @@ The full story behind the game: what each part does, the real-world numbers it w
 
 ## Playing it in detail
 
+### Friend challenges
+
+Choose **Throw a band** and drag the loop. You can also use the arrow keys to aim and press Enter to release. The last part of the code in the address bar records the swing and twist. Open [s-24757-tnt2](https://cameronspears.github.io/rubber-band-gp/#s-24757-tnt2) to try that throw.
+
+After a clean **Knockout** run, choose **Share challenge** or **Copy challenge link**. A rewind, a reset, or a penalty rules out that run. A localhost link only works on the device hosting the game. Use the [published game](https://cameronspears.github.io/rubber-band-gp/) to play across devices.
+
+Your friend races the same section with the same weather, time of day, and class of rivals. The blue ghost follows your path but can't hit anyone. Finish in a higher place than your friend to win. If you both finish first, the faster time wins. Equal times in first place or matching places below first count as a tie.
+
+The link carries your finish and a sample of your car's position and heading every 200 ms. The game saves the last sample at the finish and records the time to the nearest millisecond. It checks the link before placing the ghost. The game needs no account or replay server.
+
+### Rival radio
+
+Drivers remember who passed whom and whether you've made contact before. Two rivals can argue if they squeeze each other near you. A driver can answer a pass by winning the place back. The game drops old reactions and remembers the last three calls across rematches.
+
+We [counted calls in 24 simulated races](radio-counts.csv) across four tracks and three grip settings. Each run used the same steering program with both versions of the radio. We counted each speaker separately, including replies.
+
+| Runs | First voice mix | Helmet radio |
+| --- | ---: | ---: |
+| First minute of 12 standard races | 61 | 18 |
+| 12 Knockouts, including results | 66 | 22 |
+| Total | 127 | 40 |
+
 ### The chase
 
 Every band is new, so a lap time on its own means nothing. What does mean something is how far your lap is off the car's limit lap: the fastest the car could go round that band, in that weather, which the game works out for every track. That gap is your **pace**, and it reads the same on every band.

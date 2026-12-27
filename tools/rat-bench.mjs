@@ -45,7 +45,7 @@ const src = probeContact(g.race(), `if (-vn > 1 && (A===R.player || B===R.player
         const o = A===R.player ? B : A;
         R.contacts.push([R.t, o.drv.code, -vn, o.dist-R.player.dist]);
       }`) + '\n' + g.grab('const hitCircle =', 'function chevrons(');
-const E = run(selfThree(),src,'simulate, SIZES, newCarState, makeRace, raceStep, standings, collide, speedProfile, wallAlong, solidIndex, clamp, MU, CP, STEER, W, RIVALS, wxInit, aiInput, newLap, rng');
+const E = run(selfThree(),src,'simulate, SIZES, newCarState, makeRace, raceStep, standings, collide, carStep, speedProfile, wallAlong, solidIndex, clamp, MU, CP, STEER, W, RIVALS, wxInit, aiInput, newLap, rng');
 const {clamp, CP, W} = E, dt=1/240;
 const seeds = [13,32,55,74,10,41,16,21,25,76];
 const tracks = new Map();
@@ -78,6 +78,13 @@ if (!file) {
     E.collide({T,t:1,cars:swap?[b,a]:[a,b]});
     assert.equal(a.slowUntil>1,kind==='ram',kind);
     assert.equal(b.slowUntil,0,'Innocent car slowed');
+  }
+  // A player and a rival on full throttle slow at the same rate and
+  // neither can drive through the cap. Both can still move from rest.
+  for (const drv of [null,E.RIVALS[0]]) for (const speed of [0,12,40]) {
+    const c=Object.assign(car(0,0,speed),{drv,slowUntil:8});
+    E.carStep(T,c,{steer:0,thr:1,brk:0},dt,0,{T,t:2});
+    assert(speed ? Math.abs(c.vx-Math.max(12,speed-8*dt))<1e-6 : c.vx>0,'Penalty speed');
   }
 }
 function race(grid,mode) {
@@ -130,10 +137,12 @@ function race(grid,mode) {
   writeFileSync(path,gzipSync(JSON.stringify({...result,cars:R.cars.map(o=>o.drv?.code||'YOU'),frames}),{level:1}));
   console.log(JSON.stringify(result));
   if(!done || !Number.isFinite(peak)) process.exitCode=1;
-  // Three reproducible wins on s-13 that triggered the fix.
+  // A late dive can be clean. A hard rear impact on either of these
+  // hairpin approaches used to win even with the slowdown.
   if (!file && !full && pos===1) {
     const ram=R.contacts.some(([,who,v,gap])=>who==='SNE' && v>6 && gap>4.2);
-    if ((grid===0 && (mode==='ram' && ram || mode==='cut' && cut)) || (grid===200 && mode==='wall' && wall>3)) {
+    if ((grid===0 && (mode==='ram' && ram || mode==='cut' && cut)) || (grid===200 && mode==='wall' && wall>3)
+        || ((grid===0 || grid===200) && mode==='dive' && ram)) {
       console.error('Illegal win',path); process.exitCode=1;
     }
   }

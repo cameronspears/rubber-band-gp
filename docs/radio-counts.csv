@@ -1,0 +1,25 @@
+Mode,Circuit,Grip,Calls before,Calls after,"Before, seconds/driver/event","After, seconds/driver/event"
+First minute,m-204,0.8,9,4,0/SNE/start 3/TAN/lead 8/PIM/lost 12.3/VAR/lost 16.5/BRA/contact 22.5/BRA/lost 40.5/ELG/contact 51.3/SNE/chase 59.5/ELG/lost,7.5/VAR/room 10/OKA/reply 36/ELG/defend 58.8/ELG/repeat
+First minute,m-204,0.87,7,2,0/BRA/start 3/SNE/lead 8/PIM/lost 14.3/TAN/contact 19.8/TAN/pass 25.5/VAR/contact 54.5/TAN/lost,8/PIM/lost 54/TAN/repeat
+First minute,m-204,0.96,2,0,0/TAN/start 3/SNE/lead,
+First minute,s-573,0.8,2,0,0/ELG/start 3/TAN/lead,
+First minute,s-573,0.87,7,2,0/VAR/start 3/SNE/lead 6.3/VAR/contact 10.5/VAR/lost 14.5/TAN/lost 22/BRA/lost 37.5/SNE/lost,10.5/VAR/lost 37.5/SNE/lost
+First minute,s-573,0.96,5,1,0/OKA/start 3/SNE/lead 6.3/PIM/contact 11/TAN/lost 14.5/BRA/lost,7/PIM/lost
+First minute,l-716,0.8,6,4,0/PIM/start 3/TAN/lead 7/PIM/lost 16.8/VAR/lost 28.8/OKA/lost 50.5/ELG/contact,6.3/OKA/room 9/BRA/reply 28.8/OKA/lost 50.5/ELG/contact
+First minute,l-716,0.87,2,0,0/SNE/start 3/SNE/lead,
+First minute,l-716,0.96,2,0,0/BRA/start 3/SNE/lead,
+First minute,m-772,0.8,5,3,0/TAN/start 3/TAN/lead 7.3/PIM/lost 15/PIM/pass 55.8/PIM/contact,7.3/PIM/lost 15/PIM/back 55.8/PIM/contact
+First minute,m-772,0.87,11,2,0/ELG/start 3/SNE/lead 8/PIM/lost 11.8/ELG/lost 15.3/OKA/lost 22/BRA/contact 25.5/BRA/lost 36.8/SNE/defend 40/SNE/contact 44.5/BRA/pass 47.8/VAR/pass,8.5/VAR/contact 31.8/SNE/defend
+First minute,m-772,0.96,3,0,0/VAR/start 2.8/OKA/contact 11/SNE/lead,
+Knockout,m-204,0.8,3,1,0/OKA/start 2.8/PIM/lead 6.6/BRA/pass,6.6/BRA/pass
+Knockout,m-204,0.87,3,1,0/PIM/start 2.8/PIM/lead 8.2/ELG/chase,9.2/ELG/pass
+Knockout,m-204,0.96,3,1,0/SNE/start 2.8/PIM/lead 6.5/BRA/pass,6.8/SNE/pass
+Knockout,s-573,0.8,7,3,0/BRA/start 2.8/PIM/lead 8.2/TAN/chase 18/VAR/lost 22.5/PIM/duel 28.8/PIM/contact 32.5/PIM/win,7.8/ELG/room 10.8/TAN/reply 28.8/PIM/contact
+Knockout,s-573,0.87,6,2,0/TAN/start 2.8/PIM/lead 6.9/VAR/lost 11.5/PIM/lost 22.4/OKA/duel 30.7/OKA/lose,6.9/VAR/lost 30.7/OKA/lose
+Knockout,s-573,0.96,4,2,0/ELG/start 2.8/PIM/lead 8.2/TAN/chase 13.8/VAR/chase,7.2/ELG/room 10.2/TAN/reply
+Knockout,l-716,0.8,8,3,0/VAR/start 2.8/PIM/lead 8.8/VAR/contact 12.4/VAR/lost 23.6/PIM/duel 27.8/PIM/contact 33.6/PIM/lost 33.8/PIM/lose,8.8/VAR/contact 27.8/PIM/contact 33.8/PIM/lose
+Knockout,l-716,0.87,7,2,0/OKA/start 2.8/PIM/lead 8.7/PIM/defend 17.7/PIM/contact 23.5/PIM/duel 27.3/PIM/lost 33.4/PIM/lose,9/OKA/lost 24/PIM/repeat
+Knockout,l-716,0.96,5,2,0/PIM/start 2.8/PIM/lead 8.4/OKA/lost 23.5/PIM/duel 32.2/PIM/lose,8.6/VAR/contact 32.2/PIM/lose
+Knockout,m-772,0.8,9,2,0/SNE/start 2.8/PIM/lead 7/OKA/contact 10.2/OKA/lost 17/VAR/lost 23.5/PIM/duel 27.3/PIM/contact 31.8/PIM/lost 33.8/PIM/lose,7/OKA/contact 25.1/PIM/defend
+Knockout,m-772,0.87,6,2,0/BRA/start 2.8/PIM/lead 7/OKA/contact 11.2/PIM/lost 24.2/PIM/duel 32.7/PIM/lose,7.9/OKA/lost 32.7/PIM/lose
+Knockout,m-772,0.96,5,1,0/TAN/start 2.8/PIM/lead 7/OKA/contact 23.6/PIM/duel 31.5/PIM/lose,7/OKA/contact

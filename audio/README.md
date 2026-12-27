@@ -4,6 +4,14 @@ Rev on the grid and hold the throttle through lights out. You'll hear the revs d
 
 A live engine model plays while the recordings load. If `engine.js` takes a while, the game plays short loops from the same recordings in `grid.js`. Each engine finishes its current exhaust pulses and blends in the longer takes as they arrive. The credits and licenses below cover the recordings in both files.
 
+## Team radio
+
+Choose **Voices**, **Text only**, or **Off** under **Settings → Team radio**. The grid stays quiet. Listen for a rival who gets a place back or takes a second hit from you. If two drivers squeeze each other nearby, you might hear both sides of the argument.
+
+Each driver has 10 in-race calls and two finish reactions generated with Sound. The seven files use the drivers’ three-letter codes, such as `PIM.js` for Lars Pimm. Each file holds one compressed clip per call. Keep its keys in sync with the captions in `TEAM_RADIO` in `index.html`. Run `node tools/sound-bench.mjs` to check the clips, the quiet period after a pass, and the timing of replies.
+
+The game decodes each clip as needed. The helmet mic vibrates with the speaking driver’s engine, cornering, braking, and bumps. The game lowers the engine and music during speech, with the biggest reduction around 1,800 Hz. Music plays in menus and after a win. You can switch it off separately.
+
 ## Recordings
 
 Edvvc recorded three V10s at Goodwood. The originals and our edits share the [CC BY-SA 3.0 license](https://creativecommons.org/licenses/by-sa/3.0/). We filtered four sections and lined up the exhaust pulses with the crankshaft. We also balanced the left and right channels so your own engine stays centered as a rival passes.

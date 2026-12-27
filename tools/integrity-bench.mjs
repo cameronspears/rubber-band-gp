@@ -7,6 +7,7 @@ const E = run(selfThree(), [
   g.race(), g.grab('function readInput(', 'const touchButtons ='), g.grab('function respawn()', '// ---------- Timing'),
   g.grab('function lapTick(', 'const WINS ='), g.grab('let hist = [];', '// ---------- Main loop'),
   g.grab('function blindSpots(', 'function knockoutHud('),
+  g.grab('const GHOST_MS =', 'const knockoutLabels ='),
   `let track, lap, car, race, writes, kbSteer=0, kbClutch=0, shiftQ, last, carAcc, hudWxT;
    const phase = 'racing';
    const keys={}, input={aids:'full',shift:0}, pad={steer:0,thr:0,brk:0}, touchIn={}, gearbox='auto';
@@ -38,7 +39,7 @@ const E = run(selfThree(), [
      lap = { n:0, started:false, t:0, valid:true, secIdx:0, sectors:[null,null,null], bestSec:[null,null,null], curAt:new Float32Array(T.M) };
      return {car, race, lap, writes};
    }`
-].join('\n'), 'simulate, SIZES, setup, tap, rewindTiming, locate, raceStep, lapTick, respawn, snapshot, rewindStep, ROAD_Y, W, readInput, keys, input, wxInit, collide, CP, tyrePatch, surfaceOf, wheelContact, debrisStep, readSurface, blindSpots, hud');
+].join('\n'), 'simulate, SIZES, setup, tap, rewindTiming, locate, raceStep, lapTick, respawn, snapshot, rewindStep, ROAD_Y, W, readInput, keys, input, wxInit, collide, CP, tyrePatch, surfaceOf, wheelContact, debrisStep, readSurface, blindSpots, hud, ghostSample, makeChallenge, readChallenge, gridSlot');
 let checks = 0, failures = 0, decks = 0;
 const codes = process.argv.slice(3);
 for (const code of codes.length ? codes : ['m-204','s-573','l-53']) {
@@ -131,6 +132,26 @@ for (const code of codes.length ? codes : ['m-204','s-573','l-53']) {
   restart(); state.race.gate={at:T.s[12],keep:1}; tick(13);
   check(state.car.crossedAt==null,'missed gate credited');
   E.respawn(); check(!state.lap.valid,'reset leaves sprint record eligible');
+  // The player starts in slot four. A shared ghost must survive a crossing
+  // of the lap line and keep the exact gate time between its 200 ms samples.
+  restart();
+  {
+    const {race,car,lap}=state;
+    Object.assign(car,E.gridSlot(T,3),{dist:-36});
+    Object.assign(race,{start:0,place:1,field:'pro',gate:{at:T.s[1],keep:1}});
+    race.trail=[E.ghostSample(T,race,car)];
+    const share=()=>E.makeChallenge(code,7,'night',race,car,lap);
+    for (let n=0;n<120;n++) tick(-9+Math.floor(n/12),4.5);
+    E.snapshot(); tick(1,4.5,.75);
+    const c=share(), hash='#'+code+'~'+c?.token;
+    check(c?.ms===Math.round(1000*car.crossedAt) && c.samples.length===4 && c.field==='pro' &&
+      c.section===7 && c.tod==='night' && E.readChallenge(hash)?.samples.at(-1).d>0,'lost a sprint challenge');
+    check(!E.readChallenge(hash.slice(0,-1)) && !E.readChallenge(hash.replace('~','-storm~')),'damaged challenge accepted');
+    E.snapshot(); E.rewindStep(); race.place=2;
+    check(!share(),'rewound challenge shared');
+    lap.rewound=false; E.respawn();
+    check(!share(),'reset challenge shared');
+  }
   const bend = T.K.findIndex((k,i) => i>0 && Math.abs(k)>1/220);
   if (bend>0) {
     // Put two cars level a quarter of the way through a curved segment.

@@ -38,6 +38,10 @@ The game rendered the [4K title picture](textures/grid-storm.webp) on the starti
 
 ## What's new
 
+Choose **Throw a band**, drag the loop, and let go. The angle changes the circuit. Try [this throw](https://cameronspears.github.io/rubber-band-gp/#s-24757-tnt2) and select **Knockout sprint**. After a clean run, share the challenge link so a friend can race your blue ghost.
+
+The seven rivals now drive and talk differently. Marta covers the inside. Kofi waits for you to run wide. Take a place from Lars and listen for him if he gets it back. You can [switch to captions](audio/README.md#team-radio) or turn off the radio and music separately.
+
 On iPhone, the game now builds the cars in the background to keep the band moving as it drops. Try [Castlebrook International](https://cameronspears.github.io/rubber-band-gp/#l-2339) and tap **Standard race**. [See how we tested the drop](docs/launch.md#starting-on-iphone).
 
 Try [M-204](https://cameronspears.github.io/rubber-band-gp/#m-204) on your phone. Tap **Standard race** as soon as the menu appears. The game now loads the trees in the background so the band keeps moving as it settles. [See the drop times](docs/launch.md#while-the-band-settles).
@@ -83,6 +87,8 @@ In **Standard race**, all seven rivals stay in until the finish. In **Knockout**
 After the band lands, choose **Knockout sprint** to jump to a stretch of linked corners. The game compares ten possible starting points on each circuit. Hard braking, quick changes of direction and dips all count.
 
 Choose **Retry** or **Next sprint** in Knockout to go straight back to the grid.
+
+[How friend challenges work](docs/how-its-made.md#friend-challenges) explains what goes in the link, how to win, and which runs count.
 
 - With **Automatic** or **Manual**, everyone starts when you press the gas.
 - With **Clutch**, hold the clutch, shift into first and give it some gas. Release the clutch when the lights go out.
@@ -161,7 +167,7 @@ The rule for this project: if the real world has a number for it, use the number
 
 ```
 index.html          Game code for the track, cars, physics, sound and screens
-audio/              Recordings of seven V10s, exhaust bursts, track sounds and credits
+audio/              Engines, track sounds, team radio, music, and credits
 docs/               README images and how-its-made.md, the full write-up
 tools/              Benches that measure the game (braking, handling, races, frame rate, sound, light) and the featured-track hunt
 textures/           Photo-scanned ground, road, gravel, bark and facades (CC0), and tree images
