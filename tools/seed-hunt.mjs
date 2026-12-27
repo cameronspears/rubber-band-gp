@@ -97,9 +97,14 @@ function check(featured) {
   }
   if (!seen.size) throw Error('No featured tracks');
   // Saved laps and shared challenges depend on these throws producing the same road.
-  for (const [swing, twist, key, metres, turns] of [[0,0,'fl4',2608,11], [100,-100,'v0o',2511,7]]) {
+  for (const [swing, twist, key, metres, turns, motion] of [
+    [0,0,'fl4',2608,11], [100,-100,'v0o',2511,7],
+    // Same position, first flicked up and right, then released at rest.
+    [-51,-25,'7nolpmmp7r0',2732,3,[.1026,.128,.2,.25]],
+    [-51,-25,'7nolpmmi0i0',2522,8,[.1026,.128,0,0]]
+  ]) {
     const r = measure('s-24757-t' + key, true);
-    if (E.tossCode(swing, twist) !== key || !r.ok || r.metres !== metres || r.turns !== turns) throw Error(r.code + ' throw changed');
+    if (E.tossCode(swing, twist, motion) !== key || !r.ok || r.metres !== metres || r.turns !== turns) throw Error(r.code + ' throw changed');
     console.log(r.code, r.name, 'OK');
   }
 }

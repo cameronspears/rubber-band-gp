@@ -6,7 +6,9 @@ The full story behind the game: what each part does, the real-world numbers it w
 
 ### Friend challenges
 
-Choose **Throw a band** and drag the loop. You can also use the arrow keys to aim and press Enter to release. The last part of the code in the address bar records the swing and twist. Open [s-24757-tnt2](https://cameronspears.github.io/rubber-band-gp/#s-24757-tnt2) to try that throw.
+Choose **Throw a band**. Drag the white ring with your finger or mouse. The loose end swings behind it. Flick to throw, or hold still before you let go to drop the band. You can also aim with the arrow keys and press Enter to throw.
+
+The link in your address bar saves the band's swing and twist, where you let go, and the speed and direction of your throw. Open the link on another device to race the same circuit. [Older throws](https://cameronspears.github.io/rubber-band-gp/#s-24757-tnt2) still work.
 
 After a clean **Knockout** run, choose **Share challenge** or **Copy challenge link**. A rewind, a reset, or a penalty rules out that run. A localhost link only works on the device hosting the game. Use the [published game](https://cameronspears.github.io/rubber-band-gp/) to play across devices.
 
@@ -132,7 +134,7 @@ On all seven measures, each pick fell between the lowest and highest values we s
 
 See the [results for each circuit](featured-tracks.csv). At Valmont Circuit we counted 64 passes across three races, excluding the first 20 seconds of each race. The [barrier test](../tools/escape-bench.mjs) sent cars off both sides of the road at three angles every 12 meters. Across 24,138 attempts on the new tracks, no car escaped.
 
-Run the map and photo check offline. The circuit comparison downloads the 24 real layouts. The last command repeats the races.
+The first command checks the maps and photos offline. It also [replays four saved throws](../tools/seed-hunt.mjs), including the two examples in the [README](../README.md#whats-new), and checks each track’s length and corner count. The circuit comparison downloads the 24 real layouts. The last command repeats the races.
 
 ```bash
 node tools/seed-hunt.mjs check

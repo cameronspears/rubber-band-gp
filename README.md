@@ -38,7 +38,11 @@ The game rendered the [4K title picture](textures/grid-storm.webp) on the starti
 
 ## What's new
 
-Choose **Throw a band**, drag the loop, and let go. The angle changes the circuit. Try [this throw](https://cameronspears.github.io/rubber-band-gp/#s-24757-tnt2) and select **Knockout sprint**. After a clean run, share the challenge link so a friend can race your blue ghost.
+Choose **Throw a band** and drag the white ring. Flick to throw, or pause before you let go to drop the band. A tap won't throw it.
+
+Open either example and choose **Standard race** to watch it land. [A flick up and right](https://cameronspears.github.io/rubber-band-gp/#s-24757-t7nolpmmp7r0) makes three corners. [A drop from the same spot](https://cameronspears.github.io/rubber-band-gp/#s-24757-t7nolpmmi0i0) makes eight.
+
+To race a friend, choose **Knockout sprint** after the band lands. Finish without a rewind, reset or penalty, then share the challenge link so your friend can race your blue ghost.
 
 The seven rivals now drive and talk differently. Marta covers the inside. Kofi waits for you to run wide. Take a place from Lars and listen for him if he gets it back. You can [switch to captions](audio/README.md#team-radio) or turn off the radio and music separately.
 

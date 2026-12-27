@@ -401,6 +401,7 @@ body.touch #help { display: none; }
 #throwGrip:active { cursor: grabbing; }
 #throwHandle {
   position: absolute; top: -16px; left: -40px; width: 80px; height: 32px; pointer-events: none;
+  overflow: visible;
   fill: none; stroke: white; stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round;
   filter: drop-shadow(0 1px 2px var(--panel-solid));
 }
@@ -753,7 +754,7 @@ if (nativeMode) {
     <svg id="throwHandle" viewBox="-40 -16 80 32" aria-hidden="true">
       <circle r="12" stroke="var(--panel-solid)" stroke-width="5" opacity=".5"/>
       <circle r="12"/>
-      <path d="M-25 -6l-6 6 6 6M25 -6l6 6-6 6"/>
+      <path d="M-25 -6l-6 6 6 6M25 -6l6 6-6 6M-6 -20l6 -6 6 6"/>
     </svg>
   </div>
   <button class="btn" id="throwBack">Back</button>
@@ -4441,28 +4442,54 @@ function makeLand(seed, n) {
   };
   return { venue, amp, r1, h, key: seed + ':' + n };
 }
-// Two signed percentages fit in three base-36 digits. Quantize before drawing so
-// the release pose, the builder and a friend opening the link get the same band.
+// The original three digits still describe a dial throw. A hand throw adds
+// four signed pairs for position and velocity, in fractions of the loop length.
 function parseBand(code) {
-  const m = /^([sml])-(\d{1,6})(?:-t([0-9a-z]{3}))?(?:-(showers|storm))?$/.exec(code);
-  return m && (!m[3] || parseInt(m[3], 36) < 201 * 201)
+  const m = /^([sml])-(\d{1,6})(?:-t([0-9a-z]{3}(?:[0-9a-z]{8})?))?(?:-(showers|storm))?$/.exec(code);
+  return m && (!m[3] || parseInt(m[3].slice(0, 3), 36) < 201 * 201)
     ? { size: m[1], seed: +m[2], toss: m[3] || '', weather: m[4] || 'dry' } : null;
 }
-function tossCode(swing, twist) { return ((swing + 100) * 201 + twist + 100).toString(36).padStart(3, '0'); }
+function tossCode(swing, twist, motion) {
+  let code = ((swing + 100) * 201 + twist + 100).toString(36).padStart(3, '0');
+  if (motion) for (const v of motion) code += clamp(Math.round(v * 1296) + 648, 0, 1295).toString(36).padStart(2, '0');
+  return code;
+}
 function tossAngles(toss) {
-  const k = parseInt(toss, 36);
+  const k = parseInt(toss.slice(0, 3), 36);
   return [Math.floor(k / 201) - 100, k % 201 - 100];
+}
+function tossMotion(toss) {
+  return [3, 5, 7, 9].map(i => (parseInt(toss.slice(i, i + 2), 36) - 648) / 1296);
 }
 function makeBand(seed, n, toss = '', held) {
   const r = rng(seed);
   // Drop pose: pinched at one point and hanging, like holding an exercise band at knee height.
   const [swing, wind] = toss ? tossAngles(toss) : [0, 0];
   const yaw = r() * TAU, twist = (r() - .5) * 1.2 + wind * TAU / 300;
-  const w0 = RB * 0.56 + n * .0003 * Math.max(Math.abs(swing), Math.abs(wind));
-  const Q = []; for (let i = 0; i < n; i++) { const [sn, cs] = sinCos(i / n * TAU); Q.push([Math.sign(sn) * Math.sqrt(Math.sqrt(Math.abs(sn))), (1 - cs) / 2]); }
+  const hand = toss.length > 3;
+  const [across, lift, flick, rise] = hand ? tossMotion(toss) : [0, 0, 0, 0];
+  const w0 = hand ? n * .084 : RB * 0.56 + n * .0003 * Math.max(Math.abs(swing), Math.abs(wind));
+  const Q = [];
+  for (let i = 0; i < n; i++) {
+    const [sn, cs] = sinCos(i / n * TAU), depth = (1 - cs) / 2;
+    Q.push([hand ? sn * (.48 + .7 * depth) : Math.sign(sn) * Math.sqrt(Math.sqrt(Math.abs(sn))), depth]);
+  }
+  // Fit the hanging loop to its rest length. Old links keep the original
+  // spacing and perimeter, since changing either changes the road.
+  const arc = hand && new Float64Array(n + 1);
   let Ld = n / 2;
-  for (let k = 0; k < 6; k++) { let per = 0; for (let i = 0; i < n; i++) { const a = Q[i], b = Q[(i + 1) % n]; const dx = (b[0] - a[0]) * w0, dy = (b[1] - a[1]) * Ld; per += Math.sqrt(dx * dx + dy * dy); } Ld *= n * 0.985 / per; }
-  const top = LATEX.pinch / SEG;   // pinch height in band units
+  for (let k = 0; k < 6; k++) {
+    let per = 0;
+    for (let i = 0; i < n; i++) {
+      const a = Q[i], b = Q[(i + 1) % n], dx = (b[0] - a[0]) * w0, dy = (b[1] - a[1]) * Ld;
+      const turn = hand ? (b[1] - a[1]) * twist * w0 * (a[0] + b[0]) / 2 : 0;
+      per += Math.sqrt(dx * dx + dy * dy + turn * turn);
+      if (hand) arc[i + 1] = per;
+    }
+    Ld *= n * (hand ? 1 : .985) / per;
+  }
+  // Leave room for the longest loop and the hills beneath it on a downward pull.
+  const top = hand ? n * Math.max(.56, .76 + lift) : LATEX.pinch / SEG;
   // While held, reuse the unstepped solver arrays and the same terrain.
   const color = BAND_COLORS[Math.floor(r() * BAND_COLORS.length)];
   const B = held || Object.assign(bandAlloc(n, false), { seed, yaw, color, land: makeLand(seed, n), hg: new Float64Array(n) });
@@ -4470,14 +4497,31 @@ function makeBand(seed, n, toss = '', held) {
   const dt = 1 / 120, [swS, swC] = sinCos(r() * TAU), sway = 0.6 + r() * 1.8;
   // Rotate around the pinch in the camera's plane, then release along the tangent.
   const [rx, nz] = sinCos(yaw + TAU / 8), ry = -nz, [sn, cs] = sinCos(swing * TAU / 1500);
+  // Equal steps along the curve keep the solver from snapping unevenly
+  // stretched sections back into place on the very first frame.
+  let seg = 0;
   Q.forEach(([sd, dp], i) => {
+    if (hand) {
+      const d = arc[n] * i / n;
+      while (arc[seg + 1] < d) seg++;
+      const a = Q[seg], b = Q[(seg + 1) % n], f = (d - arc[seg]) / (arc[seg + 1] - arc[seg]);
+      sd = lerp(a[0], b[0], f); dp = lerp(a[1], b[1], f);
+    }
     const [sa, ca] = sinCos(yaw + twist * dp);
     let x = sd * w0 * ca, y = sd * w0 * sa, z = top - dp * Ld;
     let vx = swC * sway * dp, vy = swS * sway * dp, vz = 0;
     if (toss) {
       const d = x * rx + y * ry, dx = d * (cs - 1) + dp * Ld * sn, v = swing * .05 * dp;
       x += dx * rx; y += dx * ry; z = top - dp * Ld * cs + d * sn;
-      vx = rx * v * cs; vy = ry * v * cs; vz = v * sn;
+      if (hand) {
+        x += rx * across * n; y += ry * across * n;
+        // The pinch takes the full flick. The loose end trails along the
+        // tangent, keeping the lengthwise component of the hand's velocity.
+        const lag = .78 * dp * (flick * cs + rise * sn);
+        vx = rx * n * (flick - lag * cs); vy = ry * n * (flick - lag * cs); vz = n * (rise - lag * sn);
+      } else {
+        vx = rx * v * cs; vy = ry * v * cs; vz = v * sn;
+      }
     }
     B.x[i] = x; B.y[i] = y; B.z[i] = z;
     B.px[i] = x - vx * dt; B.py[i] = y - vy * dt; B.pz[i] = z - vz * dt;
@@ -4710,6 +4754,10 @@ function strapCurve(n) {
 }
 function strapFromBand(B, segs, into) {
   const n = B.n, D = bandSides(B);
+  // Keep the edge visible against the sky on a short phone screen. Ease back
+  // to the road's scale during the fall, before the loop touches the ground.
+  const held = B.toss?.length > 3 ? 1 - smooth(.1, .5, B.t) : 0;
+  const width = S * lerp(BAND_W, n * .016, held), thickness = S * lerp(BAND_T, n * .005, held);
   const g = into && into.attributes.position.count === (segs + 1) * 8 ? into : strapGeo(segs + 1), pos = g.attributes.position.array;
   const curve = g.userData.curve ??= strapCurve(n);
   curve.fit(B);
@@ -4721,7 +4769,7 @@ function strapFromBand(B, segs, into) {
     let d0 = D[i0], d1 = D[i1]; if (d0[0] * d1[0] + d0[1] * d1[1] + d0[2] * d1[2] < 0) d1 = d1.map(v => -v);
     side.set(lerp(d0[0], d1[0], fr), lerp(d0[2], d1[2], fr), lerp(d0[1], d1[1], fr));   // sim (x, y, z-up) -> three (x, y-up, z)
     side.addScaledVector(t, -side.dot(t)).normalize(); if (s && side.dot(prev) < 0) side.negate(); prev.copy(side);
-    strapRing(pos, s * 24, p, side, t, BAND_W * S, BAND_T * S);
+    strapRing(pos, s * 24, p, side, t, width, thickness);
   }
   updateStrap(g); return g;
 }
@@ -16831,8 +16879,8 @@ function syncHints() {
     const g = GLYPH[padStyle];
     $('#throwHelp').textContent = device === 'pad'
       ? (g ? 'Use the stick to aim. Press ' + g.a + ' to throw or ' + g.b + ' to go back.' : 'Turn to swing. Press a button to throw.')
-      : device === 'keys' ? 'Drag and let go, or aim with the arrow keys and press Enter.'
-      : 'Drag sideways to swing, up or down to twist. Let go to throw.';
+      : device === 'keys' ? 'Flick the band, or aim with the arrow keys and press Enter.'
+      : 'Drag the ring. Flick to throw or pause and let go to drop.';
     return;
   }
   const el = $('#hints'), on = device === 'pad' && !!cards[phase] && phase !== 'setup' && phase !== 'dropping'; el.hidden = !on; if (!on) return;
@@ -19304,7 +19352,7 @@ function updateAudio(active) {
     if (phase !== 'dropping') audio.drop = null;
     let release;
     if (audio.drop && !audio.drop.released && audible && band.t < .2) {
-      release = band.toss ? tossAngles(band.toss) : [0, 0];
+      release = band.toss.length > 3 ? tossMotion(band.toss).slice(2).map(v => v * 280) : band.toss ? tossAngles(band.toss) : [0, 0];
       audio.drop.released = true;
     }
     const lit = phaseIs('countdown') ? Math.min(5, Math.floor(phaseT*(race.gate ? 2.5 : 1))) : 0;
@@ -19554,8 +19602,7 @@ function updateBandLink() {
   try { history.replaceState(null, '', prep.format === 'blind' ? location.pathname + location.search : '#' + linkOf() + (prep.challenge ? '~' + prep.challenge.token : '')); } catch (e) {}
 }
 function venueGround(T, k) { const v = T && VENUES[T.venue]; GROUND.uSand.value = v && v.sand ? k : 0; GROUND.uSea.value = v && v.sea ? k : 0; GROUND.uUrban.value = v && v.street ? k : 0; }   // the ground belongs to the track on show
-// Drag the actual loop. The two sliders expose the same release for precise
-// adjustments, or for someone who can't hold a pointer down while moving it.
+// A pointer holds the pinch. The dials still work without a timed gesture.
 const throwGrip = $('#throwGrip'), swingDial = $('#swing'), twistDial = $('#twist');
 let throwGrab = null;
 function returnToBand() { newBand(seed, 'free', null, prep.toss); }
@@ -19564,12 +19611,32 @@ function aimThrow(swing, twist) {
   twistDial.value = Math.round(twist);
   wake();
 }
-function previewThrow(force = false) {
-  const swing = +swingDial.value, twist = +twistDial.value, toss = tossCode(swing, twist);
+// A damped pendulum for the loose end. Sample it at input times so a slow
+// render frame can't change the release. Between inputs it swings back to rest.
+function hangingSwing(p, time) {
+  const t = Math.max(0, time - p.t) / 1000, decay = Math.exp(-8 * t);
+  const c = decay * Math.cos(12 * t), s = decay * Math.sin(12 * t) / 12;
+  return [p.lag * c + (p.speed + 8 * p.lag) * s, p.speed * c - (8 * p.speed + 208 * p.lag) * s];
+}
+function previewThrow(force = false, time = performance.now()) {
+  const g = throwGrab, p = g?.motion;
+  const twist = +twistDial.value;
+  let swing = +swingDial.value, toss;
+  if (p) {
+    const [lag] = hangingSwing(p, time);
+    swing = clamp(Math.round(g.swing - lag * 455), -100, 100);
+    swingDial.value = swing;
+    const gain = .35 / Math.sqrt(.64 + p.vx * p.vx + p.vz * p.vz);
+    toss = tossCode(swing, twist, [p.x, p.z, p.vx * gain, p.vz * gain]);
+    if (time - p.t < 700) wake();
+  } else {
+    toss = prep.toss.startsWith(tossCode(swing, twist)) ? prep.toss : tossCode(swing, twist, [0, 0, swing * .0012, 0]);
+  }
   if (!force && band.toss === toss) return;
   band = makeBand(seed, band.n, toss, band);
   drawBand(band);
-  markThrow();
+  post.taaReset = true;  // Don't blend a moving strap with the sky behind it.
+  fitThrow();
   const angle = (dial, degrees) => {
     const n = Math.round(degrees);
     dial.previousElementSibling.textContent = (n > 0 ? '+' : '') + n + '°';
@@ -19578,31 +19645,32 @@ function previewThrow(force = false) {
   angle(swingDial, swing * .24);
   angle(twistDial, twist * 1.2);
 }
-function markThrow() {
-  const i = band.n >> 1;
-  const p = new THREE.Vector3(band.x[i] * S, band.z[i] * S, band.y[i] * S).project(cam);
-  $('#throwHandle').style.transform = 'translate(' + (1+p.x)*innerWidth/2 + 'px,' + (1-p.y)*innerHeight/2 + 'px)';
-}
+const throwSize = () => Math.min(innerWidth * .92, throwGrip.clientHeight * .56);
 function fitThrow() {
   if (phase !== 'throw') return;
-  // Keep the pinch still and the whole sweep in reach on narrow screens.
-  const h = throwGrip.clientHeight, size = Math.min(innerWidth, h * .82);
+  const h = throwGrip.clientHeight, size = throwSize();
   if (!size) return;
   const scale = band.n * S * .49 / size, dist = innerHeight * scale / (2 * Math.tan(55 * TAU / 720));
-  const y = band.z[0] * S - scale * (size + innerHeight - h) / 2;
+  // Keep the pinch under the finger even if the loop runs out of room above
+  // the ground. Only the camera takes up the excess travel.
+  const p = throwGrab?.motion;
   const a = overview.a = band.yaw + TAU / 8;
-  applyPose({ pos: new THREE.Vector3(Math.cos(a) * dist, Math.max(y, dist * .08), Math.sin(a) * dist), look: new THREE.Vector3(0, y, 0), fov: 55 }, 1);
-  cam.updateMatrixWorld(); markThrow();
+  const shift = (p?.x || 0) * band.n * S, lift = (p?.z || 0) * band.n * S;
+  const look = new THREE.Vector3(band.x[0] * S - shift * Math.sin(a),
+    band.z[0] * S - lift - scale * (innerHeight / 2 - (h - size) * .6), band.y[0] * S + shift * Math.cos(a));
+  applyPose({ pos: look.clone().add(new THREE.Vector3(Math.cos(a) * dist, 0, Math.sin(a) * dist)), look, fov: 55 }, 1);
+  cam.updateMatrixWorld();
+  const grip = new THREE.Vector3(band.x[0] * S, band.z[0] * S, band.y[0] * S).project(cam);
+  $('#throwHandle').style.transform = 'translate(' + (1+grip.x)*innerWidth/2 + 'px,' + (1-grip.y)*innerHeight/2 + 'px)';
   camSnap = false; wake();
 }
 new ResizeObserver(fitThrow).observe(throwGrip);
 function beginThrow() {
   if (phase !== 'pick' || prep.challenge) return;
   // Present the loop open. At zero twist its two sides line up on a phone.
-  aimThrow(...(prep.toss ? tossAngles(prep.toss) : [-46, -68]));
+  aimThrow(...(prep.toss ? tossAngles(prep.toss) : [-12, -25]));
   setPhase('throw');
   previewThrow(true);
-  fitThrow();
 }
 function cancelGrab() {
   if (!throwGrab) return;
@@ -19619,8 +19687,8 @@ function cancelThrow() {
 }
 function releaseThrow() {
   if (phase !== 'throw') return;
+  previewThrow(false, throwGrab?.motion?.t);
   throwGrab = null;
-  previewThrow();
   if (band.toss !== prep.toss) prep = startBuild(seed, band.n, band.toss);
   updateBandLink();
   Object.assign(overview, bandCenter(band));
@@ -19629,17 +19697,33 @@ function releaseThrow() {
   if (k && device === 'touch' && phoneRumble) navigator.vibrate(Math.round(20 * k));
   if (k && device === 'pad') for (const a of padActuators()) playRumble(a, [.35*k, .75*k, 0, 0], 65);
 }
+function sampleThrow(prev, x, z, t) {
+  const [lag, speed] = hangingSwing(prev, t);
+  // Follow the last few samples. A pause clears the flick, while a quick
+  // reversal counts more than the wind-up. Never include idle time in a flick.
+  const ms = clamp(t - prev.t, 1, 72), weight = ms === 72 ? 1 : 1 - Math.exp(-ms / 24);
+  const vx = lerp(prev.vx, (x - prev.x) * 1000 / ms, weight);
+  const vz = lerp(prev.vz, (z - prev.z) * 1000 / ms, weight);
+  return { x, z, t, lag: lag + x - prev.x, speed, vx, vz };
+}
 function dragBand(e) {
   const g = throwGrab;
   if (g?.id !== e.pointerId) return;
-  aimThrow(g.swing + (e.clientX - g.x) * g.dx, g.twist + (g.y - e.clientY) * g.dy);
+  const dx = e.clientX - g.x, dy = g.y - e.clientY;
+  if (!g.motion && dx * dx + dy * dy < 25) {
+    if (e.type === 'pointerup') cancelGrab();
+    return;
+  }
+  const prev = g.motion || { x: 0, z: 0, t: g.t, lag: 0, speed: 0, vx: 0, vz: 0 };
+  g.motion = sampleThrow(prev, dx * g.scale, dy * g.scale, e.timeStamp);
+  wake();
   if (e.type === 'pointerup') releaseThrow();
 }
 throwGrip.onpointerdown = e => {
-  if (throwGrab || e.button !== 0) return;
+  if (phase !== 'throw' || throwGrab || e.button !== 0) return;
   throwGrip.setPointerCapture(e.pointerId);
   throwGrab = { id: e.pointerId, x: e.clientX, y: e.clientY, swing: +swingDial.value, twist: +twistDial.value,
-    dx: 100 / Math.min(300, innerWidth * .38), dy: 100 / Math.min(240, throwGrip.clientHeight * .36) };
+    scale: .49 / throwSize(), t: e.timeStamp, motion: null };
 };
 throwGrip.onpointermove = throwGrip.onpointerup = dragBand;
 throwGrip.onpointercancel = throwGrip.onlostpointercapture = e => { if (throwGrab?.id === e.pointerId) cancelGrab(); };
@@ -21839,7 +21923,8 @@ function frame(now) {
       if (band.settled && steps) $('#dropStatus').textContent = 'Building the circuit…';
       else if (band.t > 0.6 && prevTime <= 0.6) $('#dropStatus').textContent = 'Settling…';
       const c = bandCenter(band, true); overview.x += (c.x - overview.x) * dt; overview.z += (c.z - overview.z) * dt; overview.ext += (c.ext - overview.ext) * dt; overview.y += (c.y - overview.y) * Math.min(1, dt * 4); overview.span += (c.span - overview.span) * Math.min(1, dt * 4);
-      applyPose(overviewPose(dt), camSnap ? 1 : follow(dt, 5)); camSnap = false;
+      // Let the flick carry through before the camera follows the fall.
+      applyPose(overviewPose(dt), camSnap ? 1 : follow(dt, 5 * (band.toss.length > 3 ? smooth(0, .24, band.t) : 1))); camSnap = false;
       // On phones, let the band flatten on the finished ground while the
       // stands and trees are still being built. Reduced motion skips this move.
       if (LOW && !reducedMotion && band.settled && prep.ground) startReveal();
