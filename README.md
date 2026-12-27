@@ -38,7 +38,7 @@ The game rendered the [4K title picture](textures/grid-storm.webp) on the starti
 
 ## What's new
 
-Choose **Throw a band** and drag the white ring. Flick to throw, or pause before you let go to drop the band. A tap won't throw it.
+Choose **Throw a band**. The sliders are gone. Drag anywhere below the buttons. Flick to throw, or hold still before you let go to drop the band. To skip the drag, tap **Throw** in the top right.
 
 Open either example and choose **Standard race** to watch it land. [A flick up and right](https://cameronspears.github.io/rubber-band-gp/#s-24757-t7nolpmmp7r0) makes three corners. [A drop from the same spot](https://cameronspears.github.io/rubber-band-gp/#s-24757-t7nolpmmi0i0) makes eight.
 

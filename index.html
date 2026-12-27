@@ -395,9 +395,8 @@ body.touch #help { display: none; }
 .stats dd { font-size: 17px; }
 #throwCard {
   inset: 0; width: 100%; height: 100%; max-height: none; padding: 0; gap: 0;
-  grid-template: minmax(0,1fr) auto / minmax(0,1fr);
 }
-#throwGrip { position: relative; overflow: hidden; touch-action: none; cursor: grab; }
+#throwGrip { position: absolute; inset: 0; overflow: hidden; touch-action: none; cursor: grab; }
 #throwGrip:active { cursor: grabbing; }
 #throwHandle {
   position: absolute; top: -16px; left: -40px; width: 80px; height: 32px; pointer-events: none;
@@ -406,27 +405,14 @@ body.touch #help { display: none; }
   filter: drop-shadow(0 1px 2px var(--panel-solid));
 }
 #throwGrip:active #throwHandle path { display: none; }
-#throwBack {
-  position: absolute; top: max(16px,env(safe-area-inset-top)); left: max(16px,env(safe-area-inset-left));
-  background: var(--panel); min-height: 44px;
-}
-#throwControls {
-  display: grid; justify-content: center; align-items: center; gap: 8px clamp(16px,3vw,32px);
-  grid-template-columns: repeat(2,minmax(0,240px)) minmax(120px,160px);
-  padding: 20px max(16px,env(safe-area-inset-right)) max(16px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left));
-  background: linear-gradient(var(--panel),var(--panel-solid));
-}
-#throwHelp { grid-column: 1/-1; color: var(--ink); text-align: center; text-wrap: balance; line-height: 1.35; }
-#throwControls label { display: grid; grid-template-columns: 1fr auto; align-items: center; font-weight: 600; }
-#throwControls .num { color: var(--ink-muted); }
-#throwControls input { grid-column: 1/-1; width: 100%; height: 44px; margin: 0; accent-color: var(--accent); cursor: pointer; touch-action: none; }
-@media(max-width: 540px) and (orientation: portrait) {
-  #throwControls { grid-template-columns: 1fr 1fr; padding-top: 14px; }
-  #releaseBtn { grid-column: 1/-1; }
-}
-@media(max-height: 540px) {
-  #throwControls { padding-block: 8px max(4px,env(safe-area-inset-bottom)); gap: 0 16px; font-size: 14px; }
-  #throwBack { top: max(8px,env(safe-area-inset-top)); }
+#throwCard .btn { position: absolute; top: max(16px,env(safe-area-inset-top)); min-height: 44px; }
+#throwBack { left: max(16px,env(safe-area-inset-left)); background: var(--panel); }
+#releaseBtn { right: max(16px,env(safe-area-inset-right)); }
+#throwHelp {
+  position: absolute; inset: auto 0 0; pointer-events: none;
+  padding: 48px 24px max(24px,env(safe-area-inset-bottom));
+  background: linear-gradient(transparent,var(--panel) 65%);
+  color: var(--ink); text-align: center; text-wrap: balance; line-height: 1.35;
 }
 #dropCard {
   inset: auto 0 0; width: 100%; padding: 80px max(5vw,env(safe-area-inset-right)) max(5vh,env(safe-area-inset-bottom)) max(5vw,env(safe-area-inset-left));
@@ -607,7 +593,7 @@ body.touch #help { display: none; }
     <div class="stack">
       <button class="raceMode" id="knockoutBtn"><span class="who">Knockout</span><span class="sub">Top five advance. Two reach the duel.</span></button>
       <button class="raceMode" id="dropBtn"><span class="who">Standard race</span><span class="sub">Beat seven rivals to the finish.</span></button>
-      <button class="raceMode" id="throwBtn"><span class="who">Throw a band</span><span class="sub">Swing and twist it to shape the track.</span></button>
+      <button class="raceMode" id="throwBtn"><span class="who">Throw a band</span><span class="sub">Flick the band to shape the track.</span></button>
     </div>
   </div>
   <div id="bandBar" inert>
@@ -758,12 +744,8 @@ if (nativeMode) {
     </svg>
   </div>
   <button class="btn" id="throwBack">Back</button>
-  <div id="throwControls">
-    <p id="throwHelp"></p>
-    <label>Swing ↔<span class="num" aria-hidden="true"></span><input id="swing" type="range" min="-100" max="100" value="0" aria-label="Swing"></label>
-    <label>Twist ↕<span class="num" aria-hidden="true"></span><input id="twist" type="range" min="-100" max="100" value="0" aria-label="Twist"></label>
-    <button class="btn primary" id="releaseBtn">Throw</button>
-  </div>
+  <button class="btn primary" id="releaseBtn" aria-describedby="throwHelp">Throw</button>
+  <p id="throwHelp"></p>
 </section>
 
 <section class="card" id="dropCard" hidden>
@@ -4442,7 +4424,7 @@ function makeLand(seed, n) {
   };
   return { venue, amp, r1, h, key: seed + ':' + n };
 }
-// The original three digits still describe a dial throw. A hand throw adds
+// The original three digits describe swing and twist. A hand throw adds
 // four signed pairs for position and velocity, in fractions of the loop length.
 function parseBand(code) {
   const m = /^([sml])-(\d{1,6})(?:-t([0-9a-z]{3}(?:[0-9a-z]{8})?))?(?:-(showers|storm))?$/.exec(code);
@@ -16366,9 +16348,8 @@ addEventListener('keydown', e => {
     if (driving && driveKey.test(e.code)) driveControl(keys, e.code, true, e.timeStamp);
   }
   if (phase === 'setup') { if (e.code === 'Escape') endSetup(false); return; }
-  if (phase === 'throw') {
-    if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); if (!e.repeat) releaseThrow(); return; }
-    if (e.target.type === 'range' && e.key.startsWith('Arrow')) return;
+  if (phase === 'throw' && (e.key === 'Enter' || e.key === ' ')) {
+    e.preventDefault(); if (!e.repeat) releaseThrow(); return;
   }
   if (cards[phase] && phase !== 'paused' || phase === 'paused' && e.code !== 'Escape' && e.code !== 'KeyP') {   // menus: the keys move like a d-pad
     const dir = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right' }[e.code];
@@ -16793,9 +16774,10 @@ function focusOn(el) {   // never off screen in a scrolling card, and marked eve
 }
 function moveFocus(dir) {
   if (phase === 'throw') {
-    const dial = dir === 'up' || dir === 'down' ? twistDial : swingDial;
-    dial.value = +dial.value + (['left', 'down', 'prev'].includes(dir) ? -10 : 10);
-    return wake();
+    if (throwGrab) return;
+    const step = ['left', 'down', 'prev'].includes(dir) ? -10 : 10;
+    const vertical = dir === 'up' || dir === 'down';
+    return aimThrow(throwAim.swing + (vertical ? 0 : step), throwAim.twist + (vertical ? step : 0));
   }
   const bs = menuButtons(), cur = document.activeElement, i = bs.indexOf(cur);
   if (!bs.length) return;
@@ -19602,13 +19584,13 @@ function updateBandLink() {
   try { history.replaceState(null, '', prep.format === 'blind' ? location.pathname + location.search : '#' + linkOf() + (prep.challenge ? '~' + prep.challenge.token : '')); } catch (e) {}
 }
 function venueGround(T, k) { const v = T && VENUES[T.venue]; GROUND.uSand.value = v && v.sand ? k : 0; GROUND.uSea.value = v && v.sea ? k : 0; GROUND.uUrban.value = v && v.street ? k : 0; }   // the ground belongs to the track on show
-// A pointer holds the pinch. The dials still work without a timed gesture.
-const throwGrip = $('#throwGrip'), swingDial = $('#swing'), twistDial = $('#twist');
+// The keyboard and stick set the resting pose. A drag swings from that pose.
+const throwGrip = $('#throwGrip'), throwAim = { swing: 0, twist: 0 };
 let throwGrab = null;
 function returnToBand() { newBand(seed, 'free', null, prep.toss); }
 function aimThrow(swing, twist) {
-  swingDial.value = Math.round(swing);
-  twistDial.value = Math.round(twist);
+  throwAim.swing = clamp(Math.round(swing), -100, 100);
+  throwAim.twist = clamp(Math.round(twist), -100, 100);
   wake();
 }
 // A damped pendulum for the loose end. Sample it at input times so a slow
@@ -19619,15 +19601,13 @@ function hangingSwing(p, time) {
   return [p.lag * c + (p.speed + 8 * p.lag) * s, p.speed * c - (8 * p.speed + 208 * p.lag) * s];
 }
 function previewThrow(force = false, time = performance.now()) {
-  const g = throwGrab, p = g?.motion;
-  const twist = +twistDial.value;
-  let swing = +swingDial.value, toss;
+  const p = throwGrab?.motion, { swing, twist } = throwAim;
+  let toss;
   if (p) {
     const [lag] = hangingSwing(p, time);
-    swing = clamp(Math.round(g.swing - lag * 455), -100, 100);
-    swingDial.value = swing;
+    const tilt = clamp(Math.round(swing - lag * 455), -100, 100);
     const gain = .35 / Math.sqrt(.64 + p.vx * p.vx + p.vz * p.vz);
-    toss = tossCode(swing, twist, [p.x, p.z, p.vx * gain, p.vz * gain]);
+    toss = tossCode(tilt, twist, [p.x, p.z, p.vx * gain, p.vz * gain]);
     if (time - p.t < 700) wake();
   } else {
     toss = prep.toss.startsWith(tossCode(swing, twist)) ? prep.toss : tossCode(swing, twist, [0, 0, swing * .0012, 0]);
@@ -19637,13 +19617,6 @@ function previewThrow(force = false, time = performance.now()) {
   drawBand(band);
   post.taaReset = true;  // Don't blend a moving strap with the sky behind it.
   fitThrow();
-  const angle = (dial, degrees) => {
-    const n = Math.round(degrees);
-    dial.previousElementSibling.textContent = (n > 0 ? '+' : '') + n + '°';
-    dial.setAttribute('aria-valuetext', n + ' degrees');
-  };
-  angle(swingDial, swing * .24);
-  angle(twistDial, twist * 1.2);
 }
 const throwSize = () => Math.min(innerWidth * .92, throwGrip.clientHeight * .56);
 function fitThrow() {
@@ -19674,8 +19647,8 @@ function beginThrow() {
 }
 function cancelGrab() {
   if (!throwGrab) return;
-  aimThrow(throwGrab.swing, throwGrab.twist);
   throwGrab = null;
+  wake();
 }
 function cancelThrow() {
   cancelGrab();
@@ -19722,12 +19695,11 @@ function dragBand(e) {
 throwGrip.onpointerdown = e => {
   if (phase !== 'throw' || throwGrab || e.button !== 0) return;
   throwGrip.setPointerCapture(e.pointerId);
-  throwGrab = { id: e.pointerId, x: e.clientX, y: e.clientY, swing: +swingDial.value, twist: +twistDial.value,
+  throwGrab = { id: e.pointerId, x: e.clientX, y: e.clientY,
     scale: .49 / throwSize(), t: e.timeStamp, motion: null };
 };
 throwGrip.onpointermove = throwGrip.onpointerup = dragBand;
 throwGrip.onpointercancel = throwGrip.onlostpointercapture = e => { if (throwGrab?.id === e.pointerId) cancelGrab(); };
-swingDial.oninput = twistDial.oninput = wake;
 $('#throwBack').onclick = cancelThrow;
 $('#releaseBtn').onclick = releaseThrow;
 function disposeTrack() {

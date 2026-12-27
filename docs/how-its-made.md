@@ -6,7 +6,7 @@ The full story behind the game: what each part does, the real-world numbers it w
 
 ### Friend challenges
 
-Choose **Throw a band**. Drag the white ring with your finger or mouse. The loose end swings behind it. Flick to throw, or hold still before you let go to drop the band. You can also aim with the arrow keys and press Enter to throw.
+Choose **Throw a band**. Drag anywhere below the buttons with your finger or mouse. The white ring follows your movement and the loose end swings behind it. Flick to throw, or hold still before you let go to drop the band. To throw without dragging, select **Throw** in the top right. On a keyboard, aim with the arrow keys and press Enter.
 
 The link in your address bar saves the band's swing and twist, where you let go, and the speed and direction of your throw. Open the link on another device to race the same circuit. [Older throws](https://cameronspears.github.io/rubber-band-gp/#s-24757-tnt2) still work.
 
