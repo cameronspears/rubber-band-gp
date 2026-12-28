@@ -516,6 +516,8 @@ body.touch #help { display: none; }
 #resultsCard .actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 #resultsCard .btn { padding-inline: 6px; }
 #raceAgainBtn { grid-column: 1 / -1; grid-row:1; }
+#bestSprintBtn:not([hidden]) { grid-column: 2; grid-row: 1; }
+#bestSprintBtn:not([hidden]) ~ #raceAgainBtn { grid-column: 1; }
 #challengeBtn, #challengeLink { grid-column: 1 / -1; }
 #challengeLink { width: 100%; min-width: 0; padding: 10px; font: 16px var(--font); user-select: text; -webkit-user-select: text; }
 #resultsGuessBtn:not([hidden]) { grid-row: 1; grid-column: 2; }
@@ -873,6 +875,7 @@ if (nativeMode) {
     <button class="btn" id="resultsNewBtn">New band</button>
     <button class="btn" id="resultsGuessBtn" hidden>Next mystery track</button>
     <button class="btn" id="replayBtn">Watch replay</button>
+    <button class="btn" id="bestSprintBtn" hidden>Race your best</button>
     <button class="btn primary" id="raceAgainBtn">Race again</button>
     <button class="btn" id="challengeBtn" hidden aria-live="polite">Challenge a friend</button>
     <input id="challengeLink" type="text" aria-label="Challenge link" readonly hidden>
@@ -19933,6 +19936,14 @@ function readChallenge(hash=location.hash) {
   }
   return {code,token,section,place,ms,samples,field:options>=4?'pro':'club',tod:GHOST_SKY[options%4]};
 }
+// The sprint record already distinguishes road revisions, weather, field and section.
+// Older records only have a time. Never pair one with an unrelated or stale path.
+function personalGhost(best,code,section,field) {
+  if (typeof best?.ghost !== 'string' || best.ghost.length>3300) return null;
+  const run=readChallenge('#'+code+'~'+best.ghost);
+  return run?.place===1 && run.section===section && run.field===field &&
+    run.ms===Math.round(best[1]*1000) ? run : null;
+}
 function challengeTarget(c) { return c.place===1 ? (c.ms/1000).toFixed(3)+' s' : 'P'+c.place; }
 function challengeScore(me,friend) {
   if (me.place!==friend.place) return me.place<friend.place ? 'You beat your friend' : 'Your friend beat you';
@@ -19963,9 +19974,21 @@ addEventListener('hashchange', () => {
 const localChallenge=/^(localhost|127\.\d+\.\d+\.\d+|\[::1\])$/.test(location.hostname);
 function challengeResult() {
   const btn=$('#challengeBtn'), link=$('#challengeLink'), result=$('#challengeResult');
-  btn.hidden=link.hidden=result.hidden=true; link.value='';
+  const again=$('#bestSprintBtn');
+  again.hidden=btn.hidden=link.hidden=result.hidden=true; link.value='';
   if (!race.gate) return;
   const me=makeChallenge(linkOf(),prep.section,TOD.name,race,car,lap);
+  const time=car.crossedAt;
+  if (race.place===1 && lap.valid && !lap.rewound && (!race.best[1] || time<race.best[1])) {
+    const record={...race.best,1:time,ghost:me?.token};
+    // A full browser store shouldn't cost the driver a faster time.
+    if (!store.set(race.sprintKey,record) && me) {
+      delete record.ghost;
+      store.set(race.sprintKey,record);
+    }
+  }
+  if (!prep.challenge && race.place===1)
+    again.hidden=!personalGhost(store.get(race.sprintKey),linkOf(),prep.section,race.field);
   if (!me) {
     result.hidden=false;
     result.textContent=lap.rewound ? 'You rewound. This run doesn’t count.' :
@@ -20083,13 +20106,14 @@ function startRace() {
   if (knockout) {
     race.start = start;
     race.trail = [ghostSample(track, race, car)];
-    if (prep.challenge) {
-      race.ghost = ghostCar();
-      scene.add(race.ghost);
-    }
     race.sprintKey = 'rbgp-sprint-'+recordCode()+'-'+race.field+'-section-'+section;
     const savedSprint = store.get(race.sprintKey);
     race.best = typeof savedSprint === 'number' ? { place:savedSprint } : savedSprint || {};
+    race.reference = prep.challenge || personalGhost(race.best,linkOf(),section,race.field);
+    if (race.reference) {
+      race.ghost = ghostCar();
+      scene.add(race.ghost);
+    }
     setGate();
   }
   $('#strip').classList.remove('urgent','risk');
@@ -20271,14 +20295,10 @@ function knockoutHud() {
 function knockoutCut() {
   const {keep,at,sign} = race.gate;
   const st = standings(race), pos = st.indexOf(car)+1;
-  const best = race.best, previous = best[keep];
+  const previous = race.best[keep];
   let split = '';
   if (keep===1 && pos===1 && !lap.rewound && lap.valid) {
     const time = car.crossedAt;
-    if (!previous || time<previous) {
-      best[keep] = time;
-      store.set(race.sprintKey,best);
-    }
     if (previous) split = ' · '+(time<previous ? '−' : '+')+Math.abs(time-previous).toFixed(3)+' s vs best';
   }
   if (pos>keep || keep===1) {
@@ -20554,7 +20574,7 @@ function drawMinimap() {
     dot(track.X[i],track.Z[i],race.gate.keep===1 ? '#fff' : raceAccent,14);
   }
   if (race) for (const c of race.cars) if (c !== car) dot(c.x, c.z, carCol(c), 8);
-  if (race?.ghost && race.t*1000<prep.challenge.ms && phase==='racing') {
+  if (race?.ghost && race.t*1000<race.reference.ms && phase==='racing') {
     const p=race.ghost.position;
     dot(p.x,p.z,'#66b6ff',10);
   }
@@ -22120,7 +22140,7 @@ function placeCars() {
   let slot = 0;
   for (const c of race.cars) placeCar(c === car ? carMesh : c.mesh, c, time, slot++);
   if (race.ghost) {
-    if (phaseIs('racing','countdown','paused')) placeGhost(track,race,prep.challenge,Math.min(time,race.t));
+    if (phaseIs('racing','countdown','paused')) placeGhost(track,race,race.reference,Math.min(time,race.t));
     else race.ghost.visible=false;
   }
   showDebris(replay?.t ?? race.t);
@@ -22668,9 +22688,10 @@ function drawTower() {
     const gap=Math.round(Math.abs(target.dist-car.dist));
     if (danger) hudText($('#hudDelta'),gap+' m to P'+keep,'d-pos');
     else if (race.ghost) {
-      const delta=Math.round(race.ghostDist-car.dist), c=prep.challenge;
-      const ghost=race.t*1000>=c.ms ? 'Ghost · '+challengeTarget(c) :
-        !delta ? 'Level with ghost' : 'Ghost '+Math.abs(delta)+' m '+(delta>0?'ahead':'behind');
+      const delta=Math.round(race.ghostDist-car.dist), c=race.reference;
+      const who=prep.challenge ? 'Ghost' : 'Best';
+      const ghost=race.t*1000>=c.ms ? who+' · '+challengeTarget(c) :
+        !delta ? 'Level with '+who.toLowerCase() : who+' '+Math.abs(delta)+' m '+(delta>0?'ahead':'behind');
       hudText($('#hudDelta'),ghost,'ghost');
     } else hudText($('#hudDelta'),'','idle');
   }
@@ -22718,6 +22739,7 @@ document.querySelectorAll('#todSeg button').forEach(b => b.addEventListener('cli
 function setAids(a) { aids = a; input.aids = a; store.set('rbgp-aids', a); document.querySelectorAll('#aidsSeg button').forEach(x => x.setAttribute('aria-pressed', String(x.dataset.aids === a))); }
 document.querySelectorAll('#aidsSeg button').forEach(b => b.addEventListener('click', () => setAids(b.dataset.aids)));
 setAids(aids);
+$('#bestSprintBtn').addEventListener('click', restartGrid);
 $('#raceAgainBtn').addEventListener('click', () => {
   if (race.gate && !prep.challenge && race.place===1) prep.section=(prep.section+1)%10;
   restartGrid();

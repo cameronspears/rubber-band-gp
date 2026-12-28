@@ -90,7 +90,9 @@ In **Standard race**, all seven rivals stay in until the finish. In **Knockout**
 
 After the band lands, choose **Knockout sprint** to jump to a stretch of linked corners. The game compares ten possible starting points on each circuit. Hard braking, quick changes of direction and dips all count.
 
-Choose **Retry** or **Next sprint** in Knockout to go straight back to the grid.
+Win a clean sprint and choose **Race your best** to chase your fastest run on the same stretch.
+The blue car follows your line and can’t bump you. Choose **Next sprint** to move on.
+A friend’s link always puts their car on the grid instead.
 
 [How friend challenges work](docs/how-its-made.md#friend-challenges) explains what goes in the link, how to win, and which runs count.
 

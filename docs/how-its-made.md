@@ -16,6 +16,14 @@ Your friend races the same section with the same weather, time of day, and class
 
 The link carries your finish and a sample of your car's position and heading every 200 ms. The game saves the last sample at the finish and records the time to the nearest millisecond. It checks the link before placing the ghost. The game needs no account or replay server.
 
+### Race your best
+
+Win a Knockout sprint in two minutes or less without a rewind, reset, or penalty.
+The game saves your fastest winning run in this browser. Choose **Race your best**
+to race that blue car again. Each section, weather setting, and class has its own record.
+If you already had a best time, beat it to record your first ghost. A friend’s challenge
+takes priority for the whole rematch.
+
 ### Rival radio
 
 Drivers remember who passed whom and whether you've made contact before. Two rivals can argue if they squeeze each other near you. A driver can answer a pass by winning the place back. The game drops old reactions and remembers the last three calls across rematches.

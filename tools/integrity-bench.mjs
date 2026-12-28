@@ -39,7 +39,7 @@ const E = run(selfThree(), [
      lap = { n:0, started:false, t:0, valid:true, secIdx:0, sectors:[null,null,null], bestSec:[null,null,null], curAt:new Float32Array(T.M) };
      return {car, race, lap, writes};
    }`
-].join('\n'), 'simulate, SIZES, setup, tap, rewindTiming, locate, raceStep, lapTick, respawn, snapshot, rewindStep, ROAD_Y, W, readInput, keys, input, wxInit, collide, CP, tyrePatch, surfaceOf, wheelContact, debrisStep, readSurface, blindSpots, hud, ghostSample, makeChallenge, readChallenge, gridSlot');
+].join('\n'), 'simulate, SIZES, setup, tap, rewindTiming, locate, raceStep, lapTick, respawn, snapshot, rewindStep, ROAD_Y, W, readInput, keys, input, wxInit, collide, CP, tyrePatch, surfaceOf, wheelContact, debrisStep, readSurface, blindSpots, hud, ghostSample, makeChallenge, readChallenge, personalGhost, gridSlot');
 let checks = 0, failures = 0, decks = 0;
 const codes = process.argv.slice(3);
 for (const code of codes.length ? codes : ['m-204','s-573','l-53']) {
@@ -147,6 +147,11 @@ for (const code of codes.length ? codes : ['m-204','s-573','l-53']) {
     check(c?.ms===Math.round(1000*car.crossedAt) && c.samples.length===4 && c.field==='pro' &&
       c.section===7 && c.tod==='night' && E.readChallenge(hash)?.samples.at(-1).d>0,'lost a sprint challenge');
     check(!E.readChallenge(hash.slice(0,-1)) && !E.readChallenge(hash.replace('~','-storm~')),'damaged challenge accepted');
+    const best={1:car.crossedAt,ghost:c.token};
+    check(E.personalGhost(best,code,7,'pro')?.ms===c.ms,'lost the personal sprint');
+    check(!E.personalGhost(best,code,7,'club') && !E.personalGhost(best,code,8,'pro') &&
+      !E.personalGhost({1:car.crossedAt},code,7,'pro') && !E.personalGhost({...best,1:100},code,7,'pro'),
+      'used a mismatched personal sprint');
     E.snapshot(); E.rewindStep(); race.place=2;
     check(!share(),'rewound challenge shared');
     lap.rewound=false; E.respawn();
