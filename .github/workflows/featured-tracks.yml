@@ -1,0 +1,32 @@
+name: Featured tracks
+
+on:
+  pull_request:
+    paths: &inputs
+      - index.html
+      - tools/engine.mjs
+      - tools/seed-hunt.mjs
+      - lib/three.min.js
+      - textures/featured/**
+      - .github/workflows/featured-tracks.yml
+  push:
+    branches: [main]
+    paths: *inputs
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+      - name: Check featured tracks, photos and shared throws
+        run: node tools/seed-hunt.mjs check
