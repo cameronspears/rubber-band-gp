@@ -142,7 +142,9 @@ On all seven measures, each pick fell between the lowest and highest values we s
 
 See the [results for each circuit](featured-tracks.csv). At Valmont Circuit we counted 64 passes across three races, excluding the first 20 seconds of each race. The [barrier test](../tools/escape-bench.mjs) sent cars off both sides of the road at three angles every 12 meters. Across 24,138 attempts on the new tracks, no car escaped.
 
-The first command checks the maps and photos offline. It also [replays four saved throws](../tools/seed-hunt.mjs), including the two examples in the [README](../README.md#whats-new), and checks each track’s length and corner count. The circuit comparison downloads the 24 real layouts. The last command repeats the races.
+The first command checks the maps and photos offline. It also [replays four saved throws](../tools/seed-hunt.mjs), including the two examples in the [README](../README.md#whats-new), and checks each track’s length and corner count. The [GitHub workflow](../.github/workflows/featured-tracks.yml) runs this command. For example, if a photo is missing, the log names the circuit and says `missing photo`.
+
+The second command downloads the 24 real layouts for comparison. The last command repeats the races.
 
 ```bash
 node tools/seed-hunt.mjs check

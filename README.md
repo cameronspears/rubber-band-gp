@@ -183,7 +183,9 @@ lib/racer.js        The seated driver's shoulders, elbows and wrists
 lib/driver.js       Gloves, paddles and thumb movements
 ```
 
-Built with [three.js](https://threejs.org) and the Web Audio API. No other dependencies. The benches need only Node: for example, `node tools/seed-hunt.mjs check` checks the featured tracks after a change to the drop.
+Built with [three.js](https://threejs.org) and the Web Audio API. No other dependencies. The benchmarks need only Node.js.
+
+GitHub [checks the featured tracks](https://github.com/cameronspears/rubber-band-gp/actions/workflows/featured-tracks.yml) when a pull request or a push to `main` changes the game page, track photos or files the check uses. Run `node tools/seed-hunt.mjs check` to [replay four saved throws and check all 12 tracks](docs/how-its-made.md#featured-tracks) offline.
 
 ## Known limits
 
