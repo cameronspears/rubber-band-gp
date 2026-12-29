@@ -13,7 +13,7 @@
 import { readFileSync } from 'node:fs';
 import { launch, sleep } from './chrome.mjs';
 const args = process.argv.slice(2), URL0 = args[0] && args[0].startsWith('http') ? args.shift() : 'http://localhost:8765';
-const seeds = args.length ? args : [...readFileSync(new URL('../index.html', import.meta.url), 'utf8').matchAll(/\{ code: '([sml]-\d+)', title:/g)].map(m => m[1]);
+const seeds = args.length ? args : [...readFileSync(new URL('../lib/game.js', import.meta.url), 'utf8').matchAll(/\{ code: '([sml]-\d+)', title:/g)].map(m => m[1]);
 const CHECK = `(() => { const T = track, hw = W / 2, B = T.bars, out = [];
   const nl = (i) => (i % T.M + T.M) % T.M;
   for (let i = 0; i < T.M; i += 3) for (const s of [0, 1]) for (const [ang, v0] of [[0.15, 60], [0.5, 30], [1.2, 25]]) { const sg = s ? 1 : -1;
@@ -39,7 +39,7 @@ for (const seed of seeds) {   // a fresh Chrome per track: a second track in the
     chrome = await launch({ port: 9400 + Math.floor(Math.random() * 500), tag: 'esc-', tries: 300, soft: true, why: d => JSON.stringify(d).slice(0, 600),
       flags: ['--headless=new', '--window-size=1200,800', '--no-first-run', '--disable-background-timer-throttling', '--disable-renderer-backgrounding'] });
     const { send, ev, until } = chrome;
-    await send('Runtime.enable'); await send('Page.navigate', { url: `${URL0}/#${seed}` });
+    await send('Runtime.enable'); await send('Page.navigate', { url: `${URL0}/?preload#${seed}` });
     if (!await until(`typeof phase !== 'undefined' && phase === 'pick'`, 60000)) throw new Error('did not load');
     await sleep(800); await ev(`document.getElementById('dropBtn').click()`);
     if (!await until(`phase === 'track'`, 240000)) throw new Error('track never built');

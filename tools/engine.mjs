@@ -1,4 +1,4 @@
-// The game's own code for the headless benches: pieces of index.html's <script>, cut out by the lines that mark them,
+// The game's own code for the headless benches: pieces of the race script, cut out by the lines that mark them,
 // and three.js to run them on. No browser.
 import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -23,10 +23,20 @@ export function probeContact(code, sample) {
 // physics, no CPU drivers. race(): the same with the drivers and the race. Each is code as text, to add to or edit.
 // The page cuts track()'s pieces out of itself by the same marker lines, for its builder thread (BUILDER): change both together.
 export function game(file, edit = s => s) {
-  const html = edit(readFileSync(file || new URL('../index.html', import.meta.url), 'utf8')), L = html.split('<script>').pop().split('</script>')[0].split('\n');
+  // Old snapshots have the whole game inline. The current title loads it on the first gesture.
+  const page = readFileSync(file || new URL('../index.html', import.meta.url), 'utf8');
+  const shared = page.includes('<script src="lib/band.js">');
+  const html = edit(page.replace('<script src="lib/start.js"></script>', () =>
+    '<script>' + (shared ? readFileSync(new URL('../lib/band.js', import.meta.url),'utf8') : '') +
+    readFileSync(new URL('../lib/game.js', import.meta.url), 'utf8') + '</script>'));
+  const L = html.split('<script>').pop().split('</script>')[0].split('\n');
   const grab = (from, to) => { const a = L.findIndex(l => l.includes(from)), b = L.findIndex((l, i) => i > a && l.includes(to)); if (a < 0 || b < 0) throw new Error('index.html changed shape near: ' + from); return L.slice(a, b).join('\n'); };
   const pick = re => L.filter(l => re.test(l)).join('\n');
-  const band = cols => [pick(/^const (TAU|clamp|lerp|smooth|angDiff) /), grab('function rng(', 'const store'), grab('// ---------- World constants', 'const BAND_COLORS'),
+  const band = cols => shared ? [
+    grab('const TAU =', '// End of band solver'), grab('const FEATURED =', '// Start solving the first drop'),
+    cols.test('const TEAM_COLS') ? pick(/^const TEAM_COLS/) : '',
+    grab('// Circuit alignment, the way','// ---------- Track meshes')
+  ] : [pick(/^const (TAU|clamp|lerp|smooth|angDiff) /), grab('function rng(', 'const store'), grab('// ---------- World constants', 'const BAND_COLORS'),
     pick(cols), grab('const BAND_W = RB', '// ---------- Band rendering'), grab('const NAMES_A', '// ---------- Track meshes')];
   const drive = (cols, to) => [...band(cols), pick(/^const CARDIM =/), grab('function nearestTrack(', '// ---------- Scenery'), grab('const MU = 1.75', to)];
   return { html, L, grab, pick,

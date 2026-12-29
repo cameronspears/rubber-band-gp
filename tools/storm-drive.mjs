@@ -224,7 +224,7 @@ try {
     localStorage.setItem('rbgp-tod','"${hour}"');
   `});
   const query=mobile?'':native?'?native':'?webgl';
-  await send('Page.navigate',{url:'http://127.0.0.1:'+server.address().port+'/'+query+'#'+course});
+  await send('Page.navigate',{url:'http://127.0.0.1:'+server.address().port+'/'+query+(query?'&':'?')+'preload#'+course});
   await until("typeof phase!=='undefined' && phase==='pick'",40000);
   if(mobile && !await ev("LOW && renderPath==='auto'"))throw Error('Expected automatic WebGPU lighting on a touch screen');
   if(native) await ev('renderer.ready.then(()=>true)');
@@ -333,6 +333,8 @@ try {
     if(log.at(-1).d<320 || log.at(-1).impact || Math.max(...log.map(f=>Math.abs(f.lat)))>8 || Math.max(...log.map(f=>f.slip))<5) throw Error('Slide recovery failed');
   }
   if(!capture && !grid){
+    // The grid waits for the player's first throttle input, even with a test driver.
+    await send('Input.dispatchKeyEvent',{type:'rawKeyDown',key:'ArrowUp',code:'ArrowUp',windowsVirtualKeyCode:38});
     await ev(`(()=>{
       const d={...race.cars[2].drv,r:rng(142),cool:1,off:car.lat-track.LO[car.idx],side:0};
       newLap(track,d);

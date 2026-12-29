@@ -12,7 +12,7 @@ const CACHE = new URL('./.seed-cache.json', import.meta.url);
 const DROPS = { s: 1200, m: 2400, l: 24000 };
 const source = game();
 const engineCode = source.track().replace(/const FEATURED = \[\n[\s\S]*?\n\];/, '') + '\n' + source.grab('function maps(path)', 'const mapC =');
-const E = run(selfThree(), engineCode, 'simulate, parseBand, tossCode, trackOK, racingLine, angDiff, SIZES, DS, planLap, trackMap');
+const E = run(selfThree(), engineCode, 'simulate, parseBand, tossCode, tossMotion, moveHand, handCode, bandAlloc, separateStrands, trackOK, racingLine, angDiff, SIZES, DS, planLap, trackMap');
 function measure(code, details = false) {
   const band = E.parseBand(code);
   if (!band || band.weather !== 'dry') throw Error('Invalid dry track code ' + code);
@@ -97,16 +97,56 @@ function check(featured) {
   }
   if (!seen.size) throw Error('No featured tracks');
   // Saved laps and shared challenges depend on these throws producing the same road.
-  for (const [swing, twist, key, metres, turns, motion] of [
+  for (const [swing, twist, key, metres, turns, motion, seed=24757] of [
     [0,0,'fl4',2608,11], [100,-100,'v0o',2511,7],
     // Same position, first flicked up and right, then released at rest.
     [-51,-25,'7nolpmmp7r0',2732,3,[.1026,.128,.2,.25]],
-    [-51,-25,'7nolpmmi0i0',2522,8,[.1026,.128,0,0]]
+    [-51,-25,'7nolpmmi0i0',2522,8,[.1026,.128,0,0]],
+    [-6,-26,'emw8amo3zpkdokjcm',2406,4,[-.27,.13,-.39,.21,-.12,.07,-.15],9873]
   ]) {
-    const r = measure('s-24757-t' + key, true);
+    const r = measure('s-'+seed+'-t'+key,true);
     if (E.tossCode(swing, twist, motion) !== key || !r.ok || r.metres !== metres || r.turns !== turns) throw Error(r.code + ' throw changed');
     console.log(r.code, r.name, 'OK');
   }
+
+  // The first frame can arrive before the worker. Switch to its recording
+  // mid-packet and check every pose, including the short last packet.
+  const title = readFileSync(new URL('../lib/start.js', import.meta.url), 'utf8');
+  const playback = title.slice(title.indexOf('let BUILDER'), title.indexOf('const gameParts'));
+  const verify = run(selfThree(), engineCode+'\n'+playback, 'makeBand,bandStep,prepSteps,startBuild,buildPart,replayStep,use:b=>prep=b');
+  const args=[9873,120,'emw8amo3zpkdokjcm'];
+  const live=verify.makeBand(...args), exact=verify.makeBand(...args), job=verify.startBuild(...args);
+  verify.use(job);
+  for (let i=0;i<3;i++) { verify.replayStep(live); verify.bandStep(exact); }
+  for (const packet of verify.prepSteps(...args)) if (packet) {
+    verify.buildPart(job,packet);
+    while (verify.replayStep(live)) {
+      verify.bandStep(exact);
+      for (const key of ['x','y','z','q']) if (live[key].some((v,i)=>v!==Math.fround(exact[key][i])))
+        throw Error('Playback diverged at sample '+job.k);
+    }
+  }
+  if (!exact.settled || Math.abs(live.t-exact.t)>1e-9) throw Error('Playback ended early');
+
+  // The last touch event often repeats the previous coordinates.
+  const spring=()=>({t:0,lag:0,speed:0});
+  const g={x:0,z:0,vx:0,vz:0,t:0,at:.25,moved:true,xSpring:spring(),zSpring:spring()};
+  const speed=t=>E.tossMotion(E.handCode(0,0,g,t))[2];
+  E.moveHand(g,.09,0,30);
+  E.moveHand(g,.09,0,48);
+  if (speed(48)<=.2 || speed(260)!==0) throw Error('Flick and hold must give different releases');
+  E.moveHand(g,-.09,0,66);
+  if (speed(66)>=0) throw Error('The hand reversed but the band did not');
+
+  // Two strands cross halfway between control points. Even a strike that
+  // would reverse their order in one step must leave the upper one above.
+  const B=E.bandAlloc(12,false);
+  B.x[0]=B.px[0]=B.y[6]=B.py[6]=-.5;
+  B.x[1]=B.px[1]=B.y[7]=B.py[7]=.5;
+  B.pz[0]=B.pz[1]=1; B.z[0]=B.z[1]=-.05;
+  B.q[0]=B.q[24]=1;
+  E.separateStrands(B,0,6,1,.4);
+  if (!(B.z[0]-B.z[6]>=.8)) throw Error('One strand cut through the other');
 }
 
 // Run measure() over many bands on up to four cores.
@@ -124,7 +164,7 @@ async function measureAll(jobs) {
 if (!isMainThread) {
   parentPort.on('message', code => parentPort.postMessage(measure(code)));
 } else {
-  const featured = run(null, source.grab('const FEATURED = [', '// Real exercise mini band'), 'FEATURED').FEATURED;
+  const featured = run(null, source.grab('const FEATURED = [', '// Start solving the first drop'), 'FEATURED').FEATURED;
   const [mode, ...codes] = process.argv.slice(2);
   if (mode === 'check') check(featured);
   else if (mode === 'compare') {

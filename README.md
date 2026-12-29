@@ -6,13 +6,11 @@
 
 ![Chase view of a green F1 car in a pack of rivals, braking into a corner under snowy mountains, with the circuit's map on a trackside board](docs/race-2026-12.jpg)
 
-Hold up an exercise band, let go, and watch it fall. However it lands becomes a Formula 1 circuit, complete with kerbs, gravel traps, grandstands and a bridge wherever the band crossed itself. Then you race it.
+Flick the red band with your finger or mouse. For a gentle drop, tap it or press Enter. Where the band crosses itself, you’ll drive over a bridge.
 
-Every drop is different. Every drop is a real physics simulation. Nothing about the track is designed by hand.
-
-| The drop | Where it lands | The circuit |
+| Grab the band | Watch it land | [Race this track](https://cameronspears.com/rubber-band-gp/#m-67192-temw93mfi0i0hzi0eu) |
 |---|---|---|
-| ![A green latex band tumbling as it hits the ground](docs/fall-2026-12.jpg) | ![The band at rest on the hills, looping back over itself](docs/landed-2026-12.jpg) | ![The finished circuit from above, the band's exact shape with a bridge where it crossed itself](docs/circuit-2026-12.jpg) |
+| ![Pulling the red band on the grid](docs/throw.jpg) | ![One side of the loop rests on the other](docs/landing.jpg) | ![Larchfield Circuit with a bridge at the crossing](docs/map.jpg) |
 
 ## Play it
 
@@ -40,7 +38,9 @@ The game rendered the [4K title picture](textures/grid-storm.webp) on the starti
 
 ## What's new
 
-Choose **Throw a band**. The sliders are gone. Drag anywhere below the buttons. Flick to throw, or hold still before you let go to drop the band. To skip the drag, tap **Throw** in the top right.
+Pull the loop and the far side trails behind your hand. Let go and the rubber springs back. Choose **Throw again** to try another flick.
+
+The game builds the track as the band falls. We [replayed nine throws on the same Mac](docs/how-its-made.md#timing-the-throw) before and after the change. The median wait for the track map fell from 5.15 to 2.69 seconds.
 
 Open either example and choose **Standard race** to watch it land. [A flick up and right](https://cameronspears.com/rubber-band-gp/#s-24757-t7nolpmmp7r0) makes three corners. [A drop from the same spot](https://cameronspears.com/rubber-band-gp/#s-24757-t7nolpmmi0i0) makes eight.
 
@@ -107,6 +107,10 @@ Streetlights reflect in the wet city streets. The menus, race display and result
 
 On a phone, tap **Race setup** after the band lands to change the weather, time of day or driving aids. Tap it again to see the track stats.
 
+Choose **Daily Knockout** to face the same rival on the same circuit as everyone else that day. To try a tricky bend again, pause and choose **Practice this corner**. Practice won’t change your best lap.
+
+Open **Tracks → Recent** to find your last ten circuits. Choose **Share track** to send someone the same throw and weather.
+
 ## The chase
 
 Every band is new, so a lap time on its own means nothing. Instead the game works out the fastest the car could go round each band, in that weather. How far your lap is off that limit is your **pace**, and it reads the same on every band.
@@ -136,7 +140,7 @@ Choose Club or Pro rivals in **Race setup**. Race at dawn, day, sunset or night,
 | Switch between Chase and Visor | C | View (all gearboxes) or right bumper (Automatic) | Camera button |
 | Look around when stopped | Drag with the mouse | | Drag the view |
 | Sound on or off (volume in the pause menu) | M | | Pause menu |
-| Pause | Esc or P | Menu | Pause button |
+| Pause, including during the start lights | Esc or P | Menu | Pause button |
 
 - Press a button to connect your **controller**. A fine buzz warns you when the front tires lose grip. A heavier pulse means the rear is sliding.
 - Turn your **wheel** and press each pedal when the game asks. It remembers your setup. The wheel has no force feedback.
@@ -161,7 +165,7 @@ The grass now meets the tarmac and kerbs. [See how we checked the track edges](d
 
 The rule for this project: if the real world has a number for it, use the number, then check the game against it. A few examples:
 
-- **The band is real latex:** the lightest band in a typical 5-pack of mini exercise bands, 60 cm around and 0.35 mm thick, simulated as a ribbon that bends and twists.
+- **The band bends and twists.** We used the [proportions of a No. 33 rubber band](https://klrubber.com/resources-how-to-choose-rubber-band-size-strength/) for the red loop. It gets thinner as you pull.
 - **Braking from 326 to 77 km/h** takes 129.1 m in the game. Brembo reports 131 m at Miami. [Compare four stops](docs/how-its-made.md#acceleration-and-braking).
 - **Rivals drive the same car you do,** and follow, pass and defend like racers.
 - **Your car and your rivals blend a live engine model with [recordings of seven V10s](audio/README.md).** Each team has its own exhaust note. You'll hear a sharper echo from a steel rail than from a tire wall.
@@ -174,7 +178,10 @@ The rule for this project: if the real world has a number for it, use the number
 ## Project layout
 
 ```
-index.html          Game code for the track, cars, physics, sound and screens
+index.html          Screens and styles
+lib/start.js        First throw and game loading
+lib/band.js         Band physics and shape
+lib/game.js         Track, cars, controls, sound and racing
 audio/              Engines, track sounds, team radio, music, and credits
 docs/               README images and how-its-made.md, the full write-up
 tools/              Benches that measure the game (braking, handling, races, frame rate, sound, light) and the featured-track hunt
@@ -187,12 +194,11 @@ lib/driver.js       Gloves, paddles and thumb movements
 
 Built with [three.js](https://threejs.org) and the Web Audio API. No other dependencies. The benchmarks need only Node.js.
 
-GitHub [checks the featured tracks](https://github.com/cameronspears/rubber-band-gp/actions/workflows/featured-tracks.yml) when a pull request or a push to `main` changes the game page, track photos or files the check uses. Run `node tools/seed-hunt.mjs check` to [replay four saved throws and check all 12 tracks](docs/how-its-made.md#featured-tracks) offline.
+GitHub [checks the featured tracks](https://github.com/cameronspears/rubber-band-gp/actions/workflows/featured-tracks.yml) when a pull request or a push to `main` changes the game page, track photos or files the check uses. Run `node tools/seed-hunt.mjs check` to [replay five saved throws and check all 12 tracks](docs/how-its-made.md#featured-tracks) offline.
 
 ## Known limits
 
-- Sideways bending in the ribbon is about 7× stiffer than flat bending. For this band's cross-section the real ratio is about 50×. Past 7× it makes little visible difference to how the band lands.
-- The band is drawn narrower than a real mini band (about 1% of its length, against 8%). At full width, track sections would sit about 300 m apart.
+- We slow down the recoil so you can see it. Older links keep the original physics to preserve the track and its lap times.
 - Ground bounce and rubber-on-grass friction are estimates. I couldn't find measured values.
 - Roads have no camber or banking. The distant ranges on the horizon cast no shadows on the circuit (the land round it does). A building on a slope stands at the height of its center.
 - As a circuit appears, its scenery grows out of the ground at the circuit's average height, so on a big hill some of it rises from inside the slope for a third of a second.

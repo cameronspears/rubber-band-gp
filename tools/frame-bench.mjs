@@ -216,7 +216,8 @@ if (DROP) await send('Page.addScriptToEvaluateOnNewDocument', { source: `(() => 
       return pending;
     };
   }
-  addEventListener('DOMContentLoaded', () => {
+  addEventListener('DOMContentLoaded', async () => {
+    if (typeof launch !== 'undefined') await launch.loaded;
     const button = document.getElementById('dropBtn');
     if (!button) return;
     window.dropSample = new Promise((resolve, reject) => requestAnimationFrame(() => {
@@ -270,6 +271,7 @@ for (const seed of seeds) {
   const url = new URL(URL0);
   if (!IPHONE) url.searchParams.set(NATIVE ? 'native' : 'webgl', '1');
   url.hash = seed;
+  if (!EARLY) url.searchParams.set('preload','1');
   await send('Page.navigate', { url: url.href });
   if (DROP) {
     await until('!!window.dropSample', 30000);
