@@ -4,11 +4,15 @@ The full story behind the game: what each part does, the real-world numbers it w
 
 ## Playing it in detail
 
+### Throwing the band
+
+Flick the red loop. You can also flick the **Drop the band** button. For a gentle drop, tap the band or hold it still before you let go.
+
+The loop has the proportions of a [No. 33 rubber band](https://klrubber.com/resources-how-to-choose-rubber-band-size-strength/). The part you held springs back first. We slowed down the recoil so you can see it. We based the motion on [high-speed footage by Alexandros Oratis and James Bird](https://doi.org/10.1103/PhysRevLett.122.014102).
+
+When two parts of the band touch, the game checks how each one twists to work out how much space to leave between them. The link saves where you held the loop, how far the other side trailed behind and how fast you let go.
+
 ### Friend challenges
-
-Choose **Throw a band**. Drag anywhere below the buttons with your finger or mouse. The white ring follows your movement and the loose end swings behind it. Flick to throw, or hold still before you let go to drop the band. To throw without dragging, select **Throw** in the top right. On a keyboard, aim with the arrow keys and press Enter.
-
-The link in your address bar saves the band's swing and twist, where you let go, and the speed and direction of your throw. Open the link on another device to race the same circuit. [Older throws](https://cameronspears.com/rubber-band-gp/#s-24757-tnt2) still work.
 
 After a clean **Knockout** run, choose **Share challenge** or **Copy challenge link**. A rewind, a reset, or a penalty rules out that run. A localhost link only works on the device hosting the game. Use the [published game](https://cameronspears.com/rubber-band-gp/) to play across devices.
 
@@ -142,7 +146,7 @@ On all seven measures, each pick fell between the lowest and highest values we s
 
 See the [results for each circuit](featured-tracks.csv). At Valmont Circuit we counted 64 passes across three races, excluding the first 20 seconds of each race. The [barrier test](../tools/escape-bench.mjs) sent cars off both sides of the road at three angles every 12 meters. Across 24,138 attempts on the new tracks, no car escaped.
 
-The first command checks the maps and photos offline. It also [replays four saved throws](../tools/seed-hunt.mjs), including the two examples in the [README](../README.md#whats-new), and checks each track’s length and corner count. The [GitHub workflow](../.github/workflows/featured-tracks.yml) runs this command. For example, if a photo is missing, the log names the circuit and says `missing photo`.
+The first command checks the maps and photos offline. It also [replays five saved throws](../tools/seed-hunt.mjs), including the two examples in the [README](../README.md#whats-new), and checks each track’s length and corner count. The [GitHub workflow](../.github/workflows/featured-tracks.yml) runs this command. For example, if a photo is missing, the log names the circuit and says `missing photo`.
 
 The second command downloads the 24 real layouts for comparison. The last command repeats the races.
 
@@ -160,7 +164,7 @@ The rule for this project: if the real world has a number for it, use the number
 
 ### The band is real latex
 
-The band is the lightest band in a typical 5-pack of mini exercise bands: about 60 cm around, 5 cm wide, 0.35 mm thick, natural latex.
+We used the lightest band in a pack of five latex exercise bands to tune how easily the loop bends. The red band keeps that flexibility. Its shape and the space it takes up when it folds follow the narrower No. 33 band.
 
 | Property | Value | Source |
 |---|---|---|
@@ -1497,6 +1501,14 @@ What changed:
 
 Triangles per frame fell from 4.4 to 5.2 million to 0.4 to 2.2 million. Still not tested: phones, and long sessions on a warm Air.
 
+### Timing the throw
+
+The game starts loading the race when you grab the band. Once you let go, a [web worker](https://web.dev/learn/performance/web-worker-overview) sends the first eight steps of the fall to the screen while it works out the rest. Changing the size now reshapes the band without building a track you might never race.
+
+We [replayed the same throws](throw-timings.csv) before and after these changes in Chrome on a Mac with the browser cache off. In nine pairs of throws, the median time from release to the track map fell from 5.15 to 2.69 seconds. In the two pairs where we started a standard race, the median time from release to lights out fell from 14.79 to 7.12 seconds. We kept the full countdown for drivers who use the clutch.
+
+The first six pairs tested the faster drop. The last three also tested the change to band sizing. We measured the time the game spent handling each size change separately. We turned off web workers for both pairs marked “fallback”. These are local tests. A phone on a mobile connection may take longer.
+
 ### Building the circuit during the drop
 
 The band sometimes stopped in midair when the game asked WebGPU to prepare the whole scene at once. It could also sit on the grass waiting for the last graphics program to finish.
@@ -1505,7 +1517,9 @@ The game now starts with the road and its painted lines. It prepares up to eight
 
 On phones, the game decodes the tree images in a separate worker. When a lake or parking lot extends the map, the game can reuse the ground heights along the road. [See the M-204 drop times](launch.md#while-the-band-settles).
 
-The earlier tests below measured how long it took to build the shape of the circuit.
+#### Earlier tests with preset drops
+
+These measurements describe an earlier version that could predict a drop before you touched the band.
 
 | What we timed | Before | After |
 |---|---|---|

@@ -1,0 +1,19 @@
+Run,Version,Track,Length (m),Release to setup (ms),Release to lights out (ms),"Band size click (ms, median of six)",Errors
+pair-m09873p,old,#m-9873-temw8amo3zpkdokjcm,3724.1415032564637,5074.6,,,0
+pair-m09873p,new,#m-9873-temw8amo3zpkdokjcm,3724.1415032564637,2475.9,,,0
+pair-l24757fast,new,#l-24757-temwohqauzstn1jtst,5165.334152462573,3190,,,0
+pair-l24757fast,old,#l-24757-temwohqauzstn1jtst,5165.334152462573,6050.9,,,0
+pair-m85369pgl,old,#m-85369-temw8amo3zpkdokjcm,3709.581966117331,4774.8,,,0
+pair-m85369pgl,new,#m-85369-temw8amo3zpkdokjcm,3709.581966117331,2343.1,,,0
+pair-s53629tapgl,new,#s-53629-temwi0i0hsi0i0i000,2605.518908740103,2307.4,,,0
+pair-s53629tapgl,old,#s-53629-temwi0i0hsi0i0i000,2605.518908740103,4872.1,,,0
+pair-m09873fallbackglrepeat,old,#m-9873-temw8amo3zpkdokjcm,3724.1415032564637,5576.4,,245.2,0
+pair-m09873fallbackglrepeat,new,#m-9873-temw8amo3zpkdokjcm,3724.1415032564637,3810.4,,25.65,0
+pair-m09873drive,new,#m-9873-temw8amo3zpkdokjcm,3724.1415032564637,2692.5,7658.6,,0
+pair-m09873drive,old,#m-9873-temw8amo3zpkdokjcm,3724.1415032564637,5150.3,14866.7,,0
+final-m09873fallbackglrepeat,new,#m-9873-temw8amo3zpkdokjcm,3724.1415032564637,3474.8,,2.15,0
+final-m09873fallbackglrepeat,old,#m-9873-temw8amo3zpkdokjcm,3724.1415032564637,5208.5,,222.05,0
+final-l24757repeat,old,#l-24757-temw8amo3zpkdokjcm,5056.289326196668,5708.3,,22.25,0
+final-l24757repeat,new,#l-24757-temw8amo3zpkdokjcm,5056.289326196668,2936.6,,2.1,0
+final-m09873drive,old,#m-9873-temw8amo3zpkdokjcm,3724.1415032564637,5075.5,14725.1,,0
+final-m09873drive,new,#m-9873-temw8amo3zpkdokjcm,3724.1415032564637,2415.4,6582.6,,0

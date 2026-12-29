@@ -165,7 +165,7 @@ await send('Runtime.enable'); let bad = 0;
 console.log('seed     seams  gaps edges  open  poke  sunk');
 for (const seed of seeds) {
   let ok = false;
-  for (let t = 0; t < 3 && !ok; t++) { await send('Page.navigate', { url: 'about:blank' }); await sleep(300); await send('Page.navigate', { url: `${URL0}/#${seed}` }); ok = await until(`typeof phase !== 'undefined' && phase === 'pick'`, 30000); }
+  for (let t = 0; t < 3 && !ok; t++) { await send('Page.navigate', { url: 'about:blank' }); await sleep(300); await send('Page.navigate', { url: `${URL0}/?preload#${seed}` }); ok = await until(`typeof phase !== 'undefined' && phase === 'pick'`, 30000); }
   if (!ok) { console.log(seed.padEnd(9), 'did not load'); bad++; continue; }
   await sleep(800); await ev(`document.getElementById('dropBtn').click()`);
   if (!await until(`phase === 'track'`, 180000)) { console.log(seed.padEnd(9), 'track never built'); bad++; continue; }

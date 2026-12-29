@@ -30,6 +30,7 @@ async function capture(spec) {
   const url = new URL(URL0);
   url.searchParams.set('webgl', '1');
   url.hash = seed;
+  url.searchParams.set('preload','1');
   await p.goto(url.href);
   await p.waitForFunction(`typeof phase !== 'undefined' && phase === 'pick'`, null, { timeout: 900000 });
   await p.evaluate(`setTimeOfDay('${tod}')`); await p.waitForFunction(`!TOD.t.pano || TOD.t.pano.tex && TOD.t.pano.tex.image`, null, { timeout: 120000 });

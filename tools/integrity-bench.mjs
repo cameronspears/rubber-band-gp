@@ -5,11 +5,16 @@ import { game, run, selfThree } from './engine.mjs';
 const g = game(process.argv[2]);
 const E = run(selfThree(), [
   g.race(), g.grab('function readInput(', 'const touchButtons ='), g.grab('function respawn()', '// ---------- Timing'),
-  g.grab('function lapTick(', 'const WINS ='), g.grab('let hist = [];', '// ---------- Main loop'),
+  g.grab('function nextTurn(', 'const WINS ='), g.grab('let hist = [];', '// ---------- Main loop'),
   g.grab('function blindSpots(', 'function knockoutHud('),
-  g.grab('const GHOST_MS =', 'const knockoutLabels ='),
+  g.grab('const GHOST_MS =', 'function scoreDaily('),
+  g.grab('function placePractice(', 'function practiceGuide('),
+  g.grab('function bestSprint(', 'function showSprint('),
+  g.grab('function runStart(', 'function gateSign('),
+  g.grab('function gateStation(', 'function setGate('),
+  g.grab('function releaseGrid(', 'function restartGrid('),
   `let track, lap, car, race, writes, kbSteer=0, kbClutch=0, shiftQ, last, carAcc, hudWxT;
-   const phase = 'racing';
+   const phase = 'racing', tunnelAt=()=>false, setPhase=()=>{}, recordReplay=()=>{}, startSignal=()=>{};
    const keys={}, input={aids:'full',shift:0}, pad={steer:0,thr:0,brk:0}, touchIn={}, gearbox='auto';
    const $ = id => ({id}), flash = () => {}, fitGearbox = () => {}, setSector = () => {}, fmt = String;
    const hud = {}, hudText = (el, text, cls) => hud[el.id] = [text, cls];
@@ -35,11 +40,11 @@ const E = run(selfThree(), [
      return Math.abs(span-15)<1e-8 && Math.abs(race.t-16)<1e-8;
    }
    function setup(T,field='solo') {
-     track = T; hist = []; writes = []; car = newCarState(T); race = makeRace(T,field,car,17);
+     track = T; carAcc=0; hist = []; writes = []; car = newCarState(T); race = makeRace(T,field,car,17);
      lap = { n:0, started:false, t:0, valid:true, secIdx:0, sectors:[null,null,null], bestSec:[null,null,null], curAt:new Float32Array(T.M) };
      return {car, race, lap, writes};
    }`
-].join('\n'), 'simulate, SIZES, setup, tap, rewindTiming, locate, raceStep, lapTick, respawn, snapshot, rewindStep, ROAD_Y, W, readInput, keys, input, wxInit, collide, CP, tyrePatch, surfaceOf, wheelContact, debrisStep, readSurface, blindSpots, hud, ghostSample, makeChallenge, readChallenge, personalGhost, gridSlot');
+].join('\n'), 'simulate, SIZES, setup, tap, rewindTiming, locate, raceStep, lapTick, respawn, snapshot, rewindStep, ROAD_Y, W, readInput, keys, input, wxInit, collide, CP, tyrePatch, surfaceOf, wheelContact, debrisStep, readSurface, blindSpots, hud, ghostSample, makeChallenge, readChallenge, personalGhost, gridSlot, bestSprint, placePractice, dailyRace, releaseGrid, advanceRace, groundOf, gateStation');
 let checks = 0, failures = 0, decks = 0;
 const codes = process.argv.slice(3);
 for (const code of codes.length ? codes : ['m-204','s-573','l-53']) {
@@ -78,6 +83,37 @@ for (const code of codes.length ? codes : ['m-204','s-573','l-53']) {
       E.readSurface(T,car).muF<clean && patch.taken===dt,'stone missed the front left wheel');
     race.t=dt; E.snapshot(); E.rewindStep();
     check(!car.gritFL && patch.taken===Infinity,'rewind lost road debris');
+  }
+  E.groundOf(T);
+  E.wxInit(T,'dry',T.seed);
+  {
+    const r=E.setup(T,'club').race;
+    E.keys.KeyW=E.keys.KeyS=false;
+    E.releaseGrid();
+    const before=r.cars.map(c=>c.dist);
+    for(let n=0;n<180;n++) E.advanceRace(1/60);
+    check(!r.t && r.cars.every((c,i)=>c.dist===before[i]),'grid moved before the gas');
+    E.keys.KeyW=true;
+    E.advanceRace(1/60);
+    E.keys.KeyW=false;
+    check(r.t>0 && !r.launch,'gas did not start the field');
+    const best=E.bestSprint(T);
+    check(best.early && best.count>=3,'sprint has too few turns');
+    const day=Date.UTC(2026,11,28), draw=at=>JSON.stringify(E.dailyRace(at));
+    check(draw(day)===draw(day+86399999) && draw(day)!==draw(day+86400000),'daily draw changed within a UTC day');
+    restart();
+    state.race.practice=E.placePractice(T,state.car,0);
+    check(state.car.vx>0 && state.race.practice.finish>state.car.dist,'practice rolling start');
+    path(0,M);
+    check(!state.lap.started && !state.writes.length,'practice counted toward records');
+    restart();
+    state.race.practice=E.placePractice(T,state.car,0);
+    state.car.wall='Crash!';
+    E.lapTick(dt);
+    const firstHit=state.race.practice.failure;
+    state.race.t+=.5;
+    E.lapTick(dt);
+    check(!state.lap.valid && firstHit && state.race.practice.failure===firstHit,'another wall hit delayed the practice retry');
   }
   const short = E.tap(T, 8);
   check(short > 0 && short === E.tap(T, 1), 'a short steering tap changed between 30 and 240 fps');
@@ -147,11 +183,11 @@ for (const code of codes.length ? codes : ['m-204','s-573','l-53']) {
     check(c?.ms===Math.round(1000*car.crossedAt) && c.samples.length===4 && c.field==='pro' &&
       c.section===7 && c.tod==='night' && E.readChallenge(hash)?.samples.at(-1).d>0,'lost a sprint challenge');
     check(!E.readChallenge(hash.slice(0,-1)) && !E.readChallenge(hash.replace('~','-storm~')),'damaged challenge accepted');
-    const best={1:car.crossedAt,ghost:c.token};
-    check(E.personalGhost(best,code,7,'pro')?.ms===c.ms,'lost the personal sprint');
-    check(!E.personalGhost(best,code,7,'club') && !E.personalGhost(best,code,8,'pro') &&
-      !E.personalGhost({1:car.crossedAt},code,7,'pro') && !E.personalGhost({...best,1:100},code,7,'pro'),
-      'used a mismatched personal sprint');
+    const record={1:car.crossedAt,ghost:c.token};
+    check(E.personalGhost(record,code,7,'pro',0)?.ms===c.ms &&
+      !E.personalGhost(record,code,7,'pro',3),'personal ghost used the wrong finish');
+    race.extra=3;
+    check(c?.extra===0 && share()?.extra===3,'challenge lost its finish');
     E.snapshot(); E.rewindStep(); race.place=2;
     check(!share(),'rewound challenge shared');
     lap.rewound=false; E.respawn();
