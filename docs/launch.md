@@ -4,7 +4,7 @@ Pick **Knockout** or **Standard race** as soon as the menu appears. The game rem
 
 ## Starting on iPhone
 
-On an iPhone, [Castlebrook International](https://cameronspears.github.io/rubber-band-gp/#l-2339) froze while the screen said **Dropping the band…** Switching to WebGL got the race started, but the band still paused for a couple of seconds.
+On an iPhone, [Castlebrook International](https://cameronspears.com/rubber-band-gp/#l-2339) froze while the screen said **Dropping the band…** Switching to WebGL got the race started, but the band still paused for a couple of seconds.
 
 The game now starts with WebGL on iPhone. It builds the cars, tire treads and spray in a background worker. It draws the signs and assembles the steering wheel over several frames.
 
@@ -24,7 +24,7 @@ To check that the game selects WebGL on its own, [start the local server](../REA
 
 When the game starts with WebGPU, it checks that the graphics processor has drawn the band. If the browser keeps running but the graphics processor stops replying for about 1.5 seconds during the drop, the game reloads the same band using WebGL.
 
-We tested [Castlebrook International (L-2339)](https://cameronspears.github.io/rubber-band-gp/#l-2339) in portrait. In one test, we delayed three graphics replies by 3.8 seconds just as the band started to fall.
+We tested [Castlebrook International (L-2339)](https://cameronspears.com/rubber-band-gp/#l-2339) in portrait. In one test, we delayed three graphics replies by 3.8 seconds just as the band started to fall.
 
 | Median of three drops | [Before](https://github.com/cameronspears/rubber-band-gp/commit/a7f301bbf4ba30bb7a5b9b96343a6364d90fca47) | After |
 |---|---:|---:|
@@ -39,7 +39,7 @@ To test what happens when three replies never arrive in Chrome, [start the local
 
 ## While the band settles
 
-On [M-204](https://cameronspears.github.io/rubber-band-gp/#m-204), we counted 21 pauses of at least 100 ms during **Settling** across three drops. After the change, no pause reached 100 ms.
+On [M-204](https://cameronspears.com/rubber-band-gp/#m-204), we counted 21 pauses of at least 100 ms during **Settling** across three drops. After the change, no pause reached 100 ms.
 
 Each figure is the median of three drops.
 
@@ -58,7 +58,7 @@ To simulate a slower processor in Chrome, [start the local server](../README.md#
 
 ## When the band lands
 
-On [Castlebrook (M-56)](https://cameronspears.github.io/rubber-band-gp/#m-56), the road started to unfold on the same frame the band came to rest in all three runs of the new version. The game prepares the asphalt and paint first. Buildings can appear later, even during the countdown.
+On [Castlebrook (M-56)](https://cameronspears.com/rubber-band-gp/#m-56), the road started to unfold on the same frame the band came to rest in all three runs of the new version. The game prepares the asphalt and paint first. Buildings can appear later, even during the countdown.
 
 | What we timed | Before | After |
 |---|---:|---:|
@@ -74,7 +74,7 @@ To check the pause in Chrome, [start the local server](../README.md#play-it), th
 
 ## Night and Storm
 
-On [M-204](https://cameronspears.github.io/rubber-band-gp/#m-204), the longest pause was 79 ms the first time we switched to **Night** and 78 ms the second time. When we picked **Storm**, the first frame showed rain, clouds, and a wet road. Showers still build and ease during a race.
+On [M-204](https://cameronspears.com/rubber-band-gp/#m-204), the longest pause was 79 ms the first time we switched to **Night** and 78 ms the second time. When we picked **Storm**, the first frame showed rain, clouds, and a wet road. Showers still build and ease during a race.
 
 | What we timed | Before | After |
 |---|---:|---:|
@@ -95,6 +95,6 @@ We also timed each step from the moment the page opened, with a fresh compile ea
 
 On a simulated 10 Mbps connection, the menu accepted the first click after 0.172 seconds, down from 22.616 seconds. The countdown started after 5.706 seconds, down from 28.436 seconds.
 
-[See the times for each run](launch.csv). We opened [M-204](https://cameronspears.github.io/rubber-band-gp/#m-204) in Chrome on a Mac and clicked **Knockout** as soon as the button appeared. We used WebGPU, added 40 ms of network delay, and cleared the browser’s file cache before each run. The numbers above are the middle times from three runs per version.
+[See the times for each run](launch.csv). We opened [M-204](https://cameronspears.com/rubber-band-gp/#m-204) in Chrome on a Mac and clicked **Knockout** as soon as the button appeared. We used WebGPU, added 40 ms of network delay, and cleared the browser’s file cache before each run. The numbers above are the middle times from three runs per version.
 
 We measured both times from when the page opened. The countdown can start before you see the cars, especially on your first visit.

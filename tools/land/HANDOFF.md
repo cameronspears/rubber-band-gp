@@ -26,8 +26,8 @@ The FIA rules and the land fight each other. Deep FIA run-off needs flat ground,
 ## 2. How the owner (Cameron) works
 
 - They aren't technical. Answer first in plain short sentences, with before → after numbers.
-- "Ship" means: commit, push to main, deploy (GitHub Pages at https://cameronspears.github.io/rubber-band-gp/), then check the live site works. Ask before shipping unless they've said "ship".
-- They report bugs by map code: open `https://cameronspears.github.io/rubber-band-gp/#<code>`, for example `#m-27875`, often with a screenshot. **Reproduce in the rendered game, not just the bench.** See section 6.
+- "Ship" means: commit, push to main, publish through the portfolio at https://cameronspears.com/rubber-band-gp/, then check the live site works. Ask before shipping unless they've said "ship".
+- They report bugs by map code: open `https://cameronspears.com/rubber-band-gp/#<code>`, for example `#m-27875`, often with a screenshot. **Reproduce in the rendered game, not just the bench.** See section 6.
 
 ## 3. Where everything lives (all in index.html)
 

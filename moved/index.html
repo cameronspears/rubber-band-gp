@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Rubber Band GP records</title>
+<link rel="icon" href="data:,">
+<style>
+  :root {color-scheme:light dark;--paper:#fafafa;--ink:#161616;--muted:#535353;--line:#d3d3d3}
+  @media(prefers-color-scheme:dark){:root{--paper:#111;--ink:#fafafa;--muted:#bbb;--line:#444}}
+  * {box-sizing:border-box}
+  body {background:var(--paper);color:var(--ink);font:1rem/1.5 "Spears Sans",system-ui,sans-serif;margin:0}
+  main {max-width:36rem;margin:clamp(48px,15vh,148px) auto;padding:0 24px}
+  h1 {font-size:clamp(2rem,6vw,3rem);font-weight:450;line-height:1.12;text-wrap:balance;margin:0 0 24px}
+  p {margin:0 0 20px;text-wrap:pretty}
+  a {color:inherit;display:inline-flex;align-items:center;min-height:44px;text-underline-offset:4px}
+  button {border:none;font:inherit;display:inline-flex;align-items:center;justify-content:center;min-height:48px;cursor:pointer;background:var(--ink);color:var(--paper);padding:12px 20px;border-radius:6px;text-decoration:none}
+  button:disabled {cursor:wait;opacity:.7}
+  section {padding-bottom:24px;margin-bottom:12px;border-bottom:1px solid var(--line)}
+  [hidden] {display:none}
+  :focus-visible {outline:2px solid var(--ink);outline-offset:4px}
+  [role=status]:not(:empty) {margin:16px 0 0;color:var(--muted)}
+</style>
+<main>
+  <h1>Rubber Band GP has moved</h1>
+  <section hidden id="download">
+    <p>You have race records or favorites in this browser. To bring them with you, download a copy and open it at the new address.</p>
+    <button id="save">Download records</button>
+    <p role="status"></p>
+    <a id="next" hidden>Go to the new site</a>
+  </section>
+  <section hidden id="restore">
+    <p>Choose the records file you downloaded. Your browser adds missing records and favorites. It keeps your current times if you’ve raced the same track here.</p>
+    <input type="file" accept=".json,application/json" hidden>
+    <button id="choose">Choose records file</button>
+    <p role="status"></p>
+  </section>
+  <a id="game" href="https://cameronspears.com/rubber-band-gp/">Play Rubber Band GP</a>
+</main>
+<script>
+  const $ = selector => document.querySelector(selector)
+  const base = $('#game').href
+  const track = location.search + location.hash
+  $('#game').href = base + track
+  const record = /^rbgp-(?:sprint-)?[sml]-\d+(?:-[a-z0-9]+)*$/i
+  const favorites = 'rbgp-favorites'
+  const belongs = key => record.test(key) || key === favorites
+
+  function download() {
+    const status = $('#download [role=status]')
+    $('#download').hidden = false
+    try {
+      const keys = Object.keys(localStorage).filter(belongs)
+      if (!keys.length) return location.replace(base + track)
+      $('#next').href = base + 'records/' + track
+      const data = Object.fromEntries(keys.map(key => [key, JSON.parse(localStorage.getItem(key))]))
+      $('#save').onclick = () => {
+        const file = new Blob([JSON.stringify({game:'rubber-band-gp', version:1, data})], {type:'application/json'})
+        const link = document.createElement('a')
+        link.download = 'rubber-band-gp.json'
+        link.href = URL.createObjectURL(file)
+        link.click()
+        setTimeout(() => URL.revokeObjectURL(link.href), 60000)
+        status.textContent = 'On the new site, choose the file you just downloaded.'
+        $('#next').hidden = false
+        $('#next').focus()
+      }
+    } catch {
+      $('#save').hidden = true
+      status.textContent = 'This browser blocked access to saved records.'
+    }
+  }
+
+  function restore() {
+    document.querySelector('h1').textContent = 'Bring your records to Rubber Band GP'
+    $('#restore').hidden = false
+    const input = $('input')
+    const status = $('#restore [role=status]')
+    $('#choose').onclick = () => input.click()
+    input.onchange = async () => {
+      const file = input.files[0]
+      if (!file) return
+      input.value = ''
+      let entries
+      try {
+        if (file.size > 12 * 1024 * 1024) throw Error()
+        const backup = JSON.parse(await file.text())
+        if (backup.game !== 'rubber-band-gp' || backup.version !== 1) throw Error()
+        entries = Object.entries(backup.data)
+        if (!entries.length || !entries.every(([key, v]) => {
+          if (key === favorites) return Array.isArray(v) && v.every(t => typeof t?.code === 'string')
+          if (!record.test(key)) return false
+          // The first version stored a sprint time as a number.
+          if (key.startsWith('rbgp-sprint-') && Number.isFinite(v)) return v > 0
+          return v && typeof v === 'object' && !Array.isArray(v)
+        })) throw Error()
+      } catch {
+        status.textContent = 'Choose a Rubber Band GP records file.'
+        return
+      }
+      try {
+        for (const [key,value] of entries) {
+          const existing = localStorage.getItem(key)
+          if (existing === null) localStorage.setItem(key, JSON.stringify(value))
+          else if (key === favorites) {
+            const saved = JSON.parse(existing)
+            const codes = new Set(saved.map(t => t.code))
+            const extra = value.filter(t => !codes.has(t.code))
+            if (extra.length) localStorage.setItem(key, JSON.stringify(saved.concat(extra)))
+          }
+        }
+        status.textContent = 'Your records are ready. You can play now.'
+        $('#game').focus()
+      } catch {
+        status.textContent = 'This browser couldn’t save everything. Keep your file and try again.'
+      }
+    }
+  }
+
+  if (location.pathname.endsWith('/records/') || location.pathname.endsWith('/records/index.html')) restore()
+  else download()
+</script>
+</html>

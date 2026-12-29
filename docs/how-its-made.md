@@ -8,9 +8,9 @@ The full story behind the game: what each part does, the real-world numbers it w
 
 Choose **Throw a band**. Drag anywhere below the buttons with your finger or mouse. The white ring follows your movement and the loose end swings behind it. Flick to throw, or hold still before you let go to drop the band. To throw without dragging, select **Throw** in the top right. On a keyboard, aim with the arrow keys and press Enter.
 
-The link in your address bar saves the band's swing and twist, where you let go, and the speed and direction of your throw. Open the link on another device to race the same circuit. [Older throws](https://cameronspears.github.io/rubber-band-gp/#s-24757-tnt2) still work.
+The link in your address bar saves the band's swing and twist, where you let go, and the speed and direction of your throw. Open the link on another device to race the same circuit. [Older throws](https://cameronspears.com/rubber-band-gp/#s-24757-tnt2) still work.
 
-After a clean **Knockout** run, choose **Share challenge** or **Copy challenge link**. A rewind, a reset, or a penalty rules out that run. A localhost link only works on the device hosting the game. Use the [published game](https://cameronspears.github.io/rubber-band-gp/) to play across devices.
+After a clean **Knockout** run, choose **Share challenge** or **Copy challenge link**. A rewind, a reset, or a penalty rules out that run. A localhost link only works on the device hosting the game. Use the [published game](https://cameronspears.com/rubber-band-gp/) to play across devices.
 
 Your friend races the same section with the same weather, time of day, and class of rivals. The blue ghost follows your path but can't hit anyone. Finish in a higher place than your friend to win. If you both finish first, the faster time wins. Equal times in first place or matching places below first count as a tie.
 
@@ -391,7 +391,7 @@ Press **C** to switch between **Chase** and **Visor**. On a phone, tap the camer
 
 **Chase** follows your car from behind. As you speed up, the view widens and the camera shakes and tilts slightly.
 
-[Visor](https://cameronspears.github.io/rubber-band-gp/?visor#m-204) puts the camera beside the driver’s right eye. The driver looks into the bend as you turn. When a front tire hits a kerb, the steering wheel kicks before the view tilts.
+[Visor](https://cameronspears.com/rubber-band-gp/?visor#m-204) puts the camera beside the driver’s right eye. The driver looks into the bend as you turn. When a front tire hits a kerb, the steering wheel kicks before the view tilts.
 
 We tested the old and new Visor cameras on the same 113-second drive around M-204 at sunset. In fast corners, we compared the direction the camera faced with the direction to the car’s position one second later. The average angle between them fell from 6.98° to 1.08°.
 
@@ -1169,7 +1169,7 @@ Every circuit is built in one of six settings, each made from what famous circui
 - **Desert:** a watered green verge, then sand and wind ripples, palms, scrub, low dunes and a viewing tower.
 - **Ocean town (street circuit):** painted houses with shutters, balconies and tiled roofs line the road and fill a bay, as at Monaco or Menton: the hills close round it in headlands 300 to 440 m high, the town climbs the lower slopes and two ravines, and above it the hills stay wild, scrub and umbrella pines. The sea comes to within 70 m of the track. The harbour is laid out like Port Hercule's: a stone quay along the town front, a breakwater with rock armour and a green and a red harbour light at the entrance, pontoons with yachts moored stern-to (some sailing yachts, a few tenders crossing), mid-size yachts along the moles, and superyachts of 40 to 110 m backed onto the breakwater. Most hulls are white, some navy or grey, always with white decks. The boats are as mixed as a real Riviera marina's: open day boats, flybridges, sport yachts, sailing yachts with their masts, classic, sleek and explorer superyachts on the outer quay, and the fishermen's painted pointus in the old corner. The yachts have shaped hulls with a rising deck line, a raked bow and a dark band of hull windows, decks that step back to open aft decks (glass doors in the shade, a bulwark round them), a teak swim platform at the stern, and a radar arch, a tender-garage door and a flag on the big ones. A few more ride at anchor offshore, bows into the sea breeze. The water mirrors the hulls, quays, houses and hills through small moving ripples, deep Mediterranean blue going turquoise near the shore, stiller inside the harbour, with glassy patches. Past the breakwater a 50 to 60 m limestone headland carries an old town with a palace and a domed cathedral, as Monaco's Rock does, and a campanile with a tiled roof stands in the lower town. The houses wear louvred shutters, mostly forest green, and a quarter of them are shut. Replays add a long-lens shot from across the harbour, and the corners get up to six grandstands instead of three.
 - **City (street circuit):** stone and brick blocks with shop fronts, signs and awnings, plane trees and lamp posts along the pavement, side streets, a downtown of glass and stone towers, and solid blocks out to the horizon.
-- **Alpine** tracks run past chalets and conifers. Cable cars cross [Monteverde Ring](https://cameronspears.github.io/rubber-band-gp/?visor#l-14813). Look for a clock tower at [Redmere](https://cameronspears.github.io/rubber-band-gp/?visor#l-18667). Each circuit has its own skyline. The game sets the height of each pass and the slope on either side of each peak before it adds gullies and snow.
+- **Alpine** tracks run past chalets and conifers. Cable cars cross [Monteverde Ring](https://cameronspears.com/rubber-band-gp/?visor#l-14813). Look for a clock tower at [Redmere](https://cameronspears.com/rubber-band-gp/?visor#l-18667). Each circuit has its own skyline. The game sets the height of each pass and the slope on either side of each peak before it adds gullies and snow.
 
 [The landmark materials](../tools/bake-landmarks.mjs) and [trackside surfaces](../tools/bake-edges.mjs) use two sheets of textures. Run each script with Node and `cwebp` installed to rebuild the sheets.
 
@@ -1183,7 +1183,7 @@ Street circuits run between 1 m walls with the FIA's 6 m debris fence on top (ho
 
 **The place sounds like itself.** Under the engine each setting has its own soundscape: surf swelling every 7 s and gulls by the sea, traffic rumble and a far-off horn in the city, wind and birdsong in the country, cowbells in the mountains, desert wind. It starts as the circuit is revealed, sits 15 to 26 dB under a flat-out engine, and the tunnel shuts it out.
 
-**Balconies and windows.** On [Monteverde Park](https://cameronspears.github.io/rubber-band-gp/?visor#l-21200), sliding doors meet the balcony floor. Some blinds sit halfway down. Others are wide open. As you pass, the door frames move across your view of the rooms behind them.
+**Balconies and windows.** On [Monteverde Park](https://cameronspears.com/rubber-band-gp/?visor#l-21200), sliding doors meet the balcony floor. Some blinds sit halfway down. Others are wide open. As you pass, the door frames move across your view of the rooms behind them.
 
 The game spaces floors and windows in meters. On houses and city blocks, the windows come from a scanned Poly Haven facade. The game removes the original shading so the sun can cast shadows under the sills and lintels. It uses [interior mapping](https://www.gamedeveloper.com/programming/interior-mapping-rendering-real-rooms-without-geometry) to show furniture, curtains, and lights behind the glass. On office towers, slight differences in the angle of each pane break up the reflection of the sky.
 

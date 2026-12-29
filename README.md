@@ -2,7 +2,7 @@
 
 **Drop a rubber band. Race the shape it lands in.**
 
-**[Play it in your browser](https://cameronspears.github.io/rubber-band-gp/)**
+**[Play it in your browser](https://cameronspears.com/rubber-band-gp/)**
 
 ![Chase view of a green F1 car in a pack of rivals, braking into a corner under snowy mountains, with the circuit's map on a trackside board](docs/race-2026-12.jpg)
 
@@ -16,9 +16,9 @@ Every drop is different. Every drop is a real physics simulation. Nothing about 
 
 ## Play it
 
-Play at **<https://cameronspears.github.io/rubber-band-gp/>**. It runs in any modern browser, on a computer or a phone. On an iPhone, sound plays even with the silent switch on.
+Play at **<https://cameronspears.com/rubber-band-gp/>**. It runs in any modern browser, on a computer or a phone. On an iPhone, sound plays even with the silent switch on.
 
-Try [Castlebrook Grand Prix Circuit](https://cameronspears.github.io/rubber-band-gp/#m-56) in **Standard race**. The road can now unfold while the game finishes drawing the grandstands. [See how long the drop took](docs/launch.md#when-the-band-lands).
+Try [Castlebrook Grand Prix Circuit](https://cameronspears.com/rubber-band-gp/#m-56) in **Standard race**. The road can now unfold while the game finishes drawing the grandstands. [See how long the drop took](docs/launch.md#when-the-band-lands).
 
 On a Mac with Python 3.9 or later, double-click [Play.command](Play.command) in the project folder. To start in the cockpit, double-click [Drive cockpit.command](Drive%20cockpit.command). Press Control-C in Terminal when you finish playing.
 
@@ -34,25 +34,27 @@ cd rubber-band-gp && python3 -m http.server 8000
 
 Then open <http://localhost:8000>.
 
+If you played at the old address, visit it in the same browser and choose **Download records**. Follow the link to the new address and choose the file. The game keeps any times you’ve already set there.
+
 The game rendered the [4K title picture](textures/grid-storm.webp) on the starting grid of S-25. [Recreate the shot](docs/how-its-made.md#the-title-picture).
 
 ## What's new
 
 Choose **Throw a band**. The sliders are gone. Drag anywhere below the buttons. Flick to throw, or hold still before you let go to drop the band. To skip the drag, tap **Throw** in the top right.
 
-Open either example and choose **Standard race** to watch it land. [A flick up and right](https://cameronspears.github.io/rubber-band-gp/#s-24757-t7nolpmmp7r0) makes three corners. [A drop from the same spot](https://cameronspears.github.io/rubber-band-gp/#s-24757-t7nolpmmi0i0) makes eight.
+Open either example and choose **Standard race** to watch it land. [A flick up and right](https://cameronspears.com/rubber-band-gp/#s-24757-t7nolpmmp7r0) makes three corners. [A drop from the same spot](https://cameronspears.com/rubber-band-gp/#s-24757-t7nolpmmi0i0) makes eight.
 
 To race a friend, choose **Knockout sprint** after the band lands. Finish without a rewind, reset or penalty, then share the challenge link so your friend can race your blue ghost.
 
 The seven rivals now drive and talk differently. Marta covers the inside. Kofi waits for you to run wide. Take a place from Lars and listen for him if he gets it back. You can [switch to captions](audio/README.md#team-radio) or turn off the radio and music separately.
 
-On iPhone, the game now builds the cars in the background to keep the band moving as it drops. Try [Castlebrook International](https://cameronspears.github.io/rubber-band-gp/#l-2339) and tap **Standard race**. [See how we tested the drop](docs/launch.md#starting-on-iphone).
+On iPhone, the game now builds the cars in the background to keep the band moving as it drops. Try [Castlebrook International](https://cameronspears.com/rubber-band-gp/#l-2339) and tap **Standard race**. [See how we tested the drop](docs/launch.md#starting-on-iphone).
 
-Try [M-204](https://cameronspears.github.io/rubber-band-gp/#m-204) on your phone. Tap **Standard race** as soon as the menu appears. The game now loads the trees in the background so the band keeps moving as it settles. [See the drop times](docs/launch.md#while-the-band-settles).
+Try [M-204](https://cameronspears.com/rubber-band-gp/#m-204) on your phone. Tap **Standard race** as soon as the menu appears. The game now loads the trees in the background so the band keeps moving as it settles. [See the drop times](docs/launch.md#while-the-band-settles).
 
-Try [Valmont Circuit](https://cameronspears.github.io/rubber-band-gp/#l-44802) in **Standard race**. It had the most passes of the [12 new featured tracks](docs/how-its-made.md#featured-tracks) in our simulations. Found a track you want to race again? Select the heart to save it in **Favorites**.
+Try [Valmont Circuit](https://cameronspears.com/rubber-band-gp/#l-44802) in **Standard race**. It had the most passes of the [12 new featured tracks](docs/how-its-made.md#featured-tracks) in our simulations. Found a track you want to race again? Select the heart to save it in **Favorites**.
 
-[Race M-204 in the rain](https://cameronspears.github.io/rubber-band-gp/?visor#m-204-storm). The halo is the protective frame around the cockpit. In **Visor**, its center post now fades so you can see the rear light of the car ahead. Press **C** to switch to **Chase**, where the post stays solid.
+[Race M-204 in the rain](https://cameronspears.com/rubber-band-gp/?visor#m-204-storm). The halo is the protective frame around the cockpit. In **Visor**, its center post now fades so you can see the rear light of the car ahead. Press **C** to switch to **Chase**, where the post stays solid.
 
 We lined up a rival’s rear light behind the post for [this comparison](docs/how-its-made.md#seeing-past-the-halo).
 
@@ -60,27 +62,27 @@ We lined up a rival’s rear light behind the post for [this comparison](docs/ho
 |---|---|
 | ![The blue post hides the rear light](docs/halo-solid.webp) | ![The red light shows through the post](docs/halo-faded.webp) |
 
-[Drive S-25 in Visor view](https://cameronspears.github.io/rubber-band-gp/?visor#s-25). Turn left, then right. The new driver keeps both hands on the wheel and each wrist in line with the forearm. Press **[** or **]** to watch the left thumb adjust the brake balance. [See how the arms move](docs/how-its-made.md#how-the-driver-steers).
+[Drive S-25 in Visor view](https://cameronspears.com/rubber-band-gp/?visor#s-25). Turn left, then right. The new driver keeps both hands on the wheel and each wrist in line with the forearm. Press **[** or **]** to watch the left thumb adjust the brake balance. [See how the arms move](docs/how-its-made.md#how-the-driver-steers).
 
-[Drive the green No. 31 car on S-25](https://cameronspears.github.io/rubber-band-gp/#s-25). Press **C** to see the Nimbus name above the steering wheel. The eight cars on the grid now have different paint designs, race numbers and title sponsors. The lineup varies by circuit. [See all 14 liveries](docs/how-its-made.md#the-liveries).
+[Drive the green No. 31 car on S-25](https://cameronspears.com/rubber-band-gp/#s-25). Press **C** to see the Nimbus name above the steering wheel. The eight cars on the grid now have different paint designs, race numbers and title sponsors. The lineup varies by circuit. [See all 14 liveries](docs/how-its-made.md#the-liveries).
 
-[Start at Marlow Heath Ring](https://cameronspears.github.io/rubber-band-gp/?visor#s-7). Look left for the fabric roofs over the grandstands. Across the track, you can see the timing room above the garages and air hoses hanging over the pit lane.
+[Start at Marlow Heath Ring](https://cameronspears.com/rubber-band-gp/?visor#s-7). Look left for the fabric roofs over the grandstands. Across the track, you can see the timing room above the garages and air hoses hanging over the pit lane.
 
 ![White fabric canopies shade the grandstands at Marlow Heath Ring](docs/marlow-heath.jpg)
 
-Try [M-204](https://cameronspears.github.io/rubber-band-gp/#m-204) in **Standard race**. In **Race setup**, switch to **Night** and **Storm**. The rain and wet road now appear together. [See how long each change took](docs/launch.md#night-and-storm).
+Try [M-204](https://cameronspears.com/rubber-band-gp/#m-204) in **Standard race**. In **Race setup**, switch to **Night** and **Storm**. The rain and wet road now appear together. [See how long each change took](docs/launch.md#night-and-storm).
 
-[Drive under the cable cars at Monteverde Ring](https://cameronspears.github.io/rubber-band-gp/?visor#l-14813). Follow the blue and white kerb downhill. Watch where the rubber marks fade as you straighten the wheel.
+[Drive under the cable cars at Monteverde Ring](https://cameronspears.com/rubber-band-gp/?visor#l-14813). Follow the blue and white kerb downhill. Watch where the rubber marks fade as you straighten the wheel.
 
 ![Cable cars cross the downhill left turn at Monteverde Ring](docs/monteverde.jpg)
 
 Choose **Featured tracks** and then **Guess the track**. Can you name the circuit by the third corner? Pause to check your guess or try the next track.
 
-[Drive M-204 in Visor view](https://cameronspears.github.io/rubber-band-gp/?visor#m-204) and choose **Sunset** in **Race setup**. As you steer, the view turns toward the end of the bend. Clip a kerb and the steering wheel kicks up while the road stays in sight. [See what changed](docs/how-its-made.md#speed-you-can-see).
+[Drive M-204 in Visor view](https://cameronspears.com/rubber-band-gp/?visor#m-204) and choose **Sunset** in **Race setup**. As you steer, the view turns toward the end of the bend. Clip a kerb and the steering wheel kicks up while the road stays in sight. [See what changed](docs/how-its-made.md#speed-you-can-see).
 
 Press **C** to switch between **Chase** and **Visor**. On a phone, tap the camera beside Pause. You can keep your thumb on the gas.
 
-Try [S-25 in a storm](https://cameronspears.github.io/rubber-band-gp/#s-25-storm). Tap **Standard race**, then **Race setup**. Set **Time of day** to **Night** and tap **Start race**. [Compare the lighting on phones](docs/how-its-made.md#phone-lighting).
+Try [S-25 in a storm](https://cameronspears.com/rubber-band-gp/#s-25-storm). Tap **Standard race**, then **Race setup**. Set **Time of day** to **Night** and tap **Start race**. [Compare the lighting on phones](docs/how-its-made.md#phone-lighting).
 
 On S-1990, run wide into the gravel and look back for the grooves each tire cut. [See how gravel affects grip](docs/how-its-made.md#braking-you-can-see-and-hear).
 
