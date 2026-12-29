@@ -32,7 +32,7 @@ cd rubber-band-gp && python3 -m http.server 8000
 
 Then open <http://localhost:8000>.
 
-If you played at the old address, visit it in the same browser and choose **Download records**. Follow the link to the new address and choose the file. The game keeps any times you’ve already set there.
+If you saved `rubber-band-gp.json`, [import your records](https://cameronspears.com/rubber-band-gp/records/). The game keeps any times you’ve already set on cameronspears.com.
 
 The game rendered the [4K title picture](textures/grid-storm.webp) on the starting grid of S-25. [Recreate the shot](docs/how-its-made.md#the-title-picture).
 
