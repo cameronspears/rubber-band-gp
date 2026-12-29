@@ -4,6 +4,7 @@
 <link rel="preload" href="textures/grid-preview.webp" as="image">
 <link rel="preload" href="fonts/SpearsSans.woff2" as="font" type="font/woff2" crossorigin>
 <style>
+@font-face {font-family:"Spears Sans Heading";font-weight:500;font-display:swap;src:url("fonts/SpearsSansHeading-Medium.woff2") format("woff2")}
 @font-face { font-family: "Spears Sans"; font-weight: 400 700; font-display: swap; src: url(fonts/SpearsSans.woff2) format("woff2"); }
 @font-face { font-family: "Spears Sans"; font-style: italic; font-weight: 400 700; font-display: swap; src: url(fonts/SpearsSans-Italic.woff2) format("woff2"); }
 
@@ -36,8 +37,8 @@ button { font: inherit; color: inherit; cursor: pointer; }
 /* Card */
 .card { position: fixed; z-index: 5; left: max(24px, env(safe-area-inset-left, 0px)); bottom: max(24px, env(safe-area-inset-bottom, 0px)); width: min(400px, calc(100vw - 48px)); padding: 24px; display: grid; gap: 16px; box-sizing: border-box; max-height: calc(100dvh - 48px); overflow-y: auto; overscroll-behavior: contain; }
 .eyebrow { font-size: 12px; line-height: 16px; letter-spacing: .08em; text-transform: uppercase; color: var(--ink-muted); font-weight: 600; }
-.card h1 { margin: 0; font-size: 36px; line-height: 44px; letter-spacing: -.02em; font-weight: 800; text-wrap: balance; }
-.card h2 { margin: 0; font-size: 24px; line-height: 32px; letter-spacing: -.01em; font-weight: 800; text-wrap: balance; }
+.card h1 { margin: 0; font: 500 36px/44px "Spears Sans Heading", var(--font); letter-spacing: -.015625em; text-wrap: balance; }
+.card h2 { margin: 0; font-size: 24px; line-height: 32px; letter-spacing: -.01em; font-weight: 600; text-wrap: balance; }
 .card p { margin: 0; color: var(--ink-muted); text-wrap: pretty; }
 #pickCard .raceMode:focus-visible, .card .btn.primary:focus-visible { outline-color: var(--ink); outline-offset: 3px; }
 /* Settings rows, as Forza's value selectors and the F1 games' menus: one row per setting, up and down move between
@@ -66,7 +67,8 @@ body.touch .opt { grid-template-columns: minmax(0, 1fr) 44px minmax(11ch, auto) 
 .actions { display: flex; gap: 12px; flex-wrap: wrap; }
 .btn { min-height: 48px; padding: 0 20px; border-radius: var(--r-md); font-weight: 600; border: 1px solid var(--border-strong); background: transparent; flex: 1 1 auto; display: inline-flex; align-items: center; justify-content: center; gap: 8px; transition: background-color 100ms, transform 100ms; }
 .btn:hover { background: #22272d; }
-.btn:active { transform: scale(.98); }
+:is(.btn, .raceMode):enabled:active { box-shadow: inset 0 2px 0 #0004; }
+@media (prefers-reduced-motion: no-preference) { :is(.btn, .raceMode):enabled:active { transform: translateY(2px); } }
 .btn.primary { background: var(--accent); color: var(--on-accent); border-color: var(--accent); flex: 2 1 auto; }
 .btn.primary:hover { background: #ffa463; }
 .stats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 16px; margin: 0; }
@@ -340,7 +342,7 @@ body.touch #help { display: none; }
   border-radius: var(--r-sm); background: var(--panel); border: 1px solid var(--border-strong);
 }
 .raceMode::after { content: ""; grid-area: 1/2/3; align-self: center; width: 9px; height: 9px; border: solid currentColor; border-width: 2px 2px 0 0; transform: rotate(45deg); }
-.raceMode .who { font-size: 21px; font-weight: 800; letter-spacing: -.02em; }
+.raceMode .who { font-size: 21px; font-weight: 600; letter-spacing: -.01em; }
 .raceMode .sub { font-size: 14px; line-height: 20px; color: var(--ink-muted); }
 #throwBtn { background: var(--accent); color: var(--on-accent); border-color: transparent; }
 #throwBtn .sub { color: inherit; }
@@ -387,7 +389,8 @@ body.touch #help { display: none; }
   inset: auto 0 0; width: 100%; padding: 80px max(5vw,env(safe-area-inset-right)) max(5vh,env(safe-area-inset-bottom)) max(5vw,env(safe-area-inset-left));
   background: linear-gradient(transparent,var(--panel) 45%,var(--panel-solid)); grid-template-columns: 1fr auto; gap: 8px 24px;
 }
-#dropName { font-size: clamp(24px,3vw,48px); line-height: 1.1; }
+#dropName { font: 500 clamp(28px,3vw,48px)/1.1 "Spears Sans Heading", var(--font); letter-spacing: -.015625em; }
+@media (min-width: 1600px) { #dropName { letter-spacing: -.025em; } }
 #dropMode, #dropName, #dropStatus { grid-column: 1; }
 #dropStatus { font: 500 14px/20px var(--font); color: var(--ink-muted); }
 #dropTip { grid-area: 1/2/4; align-self: center; text-align: right; line-height: 28px; }
@@ -428,7 +431,7 @@ body.touch #help { display: none; }
   #startup { min-height: 202px; }
   .raceMode .sub { text-wrap: balance; }
   .raceMode { padding: 8px 14px; }
-  .raceMode .who { font-size: 18px; }
+  .raceMode .who { font-size: 18px; letter-spacing: normal; }
   #bandBar { gap: 0; flex-wrap: nowrap; padding-block: 8px max(8px,env(safe-area-inset-bottom)); }
   #bandBar .actions { display: contents; }
   #bandBar .btn { flex: 1 1 auto; padding: 0 4px; font-size: 14px; line-height: 18px; white-space: normal; }
@@ -475,7 +478,7 @@ body.touch #help { display: none; }
   #dropCard { grid-template-columns: 1fr auto; }
   #dropTip { grid-area: 1/2/4; text-align: right; }
 }
-#resultsTitle { font-size: 30px; line-height: 1.08; font-weight: 800; }
+#resultsTitle { font: 500 30px/1.16 "Spears Sans Heading", var(--font); letter-spacing: -.015625em; }
 #resultsTrack, #dropMode { color: var(--accent); }
 #resultsCard .actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 #resultsCard .btn { padding-inline: 6px; }
@@ -533,7 +536,7 @@ body.touch #help { display: none; }
 #playChoices button:not(#throwBtn) .who { font-size: 16px; }
 #playChoices button:not(#throwBtn)::after, #playChoices button:not(#throwBtn) .sub { display: none; }
 
-#throwBtn:active,.btn.primary:active { transform: translateY(2px); box-shadow: none; }
+#throwBtn:active,.btn.primary:active { box-shadow: none; }
 #sizeBtn { flex: none; }
 #sizeBtn:after { content: ""; width: 7px; height: 7px; border: solid var(--accent); border-width: 0 2px 2px 0; transform: translateY(-2px) rotate(45deg); }
 #dailyBtn small { display: block; color: var(--ink-muted); font-size: 12px; line-height: 16px; }
