@@ -441,6 +441,24 @@ An earlier test used a computer driver to record the car's height on screen and 
 
 Tried and dropped: a lens that bows lines outwards at speed. It squeezes the edges of the frame, which slows exactly the flow you read speed from. With reduced motion on, the lens stays fixed and there are no extra streaks or buffeting.
 
+#### Drawing the road ahead
+
+![The green car follows the curb into the first left turn on S-25. A pink car is alongside it in the spray.](chase-storm.jpg)
+
+In **Chase**, the game uses the next bend to predict where you’ll look. It keeps more detail on rivals near that point. Cars within eight meters of the camera keep their full shapes, even at the edge of the screen. The game doesn’t track your eyes.
+
+We borrowed [NVIDIA’s idea of varying detail across the view](https://developer.nvidia.com/vrworks/graphics/variablerateshading). On WebGPU, the camera draws the background at half the width and height of the road. It also applies rain and lighting before enlarging the picture. Where the two views still match, the previous frame supplies extra detail. If you turn on reduced motion, the game keeps the previous rendering method.
+
+We ran three laps of S-25 at night in a storm with eight cars. We turned off the frame limit in Chrome on one Mac to measure how fast the game could draw. Your screen may show fewer frames.
+
+| Chase camera | Time between completed frames | Frames per second |
+|---|---:|---:|
+| [Previous release](https://github.com/cameronspears/rubber-band-gp/tree/e4bfbec) | 14.98 ms | 66.75 |
+| Updated effects | 11.56 ms | 86.43 |
+| Updated effects, scenery and car detail | 10.85 ms | 92.08 |
+
+We split the lap into 72 stretches and rotated the three versions so each drew every stretch once. We skipped the first three frames of each stretch and timed the rest on the graphics chip. The game drew the road at 1176 × 668 and sent a 2205 × 1254 picture to the browser. [See the timings for each stretch](chase.csv).
+
 #### Seeing past the halo
 
 Hold a finger in front of a distant object. Keep looking at the object. Close one eye, then switch which eye is open. Each eye sees past a different side of your finger.
