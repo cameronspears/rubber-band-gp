@@ -1,0 +1,6 @@
+Track,Time of day,Weather,Driving aids,Racing line,Frames,Intervals,Duration (ms),Fewest frames in one second,Longest gap (ms),Gaps over 25 ms,Scene width,Scene height,Output width,Output height,Free memory at launch (GB)
+M-204,Sunset,Dry,Some,Off,4314,4312,71864.392,58,40.834,2,1396,908,2572,1673,4.0
+M-204,Sunset,Dry,Some,Off,4314,4312,71862.356,59,26.759,1,1396,908,2572,1673,4.0
+S-25,Night,Storm,Some,Off,4089,4087,68116.805,59,23.77,0,1396,908,2572,1673,4.2
+S-25,Night,Storm,Some,Off,4089,4087,68112.515,59,23.227,0,1396,908,2572,1673,4.2
+S-25,Night,Storm,Full,On,4129,4127,68779.985,58,29.475,1,1396,908,2572,1673,4.1

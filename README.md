@@ -38,7 +38,7 @@ The game rendered the [4K title picture](textures/grid-storm.webp) on the starti
 
 ## What's new
 
-[Race S-25 in a storm](https://cameronspears.com/rubber-band-gp/#s-25-storm) with the **Chase** camera. If you’re in the cockpit, press **C** or tap the camera beside Pause. Watch the red and white curb as the pack turns left. The road and nearby cars stay sharp while the buildings and crowd look softer. [See how we timed three laps](docs/how-its-made.md#drawing-the-road-ahead).
+[Race S-25 in a storm](https://cameronspears.com/rubber-band-gp/#s-25-storm). Choose **View shared track**. In **Race setup**, set **Time of day** to **Night**, then choose **Start race**. In **Chase**, look for the red glow in the spray behind the cars and the streaks of light between the tire tracks. Press **C** or tap the camera beside Pause to change views. [See the corner and the results from five laps](docs/how-its-made.md#drawing-the-road-ahead).
 
 Pull the loop and the far side trails behind your hand. Let go and the rubber springs back. Choose **Throw again** to try another flick.
 
