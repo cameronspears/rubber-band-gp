@@ -1057,6 +1057,12 @@ The grass, run-off and pit lane now share their edges with the track. Each kerb 
 node tools/edge-bench.mjs http://localhost:8000 s-1990 s-25 m-204 s-572 l-77
 ```
 
+On the M-204 track, Chrome could show the road before it drew the kerbs. The game now prepares the kerbs alongside the asphalt and lane markings. For this test, we put a purple strip under a kerb and checked the view when the game opened the track menu.
+
+| Before | After |
+| --- | --- |
+| ![The purple strip is visible where the kerb should be.](kerb-before.webp) | ![The striped kerb covers the purple strip.](kerb-after.webp) |
+
 ### Crests and dips sized for their speed
 
 Real circuits size every change of grade by the speed it's taken at. The FIA's circuit rules give a vertical curve a radius of at least V²/15 for a crest and V²/20 for a dip (V in km/h), so the push or lift you feel stays near a tenth of your weight. The roads here broke that badly: ramps onto bridges and crests on the hills were as tight as 22 m, so at racing speed the car would have left the ground, and a dip could press it down with up to 18 times its weight. It still stuck to the road, which is why it felt glued on.
