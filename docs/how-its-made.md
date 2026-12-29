@@ -445,9 +445,26 @@ Tried and dropped: a lens that bows lines outwards at speed. It squeezes the edg
 
 ![The green car follows the curb into the first left turn on S-25. A pink car is alongside it in the spray.](chase-storm.jpg)
 
-In **Chase**, the game uses the next bend to predict where you’ll look. It keeps more detail on rivals near that point. Cars within eight meters of the camera keep their full shapes, even at the edge of the screen. The game doesn’t track your eyes.
+In **Chase**, the game uses the next bend to predict where you’ll look. It keeps more detail on rivals near that point. Cars within eight meters of the camera keep their detailed 3D models, even at the edge of the screen. The game doesn’t track your eyes.
 
-We borrowed [NVIDIA’s idea of varying detail across the view](https://developer.nvidia.com/vrworks/graphics/variablerateshading). On WebGPU, the camera draws the background at half the width and height of the road. It also applies rain and lighting before enlarging the picture. Where the two views still match, the previous frame supplies extra detail. If you turn on reduced motion, the game keeps the previous rendering method.
+Look at the reflections on the right side of the road. Water collects in low spots, while tires leave two paths through it. We used [Sébastien Lagarde’s work on wet surfaces](https://seblagarde.wordpress.com/2013/04/14/water-drop-3b-physically-based-wet-surfaces/) to vary how much light the asphalt absorbs and reflects.
+
+On large 60 Hz Retina displays, the WebGPU version of Chase keeps four color samples per background pixel. Keeping them separate helps you see thin fences and distant lights. The camera measures motion once to blur the wheels and line up details from the previous frame. It saves each new picture for the next frame as it sends it to the screen.
+
+We timed [five full laps](chase-lighting.csv) in offscreen Chrome on one M4 Mac with the 60 fps limit on. An automatic driver started last in a field of eight. For the first four laps, we used some driving aids and hid the racing line. For the last lap, we turned on full driving aids and the racing line.
+
+| Course | Laps | Average fps | Fewest frames in one second | Longest gap between frames |
+|---|---:|---:|---:|---:|
+| S-25, storm | 2 | 60.00 | 59 | 23.77 ms |
+| M-204, sunset | 2 | 60.00 | 58 | 40.83 ms |
+| S-25, storm with full aids | 1 | 60.00 | 58 | 29.47 ms |
+
+The game drew all 20,935 frames at 1396 × 908 and enlarged them to 2572 × 1673. At 60 Hz, a screen refreshes every 16.67 ms. Four gaps lasted longer than 25 ms. We measured when Chrome sent frames to macOS. The test can’t tell us exactly when you saw each one.
+
+<details>
+<summary>Earlier test with the frame limit off</summary>
+
+In the [earlier release](https://github.com/cameronspears/rubber-band-gp/tree/a3e8fd3), we borrowed [NVIDIA’s idea of varying detail across the view](https://developer.nvidia.com/vrworks/graphics/variablerateshading). The camera drew the background at half the width and height of the road. It applied rain and lighting before enlarging the picture.
 
 We ran three laps of S-25 at night in a storm with eight cars. We turned off the frame limit in Chrome on one Mac to measure how fast the game could draw. Your screen may show fewer frames.
 
@@ -458,6 +475,8 @@ We ran three laps of S-25 at night in a storm with eight cars. We turned off the
 | Updated effects, scenery and car detail | 10.85 ms | 92.08 |
 
 We split the lap into 72 stretches and rotated the three versions so each drew every stretch once. We skipped the first three frames of each stretch and timed the rest on the graphics chip. The game drew the road at 1176 × 668 and sent a 2205 × 1254 picture to the browser. [See the timings for each stretch](chase.csv).
+
+</details>
 
 #### Seeing past the halo
 
