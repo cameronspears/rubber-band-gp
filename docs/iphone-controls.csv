@@ -1,0 +1,3 @@
+layout,viewport_width_css_px,viewport_height_css_px,button_width_css_px,button_height_css_px,points,intended_button,other_button,no_button,unobstructed_center_height_css_px
+Before,888,378,60,60,484,180,14,290,302.4
+After,888,378,100,112,484,484,0,0,378
