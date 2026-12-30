@@ -478,6 +478,26 @@ We split the lap into 72 stretches and rotated the three versions so each drew e
 
 </details>
 
+#### Tire spray on iPhone
+
+Eight cars can throw up hundreds of overlapping clouds of spray. We borrowed [a technique from NVIDIA](https://developer.nvidia.com/gpugems/gpugems3/part-iv-image-effects/chapter-23-high-speed-screen-particles). On iPhones with a 3× display, the game draws the mist in a separate image at the same size as the road. At the highest setting in our test, this cut the number of pixels in the spray layer by 55%. The camera blends the mist into the enlarged picture. It checks how far away each car is so you can still see it when spray rises behind it.
+
+![A green race car follows a rival through spray on S-25 at night.](iphone-storm.webp)
+
+We captured this picture in Chrome on a Mac using the phone layout. We measured the frame rate on an iPhone 18 Pro Max.
+
+We ran the same eight-car race twice on S-25 at night in a storm. An automatic driver raced for 25 seconds from the green light with the camera in **Chase**. Both versions had the sharper camera and shadows that follow the group of cars. The release also prepares the high-speed effects before the race starts.
+
+| Measure | Earlier prototype | Release |
+|---|---:|---:|
+| Average frames per second | 59.0 | 60.0 |
+| Frames at the highest scene resolution | 62% | 100% |
+| Average scene pixels per frame | 344,000 | 461,163 |
+| Gaps over 20 ms between frames | 24 | 8 |
+| Longest gap | 28 ms | 28 ms |
+
+The game drew the road and cars at up to 1041 × 443 pixels before enlarging the image to 1554 × 661. We timed the browser’s requests for frames. The release averaged 60 fps in [each five-second stretch](iphone-storm.csv). Its longest gap came 1.3 seconds after the start. The prototype ran first. One pair of runs can’t tell us whether running second helped, how much each change contributed or how a full race would go.
+
 #### Seeing past the halo
 
 Hold a finger in front of a distant object. Keep looking at the object. Close one eye, then switch which eye is open. Each eye sees past a different side of your finger.
