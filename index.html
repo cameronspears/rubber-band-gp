@@ -232,6 +232,7 @@ body.pad .card button.is-focus { outline: 3px solid var(--focus); outline-offset
 #lights span.on { background: #ff2a2a; box-shadow: 0 0 18px #ff2a2a, inset 0 0 0 2px #ff7a7a; }
 
 /* Touch */
+#c, #touch, #hud > button { -webkit-touch-callout: none; }
 #touch { position: fixed; inset: auto 0 0 0; z-index: 4; display: flex; justify-content: space-between; padding: 0 max(16px, env(safe-area-inset-right, 0px)) max(16px, env(safe-area-inset-bottom, 0px)) max(16px, env(safe-area-inset-left, 0px)); pointer-events: none; }
 #touch .grp { display: flex; gap: 12px; pointer-events: auto; align-items: flex-end; }
 #touch button { width: 72px; height: 72px; border-radius: 50%; background: rgba(9,14,21,.8); border: 2px solid rgba(238,240,243,.5); display: grid; place-items: center; touch-action: none; font-weight: 700; font-size: 14px; }   /* before the size overrides below, or it beats them */
