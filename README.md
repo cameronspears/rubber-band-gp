@@ -38,6 +38,8 @@ The game rendered the [4K title picture](textures/grid-storm.webp) on the starti
 
 ## What's new
 
+On iPhone, tapping **Gas** and then holding it down can bring up a magnifying glass. The game now asks the browser to skip that gesture while you [drive with both thumbs](docs/how-its-made.md#controls). You can still zoom in on menus.
+
 On iPhones with a 3× display, the game now draws tire spray separately. In [one 25-second storm test](docs/how-its-made.md#tire-spray-on-iphone), the **Chase** camera behind the car held its highest resolution for the entire drive.
 
 [Race S-25 in a storm](https://cameronspears.com/rubber-band-gp/#s-25-storm). Choose **View shared track**. In **Race setup**, set **Time of day** to **Night**, then choose **Start race**. In **Chase**, look for the red glow in the spray behind the cars and the streaks of light between the tire tracks. Press **C** or tap the camera beside Pause to change views. [See the corner and the results from five laps](docs/how-its-made.md#drawing-the-road-ahead).
