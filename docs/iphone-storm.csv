@@ -1,0 +1,11 @@
+Version,Seconds from green light,Average fps,Average 3D pixels per frame,Average spray particles per frame,Gaps over 20 ms,Longest gap (ms)
+Earlier prototype,0 to 5,60.0,461163,121,3,28.0
+Earlier prototype,5 to 10,60.0,461163,367,1,27.0
+Earlier prototype,10 to 15,60.0,461163,301,0,20.0
+Earlier prototype,15 to 20,57.0,191108,490,17,26.0
+Earlier prototype,20 to 25,58.2,130980,447,3,26.0
+Release,0 to 5,60.0,461163,116,3,28.0
+Release,5 to 10,60.0,461163,364,1,21.0
+Release,10 to 15,60.0,461163,311,2,23.0
+Release,15 to 20,60.0,461163,486,1,22.0
+Release,20 to 25,60.0,461163,445,1,24.0
