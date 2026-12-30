@@ -1,6 +1,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Rubber Band GP</title>
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="apple-touch-icon" sizes="180x180" href="textures/touch-icon.png">
 <link rel="preload" href="textures/grid-preview.webp" as="image">
 <link rel="preload" href="fonts/SpearsSans.woff2" as="font" type="font/woff2" crossorigin>
 <style>
@@ -233,56 +237,91 @@ body.pad .card button.is-focus { outline: 3px solid var(--focus); outline-offset
 
 /* Touch */
 #c, #touch, #hud > button { -webkit-touch-callout: none; }
-#touch { position: fixed; inset: auto 0 0 0; z-index: 4; display: flex; justify-content: space-between; padding: 0 max(16px, env(safe-area-inset-right, 0px)) max(16px, env(safe-area-inset-bottom, 0px)) max(16px, env(safe-area-inset-left, 0px)); pointer-events: none; }
-#touch .grp { display: flex; gap: 12px; pointer-events: auto; align-items: flex-end; }
-#touch button { width: 72px; height: 72px; border-radius: 50%; background: rgba(9,14,21,.8); border: 2px solid rgba(238,240,243,.5); display: grid; place-items: center; touch-action: none; font-weight: 700; font-size: 14px; }   /* before the size overrides below, or it beats them */
-#touch #tRew, #touch .sh { width: 52px; height: 52px; }
-#touch .col { display: flex; flex-direction: column; align-items: center; gap: 8px; }   /* shift and clutch stack over rewind and steering */
-#touch .sh, #touch #tClutch { display: none; }
-#touch #tClutch { width: 72px; height: 52px; border-radius: 26px; font-size: 12px; }
-#touch #tGas:not(.on) { border-color: var(--accent); box-shadow: inset 0 0 0 3px var(--panel-solid), inset 0 0 0 5px var(--accent); }
+/* The button catches the whole thumb. Only its face moves. */
+body.touch {
+  --key-w: clamp(56px, 25vw - 22px, 100px);
+  --key-h: clamp(80px, 24vw, 112px);
+  --foot: max(0px, env(safe-area-inset-bottom) - 12px);
+}
+#touch {
+  position: fixed; inset: auto 0 0; z-index: 4; display: flex; justify-content: space-between;
+  padding: 0 max(8px, env(safe-area-inset-right) - 8px) var(--foot) max(8px, env(safe-area-inset-left) - 8px);
+  pointer-events: none;
+}
+#touch .grp { display: flex; align-items: flex-end; }
+#touch .col { display: flex; flex-direction: column; gap: 4px; }
+#touch button {
+  --rim: #aeb9c6; --cap: min(74px, var(--key-w) - 8px);
+  appearance: none; width: var(--key-w); height: var(--key-h); display: grid; place-items: center;
+  background: none; border: 0; padding: 0; pointer-events: auto; touch-action: none;
+  font: 700 16px/1 var(--font); -webkit-tap-highlight-color: transparent;
+}
+#touch button > span {
+  box-sizing: border-box; position: relative; display: grid; place-items: center;
+  width: var(--cap); height: min(62px, var(--key-h) - 24px); border-radius: 22px;
+  background: linear-gradient(#1c2633c4,#070c12d4); border: 2px solid var(--rim);
+  box-shadow: inset 0 2px #ffffff29, 0 3px #06090e, 0 4px 6px #0005;
+  pointer-events: none;
+}
+#touch #tGas { --rim: var(--accent); }
+#touch #tRew { width: 52px; height: 52px; margin: 0 12px calc(var(--key-h) / 2 - 26px) 0; }
+#touch .sh, #touch #tClutch { display: none; height: 54px; }
+#touch :is(.sh, #tRew, #tClutch) > span { height: 44px; width: min(var(--cap), 64px); border-radius: 14px; }
+#touch #tRew > span { width: 44px; border-radius: 50%; }
+#touch .sh { font-size: 24px; }
+#touch #tClutch { font-size: 13px; }
+body.box-paddles #touch .sh, body.box-clutch #touch .sh, body.box-clutch #touch #tClutch { display: grid; }
+#touch button.on > span {
+  background: var(--accent); color: var(--on-accent); border-color: #ffacb1;
+  box-shadow: inset 0 3px #0003, 0 1px #06090e, 0 0 0 3px #090e15;
+}
+/* The top edge stays visible when a thumb covers the label. */
+#touch button.on > span::before {
+  content: ""; position: absolute; top: -10px; inset-inline: 8%; height: 4px; border-radius: 4px;
+  background: var(--ink); box-shadow: 0 0 0 2px #090e15;
+}
+@media (prefers-reduced-motion: no-preference) {
+  #touch button > span { transition: translate 100ms ease-out; }
+  #touch button.on > span { translate: 0 3px; transition-duration: 0s; }
+}
 body.touch #hud { --gut: 12px; }
+body.touch #hud > button::before { content: ""; position: absolute; inset: -5px; }
+body.touch #hud > button:not(:active) { box-shadow: inset 0 2px #ffffff24, 0 3px #06090e; }
 body.touch #strip { scale: .8; }
 body.touch #cluster {
   right: auto; left: 50%; translate: -50%; scale: .76; transform-origin: bottom center;
-  bottom: calc(102px + env(safe-area-inset-bottom));
+  bottom: calc(var(--foot) + var(--key-h) + 4px);
 }
-@media (max-width: 400px) {
-  body.touch #cluster { bottom: calc(90px + env(safe-area-inset-bottom)); }
-}
-body.touch:is(.box-paddles,.box-clutch) #cluster { bottom: calc(154px + env(safe-area-inset-bottom)); }
-/* Fit the readout between the raised shift controls on narrow phones. */
-@media (orientation: portrait) and (max-width: 480px) {
-  body.touch:is(.box-paddles,.box-clutch) #cluster {
-    bottom: calc(96px + env(safe-area-inset-bottom)); left: calc(50% - 32px);
-    padding: 25px 10px 8px; gap: 9px; scale: .64;
-  }
-  body.touch:is(.box-paddles,.box-clutch) .spd { flex-direction: column; align-items: center; gap: 0; }
-  body.touch:is(.box-paddles,.box-clutch) .spd span { font-size: 16px; }
-  body.touch:is(.box-paddles,.box-clutch) .gear { width: 48px; }
+@media (orientation: portrait) {
+  body.touch:is(.box-paddles,.box-clutch) #cluster { bottom: calc(var(--foot) + var(--key-h) + 66px); }
 }
 @media (max-height: 540px) and (orientation: landscape) {
-  body.touch #map { width: 74px; height: 74px; }
-  body.touch #cluster, body.touch:is(.box-paddles,.box-clutch) #cluster { bottom: max(9px,env(safe-area-inset-bottom)); scale: .68; }
-  body.touch #touch { padding-inline: max(24px,env(safe-area-inset-left)) max(24px,env(safe-area-inset-right)); }
-  body.touch #touch button { width: 60px; height: 60px; }
-  body.touch #touch .grp { gap: 8px; }
+  body.touch {
+    --key-w: clamp(56px, (100vw - env(safe-area-inset-left) - env(safe-area-inset-right) - 244px) / 4, 100px);
+    --key-h: clamp(76px, 30vh, 112px);
+  }
+  body.touch #strip { column-gap: 12px; padding-right: 12px; }
+  body.touch #posBox { padding-block: 10px; }
+  body.touch #hudWx { padding-block: 2px 4px; }
+  body.touch #map { width: min(74px, 22vh); height: min(74px, 22vh); }
+  body.touch #lights { left: min(50%, calc(100% - max(12px, env(safe-area-inset-right)) - 376px)); }
+  body.touch #cluster {
+    inset: max(var(--gut), env(safe-area-inset-top)) calc(104px + max(var(--gut), env(safe-area-inset-right))) auto auto;
+    translate: none; transform-origin: top right; scale: .62; padding: 14px 12px 4px; gap: 12px;
+    border-radius: 10px;
+  }
+  body.touch #tach { inset: 5px 14px auto; height: 6px; }
+  body.touch #radio { top: auto; bottom: calc(var(--foot) + var(--key-h)); }
+  body.touch.box-clutch #radio { bottom: calc(var(--foot) + var(--key-h) + 58px); }
 }
 @media (max-width: 680px) and (orientation: landscape) {
-  body.touch #touch { padding-inline: max(12px,env(safe-area-inset-left)) max(12px,env(safe-area-inset-right)); }
-  body.touch #touch button, body.touch #touch #tClutch { width: 50px; height: 50px; }
-  body.touch #touch .grp { gap: 6px; }
-  body.touch #cluster { left: 46%; }
+  body.touch #lights { left: 50%; }
+  body.touch #cluster {
+    inset: auto auto max(8px, env(safe-area-inset-bottom)) calc(50% - 32px);
+    translate: -50%; transform-origin: bottom center; scale: .6;
+  }
   body.touch #flanks { top: 50%; width: 88px; }
 }
-@media (max-width: 400px) {   /* every control on screen down to 320 px wide */
-  #touch { padding-left: max(12px, env(safe-area-inset-left, 0px)); padding-right: max(12px, env(safe-area-inset-right, 0px)); }
-  #touch .grp { gap: 8px; } #touch button { width: 60px; height: 60px; } #touch #tRew, #touch .sh { width: 48px; height: 48px; } #touch #tClutch { width: 60px; height: 48px; }
-}
-@media (max-width: 340px) { #touch button { width: 54px; height: 54px; } #touch #tRew, #touch .sh { width: 44px; height: 44px; } #touch #tClutch { width: 54px; height: 44px; } }
-body.box-paddles #touch .sh, body.box-clutch #touch .sh, body.box-clutch #touch #tClutch { display: grid; }
-#touch .sh { font-size: 24px; }
-#touch button.on { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
 body.touch #help { display: none; }
 
 @media (max-width: 640px) {
@@ -303,7 +342,6 @@ body.touch #help { display: none; }
 }
 @media (max-width: 359px) {
   .results .bl { display: none; }
-  body.touch:is(.box-paddles,.box-clutch) #cluster { left: calc(50% - 26px); }
   body.touch #map { width:74px; height:74px; }
 }
 #msg:has(~ #lights:not([hidden])) { top: calc(max(24px, env(safe-area-inset-top)) + 68px); }
@@ -904,8 +942,8 @@ body.touch #help { display: none; }
 </div>
 <div id="lights" hidden aria-hidden="true"><span></span><span></span><span></span><span></span><span></span></div>
 <div id="touch" hidden>
-  <div class="grp"><div class="col"><button id="tClutch">Clutch</button><button id="tLeft" aria-label="Steer left"><svg width="28" height="28" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5 8 12l7 7" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg></button></div><button id="tRight" aria-label="Steer right"><svg width="28" height="28" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg></button></div>
-  <div class="grp"><div class="col"><button id="tRew" aria-label="Rewind (hold)"><svg width="26" height="26" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 6 4 12l7 6zM20 6l-7 6 7 6z" fill="currentColor"/></svg></button></div><div class="col"><button id="tDown" class="sh" aria-label="Shift down">−</button><button id="tBrake">Brake</button></div><div class="col"><button id="tUp" class="sh" aria-label="Shift up">+</button><button id="tGas">Gas</button></div></div>
+  <div class="grp"><div class="col"><button id="tClutch"><span>Clutch</span></button><button id="tLeft" aria-label="Steer left"><span><svg width="28" height="28" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5 8 12l7 7" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg></span></button></div><button id="tRight" aria-label="Steer right"><span><svg width="28" height="28" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg></span></button></div>
+  <div class="grp"><button id="tRew" aria-label="Rewind (hold)"><span><svg width="26" height="26" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 6 4 12l7 6zM20 6l-7 6 7 6z" fill="currentColor"/></svg></span></button><div class="col"><button id="tDown" class="sh" aria-label="Shift down"><span>−</span></button><button id="tBrake"><span>Brake</span></button></div><div class="col"><button id="tUp" class="sh" aria-label="Shift up"><span>+</span></button><button id="tGas"><span>Gas</span></button></div></div>
 </div>
 
 <script src="lib/band.js"></script>

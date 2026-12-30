@@ -16,6 +16,8 @@ Flick the red band with your finger or mouse. For a gentle drop, tap it or press
 
 Play at **<https://cameronspears.com/rubber-band-gp/>**. It runs in any modern browser, on a computer or a phone. On an iPhone, sound plays even with the silent switch on.
 
+To play without Chrome’s bars on iPhone, open the game in Chrome. Tap **Share**, then [**Add to Home Screen**](https://support.google.com/chrome/answer/9658361?co=GENIE.Platform%3DiOS&hl=en). Leave [**Open as Web App**](https://webkit.org/blog/17333/webkit-features-in-safari-26-0/) on if you see it. Tap **Add**, open the new **GP** icon on your Home Screen and turn your phone sideways. Your existing laps stay in Chrome. The Home Screen game may keep separate records.
+
 Try [Castlebrook Grand Prix Circuit](https://cameronspears.com/rubber-band-gp/#m-56) in **Standard race**. The road can now unfold while the game finishes drawing the grandstands. [See how long the drop took](docs/launch.md#when-the-band-lands).
 
 On a Mac with Python 3.9 or later, double-click [Play.command](Play.command) in the project folder. To start in the cockpit, double-click [Drive cockpit.command](Drive%20cockpit.command). Press Control-C in Terminal when you finish playing.
@@ -38,7 +40,7 @@ The game rendered the [4K title picture](textures/grid-storm.webp) on the starti
 
 ## What's new
 
-On iPhone, tapping **Gas** and then holding it down can bring up a magnifying glass. The game now asks the browser to skip that gesture while you [drive with both thumbs](docs/how-its-made.md#controls). You can still zoom in on menus.
+The steering arrows and pedals now press down and play a short click. Their [touch areas](docs/how-its-made.md#controls) extend past the edges. You can also tap **Pause** while holding **Gas**. On wide phones, the speedometer moves beside the camera button so you can see the road under the car.
 
 On iPhones with a 3× display, the game now draws tire spray separately. In [one 25-second storm test](docs/how-its-made.md#tire-spray-on-iphone), the **Chase** camera behind the car held its highest resolution for the entire drive.
 

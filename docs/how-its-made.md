@@ -102,7 +102,13 @@ In either manual mode, shift up when the lights above the gear turn blue. They l
 
 **Controllers.** Press a button on your Xbox, PlayStation, Switch Pro, or 8BitDo controller. The game shows your button names. Press up or down to move through a menu and left or right to change a setting. On Xbox, press A to select and B to go back. On a keyboard, use the arrows, Enter, and Esc.
 
-**On a phone.** Slide your right thumb from **Gas** to **Brake** and your left thumb from one arrow to the other. You can keep both thumbs on the screen. On iPhone, the game uses [WebKit’s workaround](https://bugs.webkit.org/show_bug.cgi?id=231161#c2) for the magnifying glass that can appear when you tap a pedal, lift your thumb and press again. It applies during the countdown and race. On [phones and browsers that support vibration](https://developer.mozilla.org/en-US/docs/Web/API/Navigator/vibrate), you'll feel a tap when the start lights go out, the car changes gear, or you clip a curb. A longer pulse warns you when the tires start to slip.
+**On a phone.** Slide your right thumb from **Gas** to **Brake** and your left thumb from one arrow to the other. You can tap just outside a button. To switch while sliding, move 6 pixels into the next touch area. That way, a small wobble won’t swap pedals. Following [Apple’s guidance for game controls](https://developer.apple.com/videos/play/wwdc2024/10085/), we put a bright line above the button so you can see it while your thumb covers the label.
+
+![The right arrow and Gas light up on a wet track. The speedometer sits beside the camera button.](iphone-controls.webp)
+
+We checked the two arrows and both pedals in Chrome on a Mac at 888 × 378 pixels. We tested an 11 × 11 grid centered on each button, with 8 pixels between points. The intended button caught [180 of 484 points before and all 484 after](iphone-controls.csv). This measures where the buttons respond. We didn’t measure how often people miss.
+
+On iPhone, the game uses [WebKit’s workaround](https://bugs.webkit.org/show_bug.cgi?id=231161#c2) for the magnifying glass that can appear when you tap a pedal, lift your thumb and press again. It applies during the countdown and race. On [phones and browsers that support vibration](https://developer.mozilla.org/en-US/docs/Web/API/Navigator/vibrate), you'll feel a tap when the start lights go out, the car changes gear, or you clip a curb. A longer pulse warns you when the tires start to slip.
 
 **Rumble.** Choose **Full**, **Soft**, or **Off** in Settings or the pause menu. [Rumble support](https://developer.mozilla.org/en-US/docs/Web/API/GamepadHapticActuator/playEffect) varies by controller and browser. [Gran Turismo 7](https://www.playstation.com/en-us/editorial/how-gran-turismo-7-harnesses-the-power-of-ps5/) inspired the tire and brake feedback.
 
